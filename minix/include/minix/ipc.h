@@ -2083,6 +2083,15 @@ typedef struct {
 _ASSERT_MSG_SIZE(mess_pci_lsys_busc_get_bar);
 
 typedef struct {
+	uint64_t base;
+	uint64_t size;
+	uint32_t flags;
+
+	uint8_t padding[36];
+} mess_pci_lsys_busc_get_bar64;
+_ASSERT_MSG_SIZE(mess_pci_lsys_busc_get_bar64);
+
+typedef struct {
 	uid_t egid;
 
 	uint8_t padding[52];
@@ -3121,6 +3130,7 @@ typedef struct noxfer_message {
 		mess_netdrv_net_dl_task m_netdrv_net_dl_task;
 		mess_notify		m_notify;
 		mess_pci_lsys_busc_get_bar m_pci_lsys_busc_get_bar;
+		mess_pci_lsys_busc_get_bar64 m_pci_lsys_busc_get_bar64;
 		mess_pm_lc_getgid	m_pm_lc_getgid;
 		mess_pm_lc_getpid	m_pm_lc_getpid;
 		mess_pm_lc_getuid	m_pm_lc_getuid;

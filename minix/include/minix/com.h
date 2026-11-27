@@ -154,6 +154,10 @@
 #define BUSC_PCI_GET_BAR	(BUSC_RQ_BASE + 19)	/* Get Base Address
 							 * Register properties
 							 */
+#define BUSC_PCI_GET_BAR64	(BUSC_RQ_BASE + 20)	/* Get Base Address
+							 * Register properties,
+							 * 64-bit base/size
+							 */
 #define IOMMU_MAP		(BUSC_RQ_BASE + 32)	/* Ask IOMMU to map
 							 * a segment of memory
 							 */

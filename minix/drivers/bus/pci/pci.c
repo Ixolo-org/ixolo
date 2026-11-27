@@ -80,8 +80,8 @@ static struct pcidev
 	{
 		int pb_flags;
 		int pb_nr;
-		u32_t pb_base;
-		u32_t pb_size;
+		u64_t pb_base;
+		u64_t pb_size;
 	} pd_bar[BAM_NR];
 	int pd_bar_nr;
 } pcidev[NR_PCIDEV];
@@ -1009,8 +1009,12 @@ static int
 record_bar(int devind, int bar_nr, int last)
 {
 	int reg, prefetch, type, dev_bar_nr, width;
-	u32_t bar, bar2;
+	u32_t bar, bar2, bar_hi, barsz_hi;
+	u64_t base64, size64;
 	u16_t cmd;
+
+	bar_hi = 0;
+	barsz_hi = 0;
 
 	/* Start by assuming that this is a 32-bit bar, taking up one DWORD. */
 	width = 1;
@@ -1075,21 +1079,8 @@ record_bar(int devind, int bar_nr, int last)
 			}
 			width++;
 
-			bar2= __pci_attr_r32(devind, reg+4);
-
-			/* If the upper 32 bits of the BAR are not zero, the
-			 * memory is inaccessible to us; ignore the BAR.
-			 */
-			if (bar2 != 0)
-			{
-				if (debug)
-				{
-					printf("\tbar_%d: (64-bit BAR with"
-						" high bits set)\n", bar_nr);
-				}
-
-				return width;
-			}
+			/* Capture the upper 32 bits of the 64-bit base. */
+			bar_hi= __pci_attr_r32(devind, reg+4);
 
 			break;
 
@@ -1108,35 +1099,56 @@ record_bar(int devind, int bar_nr, int last)
 		cmd = __pci_attr_r16(devind, PCI_CR);
 		__pci_attr_w16(devind, PCI_CR, cmd & ~PCI_CR_MEM_EN);
 
-		/* Probe BAR's size */
+		/* Probe BAR's size.  A 64-bit BAR is sized across both of its
+		 * consecutive DWORDs.
+		 */
 		__pci_attr_w32(devind, reg, 0xffffffff);
+		if (width == 2)
+			__pci_attr_w32(devind, reg+4, 0xffffffff);
 		bar2= __pci_attr_r32(devind, reg);
+		if (width == 2)
+			barsz_hi= __pci_attr_r32(devind, reg+4);
 
 		/* Restore original values */
 		__pci_attr_w32(devind, reg, bar);
+		if (width == 2)
+			__pci_attr_w32(devind, reg+4, bar_hi);
 		__pci_attr_w16(devind, PCI_CR, cmd);
 
-		if (bar2 == 0)
+		if (bar2 == 0 && (width == 1 || barsz_hi == 0))
 			return width;	/* Reg. is not implemented */
 
 		prefetch= !!(bar & PCI_BAR_PREFETCH);
-		bar &= PCI_BAR_MEM_MASK;	/* Clear non-address bits */
-		bar2 &= PCI_BAR_MEM_MASK;
-		bar2= (~bar2)+1;
+
+		base64= ((u64_t)bar_hi << 32) | (bar & PCI_BAR_MEM_MASK);
+
+		/* Derive the size from the sign-extended readback mask.  For a
+		 * 32-bit BAR the upper half is forced to all-ones so that the
+		 * two's complement is computed over 32 bits only.
+		 */
+		if (width == 2)
+			size64= ((u64_t)barsz_hi << 32) |
+				(bar2 & PCI_BAR_MEM_MASK);
+		else
+			size64= 0xffffffff00000000ULL |
+				(bar2 & PCI_BAR_MEM_MASK);
+		size64= (~size64)+1;
+
 		if (debug)
 		{
-			printf("\tbar_%d: 0x%x bytes at 0x%x%s memory%s\n",
-				bar_nr, bar2, bar,
+			printf("\tbar_%d: 0x%llx bytes at 0x%llx%s memory%s\n",
+				bar_nr, (unsigned long long)size64,
+				(unsigned long long)base64,
 				prefetch ? " prefetchable" : "",
 				type == PCI_TYPE_64 ? ", 64-bit" : "");
 		}
 
 		dev_bar_nr= pcidev[devind].pd_bar_nr++;
 		pcidev[devind].pd_bar[dev_bar_nr].pb_flags= 0;
-		pcidev[devind].pd_bar[dev_bar_nr].pb_base= bar;
-		pcidev[devind].pd_bar[dev_bar_nr].pb_size= bar2;
+		pcidev[devind].pd_bar[dev_bar_nr].pb_base= base64;
+		pcidev[devind].pd_bar[dev_bar_nr].pb_size= size64;
 		pcidev[devind].pd_bar[dev_bar_nr].pb_nr= bar_nr;
-		if (bar == 0)
+		if (base64 == 0)
 		{
 			pcidev[devind].pd_bar[dev_bar_nr].pb_flags |=
 				PBF_INCOMPLETE;
@@ -2438,10 +2450,10 @@ _pci_dev_name(u16_t vid, u16_t did)
 }
 
 /*===========================================================================*
- *				_pci_get_bar				     *
+ *				_pci_get_bar64				     *
  *===========================================================================*/
 int
-_pci_get_bar(int devind, int port, u32_t *base, u32_t *size,
+_pci_get_bar64(int devind, int port, u64_t *base, u64_t *size,
 	int *ioflag)
 {
 	int i, reg;
@@ -2466,6 +2478,33 @@ _pci_get_bar(int devind, int port, u32_t *base, u32_t *size,
 		}
 	}
 	return EINVAL;
+}
+
+/*===========================================================================*
+ *				_pci_get_bar				     *
+ *===========================================================================*/
+int
+_pci_get_bar(int devind, int port, u32_t *base, u32_t *size,
+	int *ioflag)
+{
+	u64_t base64, size64;
+	int r;
+
+	r= _pci_get_bar64(devind, port, &base64, &size64, ioflag);
+	if (r != OK)
+		return r;
+
+	/* The legacy 32-bit interface cannot represent an aperture that
+	 * lives above, or extends past, the 4 GB boundary.  Fail loudly
+	 * rather than silently truncating; callers that need such BARs
+	 * must use pci_get_bar64().
+	 */
+	if (base64 > 0xffffffffULL || size64 > 0xffffffffULL)
+		return EOVERFLOW;
+
+	*base= (u32_t)base64;
+	*size= (u32_t)size64;
+	return OK;
 }
 
 /*===========================================================================*
