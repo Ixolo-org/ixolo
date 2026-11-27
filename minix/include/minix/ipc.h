@@ -1298,6 +1298,16 @@ _ASSERT_MSG_SIZE(mess_lchardriver_vfs_reply);
 
 typedef struct {
 	int status;
+	uint32_t id;		/* should be cdev_id_t */
+	phys_bytes phys;	/* physical base of the mapping */
+	int cache;		/* VM_MAP_PHYS_* caching mode */
+
+	uint8_t padding[36];
+} mess_lchardriver_vfs_mmap;
+_ASSERT_MSG_SIZE(mess_lchardriver_vfs_mmap);
+
+typedef struct {
+	int status;
 	int32_t minor;
 
 	uint8_t padding[48];
@@ -3043,6 +3053,7 @@ typedef struct noxfer_message {
 		mess_lc_vm_getphys	m_lc_vm_getphys;
 		mess_lc_vm_shm_unmap	m_lc_vm_shm_unmap;
 		mess_lchardriver_vfs_reply m_lchardriver_vfs_reply;
+		mess_lchardriver_vfs_mmap m_lchardriver_vfs_mmap;
 		mess_lchardriver_vfs_sel1 m_lchardriver_vfs_sel1;
 		mess_lchardriver_vfs_sel2 m_lchardriver_vfs_sel2;
 		mess_lexec_pm_exec_new	m_lexec_pm_exec_new;

@@ -1054,11 +1054,13 @@
 #define CDEV_IOCTL	(CDEV_RQ_BASE + 4)	/* I/O control operation */
 #define CDEV_CANCEL	(CDEV_RQ_BASE + 5)	/* cancel suspended request */
 #define CDEV_SELECT	(CDEV_RQ_BASE + 6)	/* test for ready operations */
+#define CDEV_MMAP	(CDEV_RQ_BASE + 7)	/* map device memory */
 
 /* Message types for character device responses. */
 #define CDEV_REPLY	(CDEV_RS_BASE + 0)	/* general reply code */
 #define CDEV_SEL1_REPLY	(CDEV_RS_BASE + 1)	/* immediate select reply */
 #define CDEV_SEL2_REPLY	(CDEV_RS_BASE + 2)	/* select notification reply */
+#define CDEV_MMAP_REPLY	(CDEV_RS_BASE + 3)	/* reply to a map request */
 
 /* Bits in 'CDEV_ACCESS' field of block device open requests. */
 #  define CDEV_R_BIT		0x01	/* open with read access */

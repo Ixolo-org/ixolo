@@ -17,6 +17,11 @@ struct chardriver {
 	cp_grant_id_t grant, int flags, endpoint_t user_endpt, cdev_id_t id);
   int (*cdr_cancel)(devminor_t minor, endpoint_t endpt, cdev_id_t id);
   int (*cdr_select)(devminor_t minor, unsigned int ops, endpoint_t endpt);
+  /* Map device memory. On success returns OK and sets *phys to the physical
+   * base to map at the requested offset and *cache to a VM_MAP_PHYS_* mode;
+   * VFS then has VM map that range into the caller. */
+  int (*cdr_mmap)(devminor_t minor, off_t pos, size_t len, int flags,
+	endpoint_t endpt, phys_bytes *phys, int *cache);
   void (*cdr_intr)(unsigned int mask);
   void (*cdr_alarm)(clock_t stamp);
   void (*cdr_other)(message *m_ptr, int ipc_status);
