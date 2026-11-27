@@ -125,6 +125,7 @@ SRCS+=	pci_attr_r16.c \
 	pci_get_bar.c \
 	pci_get_bar64.c \
 	pci_ids.c \
+	pci_msix.c \
 	pci_init.c \
 	pci_next_dev.c \
 	pci_rescan_bus.c \
