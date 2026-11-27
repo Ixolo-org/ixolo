@@ -1860,7 +1860,8 @@ typedef struct {
 	phys_bytes	phaddr;
 	size_t		len;
 	void		*reply;
-	uint8_t		padding[40];
+	int		cache;		/* VM_MAP_PHYS_* caching mode */
+	uint8_t		padding[36];
 } mess_lsys_vm_map_phys;
 _ASSERT_MSG_SIZE(mess_lsys_vm_map_phys);
 

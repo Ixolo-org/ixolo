@@ -451,6 +451,7 @@ int do_map_phys(message *m)
 	}
 
 	phys_setphys(vr, startaddr);
+	phys_setcache(vr, m->m_lsys_vm_map_phys.cache);
 
 	m->m_lsys_vm_map_phys.reply = (void *) (vr->vaddr + offset);
 

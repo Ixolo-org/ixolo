@@ -771,7 +771,10 @@ static int pt_ptalloc(pt_t *pt, long pde, u32_t flags)
 	 * relying on the PTE for protection.
 	 */
 #if defined(__i386__) || defined(__x86_64__)
-	PT_DIR(pt, pde) = (pt_phys & ARCH_VM_ADDR_MASK) | (flags & ~PTF_NOEXEC)
+	/* PTF_WRITECOMBINE is a per-page (leaf) attribute; it must not reach a
+	 * page-directory entry, where its real bit would mean big-page (PS). */
+	PT_DIR(pt, pde) = (pt_phys & ARCH_VM_ADDR_MASK)
+		| (flags & ~(PTF_NOEXEC | PTF_WRITECOMBINE))
 		| ARCH_VM_PDE_PRESENT | ARCH_VM_PTE_USER | ARCH_VM_PTE_RW;
 #elif defined(__arm__)
 	PT_DIR(pt, pde) = (pt_phys & ARCH_VM_PDE_MASK)
@@ -1221,9 +1224,12 @@ int pt_writemap(struct vmproc * vmp,
 
 		/* Entry we will write. */
 #if defined(__i386__) || defined(__x86_64__)
-		entry = (physaddr & ARCH_VM_ADDR_MASK) | (flags & ~PTF_NOEXEC);
+		entry = (physaddr & ARCH_VM_ADDR_MASK) |
+			(flags & ~(PTF_NOEXEC | PTF_WRITECOMBINE));
 		if(flags & PTF_NOEXEC)
 			entry |= PTF_NOEXEC_BIT;
+		if(flags & PTF_WRITECOMBINE)
+			entry |= PTF_WRITECOMBINE_BIT;
 #elif defined(__arm__)
 		entry = (physaddr & ARM_VM_PTE_MASK) | flags;
 #endif

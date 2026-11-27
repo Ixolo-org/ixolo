@@ -27,6 +27,17 @@ typedef u64_t pte_t;
 #define PTF_GLOBAL	AMD64_VM_GLOBAL
 #define PTF_NOCACHE	(AMD64_VM_PWT | AMD64_VM_PCD)
 /*
+ * Write-combining.  This is a virtual flag (an otherwise-unused software bit)
+ * that pt_writemap() turns into the real PAT selector (AMD64_VM_PAT) on the
+ * leaf PTE, the same way PTF_NOEXEC becomes the NX bit.  Keeping the real PAT
+ * bit (bit 7, which doubles as the big-page PS bit on directory entries) out of
+ * the flag set means it can never be misread into a page-directory entry.
+ * With PCD=PWT=0 the PAT bit selects IA32_PAT entry 4, which the kernel
+ * programs to write-combining (see pat_init()).
+ */
+#define PTF_WRITECOMBINE	0x400
+#define PTF_WRITECOMBINE_BIT	AMD64_VM_PAT
+/*
  * No-execute.  The NX bit is bit 63 of the PTE, beyond the 32-bit flags that
  * pt_writemap() takes, so the flag uses an available bit (9) and
  * pt_writemap() turns it into AMD64_VM_NX when it writes the entry.
@@ -49,7 +60,7 @@ typedef u64_t pte_t;
 
 /* For arch-specific PT routines to check that no bits outside regular
  * flags are set. */
-#define PTF_ALLFLAGS	(PTF_READ|PTF_WRITE|PTF_PRESENT|PTF_USER|PTF_GLOBAL|PTF_NOCACHE|PTF_NOEXEC)
+#define PTF_ALLFLAGS	(PTF_READ|PTF_WRITE|PTF_PRESENT|PTF_USER|PTF_GLOBAL|PTF_NOCACHE|PTF_WRITECOMBINE|PTF_NOEXEC)
 
 #define PFERR_NOPAGE(e)	(!((e) & AMD64_VM_PFE_P))
 #define PFERR_PROT(e)	(((e) & AMD64_VM_PFE_P))

@@ -7,10 +7,13 @@
  * when it's mapped or freed when it's unmapped. E.g. device memory.
  */
 
+#include <minix/vm.h>
+
 #include "vm.h"
 #include "proto.h"
 #include "region.h"
 #include "glo.h"
+#include "pt.h"
 
 /* These functions are static so as to not pollute the
  * global namespace, and are accessed through their function
@@ -35,11 +38,23 @@ struct mem_type mem_type_directphys = {
 };
 
 static int phys_pt_flags(struct vir_region *vr){
-#if defined(__arm__)
-	return ARM_VM_PTE_DEVICE;
+	switch (vr->param.direct.cache) {
+	case VM_MAP_PHYS_UC:
+		return PTF_NOCACHE;
+	case VM_MAP_PHYS_WC:
+#if defined(PTF_WRITECOMBINE)
+		return PTF_WRITECOMBINE;
 #else
-	return 0;
+		return PTF_NOCACHE;	/* no WC type on this arch: use UC */
 #endif
+	case VM_MAP_PHYS_DEFAULT:
+	default:
+#if defined(__arm__)
+		return ARM_VM_PTE_DEVICE;
+#else
+		return 0;
+#endif
+	}
 }
 
 static int phys_unreference(struct phys_region *pr)
@@ -51,7 +66,7 @@ static int phys_pagefault(struct vmproc *vmp, struct vir_region *region,
     struct phys_region *ph, int write, vfs_callback_t cb, void *state,
     int len, int *io)
 {
-	phys_bytes arg = region->param.phys, phmem;
+	phys_bytes arg = region->param.direct.phys, phmem;
 	assert(arg != MAP_NONE);
 	assert(ph->ph->phys == MAP_NONE);
 	phmem = arg + ph->offset;
@@ -68,12 +83,18 @@ static int phys_writable(struct phys_region *pr)
 
 void phys_setphys(struct vir_region *vr, phys_bytes phys)
 {
-	vr->param.phys = phys;
+	vr->param.direct.phys = phys;
+}
+
+void phys_setcache(struct vir_region *vr, int cache)
+{
+	vr->param.direct.cache = cache;
 }
 
 static int phys_copy(struct vir_region *vr, struct vir_region *newvr)
 {
-	newvr->param.phys = vr->param.phys;
+	newvr->param.direct.phys = vr->param.direct.phys;
+	newvr->param.direct.cache = vr->param.direct.cache;
 
 	return OK;
 }
