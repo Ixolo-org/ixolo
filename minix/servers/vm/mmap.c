@@ -219,6 +219,40 @@ int do_vfs_mmap(message *m)
 		0, 0);
 }
 
+/*
+ * Map a character driver's physical memory range into a process, with the
+ * caching mode the driver asked for.  Used for mmap() of a character-special
+ * file, once VFS has resolved the device offset to a physical base.
+ */
+static int mmap_cdev(struct vmproc *vmp, phys_bytes phys, int cache,
+	vir_bytes addr, vir_bytes len, int flags, int writable,
+	vir_bytes *retaddr)
+{
+	struct vir_region *vr;
+	u32_t vrflags = VR_DIRECT;
+	u64_t page_offset;
+
+	if(writable) vrflags |= VR_WRITABLE;
+
+	/* Page-align the physical base; carry the slack in the returned
+	 * address so the caller still sees the exact requested offset. */
+	if((page_offset = (phys % VM_PAGE_SIZE))) {
+		phys -= page_offset;
+		len += page_offset;
+	}
+	len = roundup(len, VM_PAGE_SIZE);
+
+	if(!(vr = mmap_region(vmp, addr, flags, len, vrflags,
+		&mem_type_directphys, 0)))
+		return ENOMEM;
+
+	phys_setphys(vr, phys);
+	phys_setcache(vr, cache);
+
+	*retaddr = vr->vaddr + page_offset;
+	return OK;
+}
+
 static void mmap_file_cont(struct vmproc *vmp, message *replymsg, void *cbarg,
 	void *origmsg_v)
 {
@@ -245,6 +279,12 @@ static void mmap_file_cont(struct vmproc *vmp, message *replymsg, void *cbarg,
 	} else if(shared && writable &&
 	    !(replymsg->VMV_FLAGS & VMVF_WRITABLE)) {
 		result = EACCES;		/* POSIX */
+	} else if(replymsg->VMV_FLAGS & VMVF_CHARDEV) {
+		/* Character device: map the driver-provided physical range
+		 * directly, with the requested caching mode. */
+		result = mmap_cdev(vmp, replymsg->VMV_PHYS, replymsg->VMV_CACHE,
+			(vir_bytes) origmsg->m_mmap.addr, origmsg->m_mmap.len,
+			origmsg->m_mmap.flags, writable, &v);
 	} else if(shared && writable && !maywrite) {
 		result = ENODEV;		/* file system cannot */
 	} else {
@@ -260,8 +300,10 @@ static void mmap_file_cont(struct vmproc *vmp, message *replymsg, void *cbarg,
 			1, shared, maywrite);
 	}
 
-	/* On failure, VM's copy of the descriptor is no longer needed. */
-	if(result != OK && replymsg->VMV_RESULT == OK && vmp != NULL &&
+	/* On failure, VM's copy of the descriptor is no longer needed.  The
+	 * character-device path keeps no descriptor (VMV_FD == -1). */
+	if(result != OK && replymsg->VMV_RESULT == OK && replymsg->VMV_FD != -1 &&
+	    vmp != NULL &&
 	    vfs_request(VMVFSREQ_FDCLOSE, replymsg->VMV_FD, vmp, 0, 0, NULL,
 	    NULL, NULL, 0) != OK)
 		printf("VM: mmap_file_cont: could not close fd\n");
@@ -359,7 +401,8 @@ int do_mmap(message *m)
 		/* File mapping might be disabled */
 		if(!enable_filemap) return ENXIO;
 
-		if(vfs_request(VMVFSREQ_FDLOOKUP, m->m_mmap.fd, vmp, 0, 0,
+		if(vfs_request(VMVFSREQ_FDLOOKUP, m->m_mmap.fd, vmp,
+			m->m_mmap.offset, m->m_mmap.len,
 			mmap_file_cont, NULL, m, sizeof(*m)) != OK) {
 			printf("VM: vfs_request for mmap failed\n");
 			return ENXIO;

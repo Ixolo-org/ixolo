@@ -84,9 +84,10 @@ _ASSERT_MSG_SIZE(mess_9);
 
 typedef struct {
 	u64_t m10ull1;
-	int m10i1, m10i2, m10i3, m10i4;
+	u64_t m10ull2;
+	int m10i1, m10i2, m10i3, m10i4, m10i5;
 	long m10l1, m10l2, m10l3;
-	uint8_t padding[20];
+	uint8_t padding[8];
 } mess_10;
 _ASSERT_MSG_SIZE(mess_10);
 
@@ -3299,10 +3300,12 @@ typedef int _ASSERT_message[/* CONSTCOND */sizeof(message) == 64 ? 1 : -1];
 #define m10_i2 m_m10.m10i2
 #define m10_i3 m_m10.m10i3
 #define m10_i4 m_m10.m10i4
+#define m10_i5 m_m10.m10i5
 #define m10_l1 m_m10.m10l1
 #define m10_l2 m_m10.m10l2
 #define m10_l3 m_m10.m10l3
 #define m10_ull1 m_m10.m10ull1
+#define m10_ull2 m_m10.m10ull2
 
 
 /*==========================================================================* 

@@ -35,6 +35,8 @@ int cdev_close(dev_t dev);
 int cdev_io(int op, dev_t dev, endpoint_t proc_e, vir_bytes buf, off_t pos,
 	unsigned long bytes, int flags);
 int cdev_select(dev_t dev, int ops);
+int cdev_mmap(dev_t dev, endpoint_t proc_e, off_t pos, size_t len, int flags,
+	phys_bytes *phys, int *cache);
 int cdev_cancel(dev_t dev, endpoint_t endpt, cp_grant_id_t grant);
 void cdev_reply(void);
 

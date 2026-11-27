@@ -775,10 +775,16 @@
 #	define VMV_FD			m10_l2
 #	define VMV_SIZE_PAGES		m10_l3
 #	define VMV_FLAGS		m10_ull1	/* FDLOOKUP: VMVF_* */
+#	define VMV_PHYS			m10_ull2	/* FDLOOKUP char dev:
+							 * physical base to map */
+#	define VMV_CACHE		m10_i5		/* FDLOOKUP char dev:
+							 * VM_MAP_PHYS_* mode */
 
 /* VMV_FLAGS bits in the reply to VMVFSREQ_FDLOOKUP. */
 #define VMVF_WRITABLE		0x01	/* the file is open for writing */
 #define VMVF_MAPWRITE		0x02	/* its file system takes REQ_MAPWRITE */
+#define VMVF_CHARDEV		0x04	/* char-device physical mapping: use
+					 * VMV_PHYS / VMV_CACHE, not DEV/INO */
 
 #define VM_REMAP		(VM_RQ_BASE+33)
 

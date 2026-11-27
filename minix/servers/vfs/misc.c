@@ -723,6 +723,44 @@ int do_vm_call(void)
 				goto reqdone;
 			}
 
+			/* Character devices use a physical-mapping path that
+			 * dupvm() (regular files / block devices) does not
+			 * handle: ask the driver to resolve the offset to a
+			 * physical base and let VM map that range directly. */
+			{
+				struct filp *cf;
+
+				cf = get_filp2(rfp, req_fd, VNODE_READ);
+				if(cf != NULL && cf->filp_vno != NULL &&
+				    S_ISCHR(cf->filp_vno->v_mode)) {
+					dev_t sdev = cf->filp_vno->v_sdev;
+					int wr = !!(cf->filp_mode & W_BIT);
+					phys_bytes cphys;
+					int ccache;
+
+					/* Release the lock before the blocking
+					 * driver round-trip. */
+					unlock_filp(cf);
+					assert(sdev != NO_DEV);
+
+					result = cdev_mmap(sdev, ep, offset,
+						length, 0, &cphys, &ccache);
+					if(result != OK)
+						goto reqdone;
+
+					job_m_out.VMV_FLAGS = VMVF_CHARDEV |
+						(wr ? VMVF_WRITABLE : 0);
+					job_m_out.VMV_PHYS = cphys;
+					job_m_out.VMV_CACHE = ccache;
+					job_m_out.VMV_FD = -1; /* no VM descr. */
+					job_m_out.VMV_SIZE_PAGES = LONG_MAX;
+					result = OK;
+					break;
+				}
+				if(cf != NULL)
+					unlock_filp(cf);
+			}
+
 			if((result = dupvm(rfp, req_fd, &procfd, &f)) != OK) {
 #if 0   /* Noisy diagnostic for mmap() by ld.so */
 				printf("vfs: dupvm failed\n");
