@@ -91,6 +91,46 @@ map_error:
 	((struct acpi_map_bridge_resp *)m)->err = err;
 }
 
+/*
+ * Return the PCIe ECAM allocation at the requested index from the MCFG table,
+ * along with the total number of allocations present.  The PCI server uses
+ * this to map memory-mapped (extended) configuration space.
+ */
+void do_get_mcfg(message *m)
+{
+	ACPI_TABLE_MCFG *mcfg;
+	ACPI_MCFG_ALLOCATION *alloc;
+	ACPI_STATUS status;
+	struct acpi_get_mcfg_resp *resp;
+	unsigned index, nr_allocs;
+	size_t bytes;
+
+	index = ((struct acpi_get_mcfg_req *)m)->index;
+	resp = (struct acpi_get_mcfg_resp *)m;
+
+	status = AcpiGetTable(ACPI_SIG_MCFG, 1, (ACPI_TABLE_HEADER **)&mcfg);
+	if (ACPI_FAILURE(status)) {
+		resp->nr_allocs = 0;	/* no memory-mapped config space */
+		return;
+	}
+
+	/* The allocation subtables follow the fixed MCFG header. */
+	bytes = mcfg->Header.Length - sizeof(ACPI_TABLE_MCFG);
+	nr_allocs = bytes / sizeof(ACPI_MCFG_ALLOCATION);
+	resp->nr_allocs = nr_allocs;
+
+	if (index >= nr_allocs)
+		return;
+
+	alloc = (ACPI_MCFG_ALLOCATION *)((char *)mcfg + sizeof(ACPI_TABLE_MCFG));
+	alloc += index;
+
+	resp->address = alloc->Address;
+	resp->segment = alloc->PciSegment;
+	resp->start_bus = alloc->StartBusNumber;
+	resp->end_bus = alloc->EndBusNumber;
+}
+
 #if 0
 static ACPI_STATUS device_get_int(ACPI_HANDLE handle,
 				char * name,

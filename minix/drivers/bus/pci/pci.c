@@ -23,6 +23,7 @@ Created:	Jan 2000 by Philip Homburg <philip@cs.vu.nl>
 #include <pci.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <sys/mman.h>
 
 #include "pci.h"
 
@@ -93,6 +94,23 @@ static struct pcidev
 static int nr_pcidev= 0;
 
 static struct machine machine;
+
+/* PCIe memory-mapped (ECAM) configuration space, as described by the ACPI
+ * MCFG table.  Each allocation maps a contiguous range of bus numbers; a bus
+ * covered here is accessed through pcie_rreg*()/pcie_wreg*() and exposes the
+ * full 4 KiB extended config space instead of the 256-byte legacy window.
+ */
+#define NR_ECAM		8
+#define PCI_ECAM_BUS_SIZE	(1 << 20)	/* 1 MiB of config per bus */
+#define PCI_ECAM_SIZE		4096		/* bytes of config per function */
+static struct pci_ecam
+{
+	vir_bytes pe_vbase;	/* mapped base, relative to pe_start_bus */
+	u32_t pe_segment;	/* PCI segment group (only 0 is matched) */
+	u8_t pe_start_bus;
+	u8_t pe_end_bus;
+} pci_ecam[NR_ECAM];
+static int nr_ecam= 0;
 
 /*===========================================================================*
  *			helper functions for I/O			     *
@@ -254,6 +272,190 @@ pcii_wreg32(int busind, int devind, int port, u32_t value)
 		port, value);
 	if (OK != (s=sys_outl(PCII_CONFADD, PCII_UNSEL)))
 		printf("PCI: warning, sys_outl failed: %d\n",s);
+}
+
+/*===========================================================================*
+ *			PCIe ECAM (memory-mapped config)		     *
+ *===========================================================================*/
+/* Return the mapped virtual address of a config register in ECAM space, or 0
+ * if the bus is not covered by any MCFG allocation (caller falls back to the
+ * legacy port mechanism).  Only PCI segment group 0 is matched, as the rest
+ * of the driver does not track segments.
+ */
+static vir_bytes
+pcie_cfg_addr(int busnr, int dev, int func, int port)
+{
+	int i;
+
+	for (i= 0; i < nr_ecam; i++)
+	{
+		if (pci_ecam[i].pe_segment != 0)
+			continue;
+		if (busnr < pci_ecam[i].pe_start_bus ||
+			busnr > pci_ecam[i].pe_end_bus)
+			continue;
+
+		return pci_ecam[i].pe_vbase +
+			((vir_bytes)(busnr - pci_ecam[i].pe_start_bus) <<
+				20) +
+			((vir_bytes)dev << 15) +
+			((vir_bytes)func << 12) +
+			(vir_bytes)port;
+	}
+	return 0;
+}
+
+static u8_t
+pcie_rreg8(int busind, int devind, int port)
+{
+	vir_bytes a;
+
+	a= pcie_cfg_addr(pcibus[busind].pb_busnr, pcidev[devind].pd_dev,
+		pcidev[devind].pd_func, port);
+	if (a == 0)
+		return pcii_rreg8(busind, devind, port);
+	return *(volatile u8_t *)a;
+}
+
+static u16_t
+pcie_rreg16(int busind, int devind, int port)
+{
+	vir_bytes a;
+
+	a= pcie_cfg_addr(pcibus[busind].pb_busnr, pcidev[devind].pd_dev,
+		pcidev[devind].pd_func, port);
+	if (a == 0)
+		return pcii_rreg16(busind, devind, port);
+	return *(volatile u16_t *)a;
+}
+
+static u32_t
+pcie_rreg32(int busind, int devind, int port)
+{
+	vir_bytes a;
+
+	a= pcie_cfg_addr(pcibus[busind].pb_busnr, pcidev[devind].pd_dev,
+		pcidev[devind].pd_func, port);
+	if (a == 0)
+		return pcii_rreg32(busind, devind, port);
+	return *(volatile u32_t *)a;
+}
+
+static void
+pcie_wreg8(int busind, int devind, int port, u8_t value)
+{
+	vir_bytes a;
+
+	a= pcie_cfg_addr(pcibus[busind].pb_busnr, pcidev[devind].pd_dev,
+		pcidev[devind].pd_func, port);
+	if (a == 0)
+	{
+		pcii_wreg8(busind, devind, port, value);
+		return;
+	}
+	*(volatile u8_t *)a= value;
+}
+
+static void
+pcie_wreg16(int busind, int devind, int port, u16_t value)
+{
+	vir_bytes a;
+
+	a= pcie_cfg_addr(pcibus[busind].pb_busnr, pcidev[devind].pd_dev,
+		pcidev[devind].pd_func, port);
+	if (a == 0)
+	{
+		pcii_wreg16(busind, devind, port, value);
+		return;
+	}
+	*(volatile u16_t *)a= value;
+}
+
+static void
+pcie_wreg32(int busind, int devind, int port, u32_t value)
+{
+	vir_bytes a;
+
+	a= pcie_cfg_addr(pcibus[busind].pb_busnr, pcidev[devind].pd_dev,
+		pcidev[devind].pd_func, port);
+	if (a == 0)
+	{
+		pcii_wreg32(busind, devind, port, value);
+		return;
+	}
+	*(volatile u32_t *)a= value;
+}
+
+/* Does the given bus number have memory-mapped config space? */
+static int
+bus_is_ecam(int busnr)
+{
+	return pcie_cfg_addr(busnr, 0, 0, 0) != 0;
+}
+
+/* Query the ACPI MCFG table and map every ECAM allocation into our address
+ * space, so later config accesses on those buses can reach the extended
+ * (0x100-0xFFF) config space.  Absence of an MCFG table is not an error:
+ * the driver simply keeps using the legacy 0xCF8/0xCFC port mechanism.
+ */
+static void
+init_pci_ecam(void)
+{
+	u64_t address;
+	u32_t segment, start_bus, end_bus;
+	int n, i, r;
+	size_t len;
+	void *vaddr;
+	struct minix_mem_range mr;
+
+	if (!machine.apic_enabled)
+		return;		/* no ACPI, hence no MCFG */
+
+	n= acpi_get_mcfg(0, &address, &segment, &start_bus, &end_bus);
+	if (n <= 0)
+		return;
+
+	for (i= 0; i < n && nr_ecam < NR_ECAM; i++)
+	{
+		if (i != 0 && acpi_get_mcfg(i, &address, &segment,
+			&start_bus, &end_bus) <= 0)
+			break;
+
+		len= (size_t)(end_bus - start_bus + 1) * PCI_ECAM_BUS_SIZE;
+
+		/* Allow ourselves to map this physical range, then map it. */
+		mr.mr_base= address;
+		mr.mr_limit= address + len - 1;
+		r= sys_privctl(SELF, SYS_PRIV_ADD_MEM, &mr);
+		if (r != OK)
+		{
+			printf("PCI: ECAM: SYS_PRIV_ADD_MEM failed: %d\n", r);
+			continue;
+		}
+
+		vaddr= vm_map_phys(SELF, (void *)(phys_bytes)address, len);
+		if (vaddr == MAP_FAILED || vaddr == NULL)
+		{
+			printf("PCI: ECAM: cannot map seg %u bus %u-%u at "
+				"0x%llx\n", segment, start_bus, end_bus,
+				(unsigned long long)address);
+			continue;
+		}
+
+		pci_ecam[nr_ecam].pe_vbase= (vir_bytes)vaddr;
+		pci_ecam[nr_ecam].pe_segment= segment;
+		pci_ecam[nr_ecam].pe_start_bus= start_bus;
+		pci_ecam[nr_ecam].pe_end_bus= end_bus;
+		nr_ecam++;
+
+		if (debug)
+		{
+			printf("PCI: ECAM seg %u bus %u-%u phys 0x%llx -> "
+				"0x%lx\n", segment, start_bus, end_bus,
+				(unsigned long long)address,
+				(unsigned long)vaddr);
+		}
+	}
 }
 
 /*===========================================================================*
@@ -1963,12 +2165,29 @@ pci_intel_init(void)
 	pcibus[busind].pb_isabridge_type= 0;
 	pcibus[busind].pb_devind= -1;
 	pcibus[busind].pb_busnr= 0;
-	pcibus[busind].pb_rreg8= pcii_rreg8;
-	pcibus[busind].pb_rreg16= pcii_rreg16;
-	pcibus[busind].pb_rreg32= pcii_rreg32;
-	pcibus[busind].pb_wreg8= pcii_wreg8;
-	pcibus[busind].pb_wreg16= pcii_wreg16;
-	pcibus[busind].pb_wreg32= pcii_wreg32;
+	if (bus_is_ecam(0))
+	{
+		/* Memory-mapped config space: reaches the extended
+		 * (0x100-0xFFF) registers.  Child buses inherit these
+		 * pointers; pcie_cfg_addr() recomputes per bus number, so
+		 * the copy in do_pcibridge() stays correct.
+		 */
+		pcibus[busind].pb_rreg8= pcie_rreg8;
+		pcibus[busind].pb_rreg16= pcie_rreg16;
+		pcibus[busind].pb_rreg32= pcie_rreg32;
+		pcibus[busind].pb_wreg8= pcie_wreg8;
+		pcibus[busind].pb_wreg16= pcie_wreg16;
+		pcibus[busind].pb_wreg32= pcie_wreg32;
+	}
+	else
+	{
+		pcibus[busind].pb_rreg8= pcii_rreg8;
+		pcibus[busind].pb_rreg16= pcii_rreg16;
+		pcibus[busind].pb_rreg32= pcii_rreg32;
+		pcibus[busind].pb_wreg8= pcii_wreg8;
+		pcibus[busind].pb_wreg16= pcii_wreg16;
+		pcibus[busind].pb_wreg32= pcii_wreg32;
+	}
 	pcibus[busind].pb_rsts= pcii_rsts;
 	pcibus[busind].pb_wsts= pcii_wsts;
 
@@ -2117,6 +2336,12 @@ sef_cb_init(int type, sef_init_info_t *info)
 			acpi_init() != OK) {
 		panic("PCI: Cannot use APIC mode without ACPI!\n");
 	}
+
+	/* Map any PCIe ECAM (memory-mapped config) regions described by the
+	 * ACPI MCFG table before scanning, so extended config space is
+	 * available while probing devices.
+	 */
+	init_pci_ecam();
 
 	/* Only Intel (compatible) PCI controllers are supported at the
 	 * moment.
@@ -2507,6 +2732,17 @@ _pci_get_bar(int devind, int port, u32_t *base, u32_t *size,
 	return OK;
 }
 
+/* Size of the accessible config space for a device: the full 4 KiB extended
+ * window on buses reachable through ECAM, otherwise the 256-byte legacy one.
+ */
+static int
+pci_cfg_size(int devind)
+{
+	if (devind < 0 || devind >= nr_pcidev)
+		return 256;
+	return bus_is_ecam(pcidev[devind].pd_busnr) ? PCI_ECAM_SIZE : 256;
+}
+
 /*===========================================================================*
  *				_pci_attr_r8				     *
  *===========================================================================*/
@@ -2515,7 +2751,7 @@ _pci_attr_r8(int devind, int port, u8_t *vp)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > 256-1)
+	if (port < 0 || port > pci_cfg_size(devind)-1)
 		return EINVAL;
 
 	*vp= __pci_attr_r8(devind, port);
@@ -2530,7 +2766,7 @@ _pci_attr_r16(int devind, int port, u16_t *vp)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > 256-2)
+	if (port < 0 || port > pci_cfg_size(devind)-2)
 		return EINVAL;
 
 	*vp= __pci_attr_r16(devind, port);
@@ -2545,7 +2781,7 @@ _pci_attr_r32(int devind, int port, u32_t *vp)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > 256-4)
+	if (port < 0 || port > pci_cfg_size(devind)-4)
 		return EINVAL;
 
 	*vp= __pci_attr_r32(devind, port);
@@ -2560,7 +2796,7 @@ _pci_attr_w8(int devind, int port, u8_t value)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > 256-1)
+	if (port < 0 || port > pci_cfg_size(devind)-1)
 		return EINVAL;
 
 	__pci_attr_w8(devind, port, value);
@@ -2575,7 +2811,7 @@ _pci_attr_w16(int devind, int port, u16_t value)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > 256-2)
+	if (port < 0 || port > pci_cfg_size(devind)-2)
 		return EINVAL;
 
 	__pci_attr_w16(devind, port, value);
@@ -2590,7 +2826,7 @@ _pci_attr_w32(int devind, int port, u32_t value)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > 256-4)
+	if (port < 0 || port > pci_cfg_size(devind)-4)
 		return EINVAL;
 
 	__pci_attr_w32(devind, port, value);
