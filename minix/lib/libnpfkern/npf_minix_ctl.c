@@ -46,6 +46,8 @@ npf_minix_ctl(npf_t *npf, unsigned long op, const void *req, size_t reqlen,
 	switch (op) {
 	case IOC_NPF_STATS:
 		/* No request; the response is the raw statistics array. */
+		if (reqlen != 0)
+			return EINVAL;
 		if ((resp = malloc(NPF_STATS_SIZE)) == NULL)
 			return ENOMEM;
 		npfk_stats(npf, resp);
@@ -70,6 +72,20 @@ npf_minix_ctl(npf_t *npf, unsigned long op, const void *req, size_t reqlen,
 	/* Every request is an nvlist, with at least the NPF version. */
 	if ((reqnv = nvlist_unpack(req, reqlen, 0)) == NULL)
 		return EINVAL;
+
+	/*
+	 * NAT is not supported yet: NPF rewrites packets in place, and lwIP
+	 * may keep and resend the same TCP segment buffers.
+	 */
+	if (op == IOC_NPF_LOAD && nvlist_exists_nvlist_array(reqnv, "nat")) {
+		size_t nitems;
+
+		(void)nvlist_get_nvlist_array(reqnv, "nat", &nitems);
+		if (nitems > 0) {
+			nvlist_destroy(reqnv);
+			return EOPNOTSUPP;
+		}
+	}
 
 	if ((respnv = nvlist_create(0)) == NULL) {
 		nvlist_destroy(reqnv);

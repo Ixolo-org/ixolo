@@ -14,7 +14,10 @@
  */
 
 #include <sys/types.h>
+#include <sys/ioctl.h>
 #include <sys/time.h>
+#include <arpa/inet.h>
+#include <fcntl.h>
 #include <minix/sysutil.h>
 #include <errno.h>
 #include <pthread.h>
@@ -232,6 +235,38 @@ __clock_gettime50(clockid_t clock_id, struct timespec *ts)
 
 FILE __sF[3];
 
+/*
+ * Format with vsnprintf() and write the result to the log with kputc().  Do
+ * not call vprintf(): libminc's is libsa's, which returns void, unlike the
+ * <stdio.h> declaration.  Flush the output with kputc(0), as libsys buffers
+ * it until then.
+ */
+static int
+npf_minix_vlog(const char *fmt, va_list ap)
+{
+	char sbuf[256], *buf = sbuf;
+	va_list aq;
+	int len, i;
+
+	va_copy(aq, ap);
+	len = vsnprintf(sbuf, sizeof(sbuf), fmt, aq);
+	va_end(aq);
+	if (len < 0)
+		return len;
+	if ((size_t)len >= sizeof(sbuf)) {
+		if ((buf = malloc((size_t)len + 1)) != NULL)
+			(void)vsnprintf(buf, (size_t)len + 1, fmt, ap);
+		else
+			buf = sbuf;	/* print it truncated */
+	}
+	for (i = 0; buf[i] != '\0'; i++)
+		kputc(buf[i]);
+	kputc(0);
+	if (buf != sbuf)
+		free(buf);
+	return len;
+}
+
 int
 fprintf(FILE *fp __unused, const char *fmt, ...)
 {
@@ -239,7 +274,7 @@ fprintf(FILE *fp __unused, const char *fmt, ...)
 	int r;
 
 	va_start(ap, fmt);
-	r = vprintf(fmt, ap);
+	r = npf_minix_vlog(fmt, ap);
 	va_end(ap);
 	return r;
 }
@@ -251,11 +286,10 @@ dprintf(int fd __unused, const char *fmt, ...)
 	int r;
 
 	va_start(ap, fmt);
-	r = vprintf(fmt, ap);
+	r = npf_minix_vlog(fmt, ap);
 	va_end(ap);
 	return r;
 }
-
 
 int
 fputc(int c, FILE *fp __unused)
@@ -267,6 +301,7 @@ fputc(int c, FILE *fp __unused)
 int
 fflush(FILE *fp __unused)
 {
+	kputc(0);
 	return 0;
 }
 

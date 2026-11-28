@@ -54,6 +54,18 @@ CPPFLAGS+=	-Dbpf_filter=npf_bpf_filter_impl \
 		-Dbpf_filter_ext=npf_bpf_filter_ext \
 		-Dbpf_validate=npf_bpf_validate_impl \
 		-Dbpf_validate_ext=npf_bpf_validate_ext
+# Upstream code builds with few warnings, but never let these through: on
+# amd64 they hide pointer truncation.
+CWARNFLAGS+=	-Werror=implicit-function-declaration -Werror=int-conversion \
+		-Werror=incompatible-pointer-types
+# Upstream takes the addresses of fields of packed protocol headers; that
+# is harmless on x86.
+COPTS.npf_inet.c+=	-Wno-address-of-packed-member
+# The MINIX-written files get the full set.
+.for f in npf_minix_ctl.c npf_minix_libc.c
+COPTS.${f}+=	-Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
+		-Wmissing-prototypes -Werror
+.endfor
 CSTD=		gnu11
 WARNS?=		0
 NOMAN=		yes
