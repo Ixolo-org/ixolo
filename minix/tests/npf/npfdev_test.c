@@ -299,6 +299,21 @@ expect_more(const uint64_t *before, const uint64_t *after, int stat,
 		    (unsigned long long)after[stat]);
 }
 
+/*
+ * NPF never counts the last two statistics: they must read as zero, not as
+ * whatever lies past the end of a per-CPU statistics buffer.  NPF sets up
+ * that buffer when it first filters a packet, so only a check made after
+ * filtering reads it.
+ */
+static void
+expect_unused_zero(const uint64_t *st, const char *when)
+{
+
+	if (st[NPF_STAT_NBUF_NONCONTIG] != 0 ||
+	    st[NPF_STAT_NBUF_CONTIG_FAIL] != 0)
+		errx(1, "unused statistics are not zero %s", when);
+}
+
 #define	PORT_OK		40001	/* passed by its port */
 #define	PORT_DEEP	40002	/* passed by a payload byte, see below */
 #define	PORT_OTHER	40003	/* blocked */
@@ -463,13 +478,7 @@ main(void)
 	if (npf_saved_active())
 		errx(1, "NPF active at the start");
 	npf_stats(s0);
-	/*
-	 * NPF never counts these two, the last ones: they must read as zero,
-	 * not as whatever lies past the end of the statistics buffer.
-	 */
-	if (s0[NPF_STAT_NBUF_NONCONTIG] != 0 ||
-	    s0[NPF_STAT_NBUF_CONTIG_FAIL] != 0)
-		errx(1, "unused statistics are not zero");
+	expect_unused_zero(s0, "at the start");
 	expect_udp(AF_INET, 100, 0, "off");
 	expect_udp(AF_INET6, 100, 0, "off");
 	npf_stats(s1);
@@ -555,6 +564,7 @@ main(void)
 	expect_more(s0, s1, NPF_STAT_REASSEMBLY, "reassembly");
 	if (s1[NPF_STAT_REASSFAIL] != s0[NPF_STAT_REASSFAIL])
 		errx(1, "reassembly failures");
+	expect_unused_zero(s1, "after filtering");
 	(void)lo0_mtu(saved_mtu);
 
 	/* Off again. */
