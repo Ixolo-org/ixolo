@@ -304,6 +304,9 @@ expect_more(const uint64_t *before, const uint64_t *after, int stat,
 #define	PORT_OTHER	40003	/* blocked */
 #define	DEEP_OFF	700	/* packet offset: past the first 512-byte pbuf */
 #define	DEEP_LEN	2000	/* datagram size for the deep-byte test */
+#define	PORT_FRAG	40004	/* passed by a byte of a reassembled packet */
+#define	FRAG_OFF	3000	/* packet offset: in the third 1500-byte fragment */
+#define	FRAG_LEN	6000	/* datagram size for the reassembly test */
 
 /* The payload byte at packet offset DEEP_OFF, as udp_loop_port() fills it. */
 static unsigned char
@@ -312,6 +315,15 @@ deep_byte(int iphlen)
 	size_t i = DEEP_OFF - iphlen - 8;	/* minus IP and UDP headers */
 
 	return (unsigned char)(i * 7 + DEEP_LEN);
+}
+
+/* The same for the IPv4 datagram of the reassembly test. */
+static unsigned char
+frag_byte(void)
+{
+	size_t i = FRAG_OFF - 20 - 8;
+
+	return (unsigned char)(i * 7 + FRAG_LEN);
 }
 
 static void
@@ -336,7 +348,12 @@ add_rule(nvlist_t *req, uint32_t attr, const struct bpf_insn *code,
  * - pass UDP to PORT_OK (the port is in the first pbuf);
  * - pass UDP to PORT_DEEP if the byte at packet offset DEEP_OFF is what
  *   udp_loop_port() puts there: that byte is beyond the first pbuf of a
- *   DEEP_LEN-byte datagram, so the BPF load has to walk the pbuf chain.
+ *   DEEP_LEN-byte datagram, so the BPF load has to walk the pbuf chain;
+ * - pass UDP to PORT_FRAG if the byte at packet offset FRAG_OFF of an IPv4
+ *   FRAG_LEN-byte datagram is right.  Fragmented on lo0 and reassembled,
+ *   the datagram is a chain of the fragments' pbufs, each with its IP
+ *   header hidden in front: unlike freshly allocated pbufs, these are not
+ *   back to back in memory, so reading past the first one gets it wrong.
  */
 static void
 load_bpf_rules(void)
@@ -366,6 +383,17 @@ load_bpf_rules(void)
 		BPF_STMT(BPF_RET | BPF_K, 1),
 		BPF_STMT(BPF_RET | BPF_K, 0),
 	};
+	const struct bpf_insn port_frag[] = {
+		BPF_STMT(BPF_LD | BPF_MEM, BPF_MW_L4PROTO),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, IPPROTO_UDP, 0, 6),
+		BPF_STMT(BPF_LDX | BPF_MEM, BPF_MW_L4OFF),
+		BPF_STMT(BPF_LD | BPF_H | BPF_IND, 2),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PORT_FRAG, 0, 3),
+		BPF_STMT(BPF_LD | BPF_B | BPF_ABS, FRAG_OFF),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, frag_byte(), 0, 1),
+		BPF_STMT(BPF_RET | BPF_K, 1),
+		BPF_STMT(BPF_RET | BPF_K, 0),
+	};
 	nvlist_t *req, *resp;
 	int error;
 
@@ -374,6 +402,7 @@ load_bpf_rules(void)
 	add_rule(req, 0, NULL, 0);
 	add_rule(req, NPF_RULE_PASS, port_ok, __arraycount(port_ok));
 	add_rule(req, NPF_RULE_PASS, port_deep, __arraycount(port_deep));
+	add_rule(req, NPF_RULE_PASS, port_frag, __arraycount(port_frag));
 	if ((error = npf_op(IOC_NPF_LOAD, req, &resp, NULL, 0)) != 0)
 		errc(1, error, "load of the BPF rules");
 	nvlist_destroy(req);
@@ -497,9 +526,17 @@ main(void)
 		expect_udp_port(family, 100, PORT_DEEP, -1, EHOSTUNREACH,
 		    "BPF deep byte");
 	}
+	saved_mtu = lo0_mtu(-1);
+	(void)lo0_mtu(1500);
+	expect_udp_port(AF_INET, FRAG_LEN, PORT_FRAG, -1, 0,
+	    "BPF reassembled byte");
+	expect_udp_port(AF_INET, FRAG_LEN, PORT_FRAG, FRAG_OFF - 20 - 8,
+	    EHOSTUNREACH, "BPF reassembled byte");
+	(void)lo0_mtu(saved_mtu);
 	npf_stats(s1);
 	expect_more(s0, s1, NPF_STAT_PASS_RULESET, "pass-ruleset");
 	expect_more(s0, s1, NPF_STAT_BLOCK_RULESET, "block-ruleset");
+	expect_more(s0, s1, NPF_STAT_REASSEMBLY, "reassembly (BPF rules)");
 	if ((error = npf_load(true, NPF_VERSION, NULL)) != 0)
 		errc(1, error, "flush");
 
