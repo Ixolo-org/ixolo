@@ -4,7 +4,9 @@
  * blocks everything; a flush passes everything again), the configuration
  * save operation, statistics, errors, and that packets keep flowing through
  * the filter, including IPv4 and IPv6 datagrams fragmented on lo0, which NPF
- * reassembles (IPv4) or passes fragment by fragment (IPv6).
+ * reassembles (IPv4) or passes fragment by fragment (IPv6), and raw BPF rules
+ * that look at the ports and at a byte beyond the first pbuf of a datagram;
+ * also that NAT rules are refused, for now.
  *
  * Whatever happens, the filter is flushed and switched off on exit, and the
  * MTU of lo0 is restored, so as not to break the tests that come after.
@@ -16,6 +18,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <net/bpf.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -31,6 +34,7 @@
 
 #include "nv.h"
 #include "dnv.h"
+#define	NPF_BPFCOP		/* for the BPF_MW_* memory words */
 #include "npf.h"
 
 static int npf_fd = -1;
@@ -184,7 +188,7 @@ cleanup(void)
  * error of sendto(2) if that failed, or ETIMEDOUT if nothing arrived.
  */
 static int
-udp_loop(int family, size_t len)
+udp_loop_port(int family, size_t len, unsigned short port, ssize_t tamper)
 {
 	struct sockaddr_storage ss;
 	struct sockaddr_in *sin = (struct sockaddr_in *)&ss;
@@ -200,17 +204,21 @@ udp_loop(int family, size_t len)
 		errx(1, "datagram too large");
 	for (i = 0; i < len; i++)
 		out[i] = (char)(i * 7 + len);
+	if (tamper >= 0)
+		out[tamper] ^= 0x5a;
 
 	memset(&ss, 0, sizeof(ss));
 	if (family == AF_INET) {
 		sin->sin_len = sizeof(*sin);
 		sin->sin_family = AF_INET;
 		sin->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		sin->sin_port = htons(port);
 		sslen = sizeof(*sin);
 	} else {
 		sin6->sin6_len = sizeof(*sin6);
 		sin6->sin6_family = AF_INET6;
 		sin6->sin6_addr = in6addr_loopback;
+		sin6->sin6_port = htons(port);
 		sslen = sizeof(*sin6);
 	}
 
@@ -240,6 +248,30 @@ udp_loop(int family, size_t len)
 	return error;
 }
 
+static int
+udp_loop(int family, size_t len)
+{
+
+	return udp_loop_port(family, len, 0, -1);
+}
+
+static void
+expect_udp_port(int family, size_t len, unsigned short port, ssize_t tamper,
+    int expected, const char *what)
+{
+	char got[64];
+	int error;
+
+	if ((error = udp_loop_port(family, len, port, tamper)) != expected) {
+		strlcpy(got, error ? strerror(error) : "delivered",
+		    sizeof(got));
+		errx(1, "%s: IPv%d UDP of %zu bytes to port %u%s: got \"%s\", "
+		    "expected \"%s\"", what, family == AF_INET ? 4 : 6, len,
+		    port, tamper >= 0 ? " (altered)" : "", got,
+		    expected ? strerror(expected) : "delivered");
+	}
+}
+
 static void
 expect_udp(int family, size_t len, int expected, const char *what)
 {
@@ -265,6 +297,88 @@ expect_more(const uint64_t *before, const uint64_t *after, int stat,
 	if (after[stat] <= before[stat])
 		errx(1, "statistic %s did not go up (%llu)", name,
 		    (unsigned long long)after[stat]);
+}
+
+#define	PORT_OK		40001	/* passed by its port */
+#define	PORT_DEEP	40002	/* passed by a payload byte, see below */
+#define	PORT_OTHER	40003	/* blocked */
+#define	DEEP_OFF	700	/* packet offset: past the first 512-byte pbuf */
+#define	DEEP_LEN	2000	/* datagram size for the deep-byte test */
+
+/* The payload byte at packet offset DEEP_OFF, as udp_loop_port() fills it. */
+static unsigned char
+deep_byte(int iphlen)
+{
+	size_t i = DEEP_OFF - iphlen - 8;	/* minus IP and UDP headers */
+
+	return (unsigned char)(i * 7 + DEEP_LEN);
+}
+
+static void
+add_rule(nvlist_t *req, uint32_t attr, const struct bpf_insn *code,
+    size_t ninsn)
+{
+	nvlist_t *rule;
+
+	rule = nvlist_create(0);
+	nvlist_add_number(rule, "attr", attr | NPF_RULE_IN | NPF_RULE_OUT);
+	if (code != NULL) {
+		nvlist_add_number(rule, "code-type", NPF_CODE_BPF);
+		nvlist_add_binary(rule, "code", code, ninsn * sizeof(*code));
+	}
+	nvlist_append_nvlist_array(req, "rules", rule);
+	nvlist_destroy(rule);
+}
+
+/*
+ * Load a ruleset with raw BPF rules, the last matching rule deciding:
+ * - block everything;
+ * - pass UDP to PORT_OK (the port is in the first pbuf);
+ * - pass UDP to PORT_DEEP if the byte at packet offset DEEP_OFF is what
+ *   udp_loop_port() puts there: that byte is beyond the first pbuf of a
+ *   DEEP_LEN-byte datagram, so the BPF load has to walk the pbuf chain.
+ */
+static void
+load_bpf_rules(void)
+{
+	const struct bpf_insn port_ok[] = {
+		BPF_STMT(BPF_LD | BPF_MEM, BPF_MW_L4PROTO),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, IPPROTO_UDP, 0, 4),
+		BPF_STMT(BPF_LDX | BPF_MEM, BPF_MW_L4OFF),
+		BPF_STMT(BPF_LD | BPF_H | BPF_IND, 2),	/* destination port */
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PORT_OK, 0, 1),
+		BPF_STMT(BPF_RET | BPF_K, 1),
+		BPF_STMT(BPF_RET | BPF_K, 0),
+	};
+	const struct bpf_insn port_deep[] = {
+		BPF_STMT(BPF_LD | BPF_MEM, BPF_MW_L4PROTO),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, IPPROTO_UDP, 0, 11),
+		BPF_STMT(BPF_LDX | BPF_MEM, BPF_MW_L4OFF),
+		BPF_STMT(BPF_LD | BPF_H | BPF_IND, 2),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PORT_DEEP, 0, 8),
+		BPF_STMT(BPF_LD | BPF_MEM, BPF_MW_IPVER),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 4, 0, 2),
+		BPF_STMT(BPF_LDX | BPF_IMM, deep_byte(20)),
+		BPF_JUMP(BPF_JMP | BPF_JA, 1, 0, 0),
+		BPF_STMT(BPF_LDX | BPF_IMM, deep_byte(40)),
+		BPF_STMT(BPF_LD | BPF_B | BPF_ABS, DEEP_OFF),
+		BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_X, 0, 0, 1),
+		BPF_STMT(BPF_RET | BPF_K, 1),
+		BPF_STMT(BPF_RET | BPF_K, 0),
+	};
+	nvlist_t *req, *resp;
+	int error;
+
+	req = nvlist_create(0);
+	nvlist_add_number(req, "version", NPF_VERSION);
+	add_rule(req, 0, NULL, 0);
+	add_rule(req, NPF_RULE_PASS, port_ok, __arraycount(port_ok));
+	add_rule(req, NPF_RULE_PASS, port_deep, __arraycount(port_deep));
+	if ((error = npf_op(IOC_NPF_LOAD, req, &resp, NULL, 0)) != 0)
+		errc(1, error, "load of the BPF rules");
+	nvlist_destroy(req);
+	if (resp != NULL)
+		nvlist_destroy(resp);
 }
 
 int
@@ -295,11 +409,38 @@ main(void)
 		errx(1, "unknown operation: expected ENOTTY");
 	if (write(npf_fd, &op, 4) != -1 || errno != EINVAL)
 		errx(1, "short request: expected EINVAL");
+	{
+		uint64_t req[2] = { IOC_NPF_STATS, 0 };
+
+		if (write(npf_fd, req, sizeof(req)) != -1 || errno != EINVAL)
+			errx(1, "statistics request with data: expected EINVAL");
+	}
+	{
+		nvlist_t *req, *nat;
+
+		req = nvlist_create(0);
+		nvlist_add_number(req, "version", NPF_VERSION);
+		nat = nvlist_create(0);
+		nvlist_append_nvlist_array(req, "nat", nat);
+		nvlist_destroy(nat);
+		if ((error = npf_op(IOC_NPF_LOAD, req, NULL, NULL, 0)) !=
+		    EOPNOTSUPP)
+			errx(1, "load with NAT: error %d, expected EOPNOTSUPP",
+			    error);
+		nvlist_destroy(req);
+	}
 
 	/* Off: no filtering, no statistics. */
 	if (npf_saved_active())
 		errx(1, "NPF active at the start");
 	npf_stats(s0);
+	/*
+	 * NPF never counts these two, the last ones: they must read as zero,
+	 * not as whatever lies past the end of the statistics buffer.
+	 */
+	if (s0[NPF_STAT_NBUF_NONCONTIG] != 0 ||
+	    s0[NPF_STAT_NBUF_CONTIG_FAIL] != 0)
+		errx(1, "unused statistics are not zero");
 	expect_udp(AF_INET, 100, 0, "off");
 	expect_udp(AF_INET6, 100, 0, "off");
 	npf_stats(s1);
@@ -331,6 +472,36 @@ main(void)
 		errc(1, error, "flush");
 	expect_udp(AF_INET, 100, 0, "flushed");
 	expect_udp(AF_INET6, 100, 0, "flushed");
+
+	/*
+	 * BPF rules, on single- and multi-pbuf datagrams (lwIP's buffers
+	 * are 512 bytes): see load_bpf_rules().
+	 */
+	load_bpf_rules();
+	npf_stats(s0);
+	for (int f = 0; f < 2; f++) {
+		int family = f ? AF_INET6 : AF_INET;
+		int iphlen = f ? 40 : 20;
+
+		expect_udp_port(family, 100, PORT_OK, -1, 0, "BPF port");
+		expect_udp_port(family, DEEP_LEN, PORT_OK, -1, 0, "BPF port");
+		expect_udp_port(family, 100, PORT_OTHER, -1, EHOSTUNREACH,
+		    "BPF port");
+		expect_udp_port(family, DEEP_LEN, PORT_OTHER, -1, EHOSTUNREACH,
+		    "BPF port");
+		expect_udp_port(family, DEEP_LEN, PORT_DEEP, -1, 0,
+		    "BPF deep byte");
+		expect_udp_port(family, DEEP_LEN, PORT_DEEP,
+		    DEEP_OFF - iphlen - 8, EHOSTUNREACH, "BPF deep byte");
+		/* Too short for the deep byte: the rule does not match. */
+		expect_udp_port(family, 100, PORT_DEEP, -1, EHOSTUNREACH,
+		    "BPF deep byte");
+	}
+	npf_stats(s1);
+	expect_more(s0, s1, NPF_STAT_PASS_RULESET, "pass-ruleset");
+	expect_more(s0, s1, NPF_STAT_BLOCK_RULESET, "block-ruleset");
+	if ((error = npf_load(true, NPF_VERSION, NULL)) != 0)
+		errc(1, error, "flush");
 
 	/*
 	 * Fragments: with a 1500-byte MTU on lo0, lwIP fragments these
