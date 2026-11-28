@@ -58,6 +58,13 @@ static const char rcsid[] =
  * Provide the kernel API.
  */
 #include "npf_stand.h"
+#if defined(__minix)
+/*
+ * MINIX-local: loads beyond the first buffer of a packet (args->buflen bytes
+ * at args->pkt) walk the pbuf chain; see npf_bpf.c.
+ */
+int	npf_minix_bpf_xload(const bpf_args_t *, uint32_t, unsigned, uint32_t *);
+#endif
 
 #define	BPF_COP_EXTMEM_RELEASE
 #include <bpfjit.h>
@@ -302,7 +309,16 @@ bpf_filter(const struct bpf_insn *pc, const u_char *p, u_int wirelen,
 			k = pc->k;
 			if (k > args->buflen ||
 			    sizeof(int32_t) > args->buflen - k) {
-#ifdef _KERNEL
+#if defined(__minix)
+			{
+				uint32_t v;
+
+				if (npf_minix_bpf_xload(args, k, 4, &v) != 0)
+					return 0;
+				A = v;
+				continue;
+			}
+#elif defined(_KERNEL)
 				int merr;
 
 				if (args->buflen != 0)
@@ -322,7 +338,16 @@ bpf_filter(const struct bpf_insn *pc, const u_char *p, u_int wirelen,
 			k = pc->k;
 			if (k > args->buflen ||
 			    sizeof(int16_t) > args->buflen - k) {
-#ifdef _KERNEL
+#if defined(__minix)
+			{
+				uint32_t v;
+
+				if (npf_minix_bpf_xload(args, k, 2, &v) != 0)
+					return 0;
+				A = v;
+				continue;
+			}
+#elif defined(_KERNEL)
 				int merr;
 
 				if (args->buflen != 0)
@@ -341,7 +366,16 @@ bpf_filter(const struct bpf_insn *pc, const u_char *p, u_int wirelen,
 		case BPF_LD|BPF_B|BPF_ABS:
 			k = pc->k;
 			if (k >= args->buflen) {
-#ifdef _KERNEL
+#if defined(__minix)
+			{
+				uint32_t v;
+
+				if (npf_minix_bpf_xload(args, k, 1, &v) != 0)
+					return 0;
+				A = v;
+				continue;
+			}
+#elif defined(_KERNEL)
 				int merr;
 
 				if (args->buflen != 0)
@@ -369,7 +403,18 @@ bpf_filter(const struct bpf_insn *pc, const u_char *p, u_int wirelen,
 			k = X + pc->k;
 			if (k < X || k >= args->buflen ||
 			    sizeof(int32_t) > args->buflen - k) {
-#ifdef _KERNEL
+#if defined(__minix)
+			{
+				uint32_t v;
+
+				if (k < X)
+					return 0;
+				if (npf_minix_bpf_xload(args, k, 4, &v) != 0)
+					return 0;
+				A = v;
+				continue;
+			}
+#elif defined(_KERNEL)
 				int merr;
 
 				if (k < X || args->buflen != 0)
@@ -389,7 +434,18 @@ bpf_filter(const struct bpf_insn *pc, const u_char *p, u_int wirelen,
 			k = X + pc->k;
 			if (k < X || k >= args->buflen ||
 			    sizeof(int16_t) > args->buflen - k) {
-#ifdef _KERNEL
+#if defined(__minix)
+			{
+				uint32_t v;
+
+				if (k < X)
+					return 0;
+				if (npf_minix_bpf_xload(args, k, 2, &v) != 0)
+					return 0;
+				A = v;
+				continue;
+			}
+#elif defined(_KERNEL)
 				int merr;
 
 				if (k < X || args->buflen != 0)
@@ -408,7 +464,18 @@ bpf_filter(const struct bpf_insn *pc, const u_char *p, u_int wirelen,
 		case BPF_LD|BPF_B|BPF_IND:
 			k = X + pc->k;
 			if (k < X || k >= args->buflen) {
-#ifdef _KERNEL
+#if defined(__minix)
+			{
+				uint32_t v;
+
+				if (k < X)
+					return 0;
+				if (npf_minix_bpf_xload(args, k, 1, &v) != 0)
+					return 0;
+				A = v;
+				continue;
+			}
+#elif defined(_KERNEL)
 				int merr;
 
 				if (k < X || args->buflen != 0)
@@ -427,7 +494,16 @@ bpf_filter(const struct bpf_insn *pc, const u_char *p, u_int wirelen,
 		case BPF_LDX|BPF_MSH|BPF_B:
 			k = pc->k;
 			if (k >= args->buflen) {
-#ifdef _KERNEL
+#if defined(__minix)
+			{
+				uint32_t v;
+
+				if (npf_minix_bpf_xload(args, k, 1, &v) != 0)
+					return 0;
+				X = (v & 0xf) << 2;
+				continue;
+			}
+#elif defined(_KERNEL)
 				int merr;
 
 				if (args->buflen != 0)

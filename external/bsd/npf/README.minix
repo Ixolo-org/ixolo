@@ -13,11 +13,21 @@ Local changes (MINIX):
   which already has struct bpf_args and friends; use it (with
   __BPF_PRIVATE) instead of redefining them.
 - dist/kern/stand/bpf_filter.c: <sys/endian.h> has be16dec()/be32dec().
+  And the seven packet loads (LD W/H/B ABS and IND, LDX MSH) read beyond
+  the first buffer through npf_minix_bpf_xload() instead of failing, which
+  would make a rule silently not match a multi-buffer packet.
+- dist/kern/npf_bpf.c: BPF gets the length of the first pbuf of the chain
+  as its buffer length (it got the whole packet's, so loads read past the
+  end of that pbuf: lwIP's buffers are 512 bytes); npf_minix_bpf_xload()
+  walks the pbuf chain for the loads beyond it, byte by byte.
 - dist/kern/stand/npf_stand.h: ip_reass_packet() calls the host's
   npf_minix_ip_reass_packet() instead of failing with ENOTSUP.  The
   standalone stub made NPF drop every IPv4 fragment, because its
   "ip4.reassembly" parameter is on by default.  The LWIP service
   reassembles with lwIP's own code.
+  Also an upstream bug: percpu_tls_t's buf[] (the statistics counters) is
+  aligned for them, and npfkern_percpu_alloc() allocates room for the
+  header too; it allocated only the counters' size, so they overran.
 
 How it fits together:
 - minix/lib/libnpfkern builds dist/kern (as upstream's src/kern/Makefile
@@ -45,8 +55,10 @@ Behaviour:
 - A blocked outgoing packet fails the send with EHOSTUNREACH.
 - Outgoing packets that are IPv4 fragments already (raw IP_HDRINCL sockets)
   are dropped while "ip4.reassembly" is on.
-- NAT (PR 4) is not supported yet: NPF rewrites packets in place, and
-  lwIP keeps TCP segments it may retransmit.
+- NAT is not supported yet: a configuration with NAT rules is refused
+  (EOPNOTSUPP).  NPF rewrites packets in place, and lwIP keeps TCP segments
+  it may retransmit.
+- Only root may open /dev/npf or use its ioctls.
 
 Tested by minix/tests/npf (testnpf.sh).
 

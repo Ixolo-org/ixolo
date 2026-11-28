@@ -59,6 +59,45 @@ npf_bpf_sysfini(void)
 	bpf_destroy(npf_bpfctx);
 }
 
+#if defined(_NPF_STANDALONE) && defined(__minix)
+/*
+ * MINIX-local: load 'width' (1, 2 or 4) bytes at offset 'k' of the packet,
+ * in network byte order, for stand/bpf_filter.c when they are not all in the
+ * first buffer.  Walk the mbuf (pbuf) chain; a load may straddle buffers.
+ * Return 0 on success, or nonzero if the packet is too short.
+ */
+int
+npf_minix_bpf_xload(const bpf_args_t *args, uint32_t k, unsigned width,
+    uint32_t *valp)
+{
+	const npf_cache_t *npc = args->arg;
+	const npf_mbufops_t *mops;
+	struct mbuf *m;
+	size_t off;
+	uint32_t val;
+	unsigned i;
+
+	if (npc == NULL || k >= args->wirelen || width > args->wirelen - k)
+		return EINVAL;
+
+	mops = npc->npc_nbuf->nb_mops;
+	m = npc->npc_nbuf->nb_mbuf0;
+	off = k;
+	val = 0;
+	for (i = 0; i < width; i++) {
+		while (m != NULL && off >= mops->getlen(m)) {
+			off -= mops->getlen(m);
+			m = mops->getnext(m);
+		}
+		if (m == NULL)
+			return EINVAL;
+		val = (val << 8) | ((const uint8_t *)mops->getdata(m))[off++];
+	}
+	*valp = val;
+	return 0;
+}
+#endif
+
 void
 npf_bpf_prepare(npf_cache_t *npc, bpf_args_t *args, uint32_t *M)
 {
@@ -67,7 +106,16 @@ npf_bpf_prepare(npf_cache_t *npc, bpf_args_t *args, uint32_t *M)
 	const size_t pktlen = m_length(mbuf);
 
 	/* Prepare the arguments for the BPF programs. */
-#ifdef _NPF_STANDALONE
+#if defined(_NPF_STANDALONE) && defined(__minix)
+	/*
+	 * MINIX-local: the packet is a chain of lwIP pbufs, of which only the
+	 * first is at args->pkt.  Give BPF the length of that buffer only;
+	 * stand/bpf_filter.c reads beyond it through npf_minix_bpf_xload().
+	 */
+	args->pkt = (const uint8_t *)nbuf->nb_mops->getdata(mbuf);
+	args->buflen = nbuf->nb_mops->getlen(mbuf);
+	args->wirelen = pktlen;
+#elif defined(_NPF_STANDALONE)
 	args->pkt = (const uint8_t *)nbuf_dataptr(nbuf);
 	args->wirelen = args->buflen = pktlen;
 #else

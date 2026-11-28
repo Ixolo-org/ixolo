@@ -250,10 +250,16 @@ strlcpy(char *dst, const char *src, size_t len)
  * Per-CPU wrappers implemented using TLS.
  */
 
+/*
+ * MINIX-local fix: buf[] is aligned for the uint64_t counters kept in it
+ * (it was at offset 17 on LP64), and npfkern_percpu_alloc() allocates room
+ * for this header as well as the caller's 'size' bytes (it allocated only
+ * 'size', so the counters ran past the end of the allocation).
+ */
 typedef struct percpu_tls {
 	LIST_ENTRY(percpu_tls)	entry;
 	bool			setup;
-	unsigned char		buf[];
+	unsigned char		buf[] __aligned(sizeof(max_align_t));
 } percpu_tls_t;
 
 typedef struct {
@@ -270,7 +276,7 @@ npfkern_percpu_alloc(size_t size)
 {
 	percpu_t *pc = zalloc(sizeof(percpu_t));
 	pthread_mutex_init(&pc->lock, NULL);
-	pc->key = tls_create(size);
+	pc->key = tls_create(offsetof(percpu_tls_t, buf) + size);
 	return pc;
 }
 
