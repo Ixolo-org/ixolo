@@ -44,6 +44,7 @@ SUBDIR+=	../minix/lib/libasyn \
 		../minix/lib/libminc \
 		../minix/lib/libminixfs \
 		../minix/lib/libnetdriver \
+		../minix/lib/libnpfkern \
 		../minix/lib/libsffs \
 		../minix/lib/libsockdriver \
 		../minix/lib/libsockevent \
