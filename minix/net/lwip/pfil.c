@@ -45,6 +45,7 @@ static int pfil_dir;		/* direction of the packet in NPF */
 static int pfil_reassembled;	/* did NPF reassemble the packet? */
 static int pfil_reinject;	/* is lwIP processing a reassembled packet? */
 static minix_timer_t pfil_timer;	/* NPF garbage collection timer */
+static int pfil_timer_set;	/* is the G/C timer running? */
 
 #define PFIL_PBUF(m)	((struct pbuf *)(void *)(m))
 #define PFIL_CPBUF(m)	((const struct pbuf *)(const void *)(m))
@@ -105,9 +106,11 @@ pfil_m_getchainlen(const struct mbuf * m)
 /*
  * Make sure that the first 'len' bytes of the packet are contiguous in memory.
  * lwIP pbufs cannot be rearranged in place, so if the first pbuf is too short,
- * replace the whole chain with a contiguous copy.  The headers that NPF looks
- * at practically always fit in the first pbuf, so this should be rare.  NPF
- * requires that *mp remain valid on failure.
+ * replace the chain with a copy whose first pbuf is as large as possible.  We
+ * cannot allocate a single buffer of more than MEMPOOL_BUFSIZE bytes (see
+ * mempool.c), so that is the most we can make contiguous.  The headers that
+ * NPF looks at practically always fit in the first pbuf, so this should be
+ * rare.  NPF requires that *mp remain valid on failure.
  */
 static bool
 pfil_m_ensure_contig(struct mbuf ** mp, size_t len)
@@ -118,11 +121,18 @@ pfil_m_ensure_contig(struct mbuf ** mp, size_t len)
 
 	if (len <= p->len)
 		return true;
-	if (len > p->tot_len)
+	if (len > p->tot_len || len > MEMPOOL_BUFSIZE)
 		return false;
 
-	if ((q = pbuf_clone(PBUF_RAW, PBUF_RAM, p)) == NULL)
+	/* The first pbuf of the copy has MIN(tot_len, MEMPOOL_BUFSIZE) bytes. */
+	if ((q = pchain_alloc(PBUF_RAW, p->tot_len)) == NULL)
 		return false;
+
+	if (pbuf_copy(q, p) != ERR_OK) {
+		pbuf_free(q);
+
+		return false;
+	}
 
 	pbuf_free(p);
 	*mp = PFIL_MBUF(q);
@@ -266,14 +276,24 @@ npf_active_p(void)
  * gets a reference of its own, which it frees if it drops the packet.  Return
  * NULL if NPF dropped (or kept) the packet, or the packet to continue with,
  * holding NPF's reference: this is 'p' itself, or a replacement for it if NPF
- * made a contiguous copy or reassembled the packet.
+ * made a copy or reassembled the packet.  If 'reassembledp' is not NULL, set
+ * it to whether NPF reassembled the packet from fragments.
  */
 static struct pbuf *
-pfil_run(struct pbuf * p, struct netif * netif, int dir)
+pfil_run(struct pbuf * p, struct netif * netif, int dir, int * reassembledp)
 {
 	struct mbuf *m;
+	int odir, oreassembled;
 
 	pbuf_ref(p);
+
+	/*
+	 * NPF may cause another packet to be sent before it returns: lwIP's
+	 * reassembly code may send an ICMP time-exceeded message for a timed
+	 * out fragment queue.  Keep the state of this packet across that.
+	 */
+	odir = pfil_dir;
+	oreassembled = pfil_reassembled;
 
 	m = PFIL_MBUF(p);
 	pfil_dir = dir;
@@ -281,6 +301,12 @@ pfil_run(struct pbuf * p, struct netif * netif, int dir)
 
 	(void)npfk_packet_handler(pfil_npf, &m,
 	    (struct ifnet *)netif_get_ifdev(netif), dir);
+
+	if (reassembledp != NULL)
+		*reassembledp = pfil_reassembled;
+
+	pfil_dir = odir;
+	pfil_reassembled = oreassembled;
 
 	return PFIL_PBUF(m);
 }
@@ -311,8 +337,9 @@ static int
 pfil_input(struct pbuf * p, struct netif * inp)
 {
 	struct pbuf *q;
+	int reassembled;
 
-	if ((q = pfil_run(p, inp, PFIL_IN)) == p) {
+	if ((q = pfil_run(p, inp, PFIL_IN, &reassembled)) == p) {
 		/* Pass, as is.  Drop NPF's reference. */
 		pbuf_free(p);
 
@@ -327,7 +354,7 @@ pfil_input(struct pbuf * p, struct netif * inp)
 	}
 
 	/* Pass, but NPF made a contiguous copy of the packet. */
-	if (!pfil_reassembled) {
+	if (!reassembled) {
 		if (pfil_copyback(p, q))
 			return 0;
 
@@ -362,7 +389,7 @@ pfil_output(struct pbuf * p, struct netif * netif)
 {
 	struct pbuf *q;
 
-	if ((q = pfil_run(p, netif, PFIL_OUT)) == p) {
+	if ((q = pfil_run(p, netif, PFIL_OUT, NULL)) == p) {
 		pbuf_free(p);
 
 		return ERR_OK;
@@ -483,7 +510,11 @@ pfil_gc(int arg __unused)
 
 	npfk_gc(pfil_npf);
 
-	set_timer(&pfil_timer, PFIL_GC_INTERVAL * sys_hz(), pfil_gc, 0);
+	/* Stop collecting while filtering is off: nothing gets added then. */
+	if (pfil_active)
+		set_timer(&pfil_timer, PFIL_GC_INTERVAL * sys_hz(), pfil_gc, 0);
+	else
+		pfil_timer_set = FALSE;
 }
 
 /*
@@ -514,6 +545,15 @@ pfil_set_active(int active)
 {
 
 	pfil_active = active;
+
+	/*
+	 * Start garbage collection once filtering is on, rather than at boot,
+	 * so that a system that does not use NPF does not wake up for it.
+	 */
+	if (pfil_active && !pfil_timer_set) {
+		set_timer(&pfil_timer, PFIL_GC_INTERVAL * sys_hz(), pfil_gc, 0);
+		pfil_timer_set = TRUE;
+	}
 }
 
 /*
@@ -536,10 +576,11 @@ pfil_init(void)
 
 	/*
 	 * NPF uses random() to randomize NAT ports and IP IDs.  Seed it from
-	 * lwIP's random source; see the lwip_hook_rand() comment on why that
-	 * one is good enough for now.
+	 * lwIP's random source, mixed with the clock; see the lwip_hook_rand()
+	 * comment on why that is good enough for now.  (NAT, which needs better,
+	 * is not supported yet.)
 	 */
-	srandom((unsigned int)lrand48());
+	srandom((unsigned int)(lrand48() ^ getticks()));
 
 	if (npfk_sysinit(0 /*nworkers*/) != 0)
 		panic("unable to initialize NPF");
@@ -561,5 +602,5 @@ pfil_init(void)
 	pfil_reinject = FALSE;
 
 	init_timer(&pfil_timer);
-	set_timer(&pfil_timer, PFIL_GC_INTERVAL * sys_hz(), pfil_gc, 0);
+	pfil_timer_set = FALSE;
 }

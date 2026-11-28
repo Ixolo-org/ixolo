@@ -77,14 +77,17 @@ npfdev_free_resp(struct npfdev * nd)
  * Open /dev/npf, returning a cloned device.
  */
 static int
-npfdev_open(devminor_t minor, int access __unused,
-	endpoint_t user_endpt __unused)
+npfdev_open(devminor_t minor, int access __unused, endpoint_t user_endpt)
 {
 	unsigned int i;
 
 	/* Disallow opening cloned devices through device nodes. */
 	if (minor != NPFDEV_MINOR)
 		return ENXIO;
+
+	/* Only root may control the packet filter, as on NetBSD. */
+	if (!util_is_root(user_endpt))
+		return EPERM;
 
 	for (i = 0; i < NR_NPFDEV; i++) {
 		if (!npfdev_array[i].nd_inuse)
@@ -198,13 +201,20 @@ npfdev_write(devminor_t minor, uint64_t position __unused, endpoint_t endpt,
  */
 static int
 npfdev_ioctl(devminor_t minor, unsigned long request, endpoint_t endpt,
-	cp_grant_id_t grant, int flags __unused, endpoint_t user_endpt __unused,
+	cp_grant_id_t grant, int flags __unused, endpoint_t user_endpt,
 	cdev_id_t id __unused)
 {
 	int val, r;
 
 	if (npfdev_get_by_minor(minor) == NULL)
 		return EINVAL;
+
+	/*
+	 * Check again, in case the descriptor was passed on.  Do not require
+	 * write access: npfctl opens /dev/npf read-only to switch NPF on/off.
+	 */
+	if (!util_is_root(user_endpt))
+		return EPERM;
 
 	switch (request) {
 	case NPF_MINIX_IOC_VERSION:

@@ -222,11 +222,15 @@ init(int type __unused, sef_init_info_t * init __unused)
 	udpsock_init();
 	rawsock_init();
 
-	/* Initialize the packet filter, before any interfaces are added. */
-	pfil_init();
-
 	/* Initialize the various network interface modules. */
 	ifdev_init();
+
+	/*
+	 * Initialize the packet filter, after the interface list (NPF walks
+	 * it) and before any interfaces are added.
+	 */
+	pfil_init();
+
 	loopif_init();
 	ethif_init();
 

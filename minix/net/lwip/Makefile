@@ -39,6 +39,9 @@ DPADD+=	${LIBLWIP} ${LIBSOCKEVENT} ${LIBSOCKDRIVER} ${LIBCHARDRIVER} \
 LDADD+=	-llwip -lsockevent -lsockdriver -lchardriver -lsys -ltimers
 
 WARNS?=	5
+# Never let these through: on amd64 they hide pointer truncation.
+CWARNFLAGS+=	-Werror=implicit-function-declaration -Werror=int-conversion \
+		-Werror=incompatible-pointer-types
 
 .if defined(__MINIX)
 .if !empty(DBG:M-Og) || !empty(CFLAGS:M-Og) || \
