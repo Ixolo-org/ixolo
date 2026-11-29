@@ -39,6 +39,12 @@ if [ ! -f $TCPISN_FILE ]; then TCPISN_FILE=/dev/random; fi
 sysctl -qw net.inet.tcp.isn_secret=`dd if=$TCPISN_FILE bs=$TCPISN_LEN \
     count=1 2>/dev/null | hexdump -v -e '/1 "%02x"'` 2>/dev/null
 
+# Reload the NPF packet filter, if it is enabled in rc.conf: the new LWIP
+# instance starts with filtering off and no ruleset.  Do it now, before the
+# network scripts below configure the interfaces again, to keep the time that
+# traffic goes unfiltered short.
+run_rc_script /etc/rc.d/npf start
+
 # Let LWIP find all network drivers before performing initialization.
 sleep 1
 
