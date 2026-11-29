@@ -224,6 +224,13 @@ init(int type __unused, sef_init_info_t * init __unused)
 
 	/* Initialize the various network interface modules. */
 	ifdev_init();
+
+	/*
+	 * Initialize the packet filter, after the interface list (NPF walks
+	 * it) and before any interfaces are added.
+	 */
+	pfil_init();
+
 	loopif_init();
 	ethif_init();
 
@@ -362,7 +369,7 @@ main(void)
 
 			/* Is this a character (or block) device request? */
 			if (IS_CDEV_RQ(m.m_type) || IS_BDEV_RQ(m.m_type)) {
-				bpfdev_process(&m, ipc_status);
+				cdev_process(&m, ipc_status);
 
 				break;
 			}
