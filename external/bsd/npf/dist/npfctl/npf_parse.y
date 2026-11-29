@@ -34,7 +34,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __NetBSD__
+#if defined(__NetBSD__) || defined(__minix)	/* MINIX: <vis.h> */
 #include <vis.h>
 #endif
 
@@ -65,7 +65,7 @@ yyerror(const char *fmt, ...)
 	fprintf(stderr, "%s:%d:%d: %s", yyfilename,
 	    yylineno - (int)eol, yycolumn, msg);
 	if (!eol) {
-#ifdef __NetBSD__
+#if defined(__NetBSD__) || defined(__minix)	/* MINIX: <vis.h> */
 		size_t len = strlen(context);
 		char *dst = ecalloc(1, len * 4 + 1);
 

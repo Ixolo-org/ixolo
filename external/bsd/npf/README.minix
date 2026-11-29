@@ -2,11 +2,13 @@ NPF: the NetBSD packet filter, in its standalone form ("npfkern"), as used
 by userspace network stacks.  On MINIX it runs inside the LWIP service.
 
 Upstream:	https://github.com/rmind/npf
-Imported:	commit 99f0756; dist/ is upstream's src/kern, src/libnpf and
-		src/npfctl, with LICENSE and README.md.
+Imported:	commit 99f0756; dist/ is upstream's src/kern, src/libnpf,
+		src/npfctl and src/lib (the npfctl halves of the extensions),
+		with LICENSE and README.md.
 License:	BSD-2-Clause (dist/LICENSE).
 Depends on:	libnv (sys/external/bsd/libnv), thmap, libqsbr and liblpm
-		(external/bsd/*), all built into minix/lib/libnpfkern.
+		(external/bsd/*), all built into minix/lib/libnpfkern; libnv
+		also into minix/lib/libnpf.  npfctl uses libpcap and libutil.
 
 Local changes (MINIX):
 - dist/kern/stand/bpf.h: MINIX's <pcap/bpf.h> is NetBSD's <net/bpf.h>,
@@ -29,6 +31,20 @@ Local changes (MINIX):
   aligned for them, and npfkern_percpu_alloc() allocates room for the
   header too; it allocated only the counters' size, so they overran.
 
+- dist/kern/npf.h: npf_minix_table_t, the request that /dev/npf takes for
+  IOC_NPF_TABLE in place of npf_ioctl_table_t, which has pointers.
+- dist/libnpf/npf.c: no transfers over sockets (nvlist_send()), as on
+  NetBSD: MINIX's libnv leaves them out.
+- dist/npfctl: <sha1.h>, the ICMP type and code names and <vis.h>, as on
+  NetBSD.  The STATS and TABLE ioctls, which carry pointers, go through
+  npf_minix_ioctl() (npfctl.c, npf_cmd.c); dlopen() and dlsym() for the
+  extensions become lookups in the table of built-in ones (npf_extmod.c);
+  /dev/npf is opened for writing too, as it takes requests as writes
+  (npfctl.c).  And npfctl_print_addrmask() sets the address length of the
+  socket address that it formats: libutil's sockaddr_snprintf() passes it
+  to getnameinfo(), and printed every address as empty without it (the
+  Linux stand-in in npfctl/util.h ignores it).
+
 How it fits together:
 - minix/lib/libnpfkern builds dist/kern (as upstream's src/kern/Makefile
   does, without npf_os.c) with the libraries above and a few libc pieces
@@ -42,14 +58,34 @@ How it fits together:
   shares the BPF major).  Version and on/off switch are ioctls as on
   NetBSD.  Other operations are a write of the NetBSD ioctl number (as a
   uint64_t) followed by the packed nvlist request, and reads of the
-  response: MINIX ioctls cannot carry nvlist_ref_t's pointers.
+  response: MINIX ioctls cannot carry nvlist_ref_t's pointers.  STATS
+  and TABLE work the same way, with plain structures.
+- minix/lib/libnpf builds dist/libnpf with libnv, as a private library.
+  libnv's nvlist_xfer_ioctl() does the write and reads (see
+  sys/external/bsd/libnv/README.minix).
+- minix/usr.sbin/npfctl builds dist/npfctl as /sbin/npfctl, with the
+  normalize, ratelimit and rndblock extensions built in
+  (npf_minix_ext.c): MINIX has no /lib/npf/ext_*.so, and the LWIP
+  service's NPF has no log extension.  npf_minix_ioctl.c does the STATS
+  and TABLE requests.
+- etc/rc.d/npf starts NPF at boot when npf=YES in rc.conf, from
+  /etc/npf.conf, as on NetBSD; etc/rs.lwip starts it again when the LWIP
+  service is restarted.
 
 Behaviour:
 - As on NetBSD, filtering is off until switched on ("npfctl start").  On,
   with no ruleset loaded, everything passes; a loaded ruleset blocks what
   it does not pass ("flush" loads pass-everything again).
 - The LWIP service keeps NPF's state in memory: if the service restarts,
-  filtering is off again and the ruleset is gone.
+  filtering is off again and the ruleset is gone.  With npf=YES, rs.lwip
+  loads /etc/npf.conf again, before the interfaces are configured; tables
+  changed with "npfctl table" since then, dynamic rules and connection
+  state are lost.
+- Traffic between local addresses is filtered on the interface that has
+  the destination address, not on lo0: a packet to this host's own
+  address on em0 (say) goes in and out on em0, as far as rules go.  Only
+  traffic to 127.0.0.1 or ::1 is lo0's.  Rules "on lo0" do not see the
+  former, and rules on em0 do.
 - "return-rst"/"return-icmp" rules block without sending a reply: the
   standalone NPF cannot send packets.
 - A blocked outgoing packet fails the send with EHOSTUNREACH.

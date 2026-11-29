@@ -288,6 +288,23 @@ typedef struct npf_ioctl_table {
 	} nct_data;
 } npf_ioctl_table_t;
 
+#if defined(__minix)
+/*
+ * MINIX-local: what /dev/npf takes for IOC_NPF_TABLE, after the operation
+ * code, in place of npf_ioctl_table_t, whose pointers a MINIX device cannot
+ * follow.  For NPF_CMD_TABLE_LIST, nct_listlen is the size of the caller's
+ * buffer, and the response is the entries (npf_ioctl_ent_t), fewer than that
+ * size allows; the operation fails with ENOMEM if they do not all fit, as
+ * the ioctl does.  The other commands take nct_ent and have no response.
+ */
+typedef struct npf_minix_table {
+	int			nct_cmd;
+	char			nct_name[NPF_TABLE_MAXNAMELEN];
+	npf_ioctl_ent_t		nct_ent;
+	uint64_t		nct_listlen;
+} npf_minix_table_t;
+#endif
+
 /*
  * IOCTL operations.
  */
