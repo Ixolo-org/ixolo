@@ -138,6 +138,103 @@ err:
 	return error;
 }
 
+#elif defined(__minix)
+
+#include <stdint.h>
+#include <unistd.h>
+
+/*
+ * MINIX-local: an ioctl argument cannot point to further data on MINIX, so
+ * devices that exchange nvlists (/dev/npf) take a write of the command, as a
+ * uint64_t, followed by the packed request, if any, and perform it; reads
+ * then return the packed response, up to end-of-file.  As with the ioctl,
+ * a failed command returns -1 with errno set, and no response.
+ */
+int
+nvlist_xfer_ioctl(int fd, unsigned long cmd, const nvlist_t *nvl,
+    nvlist_t **nvlp)
+{
+	uint64_t cmd64 = cmd;
+	void *packed = NULL;
+	char *buf, *nbuf;
+	size_t len = 0, size, off;
+	ssize_t r;
+	int error;
+
+	if (nvl && (packed = nvlist_pack(nvl, &len)) == NULL) {
+		errno = ENOMEM;
+		return -1;
+	}
+	if ((buf = malloc(sizeof(cmd64) + len)) == NULL) {
+		free(packed);
+		errno = ENOMEM;
+		return -1;
+	}
+	memcpy(buf, &cmd64, sizeof(cmd64));
+	if (len > 0)
+		memcpy(buf + sizeof(cmd64), packed, len);
+	free(packed);
+
+	r = write(fd, buf, sizeof(cmd64) + len);
+	error = (r < 0) ? errno : 0;
+	if (r >= 0 && (size_t)r != sizeof(cmd64) + len)
+		error = EIO;
+	free(buf);
+	if (error) {
+		errno = error;
+		return -1;
+	}
+	if (nvlp == NULL)
+		return 0;
+
+	/* Read the response, growing the buffer as needed. */
+	size = 4096;
+	off = 0;
+	if ((buf = malloc(size)) == NULL) {
+		errno = ENOMEM;
+		return -1;
+	}
+	for (;;) {
+		if (off == size) {
+			if ((nbuf = realloc(buf, size * 2)) == NULL) {
+				free(buf);
+				errno = ENOMEM;
+				return -1;
+			}
+			buf = nbuf;
+			size *= 2;
+		}
+		if ((r = read(fd, buf + off, size - off)) < 0) {
+			error = errno;
+			free(buf);
+			errno = error;
+			return -1;
+		}
+		if (r == 0)
+			break;
+		off += (size_t)r;
+	}
+	if (off == 0 || (*nvlp = nvlist_unpack(buf, off, 0)) == NULL) {
+		free(buf);
+		errno = EIO;
+		return -1;
+	}
+	free(buf);
+	return 0;
+}
+
+int
+nvlist_send_ioctl(int fd, unsigned long cmd, const nvlist_t *nvl)
+{
+	return nvlist_xfer_ioctl(fd, cmd, nvl, NULL);
+}
+
+int
+nvlist_recv_ioctl(int fd, unsigned long cmd, nvlist_t **nvlp)
+{
+	return nvlist_xfer_ioctl(fd, cmd, NULL, nvlp);
+}
+
 #else
 
 int

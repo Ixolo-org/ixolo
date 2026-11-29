@@ -7,6 +7,10 @@ License:	BSD-2-Clause (file headers).
 Local changes (MINIX):
 - dist/nv.h: the nvlist_ref_t/nvlist_t definitions taken for NetBSD are
   taken for MINIX too (`#if defined(__NetBSD__) || defined(__minix)`).
+- dist/nv_kern_netbsd.c: nvlist_xfer_ioctl() (and so nvlist_send_ioctl()
+  and nvlist_recv_ioctl()) exchanges the nvlists with a write and reads, as
+  /dev/npf expects, instead of an ioctl whose argument points to them:
+  MINIX ioctl arguments cannot point to further data.
 
 Elsewhere libnv still tests __NetBSD__ alone.  In particular nvlist.c and
 nvpair.c leave descriptor (NV_TYPE_DESCRIPTOR*) packing and unpacking out
@@ -20,4 +24,4 @@ Tests: minix/tests/npfdeps/nvlist_*_test.c are the unmodified unit tests
 of https://github.com/rmind/nvlist (commit 551f171, 2019-04-15), built
 against these sources (as NetBSD's external/bsd/libnv/lib/srcs.mk).
 
-To update: copy NetBSD's dist/ over dist/, then re-apply the change above.
+To update: copy NetBSD's dist/ over dist/, then re-apply the changes above.
