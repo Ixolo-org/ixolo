@@ -3943,6 +3943,7 @@
 ./usr/man/man5/moduli.5                                 minix-man
 ./usr/man/man5/mtree.5                                  minix-man
 ./usr/man/man5/named.conf.5                             minix-man
+./usr/man/man5/npf.conf.5                               minix-man
 ./usr/man/man5/nsswitch.conf.5                          minix-man
 ./usr/man/man5/openssl.cnf.5                            minix-man       crypto
 ./usr/man/man5/openssl_config.5                         minix-man       crypto
@@ -4128,6 +4129,7 @@
 ./usr/man/man8/newfs_v7fs.8                             minix-man
 ./usr/man/man8/newroot.8                                minix-man       obsolete
 ./usr/man/man8/nologin.8                                minix-man
+./usr/man/man8/npfctl.8                                 minix-man
 ./usr/man/man8/nonamed.8                                minix-man       obsolete
 ./usr/man/man8/nsec3hash.8                              minix-man
 ./usr/man/man8/nslookup.8                               minix-man

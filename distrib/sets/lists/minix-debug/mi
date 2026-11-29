@@ -179,6 +179,7 @@
 ./usr/libdata/debug/sbin/newfs_msdos.debug              minix-debug     debug
 ./usr/libdata/debug/sbin/newfs_udf.debug                minix-debug     debug
 ./usr/libdata/debug/sbin/newfs_v7fs.debug               minix-debug     debug
+./usr/libdata/debug/sbin/npfctl.debug                   minix-debug     debug
 ./usr/libdata/debug/sbin/ping.debug                     minix-debug     debug
 ./usr/libdata/debug/sbin/ping6.debug                    minix-debug     use_inet6,debug
 ./usr/libdata/debug/sbin/printconfig.debug              minix-debug     debug
