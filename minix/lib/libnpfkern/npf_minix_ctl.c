@@ -7,7 +7,8 @@
  * takes the request as a write and returns the response through reads
  * instead (see minix/net/lwip/npfdev.c).  This file does the NPF side of
  * it: it unpacks the request, runs the operation as npf_os.c's ioctl
- * handler does, and packs the response.
+ * handler does, and packs the response.  IOC_NPF_STATS and IOC_NPF_TABLE,
+ * which take no nvlist, have plain structures as requests and responses.
  */
 
 #include <sys/types.h>
@@ -30,6 +31,54 @@ __CTASSERT(NPF_MINIX_IOC_SAVE == IOC_NPF_SAVE);
 __CTASSERT(NPF_MINIX_IOC_RULE == IOC_NPF_RULE);
 __CTASSERT(NPF_MINIX_IOC_CONN_LOOKUP == IOC_NPF_CONN_LOOKUP);
 __CTASSERT(NPF_MINIX_IOC_TABLE_REPLACE == IOC_NPF_TABLE_REPLACE);
+
+/*
+ * IOC_NPF_TABLE: the request is an npf_minix_table_t (see <npf.h>), which
+ * becomes the npf_ioctl_table_t that npfctl_table() takes.  For a list, the
+ * response is the entries listed.
+ */
+static int
+npf_minix_table(npf_t *npf, const void *req, size_t reqlen, void **respp,
+    size_t *resplenp)
+{
+	npf_minix_table_t mt;
+	npf_ioctl_table_t nct;
+	npf_ioctl_ent_t *ents = NULL;
+	size_t max = 0, n;
+	int error;
+
+	if (reqlen != sizeof(mt))
+		return EINVAL;
+	memcpy(&mt, req, sizeof(mt));
+	if (memchr(mt.nct_name, '\0', sizeof(mt.nct_name)) == NULL)
+		return EINVAL;
+
+	memset(&nct, 0, sizeof(nct));
+	nct.nct_cmd = mt.nct_cmd;
+	nct.nct_name = mt.nct_name;
+	if (mt.nct_cmd == NPF_CMD_TABLE_LIST) {
+		if (mt.nct_listlen > NPF_MINIX_DATA_LIMIT)
+			return E2BIG;
+		max = mt.nct_listlen / sizeof(npf_ioctl_ent_t);
+		if (max > 0 && (ents = calloc(max, sizeof(*ents))) == NULL)
+			return ENOMEM;
+		nct.nct_data.buf.buf = ents;
+		nct.nct_data.buf.len = max * sizeof(*ents);
+	} else
+		nct.nct_data.ent = mt.nct_ent;
+
+	if ((error = npfctl_table(npf, &nct)) != 0 || ents == NULL) {
+		free(ents);
+		return error;
+	}
+
+	/* No entry has a zero address length: the first one ends the list. */
+	for (n = 0; n < max && ents[n].alen != 0; n++)
+		continue;
+	*respp = ents;
+	*resplenp = n * sizeof(*ents);
+	return 0;
+}
 
 int
 npf_minix_ctl(npf_t *npf, unsigned long op, const void *req, size_t reqlen,
@@ -54,6 +103,9 @@ npf_minix_ctl(npf_t *npf, unsigned long op, const void *req, size_t reqlen,
 		*respp = resp;
 		*resplenp = NPF_STATS_SIZE;
 		return 0;
+
+	case IOC_NPF_TABLE:
+		return npf_minix_table(npf, req, reqlen, respp, resplenp);
 
 	case IOC_NPF_LOAD:
 	case IOC_NPF_SAVE:
