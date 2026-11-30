@@ -2229,11 +2229,146 @@ bind_deco_manager(struct wl_client *client, void *data, uint32_t version,
 
 /* -------------------------------------------------- wl_data_device (clip) */
 
+/*
+ * The clipboard (the wl_data_device "selection").  A client that copies makes
+ * a wl_data_source, lists its mime types with .offer, and installs it as the
+ * selection.  We advertise that to the client holding keyboard focus by
+ * minting a wl_data_offer for it (data_offer + one offer per mime +
+ * selection).  When that client pastes it calls wl_data_offer.receive with a
+ * pipe fd, which we forward to the source as wl_data_source.send; the source
+ * writes the data into the pipe.  Drag-and-drop is still not implemented.
+ */
+
+struct mime {
+	struct wl_list	 link;
+	char		*type;
+};
+
+struct data_source {
+	struct wl_resource	*resource;
+	struct wl_list		 mimes;		/* struct mime */
+	struct wl_list		 offers;	/* struct data_offer, src_link */
+};
+
+struct data_offer {
+	struct wl_resource	*resource;
+	struct data_source	*source;	/* NULL once the source is gone */
+	struct wl_list		 src_link;
+};
+
+static struct data_source *
+selection_source(void)
+{
+	return C.selection != NULL ?
+	    wl_resource_get_user_data(C.selection) : NULL;
+}
+
+static void
+offer_receive(struct wl_client *c, struct wl_resource *r, const char *mime,
+    int32_t fd)
+{
+	struct data_offer *o = wl_resource_get_user_data(r);
+
+	(void)c;
+	/* Forward the pipe to the source; it writes the data and the pasting
+	 * client reads it.  Our end is closed either way. */
+	if (o != NULL && o->source != NULL && o->source->resource != NULL)
+		wl_data_source_send_send(o->source->resource, mime, fd);
+	(void)close(fd);
+}
+
+static void
+offer_accept(struct wl_client *c, struct wl_resource *r, uint32_t serial,
+    const char *mime) { (void)c; (void)r; (void)serial; (void)mime; }
+static void
+offer_destroy(struct wl_client *c, struct wl_resource *r)
+{ (void)c; wl_resource_destroy(r); }
+static void
+offer_finish(struct wl_client *c, struct wl_resource *r) { (void)c; (void)r; }
+static void
+offer_set_actions(struct wl_client *c, struct wl_resource *r, uint32_t a,
+    uint32_t pa) { (void)c; (void)r; (void)a; (void)pa; }
+
+static const struct wl_data_offer_interface data_offer_impl = {
+	.accept		= offer_accept,
+	.receive	= offer_receive,
+	.destroy	= offer_destroy,
+	.finish		= offer_finish,
+	.set_actions	= offer_set_actions,
+};
+
+static void
+offer_resource_destroy(struct wl_resource *r)
+{
+	struct data_offer *o = wl_resource_get_user_data(r);
+
+	if (o == NULL)
+		return;
+	if (o->source != NULL)
+		wl_list_remove(&o->src_link);
+	free(o);
+}
+
+/* Advertise the current selection to one client (the one with keyboard focus). */
+static void
+send_selection(struct wl_client *client)
+{
+	struct data_source *src = selection_source();
+	struct wl_resource *dd;
+
+	if (client == NULL)
+		return;
+
+	wl_resource_for_each(dd, &C.data_devices) {
+		struct wl_resource *offer;
+		struct data_offer *o;
+		struct mime *m;
+
+		if (wl_resource_get_client(dd) != client)
+			continue;
+
+		if (src == NULL) {
+			wl_data_device_send_selection(dd, NULL);
+			continue;
+		}
+
+		offer = wl_resource_create(client, &wl_data_offer_interface,
+		    wl_resource_get_version(dd), 0);
+		if (offer == NULL)
+			continue;
+		if ((o = calloc(1, sizeof(*o))) == NULL) {
+			wl_resource_destroy(offer);
+			continue;
+		}
+		o->resource = offer;
+		o->source = src;
+		wl_list_insert(&src->offers, &o->src_link);
+		wl_resource_set_implementation(offer, &data_offer_impl, o,
+		    offer_resource_destroy);
+
+		wl_data_device_send_data_offer(dd, offer);
+		wl_list_for_each(m, &src->mimes, link)
+			wl_data_offer_send_offer(offer, m->type);
+		wl_data_device_send_selection(dd, offer);
+	}
+}
 
 static void
 dsrc_offer(struct wl_client *c, struct wl_resource *r, const char *mime)
 {
-	(void)c; (void)r; (void)mime;
+	struct data_source *src = wl_resource_get_user_data(r);
+	struct mime *m;
+
+	(void)c;
+	if (src == NULL || mime == NULL)
+		return;
+	if ((m = calloc(1, sizeof(*m))) == NULL)
+		return;
+	if ((m->type = strdup(mime)) == NULL) {
+		free(m);
+		return;
+	}
+	wl_list_insert(&src->mimes, &m->link);
 }
 
 static void
@@ -2256,6 +2391,36 @@ static const struct wl_data_source_interface data_source_impl = {
 };
 
 static void
+dsrc_resource_destroy(struct wl_resource *r)
+{
+	struct data_source *src = wl_resource_get_user_data(r);
+	struct data_offer *o, *otmp;
+	struct mime *m, *mtmp;
+	int was_selection = (C.selection == r);
+
+	if (was_selection)
+		C.selection = NULL;
+
+	if (src != NULL) {
+		/* Orphan any offers still held by pasting clients. */
+		wl_list_for_each_safe(o, otmp, &src->offers, src_link) {
+			o->source = NULL;
+			wl_list_remove(&o->src_link);
+		}
+		wl_list_for_each_safe(m, mtmp, &src->mimes, link) {
+			wl_list_remove(&m->link);
+			free(m->type);
+			free(m);
+		}
+		free(src);
+	}
+
+	/* The clipboard is now empty; tell the focused client. */
+	if (was_selection && C.focus != NULL && C.focus->resource != NULL)
+		send_selection(wl_resource_get_client(C.focus->resource));
+}
+
+static void
 ddev_start_drag(struct wl_client *c, struct wl_resource *r,
     struct wl_resource *source, struct wl_resource *origin,
     struct wl_resource *icon, uint32_t serial)
@@ -2271,14 +2436,17 @@ ddev_set_selection(struct wl_client *c, struct wl_resource *r,
 {
 	(void)c; (void)r; (void)serial;
 
-	/*
-	 * Remember who owns the clipboard.  Handing the offer on to other
-	 * clients (wl_data_device.data_offer + .selection) is the other half and
-	 * is not done yet -- so a copy is recorded, but a paste in another
-	 * client will not see it.
-	 */
+	if (C.selection == source)
+		return;
+	/* The previous owner is told it lost the selection. */
+	if (C.selection != NULL)
+		wl_data_source_send_cancelled(C.selection);
 	C.selection = source;
-	wlog("selection set (clipboard owner recorded)\n");
+	wlog("selection %s\n", source != NULL ? "set" : "cleared");
+
+	/* Offer it to whoever holds keyboard focus now; a focus change re-offers. */
+	if (C.focus != NULL && C.focus->resource != NULL)
+		send_selection(wl_resource_get_client(C.focus->resource));
 }
 
 static void
@@ -2299,13 +2467,24 @@ ddm_create_data_source(struct wl_client *c, struct wl_resource *r, uint32_t id)
 {
 	struct wl_resource *res;
 
+	struct data_source *src;
+
 	res = wl_resource_create(c, &wl_data_source_interface,
 	    wl_resource_get_version(r), id);
 	if (res == NULL) {
 		wl_client_post_no_memory(c);
 		return;
 	}
-	wl_resource_set_implementation(res, &data_source_impl, NULL, NULL);
+	if ((src = calloc(1, sizeof(*src))) == NULL) {
+		wl_resource_destroy(res);
+		wl_client_post_no_memory(c);
+		return;
+	}
+	src->resource = res;
+	wl_list_init(&src->mimes);
+	wl_list_init(&src->offers);
+	wl_resource_set_implementation(res, &data_source_impl, src,
+	    dsrc_resource_destroy);
 }
 
 static void
@@ -2330,6 +2509,12 @@ ddm_get_data_device(struct wl_client *c, struct wl_resource *r, uint32_t id,
 	wl_resource_set_implementation(res, &data_device_impl, NULL,
 	    seat_resource_destroy);
 	wl_list_insert(&C.data_devices, wl_resource_get_link(res));
+
+	/* If this client already holds keyboard focus, give it the current
+	 * selection now so a paste works without waiting for a focus change. */
+	if (C.focus != NULL && C.focus->resource != NULL &&
+	    wl_resource_get_client(C.focus->resource) == c)
+		send_selection(c);
 }
 
 static const struct wl_data_device_manager_interface data_device_manager_impl = {
@@ -3424,6 +3609,11 @@ keyboard_focus(struct surface *s)
 					wl_keyboard_send_enter(k, serial,
 					    s->resource, &keys);
 			wl_array_release(&keys);
+
+			/* The clipboard follows keyboard focus: the newly
+			 * focused client gets the current selection, so a
+			 * paste there sees what another client copied. */
+			send_selection(wl_resource_get_client(s->resource));
 		}
 	}
 }
