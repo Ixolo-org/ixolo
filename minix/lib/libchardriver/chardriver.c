@@ -640,6 +640,8 @@ int chardriver_get_minor(const message *m, devminor_t *minor)
 	case CDEV_READ:
 	case CDEV_WRITE:
 	case CDEV_IOCTL:
+	case CDEV_MMAP:
+	    /* CDEV_MMAP reuses the readwrite layout for its minor field. */
 	    *minor = m->m_vfs_lchardriver_readwrite.minor;
 	    return OK;
 	default:
