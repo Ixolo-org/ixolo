@@ -433,6 +433,8 @@ clip_off(void)
 	pixman_image_set_clip_region32(fbgui_surface(C.fb), NULL);
 }
 
+static void layer_usable_area(int *x, int *y, int *w, int *h);
+
 /*
  * Keep a toplevel's title bar (and as much of it as possible) on screen.  A
  * window sized to the whole framebuffer -- a "maximised"/fullscreen Qt app that
@@ -444,21 +446,26 @@ clip_off(void)
 static void
 clamp_toplevel_onscreen(struct surface *s)
 {
-	int fw = fbgui_width(C.fb), fh = fbgui_height(C.fb);
+	int ux, uy, uw, uh;
+
+	/* Pin against the usable area -- what is left once panels have taken
+	 * their exclusive strips -- so a maximised window's title bar lands
+	 * below a top panel, not under it. */
+	layer_usable_area(&ux, &uy, &uw, &uh);
 
 	/* Only reposition near-fullscreen windows; a normal window may legitimately
 	 * be dragged partly off-screen, so leave those alone. */
-	if (s->w < fw - 40 && s->h < fh - 40)
+	if (s->w < uw - 40 && s->h < uh - 40)
 		return;
 
-	if (s->x + s->w > fw)
-		s->x = (s->w >= fw) ? 0 : (fw - s->w);
-	if (s->x < 0)
-		s->x = 0;
-	if (s->y + TITLEH + s->h > fh)
-		s->y = 0;			/* title bar flush to the top */
-	if (s->y < 0)
-		s->y = 0;
+	if (s->x + s->w > ux + uw)
+		s->x = (s->w >= uw) ? ux : (ux + uw - s->w);
+	if (s->x < ux)
+		s->x = ux;
+	if (s->y + TITLEH + s->h > uy + uh)
+		s->y = uy;			/* title bar flush to the usable top */
+	if (s->y < uy)
+		s->y = uy;
 }
 
 static void render_surface(struct surface *s);
@@ -2703,13 +2710,19 @@ ftl_handle_set_maximized(struct wl_client *c, struct wl_resource *r)
 	if (f == NULL || (s = f->s) == NULL || s->maximized)
 		return;
 
+	int ux, uy, uw, uh;
+
+	/* Fill the usable area (below/around any panels), with our title bar
+	 * at its top.  The window spans TITLEH (bar) + the configured content
+	 * height, so ask the client for uh - TITLEH. */
+	layer_usable_area(&ux, &uy, &uw, &uh);
+
 	s->mx = s->x; s->my = s->y; s->mw = s->w; s->mh = s->h;
 	s->maximized = 1;
-	s->x = 0;
-	s->y = TITLEH;
+	s->x = ux;
+	s->y = uy;
 	dmg_add_surface(s);
-	send_configure(s, fbgui_width(C.fb),
-	    fbgui_height(C.fb) - TITLEH, 0);
+	send_configure(s, uw, uh - TITLEH, 0);
 	ftl_state_changed(s);
 }
 
