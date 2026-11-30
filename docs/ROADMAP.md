@@ -188,28 +188,18 @@ base system. Compare `distrib/sets/lists` with NetBSD's.
 
 ## Desktop (wlcompd, fbcompd)
 
-Found while writing their manual pages (November 2026):
+Found while writing their manual pages (November 2026). Several were fixed
+in November 2026 (see "Done"); the rest remain:
 
-- **The two compositors disagree on the mouse's Y direction.** `wlcompd`
-  computes `cy - dy` ("the mouse's Y grows upward"), `fbcompd` `cy + dy`, from
-  the same `fbgui_read_mouse()`. One of them moves the pointer upside down.
-- **Only the left button.** `fbgui_read_mouse()` reports button 1 only, so
-  right and middle clicks never reach Wayland clients.
 - **`wlcompd` gaps:**
-  - The clipboard owner is recorded but never offered, so copy and paste
-    between clients doesn't work.
   - Drag and drop is accepted and ignored.
-  - Clients' maximize, minimize and fullscreen requests do nothing.
-  - A panel's exclusive zone isn't applied (`layer_usable_area()` is never
-    called).
+  - Clients' `xdg_toplevel` maximize, minimize and fullscreen requests do
+    nothing. (The foreign-toplevel/taskbar maximize and the auto-maximize of
+    a near-fullscreen window do now honour a panel's exclusive zone, but the
+    `xdg_toplevel` requests themselves are still no-ops.)
   - Windows can't be moved to another desktop.
   - `/etc/rc.d/wlcompd` has no `wlcompd_flags`, so there's no way to pick a
     font at boot.
-- **`fbcompd` robustness:**
-  - It doesn't ignore `SIGPIPE`, so writing to a client that has just gone
-    away can kill it.
-  - It writes a log to the fixed path `/tmp/COMP`, which is unsafe when it
-    runs as root.
 
 ## Found while testing the installer (November 2026)
 
@@ -259,6 +249,11 @@ Done in November 2026:
 | `SEM_UNDO` for SysV semaphores | The IPC server keeps the adjustments per process, shared by its threads, and applies them on exit. Test 88d. |
 | GPT partition tables | libblockdriver reads the GPT when the MBR is only protective: up to four partitions, with the header and entry CRCs checked and a fallback to the backup header. |
 | Manual pages for `wlcompd`, `wlclient`, `fbcompd`, `wlprobe` and `wlcoreprobe` | |
+| Desktop: correct pointer Y | `fbgui_read_mouse()`'s `dy` grows upward (the PS/2 device convention); `fbcompd` used `cy + dy` and ran the pointer upside down. It now matches `wlcompd`'s `cy - dy`. |
+| Desktop: right and middle mouse buttons | `fbgui_read_mouse()` decoded only button 1; it now reports all three (bits 0/1/2), and `wlcompd` forwards `BTN_LEFT`/`RIGHT`/`MIDDLE` to the focused client, so context menus work. |
+| Desktop: clipboard (`wl_data_device` selection) | `wlcompd` now offers a recorded selection to the focused client and forwards `wl_data_offer.receive` to the source, so copy/paste between clients works. Drag and drop is still ignored. |
+| Desktop: panels reserve space | `wlcompd` calls `layer_usable_area()` so a maximised window honours a panel's exclusive zone instead of covering it. |
+| Desktop: `fbcompd` robustness | Ignores `SIGPIPE` (a departing client can no longer kill it), and logs to stdout by default with an `O_NOFOLLOW` opt-in `FBCOMPD_LOG` instead of the unsafe fixed `/tmp/COMP`. |
 
 Done upstream before the fork: the socket API in VFS, setuid semantics, soft
 faults versus partial success, grant generation numbers, the IPC information
