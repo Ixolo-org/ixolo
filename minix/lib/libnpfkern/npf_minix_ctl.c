@@ -32,6 +32,34 @@ __CTASSERT(NPF_MINIX_IOC_RULE == IOC_NPF_RULE);
 __CTASSERT(NPF_MINIX_IOC_CONN_LOOKUP == IOC_NPF_CONN_LOOKUP);
 __CTASSERT(NPF_MINIX_IOC_TABLE_REPLACE == IOC_NPF_TABLE_REPLACE);
 
+/* Can the active configuration change packets?  See npf_minix_rewrites(). */
+static bool npf_minix_rewriting = false;
+
+/*
+ * Return whether the configuration loaded last may make NPF change packets:
+ * whether it has NAT policies or rule procedures (normalize).  Dynamic rules
+ * can only apply procedures that the configuration has.
+ */
+bool
+npf_minix_rewrites(void)
+{
+
+	return npf_minix_rewriting;
+}
+
+/*
+ * Return whether the nvlist has a non-empty array of nvlists by this name.
+ */
+static bool
+npf_minix_has_items(const nvlist_t *nvl, const char *name)
+{
+	size_t nitems = 0;
+
+	if (nvlist_exists_nvlist_array(nvl, name))
+		(void)nvlist_get_nvlist_array(nvl, name, &nitems);
+	return nitems > 0;
+}
+
 /*
  * IOC_NPF_TABLE: the request is an npf_minix_table_t (see <npf.h>), which
  * becomes the npf_ioctl_table_t that npfctl_table() takes.  For a list, the
@@ -129,26 +157,17 @@ npf_minix_ctl(npf_t *npf, unsigned long op, const void *req, size_t reqlen,
 	if ((reqnv = nvlist_unpack(req, reqlen, 0)) == NULL)
 		return EINVAL;
 
-	/*
-	 * NAT is not supported yet: NPF rewrites packets in place, and lwIP
-	 * may keep and resend the same TCP segment buffers.
-	 */
-	if (op == IOC_NPF_LOAD && nvlist_exists_nvlist_array(reqnv, "nat")) {
-		size_t nitems;
-
-		(void)nvlist_get_nvlist_array(reqnv, "nat", &nitems);
-		if (nitems > 0) {
-			nvlist_destroy(reqnv);
-			return EOPNOTSUPP;
-		}
-	}
-
 	if ((respnv = nvlist_create(0)) == NULL) {
 		nvlist_destroy(reqnv);
 		return ENOMEM;
 	}
 
 	error = npfctl_run_op(npf, op, reqnv, respnv);
+
+	/* A failed load leaves the previous configuration active. */
+	if (op == IOC_NPF_LOAD && error == 0)
+		npf_minix_rewriting = npf_minix_has_items(reqnv, "nat") ||
+		    npf_minix_has_items(reqnv, "rprocs");
 
 	resp = nvlist_pack(respnv, &resplen);
 	nvlist_destroy(respnv);

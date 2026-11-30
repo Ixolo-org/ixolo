@@ -5,8 +5,8 @@
  * save operation, statistics, errors, and that packets keep flowing through
  * the filter, including IPv4 and IPv6 datagrams fragmented on lo0, which NPF
  * reassembles (IPv4) or passes fragment by fragment (IPv6), and raw BPF rules
- * that look at the ports and at a byte beyond the first pbuf of a datagram;
- * also that NAT rules are refused, for now.
+ * that look at the ports and at a byte beyond the first pbuf of a datagram.
+ * NAT is tested by npfnat_test.
  *
  * Whatever happens, the filter is flushed and switched off on exit, and the
  * MTU of lo0 is restored, so as not to break the tests that come after.
@@ -458,20 +458,6 @@ main(void)
 
 		if (write(npf_fd, req, sizeof(req)) != -1 || errno != EINVAL)
 			errx(1, "statistics request with data: expected EINVAL");
-	}
-	{
-		nvlist_t *req, *nat;
-
-		req = nvlist_create(0);
-		nvlist_add_number(req, "version", NPF_VERSION);
-		nat = nvlist_create(0);
-		nvlist_append_nvlist_array(req, "nat", nat);
-		nvlist_destroy(nat);
-		if ((error = npf_op(IOC_NPF_LOAD, req, NULL, NULL, 0)) !=
-		    EOPNOTSUPP)
-			errx(1, "load with NAT: error %d, expected EOPNOTSUPP",
-			    error);
-		nvlist_destroy(req);
 	}
 
 	/* Off: no filtering, no statistics. */

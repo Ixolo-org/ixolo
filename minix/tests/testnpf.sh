@@ -101,17 +101,6 @@ rc=$?
 [ "$rc" = 1 ] || fail "bad param reload exited $rc, expected 1: $out"
 echo "$out" | grep -q 'invalid parameter' || fail "bad param reload: unexpected error: $out"
 
-cat > $badconf <<'EOF'
-map lo0 dynamic 10.0.0.0/24 -> 127.0.0.1
-
-group default {
-	pass all
-}
-EOF
-out=`npfctl reload $badconf 2>&1`
-rc=$?
-[ "$rc" = 1 ] || fail "NAT reload exited $rc, expected 1: $out"
-echo "$out" | grep -q 'Operation not supported' || fail "NAT reload: unexpected error: $out"
 out=`npfctl show` || fail "show failed after rejected reload"
 echo "$out" | grep -q 'config:.*loaded' || fail "show: config lost after rejected reload"
 

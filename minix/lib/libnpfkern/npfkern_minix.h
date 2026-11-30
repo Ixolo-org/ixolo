@@ -60,11 +60,25 @@ int	npf_minix_ctl(npf_t *, unsigned long, const void *, size_t, void **,
 	    size_t *);
 
 /*
+ * Provided by libnpfkern (npf_minix_ctl.c): whether the configuration loaded
+ * last may make NPF change packets (NAT, normalize), rather than only pass or
+ * block them.
+ */
+#include <stdbool.h>
+bool	npf_minix_rewrites(void);
+
+/*
+ * Provided by the host: 32 bits from a cryptographically strong generator,
+ * for NAT port selection, random IP IDs and random blocking.
+ */
+#include <stdint.h>
+uint32_t npf_minix_rand32(void);
+
+/*
  * Provided by the host: whether packet filtering is enabled ("npfctl start").
  * The standalone stub, which always returns true, is renamed away by the
  * libnpfkern Makefile.
  */
-#include <stdbool.h>
 bool	npf_active_p(void);
 
 #endif /* !_NPFKERN_MINIX_H_ */

@@ -31,6 +31,10 @@ Local changes (MINIX):
   aligned for them, and npfkern_percpu_alloc() allocates room for the
   header too; it allocated only the counters' size, so they overran.
 
+- dist/kern/stand/npf_stand.h: cprng_fast32() and ip_randomid() call the
+  host's npf_minix_rand32(), a cryptographically strong generator, instead
+  of random(), whose output predicts the rest: NAT ports must not be
+  guessable.
 - dist/kern/npf.h: npf_minix_table_t, the request that /dev/npf takes for
   IOC_NPF_TABLE in place of npf_ioctl_table_t, which has pointers.
 - dist/kern/npf_tableset.c: table_ent_copyout() and table_cdb_list()
@@ -103,9 +107,27 @@ Behaviour:
 - A blocked outgoing packet fails the send with EHOSTUNREACH.
 - Outgoing packets that are IPv4 fragments already (raw IP_HDRINCL sockets)
   are dropped while "ip4.reassembly" is on.
-- NAT is not supported yet: a configuration with NAT rules is refused
-  (EOPNOTSUPP).  NPF rewrites packets in place, and lwIP keeps TCP segments
-  it may retransmit.
+- NAT works as on NetBSD.  How it fits lwIP:
+  - there are no interface address tables, which NPF keeps up to date
+    with the interface's addresses: "ifaddrs(em0)" is empty.  Use an
+    address, or "inet4(em0)", which npfctl resolves when it loads the
+    configuration;
+  - NPF rewrites only the source of outgoing packets
+    and the destination of incoming ones (npf_nat_which()).  lwIP routes
+    an outgoing packet before NPF sees it, by a destination that NPF
+    leaves alone, and an incoming one after, so it never needs to route a
+    translated packet again;
+  - NPF rewrites packets in place, but lwIP keeps the TCP segments it
+    sends, to retransmit them.  So when the loaded configuration has NAT
+    policies or procedures, NPF gets a copy of each locally generated TCP
+    segment, which lwIP sends instead (liblwip patch 0005);
+  - lwIP leaves the IPv4 header and TCP checksums zero when the interface
+    computes them (lo0, and drivers that offload them).  NPF would update
+    such a zero as if it were a checksum, so the LWIP service puts the zero
+    back in locally generated packets;
+  - NAT ports, random IP IDs and random blocking come from a generator in
+    the LWIP service: SHA-256 blocks keyed from minix_rand32(), which uses
+    RDRAND where the CPU has it, and only the time-stamp counter otherwise.
 - Only root may open /dev/npf or use its ioctls.
 
 Tested by minix/tests/npf (testnpf.sh).
