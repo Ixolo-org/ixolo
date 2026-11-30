@@ -20,10 +20,12 @@ badconf=/tmp/testnpf.$$.bad.conf
 v6conf=/tmp/testnpf.$$.v6.conf
 tbl=/tmp/testnpf.$$.tbl
 cst=/tmp/testnpf.$$.cst
+addr6=fd00:5::1		# a ULA address, added to lo0 for a while
 
 cleanup() {
 	npfctl stop >/dev/null 2>&1
 	npfctl flush >/dev/null 2>&1
+	ifconfig lo0 inet6 $addr6 delete >/dev/null 2>&1
 	rm -f $conf $badconf $v6conf $tbl $cst
 }
 trap cleanup 0
@@ -49,7 +51,8 @@ cat > $cst <<'EOF'
 EOF
 
 # The normalize procedure is there to load an extension built into npfctl;
-# its rule matches nothing that the test sends.
+# its rule matches nothing that the test sends.  So does the ifaddrs(lo0)
+# rule, which is there to make NPF keep a table of lo0's addresses.
 cat > $conf <<EOF
 \$lo = inet4(lo0)
 
@@ -64,6 +67,7 @@ group default {
 	ruleset "dyn"
 	block in final from <blk>
 	pass in final proto tcp to \$lo port 9 apply "norm"
+	pass in final proto tcp to ifaddrs(lo0) port 9
 	pass all
 }
 EOF
@@ -103,6 +107,26 @@ echo "$out" | grep -q 'invalid parameter' || fail "bad param reload: unexpected 
 
 out=`npfctl show` || fail "show failed after rejected reload"
 echo "$out" | grep -q 'config:.*loaded' || fail "show: config lost after rejected reload"
+
+# The interface address table, which follows lo0's addresses.
+ifaddrs() {
+	npfctl table .ifnet-lo0 list 2>&1
+}
+out=`ifaddrs` || fail "ifaddrs(lo0) table list failed: $out"
+echo "$out" | grep -qx '127\.0\.0\.1' || fail "ifaddrs(lo0): no 127.0.0.1:
+$out"
+echo "$out" | grep -qx '::1' || fail "ifaddrs(lo0): no ::1:
+$out"
+ifconfig lo0 inet6 $addr6 alias || fail "cannot add $addr6 to lo0"
+sleep 1
+out=`ifaddrs`
+echo "$out" | grep -qx "$addr6" || fail "ifaddrs(lo0): no $addr6 once added:
+$out"
+ifconfig lo0 inet6 $addr6 delete || fail "cannot delete $addr6 from lo0"
+sleep 1
+out=`ifaddrs`
+echo "$out" | grep -q "$addr6" && fail "ifaddrs(lo0): $addr6 once deleted:
+$out"
 
 # Table entries (IOC_NPF_TABLE).
 npfctl table blk add 127.0.0.1 >/dev/null || fail "table add failed"

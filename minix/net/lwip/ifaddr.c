@@ -326,6 +326,9 @@ ifaddr_v4_added(struct ifdev * ifdev, ifaddr_v4_num_t num)
 	ip_addr_t netbase;
 	unsigned int prefix;
 
+	/* NPF's interface address tables follow the change. */
+	pfil_ifaddr_changed();
+
 	assert(num == 0);
 	assert(ifdev->ifdev_v4set);
 
@@ -409,6 +412,9 @@ ifaddr_v4_deleted(struct ifdev * ifdev, ifaddr_v4_num_t num)
 	struct route_entry *route;
 	ip_addr_t netbase;
 	unsigned int prefix;
+
+	/* NPF's interface address tables follow the change. */
+	pfil_ifaddr_changed();
 
 	assert(num == 0);
 	assert(ifdev->ifdev_v4set);
@@ -933,6 +939,9 @@ ifaddr_v6_added(struct ifdev * ifdev, ifaddr_v6_num_t num)
 	ip6_addr_t *base6;
 	unsigned int prefix;
 
+	/* NPF's interface address tables follow the change. */
+	pfil_ifaddr_changed();
+
 	/* Check the netif as ifdev_v6state is not yet updated here. */
 	assert(!ip6_addr_isinvalid(netif_ip6_addr_state(ifdev_get_netif(ifdev),
 	    (int)num)));
@@ -1034,6 +1043,9 @@ ifaddr_v6_deleted(struct ifdev * ifdev, ifaddr_v6_num_t num)
 	const ip_addr_t *ipaddr;
 	ip_addr_t netbase;
 	unsigned int prefix;
+
+	/* NPF's interface address tables follow the change. */
+	pfil_ifaddr_changed();
 
 	assert(!ip6_addr_isinvalid(ifdev->ifdev_v6state[num]));
 

@@ -137,6 +137,7 @@ struct npf;
 void pfil_init(void);
 void pfil_ifattach(struct ifdev * ifdev);
 void pfil_ifdetach(struct ifdev * ifdev);
+void pfil_ifaddr_changed(void);
 void pfil_set_active(int active);
 struct npf *pfil_get_npf(void);
 

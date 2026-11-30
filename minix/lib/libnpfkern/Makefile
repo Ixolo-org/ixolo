@@ -19,13 +19,15 @@ LPM=	${NETBSDSRCDIR}/external/bsd/liblpm/dist
 	${NETBSDSRCDIR}/lib/libc/stdlib
 
 # As upstream's src/kern/Makefile: files.npf minus npf_os, npf_ext_log,
-# npf_ifaddr, if_npflog and lpm (liblpm is used instead), plus stand/.
+# if_npflog and lpm (liblpm is used instead), plus stand/.  npf_ifaddr is
+# upstream's for NetBSD only; the LWIP service lists the interface addresses
+# for it here (pfil.c).
 NPFSRCS=	npf.c npf_conf.c npf_ctl.c npf_handler.c npf_mbuf.c npf_bpf.c \
 	npf_params.c npf_ruleset.c npf_rproc.c npf_tableset.c npf_if.c \
 	npf_inet.c npf_conn.c npf_connkey.c npf_conndb.c npf_state.c \
 	npf_state_tcp.c npf_nat.c npf_portmap.c npf_alg.c npf_sendpkt.c \
 	npf_worker.c npf_ext_normalize.c npf_ext_ratelimit.c \
-	npf_ext_rndblock.c npf_alg_icmp.c npf_alg_pptp.c
+	npf_ext_rndblock.c npf_alg_icmp.c npf_alg_pptp.c npf_ifaddr.c
 NPFSRCS+=	npfkern.c bpf_filter.c murmurhash.c tls_pth.c ebr_wrappers.c
 SRCS=	${NPFSRCS}
 SRCS+=	nvlist.c nvpair.c dnvlist.c nv_kern_netbsd.c

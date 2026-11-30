@@ -24,6 +24,29 @@ __KERNEL_RCSID(0, "$NetBSD$");
 
 #include "npf_impl.h"
 
+#if defined(__minix)
+/*
+ * MINIX-local: the standalone NPF runs in the LWIP service, which has the
+ * interfaces and their addresses.  It lists them through the functions
+ * below.  The service is single-threaded and has no kernel lock.
+ */
+void	npf_minix_ifaddrs(ifnet_t *, void (*)(void *, int, const void *),
+	    void *);
+void	npf_minix_ifnets(npf_t *, void (*)(npf_t *, ifnet_t *));
+
+#define	KERNEL_LOCK(n, l)	((void)0)
+#define	KERNEL_UNLOCK_ONE(l)	((void)0)
+
+static void
+npf_ifaddr_insert(void *arg, int alen, const void *p)
+{
+	npf_addr_t addr;
+
+	memcpy(&addr, p, alen);
+	npf_table_insert(arg, alen, &addr, NPF_NO_NETMASK);
+}
+#endif
+
 static npf_table_t *
 lookup_ifnet_table(npf_t *npf, ifnet_t *ifp)
 {
@@ -87,7 +110,9 @@ void
 npf_ifaddr_sync(npf_t *npf, ifnet_t *ifp)
 {
 	npf_table_t *t;
+#if !defined(__minix)
 	struct ifaddr *ifa;
+#endif
 
 	/*
 	 * First, check whether this interface is of any interest to us.
@@ -102,6 +127,9 @@ npf_ifaddr_sync(npf_t *npf, ifnet_t *ifp)
 	 * Populate the table with the interface addresses.
 	 * Note: currently, this list is protected by the kernel-lock.
 	 */
+#if defined(__minix)
+	npf_minix_ifaddrs(ifp, npf_ifaddr_insert, t);
+#else
 	IFADDR_FOREACH(ifa, ifp) {
 		struct sockaddr *sa = ifa->ifa_addr;
 		const void *p = NULL;
@@ -123,6 +151,7 @@ npf_ifaddr_sync(npf_t *npf, ifnet_t *ifp)
 			npf_table_insert(t, alen, &addr, NPF_NO_NETMASK);
 		}
 	}
+#endif
 
 	/* Publish the new table. */
 	replace_ifnet_table(npf, t);
@@ -146,6 +175,9 @@ npf_ifaddr_flush(npf_t *npf, ifnet_t *ifp)
 void
 npf_ifaddr_syncall(npf_t *npf)
 {
+#if defined(__minix)
+	npf_minix_ifnets(npf, npf_ifaddr_sync);
+#else
 	ifnet_t *ifp;
 
 	KERNEL_LOCK(1, NULL);
@@ -155,4 +187,5 @@ npf_ifaddr_syncall(npf_t *npf)
 	}
 	IFNET_GLOBAL_UNLOCK();
 	KERNEL_UNLOCK_ONE(NULL);
+#endif
 }

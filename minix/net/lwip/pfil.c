@@ -35,6 +35,7 @@
  */
 
 #include "lwip.h"
+#include "ifaddr.h"
 
 #include "lwip/inet_chksum.h"
 #include "lwip/ip4_frag.h"
@@ -55,6 +56,8 @@ static int pfil_reassembled;	/* did NPF reassemble the packet? */
 static int pfil_reinject;	/* is lwIP processing a reassembled packet? */
 static minix_timer_t pfil_timer;	/* NPF garbage collection timer */
 static int pfil_timer_set;	/* is the G/C timer running? */
+static minix_timer_t pfil_ifsync_timer;	/* address table sync timer */
+static int pfil_ifsync_set;	/* is the sync timer running? */
 
 #define PFIL_PBUF(m)	((struct pbuf *)(void *)(m))
 #define PFIL_CPBUF(m)	((const struct pbuf *)(const void *)(m))
@@ -729,6 +732,9 @@ pfil_ifattach(struct ifdev * ifdev)
 {
 
 	npfk_ifmap_attach(pfil_npf, (struct ifnet *)ifdev);
+
+	/* Fill its address table, if NPF has one ("ifaddrs(em0)"). */
+	npf_ifaddr_sync(pfil_npf, (struct ifnet *)ifdev);
 }
 
 /*
@@ -739,6 +745,78 @@ pfil_ifdetach(struct ifdev * ifdev)
 {
 
 	npfk_ifmap_detach(pfil_npf, (struct ifnet *)ifdev);
+
+	/* Empty its address table, if NPF has one ("ifaddrs(em0)"). */
+	npf_ifaddr_flush(pfil_npf, (struct ifnet *)ifdev);
+}
+
+/*
+ * NPF's interface address tables: for "ifaddrs(em0)" in a configuration, NPF
+ * keeps a table of em0's addresses, which follows them as they change.  NPF
+ * fills the tables through the two functions below.  As on NetBSD, it does so
+ * when it loads a configuration, when an interface comes or goes, and when an
+ * address is added or deleted (see pfil_ifaddr_changed()).
+ */
+
+/*
+ * Call 'func' with each IPv4 and IPv6 address of the given interface, as it
+ * appears in packets (without a zone), including tentative IPv6 addresses.
+ */
+void
+npf_minix_ifaddrs(struct ifnet * ifp, void (*func)(void *, int, const void *),
+	void * arg)
+{
+	struct ifdev *ifdev = (struct ifdev *)ifp;
+	struct netif *netif = ifdev_get_netif(ifdev);
+	ifaddr_v4_num_t num4;
+	ifaddr_v6_num_t num6;
+
+	for (num4 = 0; ifaddr_v4_enum(ifdev, &num4); num4++)
+		func(arg, sizeof(ip4_addr_t), netif_ip4_addr(netif));
+
+	for (num6 = 0; ifaddr_v6_enum(ifdev, &num6); num6++)
+		func(arg, sizeof(netif_ip6_addr(netif, num6)->addr),
+		    netif_ip6_addr(netif, num6)->addr);
+}
+
+/*
+ * Call 'func' with each interface.
+ */
+void
+npf_minix_ifnets(npf_t * npf, void (*func)(npf_t *, struct ifnet *))
+{
+	struct ifdev *ifdev;
+
+	for (ifdev = NULL; (ifdev = ifdev_enum(ifdev)) != NULL; )
+		func(npf, (struct ifnet *)ifdev);
+}
+
+/*
+ * Bring NPF's interface address tables up to date.
+ */
+static void
+pfil_ifsync(int arg __unused)
+{
+
+	pfil_ifsync_set = FALSE;
+
+	npf_ifaddr_syncall(pfil_npf);
+}
+
+/*
+ * An address has been added to an interface, or is about to be deleted from
+ * one.  Update NPF's interface address tables on the next clock tick: once
+ * the deletion is done, and once for a series of changes.
+ */
+void
+pfil_ifaddr_changed(void)
+{
+
+	if (pfil_npf == NULL || pfil_ifsync_set)
+		return;
+
+	set_timer(&pfil_ifsync_timer, 1, pfil_ifsync, 0);
+	pfil_ifsync_set = TRUE;
 }
 
 /*
@@ -799,4 +877,6 @@ pfil_init(void)
 
 	init_timer(&pfil_timer);
 	pfil_timer_set = FALSE;
+	init_timer(&pfil_ifsync_timer);
+	pfil_ifsync_set = FALSE;
 }

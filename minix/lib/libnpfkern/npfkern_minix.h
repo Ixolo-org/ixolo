@@ -75,6 +75,24 @@ bool	npf_minix_rewrites(void);
 uint32_t npf_minix_rand32(void);
 
 /*
+ * Provided by libnpfkern (npf_ifaddr.c): bring NPF's interface address tables
+ * ("ifaddrs(em0)") up to date with an interface's addresses, or all
+ * interfaces', or empty an interface's table.
+ */
+void	npf_ifaddr_sync(npf_t *, struct ifnet *);
+void	npf_ifaddr_syncall(npf_t *);
+void	npf_ifaddr_flush(npf_t *, struct ifnet *);
+
+/*
+ * Provided by the host, for npf_ifaddr.c: call the function with each address
+ * of an interface (as an address length and a pointer to the address), or
+ * with each interface.
+ */
+void	npf_minix_ifaddrs(struct ifnet *, void (*)(void *, int, const void *),
+	    void *);
+void	npf_minix_ifnets(npf_t *, void (*)(npf_t *, struct ifnet *));
+
+/*
  * Provided by the host: whether packet filtering is enabled ("npfctl start").
  * The standalone stub, which always returns true, is renamed away by the
  * libnpfkern Makefile.
