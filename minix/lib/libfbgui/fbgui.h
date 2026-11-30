@@ -56,8 +56,9 @@ long	 fbgui_present_full(fbgui_t *g);
 
 /* Input.  fbgui_open_mouse() returns a non-blocking fd for the mouse, or -1.
  * fbgui_read_mouse() drains all pending events, accumulating relative motion
- * into dx and dy and the current button bitmap into buttons (bit 0 = button
- * 1).  Returns the number of events consumed. */
+ * into dx and dy and the current button bitmap into buttons (bit 0 = left,
+ * bit 1 = right, bit 2 = middle).  dy is the raw device delta, which grows
+ * upward.  Returns the number of events consumed. */
 int	 fbgui_open_mouse(void);
 int	 fbgui_read_mouse(int fd, int *dx, int *dy, int *buttons);
 

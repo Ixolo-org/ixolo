@@ -3649,17 +3649,35 @@ on_mouse(int fd, uint32_t mask, void *data)
 			}
 		}
 
-		if (!bar && s != NULL && (pressed || released)) {
+		/*
+		 * Forward every button transition to the client under the
+		 * pointer, not just the left one: bit 0 is left, 1 right, 2
+		 * middle (see fbgui_read_mouse()).  Right and middle clicks are
+		 * what Qt/LXQt open context menus on.  Window management above
+		 * stays left-only; the title bar (bar) is ours, not the
+		 * client's, so clicks there are not forwarded.
+		 */
+		if (!bar && s != NULL) {
+			static const uint32_t btncode[3] =
+			    { BTN_LEFT, BTN_RIGHT, BTN_MIDDLE };
+			int b;
+
 			pointer_focus(s);
 			serial = wl_display_next_serial(C.display);
-			wl_resource_for_each(p, &C.pointers)
-				if (wl_resource_get_client(p) ==
-				    wl_resource_get_client(s->resource))
-					wl_pointer_send_button(p, serial,
-					    now_ms(), BTN_LEFT,
-					    pressed
-					      ? WL_POINTER_BUTTON_STATE_PRESSED
-					      : WL_POINTER_BUTTON_STATE_RELEASED);
+			for (b = 0; b < 3; b++) {
+				int was = (C.buttons >> b) & 1;
+				int is = (buttons >> b) & 1;
+
+				if (was == is)
+					continue;
+				wl_resource_for_each(p, &C.pointers)
+					if (wl_resource_get_client(p) ==
+					    wl_resource_get_client(s->resource))
+						wl_pointer_send_button(p, serial,
+						    now_ms(), btncode[b], is
+						      ? WL_POINTER_BUTTON_STATE_PRESSED
+						      : WL_POINTER_BUTTON_STATE_RELEASED);
+			}
 		}
 		C.buttons = buttons;
 	}

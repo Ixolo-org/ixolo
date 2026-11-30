@@ -773,7 +773,14 @@ main(int argc, char **argv)
 			struct win *w;
 
 			fbgui_read_mouse(mfd, &dx, &dy, &btn);
-			ncx = cx + dx; ncy = cy + dy;
+			/*
+			 * The device's dy grows upward (the PS/2 convention
+			 * fbgui_read_mouse() passes through), while screen Y
+			 * grows downward, so moving the mouse up must lower cy.
+			 * fbcompd used cy + dy and drove the pointer upside
+			 * down; wlcompd already uses cy - dy.
+			 */
+			ncx = cx + dx; ncy = cy - dy;
 			if (ncx < 0) ncx = 0;
 			if (ncy < 0) ncy = 0;
 			if (ncx > fbgui_width(G)-2) ncx = fbgui_width(G)-2;

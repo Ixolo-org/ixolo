@@ -393,11 +393,21 @@ fbgui_read_mouse(int fd, int *dx, int *dy, int *buttons)
 		else if (ev.page == INPUT_PAGE_GD && ev.code == INPUT_GD_Y)
 			*dy += ev.value;
 		else if (ev.page == INPUT_PAGE_BUTTON &&
-		    ev.code == INPUT_BUTTON_1) {
+		    ev.code >= INPUT_BUTTON_1 &&
+		    ev.code <= INPUT_BUTTON_1 + 2) {
+			/*
+			 * The PS/2 driver reports the three buttons as
+			 * INPUT_BUTTON_1 (left), +1 (right) and +2 (middle);
+			 * map them to bits 0, 1 and 2 of the bitmap.  The old
+			 * code looked only at button 1, so right and middle
+			 * clicks never reached clients (no context menus).
+			 */
+			int bit = 1 << (ev.code - INPUT_BUTTON_1);
+
 			if (ev.value)
-				*buttons |= 1;
+				*buttons |= bit;
 			else
-				*buttons &= ~1;
+				*buttons &= ~bit;
 		}
 		count++;
 	}
