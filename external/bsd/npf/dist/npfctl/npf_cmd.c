@@ -37,7 +37,7 @@ __RCSID("$NetBSD$");
 #include <errno.h>
 #include <err.h>
 
-#ifdef __NetBSD__
+#if defined(__NetBSD__) || defined(__minix)	/* MINIX: <sha1.h> */
 #include <sha1.h>
 #define SHA_DIGEST_LENGTH SHA1_DIGEST_LENGTH
 #else
@@ -46,12 +46,18 @@ __RCSID("$NetBSD$");
 
 #include "npfctl.h"
 
+#if defined(__minix)
+/* MINIX-local: IOC_NPF_TABLE carries pointers; see npf_minix_ioctl.c. */
+int	npf_minix_ioctl(int, unsigned long, void *);
+#define	ioctl(fd, cmd, data)	npf_minix_ioctl(fd, cmd, data)
+#endif
+
 ////////////////////////////////////////////////////////////////////////////
 //
 // NPFCTL RULE COMMANDS
 //
 
-#ifdef __NetBSD__
+#if defined(__NetBSD__) || defined(__minix)	/* MINIX: <sha1.h> */
 static unsigned char *
 SHA1(const unsigned char *d, size_t l, unsigned char *md)
 {

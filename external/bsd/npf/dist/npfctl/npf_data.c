@@ -492,7 +492,7 @@ npfctl_parse_tcpflag(const char *s)
 uint8_t
 npfctl_icmptype(int proto, const char *type)
 {
-#ifdef __NetBSD__
+#if defined(__NetBSD__) || defined(__minix)	/* MINIX: ICMP names */
 	uint8_t ul;
 
 	switch (proto) {
@@ -522,7 +522,7 @@ npfctl_icmptype(int proto, const char *type)
 uint8_t
 npfctl_icmpcode(int proto, uint8_t type, const char *code)
 {
-#ifdef __NetBSD__
+#if defined(__NetBSD__) || defined(__minix)	/* MINIX: ICMP names */
 	const char * const *arr;
 
 	switch (proto) {

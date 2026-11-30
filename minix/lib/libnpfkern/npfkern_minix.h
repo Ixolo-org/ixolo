@@ -47,10 +47,10 @@ struct npf_minix_nvref {		/* same layout as nvlist_ref_t */
 int	npf_minix_ip_reass_packet(struct mbuf **);
 
 /*
- * Provided by libnpfkern (npf_minix_ctl.c): run an NPF control operation
- * (one of the IOC_NPF_* requests that take an nvlist) on a packed nvlist
- * request.  On success, *resp is a malloc'ed packed nvlist response of
- * *resplen bytes, which the caller frees.  Returns 0 or an error number.
+ * Provided by libnpfkern (npf_minix_ctl.c): run an NPF control operation, a
+ * /dev/npf write request (see minix/net/lwip/npfdev.c).  *resp is set to the
+ * malloc'ed response of *resplen bytes, if any, which the caller frees, even
+ * if the operation fails.  Returns 0 or an error number.
  *
  * Error numbers in libnpfkern are positive, as in userland: unlike the rest
  * of the LWIP service, it is not built with _SYSTEM (<minix/drivers.h>),

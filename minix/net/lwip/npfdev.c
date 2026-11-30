@@ -9,14 +9,17 @@
  *   switch filtering on), as on NetBSD;
  * - for every other operation, a write of a request: a uint64_t holding the
  *   NetBSD ioctl number of the operation (IOC_NPF_LOAD, IOC_NPF_SAVE,
- *   IOC_NPF_RULE, IOC_NPF_CONN_LOOKUP, IOC_NPF_TABLE_REPLACE or
- *   IOC_NPF_STATS), followed by the packed nvlist request, if any.  The
- *   write performs the operation.  It fails with the operation's error, if
- *   any, and otherwise returns the number of bytes written;
- * - reads then return the response: a packed nvlist, or the raw statistics
- *   array for IOC_NPF_STATS.  It is read as a file, until end-of-file.  A
- *   response is kept even if the operation failed, because it may hold
- *   error details.  The next write replaces it.
+ *   IOC_NPF_RULE, IOC_NPF_CONN_LOOKUP, IOC_NPF_TABLE_REPLACE, IOC_NPF_STATS
+ *   or IOC_NPF_TABLE), followed by the request: a packed nvlist, nothing
+ *   for IOC_NPF_STATS, or an npf_minix_table_t (see NPF's <npf.h>) for
+ *   IOC_NPF_TABLE.  The write performs the operation.  It fails with the
+ *   operation's error, if any, and otherwise returns the number of bytes
+ *   written;
+ * - reads then return the response: a packed nvlist, the raw statistics
+ *   array for IOC_NPF_STATS, or the entries of a table for an IOC_NPF_TABLE
+ *   list.  It is read as a file, until end-of-file.  A response is kept
+ *   even if the operation failed, because it may hold error details.  The
+ *   next write replaces it.
  *
  * Opening /dev/npf yields a cloned device, so each open has its own response.
  * /dev/npf shares the major device number of /dev/bpf: see cdev.c.
@@ -25,6 +28,7 @@
 #include "lwip.h"
 #include "npfdev.h"
 
+#include <limits.h>
 #include <minix/chardriver.h>
 
 #include <npfkern_minix.h>
@@ -186,6 +190,12 @@ npfdev_write(devminor_t minor, uint64_t position __unused, endpoint_t endpt,
 
 	memcpy(&op, buf, sizeof(op));
 
+	if (op > ULONG_MAX) {
+		free(buf);
+
+		return ENOTTY;
+	}
+
 	r = npf_minix_ctl(pfil_get_npf(), (unsigned long)op,
 	    buf + sizeof(op), size - sizeof(op), &nd->nd_resp,
 	    &nd->nd_resplen);
@@ -211,7 +221,7 @@ npfdev_ioctl(devminor_t minor, unsigned long request, endpoint_t endpt,
 
 	/*
 	 * Check again, in case the descriptor was passed on.  Do not require
-	 * write access: npfctl opens /dev/npf read-only to switch NPF on/off.
+	 * write access, as on NetBSD, where /dev/npf may be opened read-only.
 	 */
 	if (!util_is_root(user_endpt))
 		return EPERM;

@@ -49,6 +49,12 @@ __RCSID("$NetBSD$");
 
 #include "npfctl.h"
 
+#if defined(__minix)
+/* MINIX-local: IOC_NPF_STATS carries a pointer; see npf_minix_ioctl.c. */
+int	npf_minix_ioctl(int, unsigned long, void *);
+#define	ioctl(fd, cmd, data)	npf_minix_ioctl(fd, cmd, data)
+#endif
+
 enum {
 	NPFCTL_START,
 	NPFCTL_STOP,
@@ -226,12 +232,18 @@ npfctl_print_addrmask(int alen, const char *fmt, const npf_addr_t *addr,
 	case 4: {
 		struct sockaddr_in *sin = (void *)&ss;
 		sin->sin_family = AF_INET;
+#if defined(__minix)	/* MINIX-local: libutil's version needs the length */
+		sin->sin_len = sizeof(*sin);
+#endif
 		memcpy(&sin->sin_addr, addr, sizeof(sin->sin_addr));
 		break;
 	}
 	case 16: {
 		struct sockaddr_in6 *sin6 = (void *)&ss;
 		sin6->sin6_family = AF_INET6;
+#if defined(__minix)	/* MINIX-local: libutil's version needs the length */
+		sin6->sin6_len = sizeof(*sin6);
+#endif
 		memcpy(&sin6->sin6_addr, addr, sizeof(sin6->sin6_addr));
 		break;
 	}
@@ -361,7 +373,12 @@ npfctl_open_dev(const char *path)
 			err(EXIT_FAILURE, "connect: %s", path);
 		}
 	} else {
+#if defined(__minix)
+		/* MINIX-local: /dev/npf takes most requests as writes. */
+		if ((fd = open(path, O_RDWR | O_CLOEXEC)) == -1) {
+#else
 		if ((fd = open(path, O_RDONLY)) == -1) {
+#endif
 			err(EXIT_FAILURE, "open: %s", path);
 		}
 	}

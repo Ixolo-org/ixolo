@@ -42,6 +42,19 @@ __RCSID("$NetBSD: npf_extmod.c,v 1.5 2018/09/29 14:41:36 rmind Exp $");
 
 #include "npfctl.h"
 
+#if defined(__minix)
+/*
+ * MINIX-local: the extensions are built into npfctl rather than loaded from
+ * /lib/npf/ext_*.so; see npf_minix_ext.c.
+ */
+void *		npf_minix_ext_open(const char *);
+void *		npf_minix_ext_sym(void *, const char *);
+const char *	npf_minix_ext_error(void);
+#define	dlopen(path, flags)	npf_minix_ext_open(path)
+#define	dlsym(handle, sym)	npf_minix_ext_sym(handle, sym)
+#define	dlerror()		npf_minix_ext_error()
+#endif
+
 struct npf_extmod {
 	char *			name;
 	npfext_initfunc_t	init;

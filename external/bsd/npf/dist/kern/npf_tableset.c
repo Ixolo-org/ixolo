@@ -722,17 +722,21 @@ static int
 table_ent_copyout(const npf_addr_t *addr, const int alen, npf_netmask_t mask,
     void *ubuf, size_t len, size_t *off)
 {
-	void *ubufp = (uint8_t *)ubuf + *off;
 	npf_ioctl_ent_t uent;
+	size_t cur = *off;
 
+	if (alen != sizeof(struct in_addr) && alen != sizeof(struct in6_addr)) {
+		return EINVAL;
+	}
 	if ((*off += sizeof(npf_ioctl_ent_t)) > len) {
 		return ENOMEM;
 	}
+	memset(&uent, 0, sizeof(uent));
 	uent.alen = alen;
-	memcpy(&uent.addr, addr, sizeof(npf_addr_t));
+	memcpy(&uent.addr, addr, (size_t)alen);
 	uent.mask = mask;
 
-	return copyout(&uent, ubufp, sizeof(npf_ioctl_ent_t));
+	return copyout(&uent, (uint8_t *)ubuf + cur, sizeof(npf_ioctl_ent_t));
 }
 
 static int
@@ -762,7 +766,11 @@ table_cdb_list(npf_table_t *t, void *ubuf, size_t len)
 		if (cdbr_get(t->t_cdb, i, &data, &dlen) != 0) {
 			return EINVAL;
 		}
-		error = table_ent_copyout(data, dlen, 0, ubuf, len, &off);
+		if (dlen != sizeof(struct in_addr) &&
+		    dlen != sizeof(struct in6_addr)) {
+			return EINVAL;
+		}
+		error = table_ent_copyout(data, (int)dlen, 0, ubuf, len, &off);
 		if (error)
 			break;
 	}

@@ -66,6 +66,7 @@ COPTS.npf_inet.c+=	-Wno-address-of-packed-member
 COPTS.${f}+=	-Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
 		-Wmissing-prototypes -Werror
 .endfor
+COPTS.nv_kern_netbsd.c+=	-Wall -Wextra -Wmissing-prototypes -Werror
 CSTD=		gnu11
 WARNS?=		0
 NOMAN=		yes
