@@ -8,7 +8,6 @@
 # track each one belongs to.
 
 42:120      # ptrace: attach subtests 9 and 19 fail (T5); it hung the kernel until SYSCALL cleared TF
-79:120 flaky   # PM signal robustness: not a deadlock but too slow on some hosts. The JOB_FORK worker is always mid-send, so every one of its ~1.9M signal round-trips takes an extra SIGSNDELAY stop/resume; it passes given enough time (~19 min here) but overruns the CI bound on slower hosts (T1)
 71:600 flaky   # storage hierarchy: 2-3 min under KVM when it works, but hangs intermittently (T3); TCG bound in qemutest-tcg.xfail
 75 flaky    # getrusage: ru_utime rounds to 0 under HZ=60 tick accounting (T2)
 45          # strtoll at the 64-bit boundary returns a value, not ERANGE (T2)

@@ -614,6 +614,7 @@ int process_ksig(endpoint_t proc_nr_e, int signo)
   register struct mproc *rmp;
   struct pm_siginfo saved = sig_origin;
   int proc_nr;
+  int pmcall;
   pid_t proc_id, id;
 
   if(pm_isokendpt(proc_nr_e, &proc_nr) != OK) {
@@ -679,6 +680,15 @@ int process_ksig(endpoint_t proc_nr_e, int signo)
 	 */
 	rmp->mp_flags &= ~DELAY_CALL;
 
+	/* Did PM itself receive the delayed call?  If so, the process was
+	 * sending to PM (not to VFS or another server), and is held stopped by
+	 * the kernel for this ksig, so it cannot be blocked in an interruptible
+	 * call elsewhere.  See the fast path below.  Consume the marker here,
+	 * so it never lingers into an unrelated later delay.
+	 */
+	pmcall = rmp->mp_sndelay_pmcall;
+	rmp->mp_sndelay_pmcall = FALSE;
+
 	assert(!(rmp->mp_flags & PROC_STOPPED));
 
 	/* A job-control stop that had to wait for the send: stop now. */
@@ -694,6 +704,38 @@ int process_ksig(endpoint_t proc_nr_e, int signo)
 	if (rmp->mp_flags & (VFS_CALL | EVENT_CALL)) {
 		stop_proc(rmp, FALSE /*may_delay*/);
 
+		return OK;
+	}
+
+	/* Fast path.  The delayed call was a call to PM that did not turn into a
+	 * VFS or event call, and the process is not blocked in an interruptible
+	 * PM call (WAITING etc. take the stop-only path in check_pending below).
+	 * Since the kernel holds the process stopped for this ksig and it has not
+	 * run since completing its PM call, it is provably not blocked in any
+	 * interruptible call in VFS or in a process-event subscriber (e.g. the
+	 * IPC server's semop(2)).  So there is nothing for a VFS unpause or a
+	 * PROC_EVENT_SIGNAL notification to interrupt: deliver pending signals
+	 * directly, exactly as restart_sigs() does once those round-trips have
+	 * (needlessly, in this case) completed.  Setting UNPAUSED makes unpause()
+	 * skip the VFS round-trip; we then resume the process ourselves.  This
+	 * removes a VFS (and event) round-trip for every signal delivered to a
+	 * process that is continuously busy making PM calls, such as the tight
+	 * fork()/wait() loop in test79.
+	 */
+	if (pmcall && !(rmp->mp_flags & (WAITING | SIGSUSPENDED | SIGWAITING |
+	    MP_LWP_PARKED | MP_LWP_JOINING))) {
+		stop_proc(rmp, FALSE /*may_delay*/);
+		rmp->mp_flags |= UNPAUSED;
+		check_pending(rmp);
+		/* check_pending() may have started a VFS/event call (a terminating
+		 * signal) or killed the process; try_resume_proc() respects that
+		 * and leaves it stopped.  exit_proc() already cleared UNPAUSED in
+		 * that case, so no VFS reply will see it set.
+		 */
+		if ((rmp->mp_flags & (IN_USE | EXITING)) == IN_USE)
+			try_resume_proc(rmp);
+
+		assert(!(rmp->mp_flags & DELAY_CALL));
 		return OK;
 	}
 
