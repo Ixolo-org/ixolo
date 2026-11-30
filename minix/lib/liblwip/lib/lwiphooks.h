@@ -56,13 +56,20 @@ int lwip_hook_ip6_input(struct pbuf * p, struct netif * inp);
  * forwarded packets after the outgoing interface is known and the IP header is
  * complete, but before fragmentation.  Returning anything other than ERR_OK
  * drops the packet, and the error is returned to the sender if there is one.
- * The hooks may modify the packet in place but must not replace it.
+ * The hooks may modify the packet in place, but must not free it.  For locally
+ * generated packets, 'copyp' is not NULL, and a hook may instead set *copyp to
+ * a copy of the packet that it made (and modified): lwIP then sends the copy,
+ * and frees it afterwards, while the packet itself stays as it was.  lwIP's
+ * TCP keeps its segments for retransmission, so it must not see them changed.
+ * For forwarded packets, 'copyp' is NULL.
  */
-err_t lwip_hook_ip4_output(struct pbuf * p, struct netif * netif);
+err_t lwip_hook_ip4_output(struct pbuf * p, struct netif * netif,
+	struct pbuf ** copyp);
 
 #define LWIP_HOOK_IP4_OUTPUT lwip_hook_ip4_output
 
-err_t lwip_hook_ip6_output(struct pbuf * p, struct netif * netif);
+err_t lwip_hook_ip6_output(struct pbuf * p, struct netif * netif,
+	struct pbuf ** copyp);
 
 #define LWIP_HOOK_IP6_OUTPUT lwip_hook_ip6_output
 

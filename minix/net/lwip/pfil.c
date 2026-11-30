@@ -479,7 +479,8 @@ lwip_hook_ip6_input(struct pbuf * p, struct netif * inp)
  * lwIP hook for every outgoing IPv4 packet: see the top of this file.
  */
 err_t
-lwip_hook_ip4_output(struct pbuf * p, struct netif * netif)
+lwip_hook_ip4_output(struct pbuf * p, struct netif * netif,
+	struct pbuf ** copyp __unused)
 {
 
 	if (!pfil_active)
@@ -492,7 +493,8 @@ lwip_hook_ip4_output(struct pbuf * p, struct netif * netif)
  * lwIP hook for every outgoing IPv6 packet: see the top of this file.
  */
 err_t
-lwip_hook_ip6_output(struct pbuf * p, struct netif * netif)
+lwip_hook_ip6_output(struct pbuf * p, struct netif * netif,
+	struct pbuf ** copyp __unused)
 {
 
 	if (!pfil_active)
