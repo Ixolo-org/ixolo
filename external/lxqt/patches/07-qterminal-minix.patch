@@ -41,6 +41,22 @@
  target_link_libraries(${EXE_NAME}
      Qt6::Core
      Qt6::Gui
+--- a/qterminal-2.4.0/src/config.h
++++ b/qterminal-2.4.0/src/config.h
+@@ -74,6 +74,13 @@
+ #ifdef Q_OS_MACOS
+ // Qt does not support fontconfig on macOS, so we need to use a "real" font name.
+ #define DEFAULT_FONT                   "Menlo"
++#elif defined(__minix)
++// MINIX has no fontconfig either, so Qt's QBasicFontDatabase cannot resolve the
++// generic "Monospace" family -- it falls back to the first registered font,
++// which is the proportional DejaVu Sans, and the terminal columns no longer line
++// up.  Name the real monospace family shipped in minix-base
++// (/usr/share/fonts/TTF/DejaVuSansMono.ttf), which registers as "DejaVu Sans Mono".
++#define DEFAULT_FONT                   "DejaVu Sans Mono"
+ #else
+ #define DEFAULT_FONT                   "Monospace"
+ #endif
 --- a/qterminal-2.4.0/qterminal.desktop.in
 +++ b/qterminal-2.4.0/qterminal.desktop.in
 @@ -1,6 +1,6 @@

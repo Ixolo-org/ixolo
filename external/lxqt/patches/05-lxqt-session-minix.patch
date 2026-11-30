@@ -443,10 +443,19 @@ diff -urN /tmp/pf/lxqt-session-2.4.0/startlxqt.in lxqt-session-2.4.0/startlxqt.i
  fi
  
  # Qt4 platform plugin
-@@ -64,5 +83,62 @@
+@@ -64,5 +83,70 @@
 
  export XDG_CURRENT_DESKTOP="LXQt"
 
++# MINIX: default the session to a UTF-8 locale.  A text-console login leaves LANG
++# unset, so libc and Qt fall back to the "C" locale, whose charset is US-ASCII;
++# Qt warns the codec for the locale could not be set and then mis-decodes any
++# non-ASCII byte (accented file names, window titles).  en_US.UTF-8 is built into
++# minix-base (/usr/share/locale/en_US.UTF-8).  Only set it if the login shell has
++# not already chosen a locale.
++: "${LANG:=en_US.UTF-8}"
++export LANG
++
 +# MINIX: Qt's built-in font directory is baked to the build-host prefix
 +# (.../destdir.amd64/usr/lib/fonts) and does not exist on the target, so Qt finds
 +# no font and every widget renders blank text.  Point Qt at the DejaVu TrueType
