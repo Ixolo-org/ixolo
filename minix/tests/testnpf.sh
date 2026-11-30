@@ -1,8 +1,8 @@
 #!/bin/sh
 
 # Test the NPF packet filter in the LWIP service: through /dev/npf, then
-# with npfctl(8).  Needs root.  The test switches the filter off again and
-# flushes it when it is done.
+# with npfctl(8), then its NAT.  Needs root.  The test switches the filter
+# off again and flushes it when it is done.
 
 PATH=/bin:/usr/bin:/sbin:/usr/sbin
 export PATH
@@ -180,6 +180,10 @@ canping6 && fail "ping6 ::1 passed despite being in block list"
 npfctl stop >/dev/null || fail "stop failed"
 npfctl flush >/dev/null || fail "flush failed"
 npfctl show | grep -q 'filtering:.*inactive' || fail "show: not inactive after stop"
+
+# NAT, with npfctl.  It too leaves the filter off and flushed.
+out=`./npfnat_test 2>&1` || { echo "npfnat_test failed:"; echo "$out"; exit 1; }
+echo "$out" | tail -n 1 | grep -q '^ok' || { echo "npfnat_test:"; echo "$out"; exit 1; }
 
 echo "ok"
 exit 0
