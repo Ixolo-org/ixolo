@@ -22,6 +22,7 @@ CPPFLAGS+=	-D__RCSID\(x\)=
 # amd64 they hide pointer truncation.
 CWARNFLAGS+=	-Werror=implicit-function-declaration -Werror=int-conversion \
 		-Werror=incompatible-pointer-types
+COPTS.nv_kern_netbsd.c+=	-Wall -Wextra -Wmissing-prototypes -Werror
 CSTD=		gnu11
 WARNS?=		0
 NOMAN=		yes

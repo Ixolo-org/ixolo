@@ -33,17 +33,28 @@ Local changes (MINIX):
 
 - dist/kern/npf.h: npf_minix_table_t, the request that /dev/npf takes for
   IOC_NPF_TABLE in place of npf_ioctl_table_t, which has pointers.
+- dist/kern/npf_tableset.c: table_ent_copyout() and table_cdb_list()
+  validate the address length, zero the stack struct before copyout(),
+  and copy only alen bytes instead of reading past short CDB entries.
+- dist/lib/ext_rndblock/npfext_rndblock.c: bound "mod" at INT_MAX rather
+  than LONG_MAX (avoiding LP64 truncation to 32 bits) and range-check
+  "percentage" in double before converting to long.
 - dist/libnpf/npf.c: no transfers over sockets (nvlist_send()), as on
-  NetBSD: MINIX's libnv leaves them out.
+  NetBSD: MINIX's libnv leaves them out.  Initialize npf_error_t on
+  failed transfers (reading any error nvlist left on /dev/npf).  In
+  _npf_table_build_const(), copy the mapped CDB data into buf before
+  unmapping and drop "entries" so NPF_TABLE_CONST tables succeed.
 - dist/npfctl: <sha1.h>, the ICMP type and code names and <vis.h>, as on
   NetBSD.  The STATS and TABLE ioctls, which carry pointers, go through
   npf_minix_ioctl() (npfctl.c, npf_cmd.c); dlopen() and dlsym() for the
   extensions become lookups in the table of built-in ones (npf_extmod.c);
-  /dev/npf is opened for writing too, as it takes requests as writes
-  (npfctl.c).  And npfctl_print_addrmask() sets the address length of the
+  /dev/npf is opened O_RDWR | O_CLOEXEC, as it takes requests as writes
+  (npfctl.c).  npfctl_print_addrmask() sets the address length of the
   socket address that it formats: libutil's sockaddr_snprintf() passes it
   to getnameinfo(), and printed every address as empty without it (the
-  Linux stand-in in npfctl/util.h ignores it).
+  Linux stand-in in npfctl/util.h ignores it).  And npf_bpf_comp.c takes
+  NetBSD's multiword CIDR comparison fix (PR bin/55403) so IPv6 address
+  lists and negations compile correctly.
 
 How it fits together:
 - minix/lib/libnpfkern builds dist/kern (as upstream's src/kern/Makefile
@@ -78,9 +89,10 @@ Behaviour:
   it does not pass ("flush" loads pass-everything again).
 - The LWIP service keeps NPF's state in memory: if the service restarts,
   filtering is off again and the ruleset is gone.  With npf=YES, rs.lwip
-  loads /etc/npf.conf again, before the interfaces are configured; tables
-  changed with "npfctl table" since then, dynamic rules and connection
-  state are lost.
+  loads /etc/npf.conf again once the interfaces are configured (so
+  inet4()/inet6() interface lookups succeed), before network daemons
+  start; tables changed with "npfctl table" since then, dynamic rules and
+  connection state are lost.
 - Traffic between local addresses is filtered on the interface that has
   the destination address, not on lo0: a packet to this host's own
   address on em0 (say) goes in and out on em0, as far as rules go.  Only
@@ -98,5 +110,5 @@ Behaviour:
 
 Tested by minix/tests/npf (testnpf.sh).
 
-To update: copy upstream src/kern, src/libnpf and src/npfctl over dist/,
-then re-apply the changes above.
+To update: copy upstream src/kern, src/libnpf, src/npfctl and src/lib over
+dist/, then re-apply the changes above.

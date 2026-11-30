@@ -16,38 +16,54 @@ echo "$out" | tail -n 1 | grep -q '^ok' || { echo "npfdev_test:"; echo "$out"; e
 
 # npfctl.  npfdev_test leaves the filter off, with no ruleset.
 conf=/tmp/testnpf.$$.conf
+badconf=/tmp/testnpf.$$.bad.conf
+v6conf=/tmp/testnpf.$$.v6.conf
 tbl=/tmp/testnpf.$$.tbl
+cst=/tmp/testnpf.$$.cst
 
 cleanup() {
 	npfctl stop >/dev/null 2>&1
 	npfctl flush >/dev/null 2>&1
-	rm -f $conf $tbl
+	rm -f $conf $badconf $v6conf $tbl $cst
 }
 trap cleanup 0
+trap 'cleanup; exit 1' HUP INT TERM
 
 fail() {
 	echo "npfctl: $*"
 	exit 1
 }
 
-# Ping 127.0.0.1 once: lo0 traffic, filtered on lo0.
+# Ping 127.0.0.1 or ::1 once: lo0 traffic, filtered on lo0.
 canping() {
 	ping -n -c 1 -w 2 127.0.0.1 >/dev/null 2>&1
 }
 
+canping6() {
+	ping6 -n -c 1 -X 2 ::1 >/dev/null 2>&1
+}
+
+cat > $cst <<'EOF'
+198.51.100.1
+198.51.100.2
+EOF
+
 # The normalize procedure is there to load an extension built into npfctl;
 # its rule matches nothing that the test sends.
-cat > $conf <<'EOF'
+cat > $conf <<EOF
+\$lo = inet4(lo0)
+
 procedure "norm" {
 	normalize: "min-ttl" 64
 }
 
 table <blk> type lpm
+table <cst> type const file "$cst"
 
 group default {
 	ruleset "dyn"
 	block in final from <blk>
-	pass in final proto tcp to 127.0.0.1 port 9 apply "norm"
+	pass in final proto tcp to \$lo port 9 apply "norm"
 	pass all
 }
 EOF
@@ -61,7 +77,43 @@ out=`npfctl show` || fail "show failed"
 echo "$out" | grep -q 'filtering:.*[^n]active' || fail "show: not active after start"
 echo "$out" | grep -q 'config:.*loaded' || fail "show: no config after reload"
 echo "$out" | grep -q 'table <blk>' || fail "show: no table"
+echo "$out" | grep -q 'table <cst>' || fail "show: no const table"
 canping || fail "ping blocked with an empty table"
+
+# Const tables (CDB copy + list).
+npfctl table cst test 198.51.100.1 | grep -q 'match' || fail "const table test: no match"
+npfctl table cst test 198.51.100.3 >/dev/null 2>&1 && fail "const table test: unexpected match"
+out=`npfctl table cst list 2>&1` || fail "const table list failed: $out"
+n=`echo "$out" | grep -c '^198\.51\.100\.'`
+[ "$n" = 2 ] || fail "const table list: $n entries, expected 2:
+$out"
+
+# Failed npfctl reload must report the error cleanly and keep the active config.
+cat > $badconf <<'EOF'
+set no.such.param 1
+
+group default {
+	pass all
+}
+EOF
+out=`npfctl reload $badconf 2>&1`
+rc=$?
+[ "$rc" = 1 ] || fail "bad param reload exited $rc, expected 1: $out"
+echo "$out" | grep -q 'invalid parameter' || fail "bad param reload: unexpected error: $out"
+
+cat > $badconf <<'EOF'
+map lo0 dynamic 10.0.0.0/24 -> 127.0.0.1
+
+group default {
+	pass all
+}
+EOF
+out=`npfctl reload $badconf 2>&1`
+rc=$?
+[ "$rc" = 1 ] || fail "NAT reload exited $rc, expected 1: $out"
+echo "$out" | grep -q 'Operation not supported' || fail "NAT reload: unexpected error: $out"
+out=`npfctl show` || fail "show failed after rejected reload"
+echo "$out" | grep -q 'config:.*loaded' || fail "show: config lost after rejected reload"
 
 # Table entries (IOC_NPF_TABLE).
 npfctl table blk add 127.0.0.1 >/dev/null || fail "table add failed"
@@ -71,8 +123,17 @@ npfctl table blk rem 127.0.0.1 >/dev/null || fail "table rem failed"
 npfctl table blk test 127.0.0.1 >/dev/null 2>&1 && fail "table test: match after rem"
 canping || fail "ping blocked after table rem"
 
-# A list longer than npfctl's first buffer (512 bytes), which it grows.
+# Exact fit in npfctl's first 512-byte buffer (21 * 24 = 504 bytes), then
+# growing past it to 40 entries.
 i=1
+while [ $i -le 21 ]; do
+	npfctl table blk add 10.0.0.$i >/dev/null || fail "table add 10.0.0.$i failed"
+	i=$((i + 1))
+done
+out=`npfctl table blk list 2>&1` || fail "table list (21) failed: $out"
+n=`echo "$out" | grep -c '^10\.0\.0\.'`
+[ "$n" = 21 ] || fail "table list: $n entries, expected 21:
+$out"
 while [ $i -le 40 ]; do
 	npfctl table blk add 10.0.0.$i >/dev/null || fail "table add 10.0.0.$i failed"
 	i=$((i + 1))
@@ -107,6 +168,25 @@ canping || fail "ping blocked after rule rem-id"
 # The pings above were blocked by rules, so the count is not zero.
 npfctl stats | grep -q '[1-9][0-9]* ruleset block' ||
 	fail "stats: no blocks by rules counted"
+
+# IPv6 multi-word CIDR comparisons in groups (NetBSD PR bin/55403).
+cat > $v6conf <<'EOF'
+group default {
+	block in final family inet6 from { 2001:db8::2, 2001:db8:1::2 }
+	pass all
+}
+EOF
+npfctl reload $v6conf >/dev/null || fail "v6 allow reload failed"
+canping6 || fail "ping6 ::1 falsely blocked by IPv6 address list"
+
+cat > $v6conf <<'EOF'
+group default {
+	block in final family inet6 from { ::1, 2001:db8::2 }
+	pass all
+}
+EOF
+npfctl reload $v6conf >/dev/null || fail "v6 block reload failed"
+canping6 && fail "ping6 ::1 passed despite being in block list"
 
 npfctl stop >/dev/null || fail "stop failed"
 npfctl flush >/dev/null || fail "flush failed"

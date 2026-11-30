@@ -80,7 +80,7 @@ npf_minix_ext_sym(void *handle, const char *sym)
 {
 	const struct npf_minix_ext *ext = handle;
 
-	if (strcmp(ext->sym, sym) == 0)
+	if (ext != NULL && strcmp(ext->sym, sym) == 0)
 		return ext->func;
 
 	snprintf(npf_minix_ext_errbuf, sizeof(npf_minix_ext_errbuf),

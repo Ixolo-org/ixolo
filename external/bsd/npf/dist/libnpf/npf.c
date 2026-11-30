@@ -230,6 +230,60 @@ _npf_extract_error(nvlist_t *resp, npf_error_t *errinfo)
 }
 
 /*
+ * _npf_init_error: initialize the error structure, reading any error details
+ * kept by /dev/npf on MINIX or falling back to the errno string.
+ */
+static int
+_npf_init_error(int fd, int error, npf_error_t *errinfo)
+{
+	if (!error || !errinfo) {
+		errno = error;
+		return error;
+	}
+	memset(errinfo, 0, sizeof(*errinfo));
+#if defined(__minix) && !defined(_NPF_STANDALONE)
+	/*
+	 * MINIX-local: /dev/npf keeps the packed response across a failed
+	 * write when npfctl_run_op() produced error details.  Verify fd is
+	 * /dev/npf before reading so a non-NPF descriptor can never block.
+	 */
+	if (fd >= 0) {
+		int kernver;
+
+		if (ioctl(fd, IOC_NPF_VERSION, &kernver) == 0 &&
+		    kernver == NPF_VERSION) {
+			char buf[4096];
+			size_t off = 0;
+			ssize_t r;
+
+			while (off < sizeof(buf) &&
+			    (r = read(fd, buf + off, sizeof(buf) - off)) > 0) {
+				off += (size_t)r;
+			}
+			if (off > 0) {
+				nvlist_t *resp = nvlist_unpack(buf, off, 0);
+				if (resp != NULL) {
+					(void)_npf_extract_error(resp, errinfo);
+					nvlist_destroy(resp);
+					if (errinfo->error_msg ||
+					    errinfo->source_file ||
+					    errinfo->id) {
+						errno = error;
+						return error;
+					}
+				}
+			}
+		}
+	}
+#else
+	(void)fd;
+#endif
+	errinfo->error_msg = strdup(strerror(error));
+	errno = error;
+	return error;
+}
+
+/*
  * npf_xfer_fd: transfer the given request and receive a response.
  *
  * => Sets the 'operation' key on the 'req' dictionary.
@@ -346,7 +400,7 @@ npf_config_submit(nl_config_t *ncf, int fd, npf_error_t *errinfo)
 
 	error = _npf_xfer_fd(fd, IOC_NPF_LOAD, ncf->ncf_dict, &resp);
 	if (error) {
-		return error;
+		return _npf_init_error(fd, error, errinfo);
 	}
 	error = _npf_extract_error(resp, errinfo);
 	nvlist_destroy(resp);
@@ -1219,6 +1273,7 @@ _npf_table_build_const(nl_table_t *tl)
 		free(buf);
 		goto out;
 	}
+	memcpy(buf, cdb, len);
 	munmap(cdb, len);
 
 	/*
@@ -1226,6 +1281,9 @@ _npf_table_build_const(nl_table_t *tl)
 	 */
 	nvlist_move_binary(tl->table_dict, "data", buf, len);
 	error = nvlist_error(tl->table_dict);
+	if (!error) {
+		nvlist_free(tl->table_dict, "entries");
+	}
 out:
 	if (fd != -1) {
 		close(fd);
@@ -1264,12 +1322,12 @@ npf_table_replace(int fd, nl_table_t *tl, npf_error_t *errinfo)
 
 	/* Ensure const tables are built. */
 	if ((error = _npf_table_build_const(tl)) != 0) {
-		return error;
+		return _npf_init_error(-1, error, errinfo);
 	}
 	error = _npf_xfer_fd(fd, IOC_NPF_TABLE_REPLACE, tl->table_dict, &resp);
 	if (error) {
 		assert(resp == NULL);
-		return errno;
+		return _npf_init_error(fd, error, errinfo);
 	}
 	error = _npf_extract_error(resp, errinfo);
 	nvlist_destroy(resp);

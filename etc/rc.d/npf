@@ -35,7 +35,7 @@ npf_start()
 {
 	echo "Enabling NPF."
 	npf_cfg_check
-	/sbin/npfctl reload
+	/sbin/npfctl reload || return 1
 	/sbin/npfctl start
 }
 

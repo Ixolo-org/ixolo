@@ -28,6 +28,7 @@
 #include "lwip.h"
 #include "npfdev.h"
 
+#include <limits.h>
 #include <minix/chardriver.h>
 
 #include <npfkern_minix.h>
@@ -189,6 +190,12 @@ npfdev_write(devminor_t minor, uint64_t position __unused, endpoint_t endpt,
 
 	memcpy(&op, buf, sizeof(op));
 
+	if (op > ULONG_MAX) {
+		free(buf);
+
+		return ENOTTY;
+	}
+
 	r = npf_minix_ctl(pfil_get_npf(), (unsigned long)op,
 	    buf + sizeof(op), size - sizeof(op), &nd->nd_resp,
 	    &nd->nd_resplen);
@@ -214,7 +221,7 @@ npfdev_ioctl(devminor_t minor, unsigned long request, endpoint_t endpt,
 
 	/*
 	 * Check again, in case the descriptor was passed on.  Do not require
-	 * write access: npfctl opens /dev/npf read-only to switch NPF on/off.
+	 * write access, as on NetBSD, where /dev/npf may be opened read-only.
 	 */
 	if (!util_is_root(user_endpt))
 		return EPERM;

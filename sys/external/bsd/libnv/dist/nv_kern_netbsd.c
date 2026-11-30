@@ -148,7 +148,8 @@ err:
  * devices that exchange nvlists (/dev/npf) take a write of the command, as a
  * uint64_t, followed by the packed request, if any, and perform it; reads
  * then return the packed response, up to end-of-file.  As with the ioctl,
- * a failed command returns -1 with errno set, and no response.
+ * a failed command returns -1 with errno set (any error response left on fd
+ * may still be read by the caller).
  */
 int
 nvlist_xfer_ioctl(int fd, unsigned long cmd, const nvlist_t *nvl,
@@ -165,7 +166,8 @@ nvlist_xfer_ioctl(int fd, unsigned long cmd, const nvlist_t *nvl,
 		errno = ENOMEM;
 		return -1;
 	}
-	if ((buf = malloc(sizeof(cmd64) + len)) == NULL) {
+	if (len > SIZE_MAX - sizeof(cmd64) ||
+	    (buf = malloc(sizeof(cmd64) + len)) == NULL) {
 		free(packed);
 		errno = ENOMEM;
 		return -1;
@@ -196,7 +198,8 @@ nvlist_xfer_ioctl(int fd, unsigned long cmd, const nvlist_t *nvl,
 	}
 	for (;;) {
 		if (off == size) {
-			if ((nbuf = realloc(buf, size * 2)) == NULL) {
+			if (size > SIZE_MAX / 2 ||
+			    (nbuf = realloc(buf, size * 2)) == NULL) {
 				free(buf);
 				errno = ENOMEM;
 				return -1;

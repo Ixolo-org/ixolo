@@ -32,6 +32,7 @@ __RCSID("$NetBSD$");
 #include <string.h>
 #include <assert.h>
 #include <errno.h>
+#include <limits.h>
 
 #include <npf.h>
 
@@ -47,7 +48,7 @@ npfext_rndblock_param(nl_ext_t *ext, const char *param, const char *val)
 		signed long	min;
 		signed long	max;
 	} params[] = {
-		{ "mod",	PARAM_U32,	1,	LONG_MAX	},
+		{ "mod",	PARAM_U32,	1,	INT_MAX		},
 		{ "percentage",	PARAM_U32,	1,	9999		},
 	};
 
@@ -66,9 +67,17 @@ npfext_rndblock_param(nl_ext_t *ext, const char *param, const char *val)
 		 * Note: multiply by 100 and convert floating point to
 		 * an integer, as 100% is based on 10000 in the kernel.
 		 */
-		ival = (i == 1) ? atof(val) * 100 : atol(val);
-		if (ival < params[i].min || ival > params[i].max) {
-			return EINVAL;
+		if (i == 1) {
+			double d = atof(val) * 100;
+			if (!(d >= params[i].min && d <= params[i].max)) {
+				return EINVAL;
+			}
+			ival = (long)d;
+		} else {
+			ival = atol(val);
+			if (ival < params[i].min || ival > params[i].max) {
+				return EINVAL;
+			}
 		}
 		assert(params[i].type == PARAM_U32);
 		npf_ext_param_u32(ext, name, ival);

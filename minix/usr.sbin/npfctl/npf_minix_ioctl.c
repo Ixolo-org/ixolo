@@ -62,12 +62,14 @@ npf_minix_ioctl(int fd, unsigned long cmd, void *data)
 {
 	npf_ioctl_table_t *nct;
 	npf_minix_table_t mt;
+	void *statsbuf;
 	ssize_t r;
 
 	switch (cmd) {
 	case IOC_NPF_STATS:
 		/* The argument points to the pointer to the buffer. */
-		r = npf_minix_xfer(fd, cmd, NULL, 0, *(void **)data,
+		memcpy(&statsbuf, data, sizeof(statsbuf));
+		r = npf_minix_xfer(fd, cmd, NULL, 0, statsbuf,
 		    NPF_STATS_SIZE);
 		if (r < 0)
 			return -1;
@@ -81,6 +83,10 @@ npf_minix_ioctl(int fd, unsigned long cmd, void *data)
 		nct = data;
 		memset(&mt, 0, sizeof(mt));
 		mt.nct_cmd = nct->nct_cmd;
+		if (nct->nct_name == NULL) {
+			errno = EFAULT;		/* as copyinstr() */
+			return -1;
+		}
 		if (strlcpy(mt.nct_name, nct->nct_name, sizeof(mt.nct_name)) >=
 		    sizeof(mt.nct_name)) {
 			errno = ENAMETOOLONG;	/* as copyinstr() */
@@ -96,6 +102,10 @@ npf_minix_ioctl(int fd, unsigned long cmd, void *data)
 		    nct->nct_data.buf.buf, nct->nct_data.buf.len);
 		if (r < 0)
 			return -1;
+		if ((size_t)r % sizeof(npf_ioctl_ent_t) != 0) {
+			errno = EIO;
+			return -1;
+		}
 		/*
 		 * npf_cmd.c prints entries while it counts buf.len down, one
 		 * per entry, up to an entry with a zero address length.  Its

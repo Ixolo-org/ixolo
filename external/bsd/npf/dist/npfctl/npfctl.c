@@ -375,7 +375,7 @@ npfctl_open_dev(const char *path)
 	} else {
 #if defined(__minix)
 		/* MINIX-local: /dev/npf takes most requests as writes. */
-		if ((fd = open(path, O_RDWR)) == -1) {
+		if ((fd = open(path, O_RDWR | O_CLOEXEC)) == -1) {
 #else
 		if ((fd = open(path, O_RDONLY)) == -1) {
 #endif

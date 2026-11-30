@@ -75,6 +75,10 @@ npf_minix_table(npf_t *npf, const void *req, size_t reqlen, void **respp,
 	/* No entry has a zero address length: the first one ends the list. */
 	for (n = 0; n < max && ents[n].alen != 0; n++)
 		continue;
+	if (n == 0) {
+		free(ents);
+		return 0;
+	}
 	*respp = ents;
 	*resplenp = n * sizeof(*ents);
 	return 0;

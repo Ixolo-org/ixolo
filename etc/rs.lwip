@@ -9,7 +9,7 @@
 # list of known ones here: this is the list of network-related rc.d scripts.
 # FIXME: since we are not yet done importing etc/rc.d from NetBSD, this list is
 # still incomplete and should be extended as more scripts are imported!
-RC_SCRIPTS="dhcpcd ftpd inetd named network rtadvd \
+RC_SCRIPTS="dhcpcd ftpd inetd named network npf rtadvd \
     sshd staticroute syslogd"
 
 exec < /dev/console
@@ -39,12 +39,6 @@ if [ ! -f $TCPISN_FILE ]; then TCPISN_FILE=/dev/random; fi
 sysctl -qw net.inet.tcp.isn_secret=`dd if=$TCPISN_FILE bs=$TCPISN_LEN \
     count=1 2>/dev/null | hexdump -v -e '/1 "%02x"'` 2>/dev/null
 
-# Reload the NPF packet filter, if it is enabled in rc.conf: the new LWIP
-# instance starts with filtering off and no ruleset.  Do it now, before the
-# network scripts below configure the interfaces again, to keep the time that
-# traffic goes unfiltered short.
-run_rc_script /etc/rc.d/npf start
-
 # Let LWIP find all network drivers before performing initialization.
 sleep 1
 
@@ -61,8 +55,10 @@ scripts=$(for rcd in ${rc_directories:-/etc/rc.d}; do
 files=$(rcorder ${scripts} | grep -E "$regex")
 
 for _rc_elem in $(reverse_list $files); do
-	# We have already stopped dhcpcd if it was running, so skip it here.
-	[ $_rc_elem != /etc/rc.d/dhcpcd ] && run_rc_script $_rc_elem stop
+	# We have already stopped dhcpcd if it was running, and the new LWIP
+	# instance starts with NPF off and no ruleset, so skip both here.
+	[ $_rc_elem != /etc/rc.d/dhcpcd -a $_rc_elem != /etc/rc.d/npf ] &&
+	    run_rc_script $_rc_elem stop
 done
 
 for _rc_elem in $files; do

@@ -134,6 +134,7 @@ struct npf_bpf {
 	 */
 	unsigned		ingroup;
 	bool			invert;
+	bool			multiword;
 	unsigned		goff;
 	unsigned		gblock;
 
@@ -322,6 +323,7 @@ npfctl_bpf_group_enter(npf_bpf_t *ctx, bool invert)
 	ctx->goff = bp->bf_len;
 	ctx->gblock = ctx->nblocks;
 	ctx->invert = invert;
+	ctx->multiword = false;
 	ctx->ingroup++;
 }
 
@@ -335,7 +337,9 @@ npfctl_bpf_group_exit(npf_bpf_t *ctx)
 	ctx->ingroup--;
 
 	/* If there are no blocks or only one - nothing to do. */
-	if (!ctx->invert && (ctx->nblocks - ctx->gblock) <= 1) {
+	if (!ctx->invert &&
+	    (ctx->nblocks - ctx->gblock) <= 1 &&
+	    !ctx->multiword) {
 		ctx->goff = ctx->gblock = 0;
 		return;
 	}
@@ -502,7 +506,7 @@ npfctl_bpf_cidr(npf_bpf_t *ctx, unsigned opts, sa_family_t af,
     const npf_addr_t *addr, const npf_netmask_t mask)
 {
 	const uint32_t *awords = (const uint32_t *)addr;
-	unsigned nwords, length, maxmask, off;
+	unsigned nwords, origlength, length, maxmask, off;
 
 	assert(((opts & MATCH_SRC) != 0) ^ ((opts & MATCH_DST) != 0));
 	assert((mask && mask <= NPF_MAX_NETMASK) || mask == NPF_NO_NETMASK);
@@ -529,7 +533,7 @@ npfctl_bpf_cidr(npf_bpf_t *ctx, unsigned opts, sa_family_t af,
 	/* Ensure address family. */
 	fetch_l3(ctx, af, 0);
 
-	length = (mask == NPF_NO_NETMASK) ? maxmask : mask;
+	length = origlength = (mask == NPF_NO_NETMASK) ? maxmask : mask;
 
 	/* CAUTION: BPF operates in host byte-order. */
 	for (unsigned i = 0; i < nwords; i++) {
@@ -563,12 +567,23 @@ npfctl_bpf_cidr(npf_bpf_t *ctx, unsigned opts, sa_family_t af,
 			add_insns(ctx, insns_mask, __arraycount(insns_mask));
 		}
 
+		uint8_t jf;
+		if (i + 1 == (origlength + 31) / 32) {
+			jf = JUMP_MAGIC;
+		} else {
+			jf = 2 * ((origlength + 31) / 32 - i - 1);
+			if (origlength % 32 != 0 && wordmask == 0)
+				jf += 1;
+		}
+
 		/* A == expected-IP-word ? */
 		struct bpf_insn insns_cmp[] = {
-			BPF_JUMP(BPF_JMP+BPF_JEQ+BPF_K, word, 0, JUMP_MAGIC),
+			BPF_JUMP(BPF_JMP+BPF_JEQ+BPF_K, word, 0, jf),
 		};
 		add_insns(ctx, insns_cmp, __arraycount(insns_cmp));
 	}
+
+	ctx->multiword = (origlength + 31) / 32 > 1;
 
 	uint32_t mwords[] = {
 		(opts & MATCH_SRC) ? BM_SRC_CIDR: BM_DST_CIDR, 6,
