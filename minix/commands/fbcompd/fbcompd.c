@@ -23,6 +23,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <errno.h>
+#include <signal.h>
 #include <pixman.h>
 #include <fbgui.h>
 #include <fbcomp_proto.h>
@@ -663,12 +664,33 @@ int
 main(int argc, char **argv)
 {
 	struct sockaddr_un sa;
-	const char *font;
+	const char *font, *logpath;
 	int lfd, mfd, kfd, i, dragging = -1, resizing = -1, btn = 0;
 	fd_set rf;
 
-	lg = fopen("/tmp/COMP", "w");
-	if (lg == NULL) lg = stdout;
+	/*
+	 * A client that goes away mid-frame makes write() to its socket raise
+	 * SIGPIPE, whose default action would kill the whole compositor.  Drop
+	 * it; the write fails with EPIPE and the client is reaped normally.
+	 */
+	signal(SIGPIPE, SIG_IGN);
+
+	/*
+	 * Log to stdout by default.  The old fixed /tmp/COMP was unsafe for a
+	 * root compositor: any user could pre-create that predictable path.
+	 * A log file is opt-in via FBCOMPD_LOG and opened O_NOFOLLOW so a
+	 * planted symlink can't redirect the write.
+	 */
+	lg = stdout;
+	if ((logpath = getenv("FBCOMPD_LOG")) != NULL) {
+		int logfd = open(logpath,
+		    O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+
+		if (logfd >= 0 && (lg = fdopen(logfd, "w")) == NULL) {
+			(void)close(logfd);
+			lg = stdout;
+		}
+	}
 	setvbuf(lg, NULL, _IONBF, 0);
 	for (i = 0; i < MAXCLI; i++) cli[i] = -1;
 
