@@ -1,0 +1,15 @@
+--- glib-2.80.5/meson.build
++++ glib-2.80.5/meson.build
+@@ -682,8 +682,10 @@
+   'hasmntopt',
+   'inotify_init1',
+   'issetugid',
+-  'kevent',
+-  'kqueue',
++  # MINIX: kevent/kqueue intentionally not probed -- the kqueue GFileMonitor
++  # backend (gio/kqueue) stores a pointer in struct kevent.udata, which MINIX
++  # types as intptr_t; disabling kqueue here makes glib fall back to the
++  # poll-based file monitor.  (giounix-private.c has its own non-kqueue path.)
+   'lchmod',
+   'lchown',
+   'link',

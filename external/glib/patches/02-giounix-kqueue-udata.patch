@@ -1,0 +1,14 @@
+--- glib-2.80.5/gio/giounix-private.c
++++ glib-2.80.5/gio/giounix-private.c
+@@ -114,7 +114,10 @@
+   if (kfd == -1)
+     g_error ("kqueue () failed: %s", g_strerror (errno));
+ 
+-  EV_SET (&ev, fd, EVFILT_READ, EV_ADD, 0, 0, NULL);
++  /* MINIX (like NetBSD) types struct kevent.udata as intptr_t, not void *,
++   * so passing NULL is an int-conversion error under clang.  0 is both a
++   * null pointer constant and an integer zero, so it stays portable. */
++  EV_SET (&ev, fd, EVFILT_READ, EV_ADD, 0, 0, 0);
+ 
+   add_succeeded =
+       G_TEMP_FAILURE_RETRY (kevent (kfd, &ev, 1, NULL, 0, NULL)) == 0;

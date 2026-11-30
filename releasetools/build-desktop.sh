@@ -205,6 +205,9 @@ build_glib() {
 	# meson; see external/glib/README.md.  Patch is -p0 from external/glib.
 	local s; s=$(extract glib)
 	( cd "$s" && apply_patch "$EXT/glib/patches/01-glib-minix.patch" )
+	( cd "$s" && apply_patch "$EXT/glib/patches/02-giounix-kqueue-udata.patch" )
+	( cd "$s" && apply_patch "$EXT/glib/patches/03-no-kqueue-filemonitor.patch" )
+	( cd "$s" && apply_patch "$EXT/glib/patches/04-gio-no-kqueue.patch" )
 	# Generate the meson cross file from the committed template (meson has no env
 	# substitution, so the paths are filled in here).
 	local xfile="$WORK/glib-minix-cross.ini"
@@ -218,8 +221,12 @@ build_glib() {
 	(
 		export PKG_CONFIG_LIBDIR="$DESTDIR/usr/lib/pkgconfig"
 		export PKG_CONFIG_SYSROOT_DIR="$DESTDIR"
+		# prefer_static: the cross file forces -static, but meson otherwise
+		# resolves dependency('libffi') et al to the shared .so (an absolute
+		# path), which lld then refuses to link statically.  Make meson pick
+		# the static archive for every dependency, matching -static.
 		meson setup "$WORK/glib-b" "$s" --cross-file "$xfile" \
-			--default-library=static \
+			--default-library=static -Dprefer_static=true \
 			-Dtests=false -Dintrospection=disabled -Dman-pages=disabled \
 			-Dnls=disabled -Dlibmount=disabled -Dselinux=disabled -Dxattr=false
 		ninja -C "$WORK/glib-b" -j"$JOBS"
@@ -298,7 +305,10 @@ build_qtbase() {
 			-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
 	)
 	ninja -C "$WORK/qtbase-b" -j"$JOBS"
-	ninja -C "$WORK/qtbase-b" install
+	# The install prefix is absolute ($DESTDIR/usr), so DESTDIR must NOT be in
+	# the environment or cmake prepends it again ($DESTDIR/$DESTDIR/usr/...).
+	# The driver exports DESTDIR for its own use, so unset it just here.
+	env -u DESTDIR ninja -C "$WORK/qtbase-b" install
 }
 
 build_qtsvg() {
