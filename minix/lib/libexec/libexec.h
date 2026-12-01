@@ -53,6 +53,7 @@ struct exec_info {
     vir_bytes stack_high;		/* High stack addr */
 };
 
+int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp);
 int elf_has_interpreter(char *exec_hdr, size_t hdr_len, char *interp,
 	size_t maxsz);
 int elf_phdr(char *exec_hdr, size_t hdr_len, vir_bytes *phdr);

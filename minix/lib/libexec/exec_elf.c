@@ -155,6 +155,41 @@ int elf_has_interpreter(char *exec_hdr,		/* executable header */
   return 0;
 }
 
+/* Is this a position-independent executable without an interpreter (a
+ * static PIE), which may be loaded at any suitably aligned base?  If so,
+ * return 1 and store in 'alignp' the largest alignment its loadable
+ * segments ask for (at least a page).  Return 0 for any other executable.
+ * A PIE with an interpreter is ld.elf_so's to place.
+ */
+int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp)
+{
+  Elf_Ehdr *hdr = NULL;
+  Elf_Phdr *phdr = NULL;
+  vir_bytes align = PAGE_SIZE;
+  int i;
+
+  if (elf_unpack(exec_hdr, hdr_len, &hdr, &phdr) != OK)
+	return 0;
+  if (hdr->e_type != ET_DYN)
+	return 0;
+
+  for (i = 0; i < hdr->e_phnum; i++) {
+	if (phdr[i].p_type == PT_INTERP)
+		return 0;
+	if (phdr[i].p_type != PT_LOAD)
+		continue;
+	/* p_align is 0 or 1 (none), or a power of two. */
+	if (phdr[i].p_align > 1 &&
+	    (phdr[i].p_align & (phdr[i].p_align - 1)) != 0)
+		return 0;
+	if (phdr[i].p_align > align)
+		align = phdr[i].p_align;
+  }
+
+  *alignp = align;
+  return 1;
+}
+
 int libexec_load_elf(struct exec_info *execi)
 {
 	Elf_Ehdr *hdr = NULL;

@@ -45,6 +45,7 @@ __RCSID("$NetBSD: tls.c,v 1.8 2014/12/14 23:49:17 chs Exp $");
 #include <sys/mman.h>
 #include <link_elf.h>
 #include <lwp.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,6 +65,7 @@ static size_t tls_allocation;
 static size_t tls_offset;	/* of the initialization image, below the TCB */
 #endif
 static void *initial_thread_tcb;
+static bool is_dynamic;		/* the program has an interpreter */
 
 void * __libc_tls_get_addr(void);
 
@@ -172,8 +174,6 @@ _rtld_tls_free(struct tls_tcb *tcb)
 		free(p);
 }
 
-__weakref_visible int rtld_DYNAMIC __weak_reference(_DYNAMIC);
-
 static int __section(".text.startup")
 __libc_static_tls_setup_cb(struct dl_phdr_info *data, size_t len, void *cookie)
 {
@@ -181,6 +181,10 @@ __libc_static_tls_setup_cb(struct dl_phdr_info *data, size_t len, void *cookie)
 	const Elf_Phdr *phlimit = data->dlpi_phdr + data->dlpi_phnum;
 
 	for (; phdr < phlimit; ++phdr) {
+		if (phdr->p_type == PT_INTERP) {
+			is_dynamic = true;
+			return -1;
+		}
 		if (phdr->p_type != PT_TLS)
 			continue;
 		tls_initaddr = (void *)(phdr->p_vaddr + data->dlpi_addr);
@@ -196,11 +200,14 @@ __libc_static_tls_setup(void)
 {
 	struct tls_tcb *tcb;
 
-	if (&rtld_DYNAMIC != NULL) {
-		return;
-	}
-
+	/*
+	 * ld.elf_so sets up TLS for a dynamically linked program.  Tell
+	 * one by its interpreter (from NetBSD-current), not by _DYNAMIC:
+	 * a static PIE has a _DYNAMIC too.
+	 */
 	dl_iterate_phdr(__libc_static_tls_setup_cb, NULL);
+	if (is_dynamic)
+		return;
 
 	tcb = _rtld_tls_allocate();
 #ifdef __HAVE___LWP_SETTCB

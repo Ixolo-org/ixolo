@@ -39,6 +39,13 @@
 #define _KERNEL	/* for ELF_AUX_ENTRIES */
 #include <libexec.h>
 
+/* Where a static PIE goes: a random base in [PIE_BASE, PIE_BASE + PIE_SPAN)
+ * (4 GB up, 1 TB: 28 bits of pages), or PIE_BASE_LOW without the high
+ * layout. */
+#define PIE_BASE	((vir_bytes) 0x100000000UL)
+#define PIE_SPAN	((vir_bytes) 1 << 40)
+#define PIE_BASE_LOW	((vir_bytes) 0x400000UL)
+
 /* fields only used by elf and in VFS */
 struct vfs_exec_info {
     struct exec_info args;		/* libexec exec args */
@@ -337,6 +344,22 @@ int pm_exec(vir_bytes path, size_t path_len, vir_bytes frame, size_t frame_len,
 	strlcpy(fullpath, elf_interpreter, PATH_MAX);
 	strlcpy(firstexec, elf_interpreter, PATH_MAX);
 	Get_read_vp(execi, fullpath, 0, 0, &resolve, fp);
+  } else {
+	vir_bytes align;
+
+	/* A static PIE relocates itself (crt0): load it at a random offset
+	 * from its link address (ASLR), in the low half of the address space,
+	 * which the high stack and mmap() area leave to the program and its
+	 * heap.  An address space without the high layout gets the base a
+	 * fixed-position program has. */
+	if (elf_is_static_pie(execi.args.hdr, execi.args.hdr_len, &align)) {
+		if (execi.args.stack_high >= PIE_BASE + PIE_SPAN)
+			execi.args.load_offset = (PIE_BASE + PAGE_SIZE *
+			    (vir_bytes) (minix_rand32() %
+			    (PIE_SPAN / PAGE_SIZE))) & ~(align - 1);
+		else
+			execi.args.load_offset = PIE_BASE_LOW;
+	}
   }
 
   /* We also want an FD for VM to mmap() the process in if possible. */
