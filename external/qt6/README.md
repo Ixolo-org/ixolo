@@ -1,6 +1,6 @@
 # Qt 6 on MINIX
 
-Qt 6.12.0 (qtbase) cross-compiled for MINIX/amd64, rendering with its raster
+Qt 6.12.1 (qtbase) cross-compiled for MINIX/amd64, rendering with its raster
 engine into `wl_shm` buffers on `wlcompd`.  No GPU is involved anywhere -- which
 is the point, since MINIX has no DRM, no Mesa and no EGL.  That is also why
 KWin/Plasma, and every wlroots compositor (Sway, Wayfire, river, Cage), cannot
@@ -18,7 +18,7 @@ files, and the mkspec -- and the recipe below fetches the rest.
 
 ## Build
 
-    QT=6.12.0                       # must match the HOST Qt exactly: the cross
+    QT=6.12.1                       # must match the HOST Qt exactly: the cross
                                     # build needs host moc/rcc/uic of the same
                                     # version (QT_HOST_PATH below)
     curl -LO https://download.qt.io/official_releases/qt/6.12/$QT/submodules/qtbase-everywhere-src-$QT.tar.xz

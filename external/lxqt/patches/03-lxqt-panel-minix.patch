@@ -505,3 +505,13 @@ diff -urN -x '*.o' -x '*.a' -x '*_autogen' -x CMakeFiles -x '*.ninja' -x CMakeCa
      }
  }
  
+--- /tmp/pf/lxqt-panel-2.4.1/plugin-quicklaunch/quicklaunchaction.cpp	2026-05-29 12:35:42.000000000 +0200
++++ lxqt-panel-2.4.1/plugin-quicklaunch/quicklaunchaction.cpp	2026-12-01 20:30:00.000000000 +0200
+@@ -32,6 +32,7 @@
+ #include <QMessageBox>
+ #include <QProcess>
+ #include <QUrl>
++#include <QFileInfo>  // Qt 6.12.1 lean headers no longer pull it in transitively
+ #include <XdgDesktopFile>
+ #include <XdgIcon>
+ #include <XdgMimeType>

@@ -18,14 +18,16 @@
 # patches there — a version bump usually needs the patches refreshed.
 #
 # NOTE: the Qt host tools (moc/rcc/uic) used via QT_HOST_PATH must be the SAME
-# version as qtbase below (6.12.0).  That is a host prerequisite, not a source.
+# version as qtbase below (6.12.1).  That is a host prerequisite, not a source.
 
 # id                version   url                                                                                              sha256
 pcre2               10.44     https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.44/pcre2-10.44.tar.bz2            d34f02e113cf7193a1ebf2770d3ac527088d485d4e047ed10e5d217c6ef5de96
 glib                2.80.5    https://download.gnome.org/sources/glib/2.80/glib-2.80.5.tar.xz                                   9f23a9de803c695bbfde7e37d6626b18b9a83869689dd79019bf3ae66c3e6771
 dbus                1.16.2    https://dbus.freedesktop.org/releases/dbus/dbus-1.16.2.tar.xz                                     0ba2a1a4b16afe7bceb2c07e9ce99a8c2c3508e5dec290dbb643384bd6beb7e2
-qtbase              6.12.0    https://download.qt.io/official_releases/qt/6.12/6.12.0/submodules/qtbase-everywhere-src-6.12.0.tar.xz  a951bd163c7b80fc6b8c88d7668fb56abf91c152373e13c10666763238131307
-qtsvg               6.12.0    https://download.qt.io/official_releases/qt/6.12/6.12.0/submodules/qtsvg-everywhere-src-6.12.0.tar.xz    e4ab39534ec97987b1b9b60ef7f4d3253d5912a69f8c713a01753174a4029331
+qtbase              6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz  cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53
+qtsvg               6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz    6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1
+qtshadertools       6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtshadertools-everywhere-src-6.12.1.tar.xz  f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877
+qtdeclarative       6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtdeclarative-everywhere-src-6.12.1.tar.xz  91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc
 wayland-protocols   1.38      https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.38/downloads/wayland-protocols-1.38.tar.xz  ff17292c05159d2b20ce6cacfe42d7e31a28198fa1429a769b03af7c38581dbe
 extra-cmake-modules 6.10.0    https://download.kde.org/stable/frameworks/6.10/extra-cmake-modules-6.10.0.tar.xz                 506989a0d400913403e669c1912238db053cd6b38dff74b17e2e6f879c79cca0
 kwindowsystem       6.10.0    https://download.kde.org/stable/frameworks/6.10/kwindowsystem-6.10.0.tar.xz                       046b7aa2247811323e48b629884b824a6ffec475df2316256e7ff0b9df677944
