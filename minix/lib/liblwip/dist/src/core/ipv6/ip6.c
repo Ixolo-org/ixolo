@@ -1302,6 +1302,7 @@ ip6_output_if_src(struct pbuf *p, const ip6_addr_t *src, const ip6_addr_t *dest,
     err_t hook_err = LWIP_HOOK_IP6_OUTPUT(p, netif, &hook_copy);
     if (hook_err != ERR_OK) {
       /* the packet has been filtered out */
+      LWIP_ASSERT("hook_copy set on error", hook_copy == NULL);
       IP6_STATS_INC(ip6.drop);
       return hook_err;
     }

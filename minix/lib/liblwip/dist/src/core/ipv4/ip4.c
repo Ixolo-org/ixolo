@@ -1083,6 +1083,7 @@ ip4_output_if_opt_src(struct pbuf *p, const ip4_addr_t *src, const ip4_addr_t *d
     err_t hook_err = LWIP_HOOK_IP4_OUTPUT(p, netif, &hook_copy);
     if (hook_err != ERR_OK) {
       /* the packet has been filtered out */
+      LWIP_ASSERT("hook_copy set on error", hook_copy == NULL);
       IP_STATS_INC(ip.drop);
       MIB2_STATS_INC(mib2.ipoutdiscards);
       return hook_err;

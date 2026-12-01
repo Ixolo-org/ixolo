@@ -36,8 +36,9 @@ __CTASSERT(NPF_MINIX_IOC_TABLE_REPLACE == IOC_NPF_TABLE_REPLACE);
 static bool npf_minix_rewriting = false;
 
 /*
- * Return whether the configuration loaded last may make NPF change packets:
- * whether it has NAT policies or rule procedures (normalize).  Dynamic rules
+ * Return whether NPF may change packets: whether the active configuration has
+ * NAT policies or rule procedures (normalize), or whether connections that an
+ * earlier configuration made may still apply such a procedure.  Dynamic rules
  * can only apply procedures that the configuration has.
  */
 bool
@@ -164,10 +165,25 @@ npf_minix_ctl(npf_t *npf, unsigned long op, const void *req, size_t reqlen,
 
 	error = npfctl_run_op(npf, op, reqnv, respnv);
 
-	/* A failed load leaves the previous configuration active. */
-	if (op == IOC_NPF_LOAD && error == 0)
-		npf_minix_rewriting = npf_minix_has_items(reqnv, "nat") ||
+	/*
+	 * A failed load leaves the previous configuration active.  A load
+	 * that neither flushes the connections nor replaces them with its own
+	 * keeps them, and each keeps the rule procedure that it applies
+	 * (con->c_rproc) after the procedure is gone from the configuration;
+	 * a NAT connection whose policy is gone is expired, though.  So only
+	 * stop counting on rewrites when the old connections go.
+	 */
+	if (op == IOC_NPF_LOAD && error == 0) {
+		bool rewrites, keep_conns;
+
+		rewrites = npf_minix_has_items(reqnv, "nat") ||
 		    npf_minix_has_items(reqnv, "rprocs");
+		keep_conns = !dnvlist_get_bool(reqnv, "flush", false) &&
+		    !nvlist_exists_nvlist_array(reqnv, "conn-list");
+
+		npf_minix_rewriting = rewrites ||
+		    (keep_conns && npf_minix_rewriting);
+	}
 
 	resp = nvlist_pack(respnv, &resplen);
 	nvlist_destroy(respnv);

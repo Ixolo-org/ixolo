@@ -118,12 +118,10 @@ $out"
 echo "$out" | grep -qx '::1' || fail "ifaddrs(lo0): no ::1:
 $out"
 ifconfig lo0 inet6 $addr6 alias || fail "cannot add $addr6 to lo0"
-sleep 1
 out=`ifaddrs`
 echo "$out" | grep -qx "$addr6" || fail "ifaddrs(lo0): no $addr6 once added:
 $out"
 ifconfig lo0 inet6 $addr6 delete || fail "cannot delete $addr6 from lo0"
-sleep 1
 out=`ifaddrs`
 echo "$out" | grep -q "$addr6" && fail "ifaddrs(lo0): $addr6 once deleted:
 $out"

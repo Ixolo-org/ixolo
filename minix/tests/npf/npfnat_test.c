@@ -13,6 +13,13 @@
  * - A TCP segment that is lost (a dynamic rule blocks it) and retransmitted
  *   once the rule is gone still arrives: lwIP keeps its TCP segments to
  *   retransmit them, so NPF must not have rewritten them in place.
+ * - NAT to lo0's own address table, "ifaddrs(lo0)", which has 127.0.0.1 as
+ *   its only IPv4 address: the client binds a port below NPF's port range,
+ *   so the server must see another port.
+ * - A TCP connection that a "normalize" procedure applies to (random IP
+ *   IDs) keeps that procedure after a reload of a configuration without
+ *   procedures or NAT, which keeps the connections.  Its packets must still
+ *   leave lo0 with zero checksums.
  *
  * The filter is flushed and switched off on exit.  Prints "ok" at the end;
  * exits nonzero on failure.
@@ -43,9 +50,14 @@
 #define	CONF		"/tmp/npfnat_test.conf"
 #define	PORT_TCP	40100
 #define	PORT_UDP	40101
+#define	PORT_IFA	40102		/* NAT to ifaddrs(lo0), UDP */
+#define	PORT_NORM	40103		/* normalized TCP connection */
+#define	PORT_CLI	999		/* below NPF's port range (1024-) */
 #define	ADDR_ORIG	"127.0.0.1"
 #define	ADDR_NAT	"198.18.0.1"
 #define	TIMEOUT		30		/* seconds to wait for anything */
+
+static void	write_conf(int);
 
 static int bpf_fd = -1;
 static char *bpf_buf;
@@ -54,6 +66,7 @@ static size_t bpf_len;
 /* What the BPF device has shown of translated packets. */
 static int seen_tcp, seen_udp;		/* translated packets seen */
 static int bad_tcp, bad_udp;		/* ... with nonzero checksums */
+static int seen_norm, bad_norm;		/* the same for PORT_NORM packets */
 
 static void
 cleanup(void)
@@ -163,7 +176,8 @@ bpf_open(void)
 
 /*
  * Look at a packet that left lo0: if it is a translated one (from
- * ADDR_NAT), record whether its checksums are still zero.
+ * ADDR_NAT), or one of the normalized connection, record whether its
+ * checksums are still zero.
  */
 static void
 bpf_packet(const uint8_t *pkt, size_t len)
@@ -177,10 +191,24 @@ bpf_packet(const uint8_t *pkt, size_t len)
 	if (len < sizeof(ip))
 		return;
 	memcpy(&ip, pkt, sizeof(ip));
-	(void)inet_pton(AF_INET, ADDR_NAT, &nat);
-	if (ip.ip_v != 4 || ip.ip_src.s_addr != nat.s_addr)
-		return;
 	hlen = ip.ip_hl << 2;
+	if (ip.ip_v != 4 || hlen < sizeof(ip))
+		return;
+
+	if (ip.ip_p == IPPROTO_TCP && len >= hlen + sizeof(th)) {
+		memcpy(&th, pkt + hlen, sizeof(th));
+		if (ntohs(th.th_sport) == PORT_NORM ||
+		    ntohs(th.th_dport) == PORT_NORM) {
+			seen_norm++;
+			if (ip.ip_sum != 0 || th.th_sum != 0)
+				bad_norm++;
+			return;
+		}
+	}
+
+	(void)inet_pton(AF_INET, ADDR_NAT, &nat);
+	if (ip.ip_src.s_addr != nat.s_addr)
+		return;
 
 	if (ip.ip_p == IPPROTO_TCP && len >= hlen + sizeof(th)) {
 		memcpy(&th, pkt + hlen, sizeof(th));
@@ -211,7 +239,8 @@ bpf_drain(void)
 		for (off = 0; off + sizeof(bh) <= (size_t)r;
 		    off += BPF_WORDALIGN(bh.bh_hdrlen + bh.bh_caplen)) {
 			memcpy(&bh, bpf_buf + off, sizeof(bh));
-			if (off + bh.bh_hdrlen + bh.bh_caplen > (size_t)r)
+			if (bh.bh_hdrlen + bh.bh_caplen == 0 ||
+			    off + bh.bh_hdrlen + bh.bh_caplen > (size_t)r)
 				break;
 			bpf_packet((uint8_t *)bpf_buf + off + bh.bh_hdrlen,
 			    bh.bh_caplen);
@@ -273,8 +302,8 @@ test_tcp(void)
 {
 	struct sockaddr_in srv, peer;
 	socklen_t len;
-	char out[64], *p;
-	unsigned long id;
+	char cmd[128], out[64], *p;
+	unsigned long long id;
 	FILE *fp;
 	int l, s, c, one = 1;
 
@@ -312,17 +341,21 @@ test_tcp(void)
 	 * retransmission or two to be blocked too, and unblock.  lwIP then
 	 * retransmits the segment that it kept.
 	 */
-	if ((fp = popen("npfctl rule dyn add block in final proto tcp "
-	    "to " ADDR_ORIG " port 40100", "r")) == NULL)
+	snprintf(cmd, sizeof(cmd), "npfctl rule dyn add block in final "
+	    "proto tcp to " ADDR_ORIG " port %d", PORT_TCP);
+	if ((fp = popen(cmd, "r")) == NULL)
 		err(1, "popen");
 	if (fgets(out, sizeof(out), fp) == NULL || strncmp(out, "OK ", 3) != 0)
 		errx(1, "rule add: no rule ID");
 	(void)pclose(fp);
-	id = strtoul(out + 3, &p, 16);
+	errno = 0;
+	id = strtoull(out + 3, &p, 16);	/* NPF's rule IDs are 64-bit */
+	if (p == out + 3 || errno != 0)
+		errx(1, "rule add: bad rule ID: %s", out);
 
 	tcp_send(c, "two", "retransmitted TCP data");
 	sleep(3);
-	snprintf(out, sizeof(out), "rule dyn rem-id %lx", id);
+	snprintf(out, sizeof(out), "rule dyn rem-id %llx", id);
 	npfctl(out);
 
 	tcp_expect(s, "two", "retransmitted TCP data");
@@ -334,26 +367,159 @@ test_tcp(void)
 	close(l);
 }
 
-int
-main(void)
+/*
+ * NAT to ifaddrs(lo0): the client's port, below NPF's port range, must be
+ * translated to one in it, and the reply must come back to the client.
+ */
+static void
+test_ifaddrs(void)
+{
+	struct sockaddr_in srv, cli, from;
+	socklen_t len;
+	char buf[16];
+	int s, c;
+
+	srv = sin_make(ADDR_ORIG, PORT_IFA);
+	cli = sin_make(ADDR_ORIG, PORT_CLI);
+	if ((s = socket(AF_INET, SOCK_DGRAM, 0)) < 0 ||
+	    (c = socket(AF_INET, SOCK_DGRAM, 0)) < 0)
+		err(1, "socket");
+	if (bind(s, (struct sockaddr *)&srv, sizeof(srv)) < 0 ||
+	    bind(c, (struct sockaddr *)&cli, sizeof(cli)) < 0)
+		err(1, "bind");
+
+	if (sendto(c, "ping", 4, 0, (struct sockaddr *)&srv,
+	    sizeof(srv)) != 4)
+		err(1, "sendto (ifaddrs request)");
+	wait_readable(s, "ifaddrs request");
+	len = sizeof(from);
+	if (recvfrom(s, buf, sizeof(buf), 0, (struct sockaddr *)&from,
+	    &len) != 4 || memcmp(buf, "ping", 4) != 0)
+		errx(1, "bad ifaddrs request");
+	if (from.sin_addr.s_addr != srv.sin_addr.s_addr ||
+	    ntohs(from.sin_port) == PORT_CLI)
+		errx(1, "ifaddrs request from %s port %d, expected %s and "
+		    "another port than %d", inet_ntoa(from.sin_addr),
+		    ntohs(from.sin_port), ADDR_ORIG, PORT_CLI);
+
+	if (sendto(s, "pong", 4, 0, (struct sockaddr *)&from,
+	    sizeof(from)) != 4)
+		err(1, "sendto (ifaddrs reply)");
+	wait_readable(c, "ifaddrs reply");
+	len = sizeof(from);
+	if (recvfrom(c, buf, sizeof(buf), 0, (struct sockaddr *)&from,
+	    &len) != 4 || memcmp(buf, "pong", 4) != 0)
+		errx(1, "bad ifaddrs reply");
+	if (from.sin_port != srv.sin_port)
+		errx(1, "ifaddrs reply from port %d, expected %d",
+		    ntohs(from.sin_port), PORT_IFA);
+
+	close(s);
+	close(c);
+}
+
+/*
+ * Make a TCP connection that the "norm" procedure applies to, reload a
+ * configuration without procedures or NAT, and use the connection again.
+ */
+static void
+test_norm_reload(void)
+{
+	struct sockaddr_in srv, peer;
+	socklen_t len;
+	int l, s, c, one = 1, seen;
+
+	srv = sin_make(ADDR_ORIG, PORT_NORM);
+	if ((l = socket(AF_INET, SOCK_STREAM, 0)) < 0 ||
+	    (c = socket(AF_INET, SOCK_STREAM, 0)) < 0)
+		err(1, "socket");
+	(void)setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	if (bind(l, (struct sockaddr *)&srv, sizeof(srv)) < 0 ||
+	    listen(l, 1) < 0)
+		err(1, "bind/listen");
+	(void)setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+
+	(void)fcntl(c, F_SETFL, fcntl(c, F_GETFL) | O_NONBLOCK);
+	if (connect(c, (struct sockaddr *)&srv, sizeof(srv)) < 0 &&
+	    errno != EINPROGRESS)
+		err(1, "connect");
+	wait_readable(l, "normalized TCP connection");
+	len = sizeof(peer);
+	if ((s = accept(l, (struct sockaddr *)&peer, &len)) < 0)
+		err(1, "accept");
+	(void)fcntl(c, F_SETFL, fcntl(c, F_GETFL) & ~O_NONBLOCK);
+
+	tcp_send(c, "drei", "normalized TCP data");
+	tcp_expect(s, "drei", "normalized TCP data");
+
+	/* Count only what leaves after the reload from here on. */
+	bpf_drain();
+	seen = seen_norm;
+
+	write_conf(0);
+	npfctl("reload " CONF);
+
+	tcp_send(c, "vier", "normalized TCP data after reload");
+	tcp_expect(s, "vier", "normalized TCP data after reload");
+	tcp_send(s, "fuenf", "normalized TCP reply after reload");
+	tcp_expect(c, "fuenf", "normalized TCP reply after reload");
+
+	bpf_drain();
+	if (seen_norm == seen)
+		errx(1, "BPF saw no normalized packets after the reload");
+	if (bad_norm != 0)
+		errx(1, "normalized packets with nonzero checksums: %d of %d",
+		    bad_norm, seen_norm);
+
+	close(c);
+	close(s);
+	close(l);
+}
+
+/*
+ * Write the configuration: the full one, with NAT and the normalize
+ * procedure, or one without either.
+ */
+static void
+write_conf(int full)
 {
 	FILE *fp;
 
-	atexit(cleanup);
-
 	if ((fp = fopen(CONF, "w")) == NULL)
 		err(1, "fopen " CONF);
-	fprintf(fp,
-	    "map lo0 dynamic " ADDR_ORIG " -> " ADDR_NAT
-	    " pass proto tcp to " ADDR_ORIG " port %d\n"
-	    "map lo0 dynamic " ADDR_ORIG " -> " ADDR_NAT
-	    " pass proto udp to " ADDR_ORIG " port %d\n"
-	    "group default {\n"
-	    "\truleset \"dyn\"\n"
-	    "\tpass all\n"
-	    "}\n", PORT_TCP, PORT_UDP);
+	if (full)
+		fprintf(fp,
+		    "procedure \"norm\" {\n"
+		    "\tnormalize: \"random-id\"\n"
+		    "}\n"
+		    "map lo0 dynamic " ADDR_ORIG " -> " ADDR_NAT
+		    " pass proto tcp to " ADDR_ORIG " port %d\n"
+		    "map lo0 dynamic " ADDR_ORIG " -> " ADDR_NAT
+		    " pass proto udp to " ADDR_ORIG " port %d\n"
+		    "map lo0 dynamic " ADDR_ORIG " -> ifaddrs(lo0)"
+		    " pass proto udp to " ADDR_ORIG " port %d\n"
+		    "group default {\n"
+		    "\truleset \"dyn\"\n"
+		    "\tpass stateful out final proto tcp to " ADDR_ORIG
+		    " port %d apply \"norm\"\n"
+		    "\tpass all\n"
+		    "}\n", PORT_TCP, PORT_UDP, PORT_IFA, PORT_NORM);
+	else
+		fprintf(fp,
+		    "group default {\n"
+		    "\truleset \"dyn\"\n"
+		    "\tpass all\n"
+		    "}\n");
 	if (fclose(fp) != 0)
 		err(1, "fclose " CONF);
+}
+
+int
+main(void)
+{
+	atexit(cleanup);
+
+	write_conf(1);
 
 	if (system("route -q add -inet -host " ADDR_NAT " " ADDR_ORIG) != 0)
 		errx(1, "cannot route " ADDR_NAT " to lo0");
@@ -365,6 +531,7 @@ main(void)
 
 	test_udp();
 	test_tcp();
+	test_ifaddrs();
 
 	/* NPF shows the translated connections. */
 	if (system("npfctl list | grep -q " ADDR_NAT) != 0)
@@ -378,6 +545,9 @@ main(void)
 		errx(1, "translated packets with nonzero checksums: "
 		    "UDP %d of %d, TCP %d of %d", bad_udp, seen_udp, bad_tcp,
 		    seen_tcp);
+
+	/* Last: it reloads a configuration without NAT. */
+	test_norm_reload();
 
 	printf("ok\n");
 	return 0;

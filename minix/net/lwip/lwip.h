@@ -137,7 +137,8 @@ struct npf;
 void pfil_init(void);
 void pfil_ifattach(struct ifdev * ifdev);
 void pfil_ifdetach(struct ifdev * ifdev);
-void pfil_ifaddr_changed(void);
+void pfil_ifaddr_changed(struct ifdev * ifdev);
+void pfil_rand_mix(const void * data, size_t len);
 void pfil_set_active(int active);
 struct npf *pfil_get_npf(void);
 

@@ -28,7 +28,7 @@ the equivalent spots again: after the IP header has been finalised and
 before any fragmentation decision.
 ---
 diff --git a/src/core/ipv4/ip4.c b/src/core/ipv4/ip4.c
-index 44e33fbbcca..74b00c834f1 100644
+index 44e33fbbcca..6732e0090df 100644
 --- a/src/core/ipv4/ip4.c
 +++ b/src/core/ipv4/ip4.c
 @@ -378,6 +378,15 @@ ip4_forward(struct pbuf *p, struct ip_hdr *iphdr, struct netif *inp)
@@ -90,7 +90,7 @@ index 44e33fbbcca..74b00c834f1 100644
  /**
   * Same as ip_output_if() but 'src' address is not replaced by netif address
   * when it is 'any'.
-@@ -1032,31 +1077,26 @@ ip4_output_if_opt_src(struct pbuf *p, const ip4_addr_t *src, const ip4_addr_t *d
+@@ -1032,31 +1077,27 @@ ip4_output_if_opt_src(struct pbuf *p, const ip4_addr_t *src, const ip4_addr_t *d
    LWIP_DEBUGF(IP_DEBUG, ("ip4_output_if: %c%c%"U16_F"\n", netif->name[0], netif->name[1], (u16_t)netif->num));
    ip4_debug_print(p);
  
@@ -120,6 +120,7 @@ index 44e33fbbcca..74b00c834f1 100644
 +    err_t hook_err = LWIP_HOOK_IP4_OUTPUT(p, netif, &hook_copy);
 +    if (hook_err != ERR_OK) {
 +      /* the packet has been filtered out */
++      LWIP_ASSERT("hook_copy set on error", hook_copy == NULL);
 +      IP_STATS_INC(ip.drop);
 +      MIB2_STATS_INC(mib2.ipoutdiscards);
 +      return hook_err;
@@ -141,7 +142,7 @@ index 44e33fbbcca..74b00c834f1 100644
  
  /**
 diff --git a/src/core/ipv6/ip6.c b/src/core/ipv6/ip6.c
-index 602e6b5d246..a048e15a98d 100644
+index 602e6b5d246..536f63a00e2 100644
 --- a/src/core/ipv6/ip6.c
 +++ b/src/core/ipv6/ip6.c
 @@ -444,6 +444,14 @@ ip6_forward(struct pbuf *p, struct ip6_hdr *iphdr, struct netif *inp)
@@ -209,7 +210,7 @@ index 602e6b5d246..a048e15a98d 100644
  /**
   * Same as ip6_output_if() but 'src' address is not replaced by netif address
   * when it is 'any'.
-@@ -1245,38 +1296,25 @@ ip6_output_if_src(struct pbuf *p, const ip6_addr_t *src, const ip6_addr_t *dest,
+@@ -1245,38 +1296,26 @@ ip6_output_if_src(struct pbuf *p, const ip6_addr_t *src, const ip6_addr_t *dest,
    LWIP_DEBUGF(IP6_DEBUG, ("ip6_output_if: %c%c%"U16_F"\n", netif->name[0], netif->name[1], (u16_t)netif->num));
    ip6_debug_print(p);
  
@@ -224,6 +225,7 @@ index 602e6b5d246..a048e15a98d 100644
 +    err_t hook_err = LWIP_HOOK_IP6_OUTPUT(p, netif, &hook_copy);
 +    if (hook_err != ERR_OK) {
 +      /* the packet has been filtered out */
++      LWIP_ASSERT("hook_copy set on error", hook_copy == NULL);
 +      IP6_STATS_INC(ip6.drop);
 +      return hook_err;
      }
