@@ -46,7 +46,7 @@ log() { echo "==> $*" >&2; }
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
-kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks
+kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -793,6 +793,28 @@ build_kirigami() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kirigami-b"; mkdir -p "$WORK/kirigami-b"
 	( cd "$WORK/kirigami-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_solid() {
+	# KF6 tier-2 hardware/device API; a KIO dependency.  Qt Xml/Gui/DBus + host
+	# flex/bison (Predicate parser).  MINIX (CMAKE_SYSTEM_NAME=Minix) falls into
+	# Solid's generic "BSDs and other Unix" branch, which builds the fstab +
+	# upower + fakehw backends -- no Linux udev/udisks2 hotplug.  fstab uses the
+	# BSD getmntinfo(3)/statvfs path, which MINIX provides; upower is a pure-DBus
+	# client, inert without a upowerd (MINIX has none) but harmless.
+	#
+	# FLEX/BISON_EXECUTABLE pinned to the host: the Predicate parser is generated
+	# at BUILD time, so flex/bison must be the build-host binaries.  CMAKE_PREFIX_
+	# PATH=$DESTDIR/usr makes find_program pick up the MINIX *target* flex in the
+	# sysroot (which can't run here) -- bison isn't in the sysroot so it's found on
+	# the host fine; pin both for symmetry.
+	local s; s=$(extract solid)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*solid-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/solid-b"; mkdir -p "$WORK/solid-b"
+	( cd "$WORK/solid-b" && kf6_cmake "$s" \
+		-DFLEX_EXECUTABLE=/usr/bin/flex -DBISON_EXECUTABLE=/usr/bin/bison \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 

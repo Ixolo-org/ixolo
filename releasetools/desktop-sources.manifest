@@ -57,6 +57,7 @@ kdeclarative        6.10.0    https://download.kde.org/stable/frameworks/6.10/kd
 ksvg                6.10.0    https://download.kde.org/stable/frameworks/6.10/ksvg-6.10.0.tar.xz                               173e151f6ef8360149f835b1fc7494e97a33f9056d294ab213c9ef9e6d84d0c8
 kservice            6.10.0    https://download.kde.org/stable/frameworks/6.10/kservice-6.10.0.tar.xz                           04ad53850967e38822f8af1652b118992cd1bfa382e2718278bb6de03a0bdbb3
 kbookmarks          6.10.0    https://download.kde.org/stable/frameworks/6.10/kbookmarks-6.10.0.tar.xz                         891eb12d2b9a2c3cdfbfdba250599c544d7186ce8d1ef07f4fc4cce1d57a945b
+solid               6.10.0    https://download.kde.org/stable/frameworks/6.10/solid-6.10.0.tar.xz                             24892e81a3047f753519dbd384b47635c5a2543d8ee0bf3c299b0fcfef318e8c
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6
 libqtxdg            4.4.0     https://github.com/lxqt/libqtxdg/releases/download/4.4.0/libqtxdg-4.4.0.tar.xz                     34d25949ae7b6275fb54da46187dd8ba41771600353405b15e53bdc90b9e287a
