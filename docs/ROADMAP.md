@@ -221,6 +221,27 @@ in November 2026 (see "Done"); the rest remain:
   - Smaller Linux-isms (udev device notifications, PAM screen-lock auth, glibc
     locale generation, scattered `/proc`/`/sys` reads) are patched out or
     disabled per component; see the same catalog.
+  - **Confirmed stubbed/disabled while porting plasma-workspace 6.3.5** (each a
+    `*plasmaworkspace-minix.patch` hunk or a build flag):
+    - **kwin** (the X11/Wayland window manager/compositor) — not built; wlcompd
+      replaces it. Its three D-Bus-interface cmake packages (`KWinDBusInterface`,
+      and the virtual-keyboard interface) are synthesised in-tree
+      (`external/kf6/dbus-stubs`). The interfaces have no server at runtime.
+    - **kscreenlocker** (lock screen; kwin-greeter + PAM) — not built; a no-op
+      `PW::KScreenLocker` (`KSldApp`) stub lets ksmserver link. Locking is inert.
+      Also provides `ScreenSaverDBusInterface`. *Future:* a MINIX lock backend.
+    - **udev** — `devicenotifications` (device-plug sounds) skipped.
+    - **libqalculate** — the calculator KRunner skipped.
+    - **libcanberra** — notification/event sounds inert (kcms soundtheme,
+      notifications; startkde).
+    - **ICU** — Kicker app-grouping and digital-clock timezone features degrade.
+    - **Qca-qt6** — `kwalletd` (secure-storage daemon) not built; only the
+      KWallet client API links. No wallet backend at runtime until QCA is ported.
+    - **X11 session** — `WITH_X11=OFF`; the X11 session, xembed-sni-proxy and
+      gmenu-dbusmenu-proxy are skipped; scattered `X11::X11` links guarded.
+    - **KTextEditor** — not built (needs Qt6PrintSupport + Qt6TextToSpeech);
+      plasma-workspace's interactiveconsole dev tool is skipped. *Future:* port
+      ktexteditor (guard printing + text-to-speech).
 
 ## Found while testing the installer (November 2026)
 
