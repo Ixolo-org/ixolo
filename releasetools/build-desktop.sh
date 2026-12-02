@@ -47,7 +47,7 @@ COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
-plasma-wayland-protocols plasma-activities
+plasma-wayland-protocols plasma-activities libplasma
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -962,6 +962,77 @@ build_knotifications() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/knotifications-b"; mkdir -p "$WORK/knotifications-b"
 	( cd "$WORK/knotifications-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_libplasma() {
+	# The Plasma library (libPlasma + libPlasmaQuick + QML imports) -- the core of
+	# a Plasma/KDE shell.  All 14 KF6 components + PlasmaActivities +
+	# PlasmaWaylandProtocols + Qt WaylandClient are built.  WITHOUT_X11=ON (no X11
+	# on MINIX).  QML modules (ecm_add_qml_module) build as static libs; any .so
+	# MODULE plugins a static app can't dlopen are skipped by the minix patch.
+	# plasmaquick generates Wayland client-protocol glue from the core wayland.xml,
+	# which ECM's FindWayland locates via `pkg_get_variable(wayland-scanner
+	# pkgdatadir)`.  The MINIX wayland sysroot ships libwayland but neither a
+	# wayland-scanner.pc nor the core share/wayland/wayland.xml, so Wayland_DATADIR
+	# comes back empty and the build looks for $SYSROOT/wayland.xml.  Provision
+	# both from qtwayland's bundled copy (version-matched) if absent -- idempotent,
+	# and really a gap in the base wayland port.
+	if [ ! -f "$DESTDIR/usr/share/wayland/wayland.xml" ]; then
+		mkdir -p "$DESTDIR/usr/share/wayland"
+		cp "$DESTDIR/usr/share/qt6/wayland/protocols/wayland/wayland.xml" \
+			"$DESTDIR/usr/share/wayland/wayland.xml"
+	fi
+	if [ ! -f "$DESTDIR/usr/lib/pkgconfig/wayland-scanner.pc" ]; then
+		cat > "$DESTDIR/usr/lib/pkgconfig/wayland-scanner.pc" <<-PC
+			prefix=/usr
+			datarootdir=\${prefix}/share
+			pkgdatadir=\${datarootdir}/wayland
+			bindir=\${prefix}/bin
+
+			Name: Wayland Scanner
+			Description: Wayland scanner
+			Version: 1.22.0
+		PC
+	fi
+	# KF6_HOST_TOOLING (set by kf6_cmake) makes EVERY KF6 config with a host-tool
+	# branch look in host-tools for its <Fw>Tool(ing)Targets.cmake.  We only build
+	# a host kconfig_compiler, so KF6Package and KF6KCMUtils' configs fail the
+	# include (KPACKAGE/KCMUTILS_TARGETSFILE-NOTFOUND).  Those files just declare
+	# IMPORTED build-time tools (kpackagetool6, kcmdesktopfilegenerator) that
+	# libplasma never invokes.  Copy the targets files (and their -noconfig
+	# variants) into host-tools, plus the referenced binaries at the exact relative
+	# paths the imported targets expect -- the targets files re-root _IMPORT_PREFIX
+	# to host-tools and assert the binary EXISTS.  The binaries are the target
+	# (MINIX) builds: they only need to exist here, never run.  A later Plasma
+	# component that actually RUNS these tools will need real host builds of them.
+	local htp
+	for htp in "$WORK/host-tools/lib64/cmake:lib64" "$WORK/host-tools/lib/cmake:lib"; do
+		local htc="${htp%%:*}"
+		[ -d "$htc" ] || continue
+		local ht="$WORK/host-tools" fw
+		for fw in KF6Package KF6KCMUtils; do
+			if ls "$DESTDIR/usr/lib/cmake/$fw/"*Tool*Targets*.cmake >/dev/null 2>&1; then
+				mkdir -p "$htc/$fw"
+				cp "$DESTDIR/usr/lib/cmake/$fw/"*Tool*Targets*.cmake "$htc/$fw/" 2>/dev/null || true
+			fi
+		done
+		mkdir -p "$ht/bin" "$ht/libexec/kf6"
+		cp "$DESTDIR/usr/bin/kpackagetool6" "$ht/bin/" 2>/dev/null || true
+		cp "$DESTDIR/usr/libexec/kf6/kcmdesktopfilegenerator" "$ht/libexec/kf6/" 2>/dev/null || true
+		break
+	done
+	local s; s=$(extract libplasma)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*libplasma-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/libplasma-b"; mkdir -p "$WORK/libplasma-b"
+	# gzip_EXECUTABLE pinned to the host: the Breeze theme SVGs are gzipped to
+	# .svgz at BUILD time, so gzip must be the build-host binary.  CMAKE_PREFIX_
+	# PATH=$DESTDIR/usr otherwise makes find_program pick the MINIX *target* gzip
+	# in the sysroot, which segfaults when run on the Linux host.
+	( cd "$WORK/libplasma-b" && kf6_cmake "$s" \
+		-DWITHOUT_X11=ON \
+		-Dgzip_EXECUTABLE=/usr/bin/gzip \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
