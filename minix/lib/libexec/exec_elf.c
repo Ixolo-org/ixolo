@@ -159,6 +159,12 @@ int elf_has_interpreter(char *exec_hdr,		/* executable header */
  * load_offset down onto page 0 or erase the random window. */
 #define MAX_PIE_ALIGN	(2UL * 1024 * 1024)
 
+/* Cap the extent of a static PIE, from its aligned lowest address to the
+ * end of its highest segment.  VFS puts it in [4 GB, 4 GB + 1 TB); with at
+ * most 1 TB more it stays well below the mmap() area of the high layout
+ * (the upper half of the address space under the stack). */
+#define MAX_PIE_SPAN	((vir_bytes) 1 << 40)
+
 /* Is this a position-independent executable without an interpreter (a
  * static PIE), which may be loaded at any suitably aligned base?  If so,
  * return 1, store in 'alignp' the largest alignment its loadable segments
@@ -173,7 +179,7 @@ int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp,
   Elf_Ehdr *hdr = NULL;
   Elf_Phdr *phdr = NULL;
   vir_bytes align = PAGE_SIZE;
-  vir_bytes min_vaddr = ~(vir_bytes)0;
+  vir_bytes min_vaddr = ~(vir_bytes)0, max_end = 0;
   int i, has_load = 0, has_phdr = 0, has_dyn = 0;
 
   if (elf_unpack(exec_hdr, hdr_len, &hdr, &phdr) != OK)
@@ -203,10 +209,15 @@ int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp,
 		return ENOEXEC;
 	if (!has_load || (vir_bytes)phdr[i].p_vaddr < min_vaddr)
 		min_vaddr = (vir_bytes)phdr[i].p_vaddr;
+	if ((vir_bytes)phdr[i].p_vaddr + (vir_bytes)phdr[i].p_memsz > max_end)
+		max_end = (vir_bytes)phdr[i].p_vaddr +
+		    (vir_bytes)phdr[i].p_memsz;
 	has_load = 1;
   }
 
   if (!has_load || (has_dyn && !has_phdr))
+	return ENOEXEC;
+  if (max_end - (min_vaddr & ~(align - 1)) > MAX_PIE_SPAN)
 	return ENOEXEC;
 
   *alignp = align;
@@ -260,10 +271,21 @@ int libexec_load_elf(struct exec_info *execi)
 	for (i = 0; i < hdr->e_phnum; i++) {
 		Elf_Phdr *ph = &phdr[i];
 		off_t file_limit = ph->p_offset + ph->p_filesz;
+		vir_bytes start, end;
 		/* sanity check binary before wiping out the target process */
 		if(execi->filesize < file_limit) {
 			return ENOEXEC;
 		}
+		/* Every segment, where it will be loaded, must end below the
+		 * stack: otherwise the loader fails below, after the old
+		 * image is gone, and the process dies instead of getting
+		 * ENOEXEC. */
+		if (ph->p_type != PT_LOAD || ph->p_memsz == 0)
+			continue;
+		start = (vir_bytes)ph->p_vaddr + execi->load_offset;
+		end = start + (vir_bytes)ph->p_memsz;
+		if (end < start || end > stacklow)
+			return ENOEXEC;
 	}
 
 	if(execi->clearproc) execi->clearproc(execi);

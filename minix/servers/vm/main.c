@@ -427,7 +427,7 @@ static void exec_bootproc(struct vmproc *vmp, struct boot_image *ip)
 			    execi->progname);
 		if (pie > 0) {
 #ifdef __x86_64__
-			execi->load_offset = (((vir_bytes)0x400000UL +
+			execi->load_offset = ((LIBEXEC_PIE_BASE_LOW +
 			    align - 1) & ~(align - 1)) - base;
 #else
 			panic("vm: static PIE unsupported for boot proc %s",

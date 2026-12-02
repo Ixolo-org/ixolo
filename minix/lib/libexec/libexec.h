@@ -53,6 +53,12 @@ struct exec_info {
     vir_bytes stack_high;		/* High stack addr */
 };
 
+/* Where a static PIE goes when it is not given a random base: system
+ * services (RS), boot processes (VM) and address spaces without the high
+ * layout (VFS).  It is the base fixed-position programs are linked at
+ * (share/mk/bsd.sys.mk, --image-base). */
+#define LIBEXEC_PIE_BASE_LOW	((vir_bytes) 0x400000UL)
+
 int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp,
 	vir_bytes *basep);
 int elf_has_interpreter(char *exec_hdr, size_t hdr_len, char *interp,

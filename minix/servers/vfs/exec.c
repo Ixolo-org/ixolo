@@ -41,11 +41,11 @@
 
 #ifdef __x86_64__
 /* Where a static PIE goes: a random base in [PIE_BASE, PIE_BASE + PIE_SPAN)
- * (4 GB up, 1 TB: 28 bits of pages), or PIE_BASE_LOW without the high
- * layout. */
+ * (4 GB up, 1 TB), or LIBEXEC_PIE_BASE_LOW without the high layout.  The
+ * base is a random page rounded down to the program's alignment: 28 bits
+ * for 4 KB, 19 bits for the largest alignment allowed (2 MB). */
 #define PIE_BASE	((vir_bytes) 0x100000000UL)
 #define PIE_SPAN	((vir_bytes) 1 << 40)
-#define PIE_BASE_LOW	((vir_bytes) 0x400000UL)
 #endif
 
 /* fields only used by elf and in VFS */
@@ -367,7 +367,8 @@ int pm_exec(vir_bytes path, size_t path_len, vir_bytes frame, size_t frame_len,
 			    (vir_bytes) (minix_rand32() %
 			    (PIE_SPAN / PAGE_SIZE))) & ~(align - 1);
 		else
-			target = (PIE_BASE_LOW + align - 1) & ~(align - 1);
+			target = (LIBEXEC_PIE_BASE_LOW + align - 1) &
+			    ~(align - 1);
 		execi.args.load_offset = target - base;
 #else
 		FAILCHECK(ENOEXEC);

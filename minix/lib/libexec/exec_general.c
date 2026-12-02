@@ -109,7 +109,7 @@ int libexec_fill_auxv(const struct exec_info *execi, char *frame,
 
 	psp = (const struct ps_strings *)(frame + frame_len - sizeof(*psp));
 	vap = (vir_bytes)(psp->ps_envstr + psp->ps_nenvstr + 1);
-	if (vap < vsp || vap - vsp > frame_len -
+	if (vap < vsp || vap - vsp > frame_len - sizeof(*psp) -
 	    sizeof(AuxInfo) * PMEF_AUXVECTORS)
 		return ENOEXEC;
 

@@ -374,7 +374,7 @@ test_reordered_phdr_and_none_reloc(const char *src, uintptr_t link)
 
 static int
 test_bad_pie(const char *src, const char *dst, int patch_type,
-	Elf64_Xword align_val)
+	int patch_memsz, Elf64_Xword val)
 {
 	Elf_Ehdr eh;
 	Elf_Phdr ph;
@@ -395,8 +395,10 @@ test_bad_pie(const char *src, const char *dst, int patch_type,
 			if (ph.p_type == (Elf_Word) patch_type) {
 				if (patch_type == PT_PHDR)
 					ph.p_type = PT_NULL;
+				else if (patch_memsz)
+					ph.p_memsz = val;
 				else
-					ph.p_align = align_val;
+					ph.p_align = val;
 				if (pwrite(fd, &ph, sizeof(ph), phoff) ==
 				    sizeof(ph))
 					found = 1;
@@ -459,12 +461,22 @@ main(int argc, char **argv)
 
 	if (!test_reordered_phdr_and_none_reloc(path, link))
 		e(7);
-	if (!test_bad_pie(path, "./t181_align3", PT_LOAD, 3))
+	if (!test_bad_pie(path, "./t181_align3", PT_LOAD, 0, 3))
 		e(8);
-	if (!test_bad_pie(path, "./t181_align2tb", PT_LOAD, (Elf64_Xword) 1 << 41))
+	if (!test_bad_pie(path, "./t181_align2tb", PT_LOAD, 0,
+	    (Elf64_Xword) 1 << 41))
 		e(9);
-	if (!test_bad_pie(path, "./t181_nophdr", PT_PHDR, 0))
+	if (!test_bad_pie(path, "./t181_nophdr", PT_PHDR, 0, 0))
 		e(10);
+	/* Too big for a static PIE (more than 1 TB from its base). */
+	if (!test_bad_pie(path, "./t181_span4tb", PT_LOAD, 1,
+	    (Elf64_Xword) 4 << 40))
+		e(11);
+	/* So big it would end past the stack, wherever it goes: the loader
+	 * must refuse it before it tears down the old image. */
+	if (!test_bad_pie(path, "./t181_span127tb", PT_LOAD, 1,
+	    (Elf64_Xword) 127 << 40))
+		e(12);
 
 	quit();
 	return 0;

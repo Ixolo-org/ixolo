@@ -97,7 +97,7 @@ static int do_exec(int proc_e, char *exec, size_t exec_len, char *progname,
 			return r;
 		if (r > 0) {
 #ifdef __x86_64__
-			execi.load_offset = (((vir_bytes)0x400000UL +
+			execi.load_offset = ((LIBEXEC_PIE_BASE_LOW +
 			    align - 1) & ~(align - 1)) - base;
 #else
 			return ENOEXEC;
