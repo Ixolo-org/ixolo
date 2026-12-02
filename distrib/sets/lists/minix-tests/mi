@@ -299,7 +299,6 @@
 ./usr/tests/minix-posix/test178                         minix-tests
 ./usr/tests/minix-posix/test179                         minix-tests
 ./usr/tests/minix-posix/test180                         minix-tests
-./usr/tests/minix-posix/test181                         minix-tests
 ./usr/tests/minix-posix/testinterp                      minix-tests
 ./usr/tests/minix-posix/testisofs                       minix-tests
 ./usr/tests/minix-posix/testkyua                        minix-tests

@@ -53,7 +53,8 @@ struct exec_info {
     vir_bytes stack_high;		/* High stack addr */
 };
 
-int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp);
+int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp,
+	vir_bytes *basep);
 int elf_has_interpreter(char *exec_hdr, size_t hdr_len, char *interp,
 	size_t maxsz);
 int elf_phdr(char *exec_hdr, size_t hdr_len, vir_bytes *phdr);
@@ -73,5 +74,7 @@ int libexec_alloc_mmap_prealloc_junk(struct exec_info *execi, vir_bytes vaddr, s
 int libexec_alloc_mmap_ondemand(struct exec_info *execi, vir_bytes vaddr, size_t len);
 int libexec_clearproc_vm_procctl(struct exec_info *execi);
 int libexec_clear_sys_memset(struct exec_info *execi, vir_bytes vaddr, size_t len);
+int libexec_fill_auxv(const struct exec_info *execi, char *frame,
+	size_t frame_len, vir_bytes vsp);
 
 #endif /* !_LIBEXEC_H_ */

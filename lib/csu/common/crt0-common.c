@@ -170,7 +170,7 @@ relocate_self(struct ps_strings *ps_strings)
 	const AuxInfo *aux = (const AuxInfo *)(ps_strings->ps_envstr +
 	    ps_strings->ps_nenvstr + 1);
 	uintptr_t relocbase = (uintptr_t)~0UL;
-	const Elf_Phdr *phdr = NULL, *phlimit, *dynphdr = NULL;
+	const Elf_Phdr *phdr = NULL, *ph, *phlimit, *dynphdr = NULL;
 	Elf_Half phnum = (Elf_Half)~0;
 	const Elf_Dyn *dynp;
 	const Elf_Rela *rela = NULL, *relalim;
@@ -179,7 +179,7 @@ relocate_self(struct ps_strings *ps_strings)
 	int n = 0;
 
 	/* At most the entries there is room for. */
-	for (; aux->a_type != AT_NULL && n < PMEF_AUXVECTORS; ++aux, ++n) {
+	for (; n < PMEF_AUXVECTORS && aux->a_type != AT_NULL; ++aux, ++n) {
 		switch (aux->a_type) {
 		case AT_BASE:
 			if (aux->a_v)
@@ -196,11 +196,11 @@ relocate_self(struct ps_strings *ps_strings)
 	if (phdr == NULL || phnum == (Elf_Half)~0)
 		return;
 
-	for (phlimit = phdr + phnum; phdr < phlimit; ++phdr) {
-		if (phdr->p_type == PT_DYNAMIC)
-			dynphdr = phdr;
-		if (phdr->p_type == PT_PHDR)
-			relocbase = (uintptr_t)phdr - phdr->p_vaddr;
+	for (ph = phdr, phlimit = phdr + phnum; ph < phlimit; ++ph) {
+		if (ph->p_type == PT_DYNAMIC)
+			dynphdr = ph;
+		if (ph->p_type == PT_PHDR)
+			relocbase = (uintptr_t)phdr - ph->p_vaddr;
 	}
 	if (dynphdr == NULL || relocbase == (uintptr_t)~0UL)
 		return;
@@ -215,6 +215,14 @@ relocate_self(struct ps_strings *ps_strings)
 		case DT_RELASZ:
 			relasz = dynp->d_un.d_val;
 			break;
+		case DT_JMPREL:
+		case DT_REL:
+			/*
+			 * PLT or REL relocations do not belong in an x86-64
+			 * static PIE: trap here rather than jumping through an
+			 * unrelocated slot later.
+			 */
+			__builtin_trap();
 		}
 	}
 	if (rela == NULL)
@@ -224,6 +232,8 @@ relocate_self(struct ps_strings *ps_strings)
 	for (; rela < relalim; ++rela) {
 		where = (Elf_Addr *)(relocbase + rela->r_offset);
 		switch (ELF_R_TYPE(rela->r_info)) {
+		case R_TYPE(NONE):
+			break;
 		case R_TYPE(RELATIVE):		/* B + A */
 			*where = (Elf_Addr)(relocbase + rela->r_addend);
 			break;

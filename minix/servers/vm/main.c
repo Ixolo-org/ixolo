@@ -417,6 +417,25 @@ static void exec_bootproc(struct vmproc *vmp, struct boot_image *ip)
 	execi->allocmem_prealloc_cleared = libexec_alloc_vm_prealloc;
 	execi->allocmem_ondemand = libexec_alloc_vm_ondemand;
 
+	{
+		vir_bytes align, base;
+		int pie = elf_is_static_pie(execi->hdr, execi->hdr_len,
+		    &align, &base);
+
+		if (pie < 0)
+			panic("vm: malformed static PIE boot proc %s",
+			    execi->progname);
+		if (pie > 0) {
+#ifdef __x86_64__
+			execi->load_offset = (((vir_bytes)0x400000UL +
+			    align - 1) & ~(align - 1)) - base;
+#else
+			panic("vm: static PIE unsupported for boot proc %s",
+			    execi->progname);
+#endif
+		}
+	}
+
 	if (libexec_load_elf(execi) != OK)
 		panic("vm: boot process load of process %s (ep=%d) failed\n", 
 			execi->progname, vmp->vm_endpoint);
@@ -433,6 +452,10 @@ static void exec_bootproc(struct vmproc *vmp, struct boot_image *ip)
 
 	minix_stack_fill(path, argc, argv, envc, envp, frame_size, frame,
 		execi->stack_high, &vsp, &psp);
+
+	if (libexec_fill_auxv(execi, frame, frame_size, vsp) != OK)
+		panic("vm: could not fill auxv for boot process %s",
+		    execi->progname);
 
 	if(handle_memory_once(vmp, vsp, frame_size, 1) != OK)
 		panic("vm: could not map stack for boot process %s (ep=%d)\n",

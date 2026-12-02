@@ -178,7 +178,11 @@ static int __section(".text.startup")
 __libc_static_tls_setup_cb(struct dl_phdr_info *data, size_t len, void *cookie)
 {
 	const Elf_Phdr *phdr = data->dlpi_phdr;
-	const Elf_Phdr *phlimit = data->dlpi_phdr + data->dlpi_phnum;
+	const Elf_Phdr *phlimit;
+
+	if (phdr == NULL)
+		return 0;
+	phlimit = phdr + data->dlpi_phnum;
 
 	for (; phdr < phlimit; ++phdr) {
 		if (phdr->p_type == PT_INTERP) {

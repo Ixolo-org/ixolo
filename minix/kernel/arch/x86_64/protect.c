@@ -643,11 +643,13 @@ void arch_boot_proc(struct boot_image *ip, struct proc *rp)
         sp  = (char *)execi.stack_high;
         sp -= sizeof(struct ps_strings);
         psp = (struct ps_strings *)sp;
-        sp -= (sizeof(void *) + sizeof(void *) + sizeof(int));
+        /* argc, argv[0]=NULL, envp[0]=NULL, and an AT_NULL AuxInfo; 16B-aligned.
+         * libexec_pg_alloc() already zeroed the stack pages. */
+        sp -= roundup(3 * sizeof(void *) + sizeof(AuxInfo), 16);
 
-        psp->ps_argvstr  = (char **)(sp + sizeof(int));
+        psp->ps_argvstr  = (char **)(sp + sizeof(void *));
         psp->ps_nargvstr = 0;
-        psp->ps_envstr   = psp->ps_argvstr + sizeof(void *);
+        psp->ps_envstr   = psp->ps_argvstr + 1;
         psp->ps_nenvstr  = 0;
 
         arch_proc_init(rp, execi.pc, (vir_bytes)sp,

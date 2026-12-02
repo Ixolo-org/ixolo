@@ -155,18 +155,26 @@ int elf_has_interpreter(char *exec_hdr,		/* executable header */
   return 0;
 }
 
+/* Cap static PIE segment alignment so ASLR rounding cannot collapse
+ * load_offset down onto page 0 or erase the random window. */
+#define MAX_PIE_ALIGN	(2UL * 1024 * 1024)
+
 /* Is this a position-independent executable without an interpreter (a
  * static PIE), which may be loaded at any suitably aligned base?  If so,
- * return 1 and store in 'alignp' the largest alignment its loadable
- * segments ask for (at least a page).  Return 0 for any other executable.
+ * return 1, store in 'alignp' the largest alignment its loadable segments
+ * ask for (at least a page), and store in 'basep' its aligned lowest link
+ * address.  Return 0 for any other executable, or ENOEXEC (< 0) if the
+ * interpreterless ET_DYN image is malformed.
  * A PIE with an interpreter is ld.elf_so's to place.
  */
-int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp)
+int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp,
+	vir_bytes *basep)
 {
   Elf_Ehdr *hdr = NULL;
   Elf_Phdr *phdr = NULL;
   vir_bytes align = PAGE_SIZE;
-  int i;
+  vir_bytes min_vaddr = ~(vir_bytes)0;
+  int i, has_load = 0, has_phdr = 0, has_dyn = 0;
 
   if (elf_unpack(exec_hdr, hdr_len, &hdr, &phdr) != OK)
 	return 0;
@@ -176,17 +184,33 @@ int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp)
   for (i = 0; i < hdr->e_phnum; i++) {
 	if (phdr[i].p_type == PT_INTERP)
 		return 0;
+	if (phdr[i].p_type == PT_PHDR)
+		has_phdr = 1;
+	if (phdr[i].p_type == PT_DYNAMIC)
+		has_dyn = 1;
 	if (phdr[i].p_type != PT_LOAD)
 		continue;
-	/* p_align is 0 or 1 (none), or a power of two. */
-	if (phdr[i].p_align > 1 &&
-	    (phdr[i].p_align & (phdr[i].p_align - 1)) != 0)
-		return 0;
+	/* p_align is 0 or 1 (none), or a power of two up to MAX_PIE_ALIGN. */
+	if ((phdr[i].p_align > 1 &&
+	    (phdr[i].p_align & (phdr[i].p_align - 1)) != 0) ||
+	    phdr[i].p_align > MAX_PIE_ALIGN)
+		return ENOEXEC;
 	if (phdr[i].p_align > align)
 		align = phdr[i].p_align;
+	if (phdr[i].p_memsz == 0)
+		continue;
+	if ((vir_bytes)phdr[i].p_vaddr > ~(vir_bytes)0 - (vir_bytes)phdr[i].p_memsz)
+		return ENOEXEC;
+	if (!has_load || (vir_bytes)phdr[i].p_vaddr < min_vaddr)
+		min_vaddr = (vir_bytes)phdr[i].p_vaddr;
+	has_load = 1;
   }
 
+  if (!has_load || (has_dyn && !has_phdr))
+	return ENOEXEC;
+
   *alignp = align;
+  *basep = min_vaddr & ~(align - 1);
   return 1;
 }
 

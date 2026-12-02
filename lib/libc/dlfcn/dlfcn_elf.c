@@ -182,13 +182,15 @@ dl_iterate_phdr_setup(void)
 	 * no interpreter.
 	 */
 	if (dlpi_phdr != NULL) {
-		const Elf_Phdr *phdr = dlpi_phdr;
-		const Elf_Phdr *phlimit = phdr + dlpi_phnum;
+		const Elf_Phdr *ph = dlpi_phdr;
+		const Elf_Phdr *phlimit = ph + dlpi_phnum;
 
-		for (; phdr < phlimit; ++phdr) {
-			if (phdr->p_type == PT_PHDR)
-				dlpi_addr = (Elf_Addr)((uintptr_t)phdr -
-				    phdr->p_vaddr);
+		for (; ph < phlimit; ++ph) {
+			if (ph->p_type == PT_PHDR) {
+				dlpi_addr = (Elf_Addr)((uintptr_t)dlpi_phdr -
+				    ph->p_vaddr);
+				break;
+			}
 		}
 	}
 }
