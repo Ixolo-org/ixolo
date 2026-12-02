@@ -236,7 +236,12 @@ build_host_tools() {
 		-DKF_IGNORE_PLATFORM_CHECK=TRUE -DBUILD_PYTHON_BINDINGS=OFF \
 		-DKCONFIG_USE_DBUS=OFF -DKCONFIG_USE_QML=OFF
 	ninja -C "$WORK/host-kconfig-b" -j"$JOBS"
-	ninja -C "$WORK/host-kconfig-b" install
+	# CMAKE_INSTALL_PREFIX is absolute ($WORK/host-tools) and the driver exports
+	# DESTDIR for the cross-component installs, so DESTDIR must be unset here or
+	# ninja prepends it ($DESTDIR/$WORK/host-tools/...) and $WORK/host-tools stays
+	# empty -- which silently disables KF6_HOST_TOOLING (same reason build_qtbase
+	# installs with env -u DESTDIR).
+	env -u DESTDIR ninja -C "$WORK/host-kconfig-b" install
 }
 
 CXXDEF="-D__minix=3 -D__minix__=3 -D__ELF__=1 -D_NETBSD_SOURCE"
