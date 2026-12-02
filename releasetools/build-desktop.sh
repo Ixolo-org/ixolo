@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kconfig kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kcodecs kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -534,6 +534,17 @@ build_kconfig() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kconfig-b"; mkdir -p "$WORK/kconfig-b"
 	( cd "$WORK/kconfig-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kcodecs() {
+	# KF6 tier-1, pure Qt6::Core (character-set encoding/decoding).  No KF deps,
+	# no QML.  Builds a kf6/kcodecs host-less data tool; plain kf6_cmake.
+	local s; s=$(extract kcodecs)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kcodecs-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kcodecs-b"; mkdir -p "$WORK/kcodecs-b"
+	( cd "$WORK/kcodecs-b" && kf6_cmake "$s" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
