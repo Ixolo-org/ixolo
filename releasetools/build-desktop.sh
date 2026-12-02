@@ -46,7 +46,7 @@ log() { echo "==> $*" >&2; }
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
-kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative
+kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -793,6 +793,18 @@ build_kirigami() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kirigami-b"; mkdir -p "$WORK/kirigami-b"
 	( cd "$WORK/kirigami-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_ksvg() {
+	# KF6 tier-4 (Plasma-adjacent): KF6 Archive/Config/ColorScheme/CoreAddons/
+	# GuiAddons + KF6::KirigamiPlatform (Kirigami.Theme) + Qt Quick/QuickControls2/
+	# Svg.  Must build AFTER kirigami.
+	local s; s=$(extract ksvg)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*ksvg-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/ksvg-b"; mkdir -p "$WORK/ksvg-b"
+	( cd "$WORK/ksvg-b" && kf6_cmake "$s" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
