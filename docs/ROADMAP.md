@@ -201,6 +201,27 @@ in November 2026 (see "Done"); the rest remain:
   - `/etc/rc.d/wlcompd` has no `wlcompd_flags`, so there's no way to pick a
     font at boot.
 
+- **Plasma desktop — Linux subsystems stubbed to reach the shell (December
+  2026).** The Plasma stack (Qt6/KF6/libplasma, built via
+  `releasetools/build-desktop.sh`) assumes Linux kernel services MINIX lacks.
+  To get `plasmashell` building these are being stubbed; each is a real
+  subsystem to design a MINIX equivalent for later (see the catalog in the
+  `reference-plasma-workspace-linux-deps` note for the full map):
+  - **Process monitoring** — `libksysguard/processcore` enumerates and groups
+    processes via `/proc` and cgroups (`processes_linux_p.cpp`). Stubbed so
+    KSysGuard builds but the system monitor / task-manager process views don't
+    work. *Future:* a MINIX process backend (procfs-based, or native via PM/VFS)
+    so process listing, CPU/memory per process, and app grouping work.
+  - **Session & power management** — `libkworkspace` talks to systemd-logind
+    (`org.freedesktop.login1`) for seats, sessions, suspend and shutdown.
+    Stubbed so the shell builds without suspend/seat-switch/session management.
+    *Future:* a MINIX session/power backend — either a minimal
+    logind-compatible D-Bus service (seat/session/power) or a MINIX-native
+    equivalent the shell can talk to.
+  - Smaller Linux-isms (udev device notifications, PAM screen-lock auth, glibc
+    locale generation, scattered `/proc`/`/sys` reads) are patched out or
+    disabled per component; see the same catalog.
+
 ## Found while testing the installer (November 2026)
 
 **IDE is very slow under QEMU.** With `-machine pc` the disk is on the
