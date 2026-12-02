@@ -60,6 +60,8 @@ kbookmarks          6.10.0    https://download.kde.org/stable/frameworks/6.10/kb
 solid               6.10.0    https://download.kde.org/stable/frameworks/6.10/solid-6.10.0.tar.xz                             24892e81a3047f753519dbd384b47635c5a2543d8ee0bf3c299b0fcfef318e8c
 kio                 6.10.0    https://download.kde.org/stable/frameworks/6.10/kio-6.10.0.tar.xz                               7eb454438f149e7ed513c3bbd526b67e3e3ecfe32ae7c986168baa59600b699c
 kcmutils            6.10.0    https://download.kde.org/stable/frameworks/6.10/kcmutils-6.10.0.tar.xz                           a4bcb4b04ee4a03a9a9fdbb96c2736021d94b22c22f8d5d5d157b9ce982eb001
+# Plasma components (6.3.5) for libplasma.
+plasma-wayland-protocols 1.16.0 https://download.kde.org/stable/plasma-wayland-protocols/plasma-wayland-protocols-1.16.0.tar.xz da3fbbe3fa5603f9dc9aabe948a6fc8c3b451edd1958138628e96c83649c1f16
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6
 libqtxdg            4.4.0     https://github.com/lxqt/libqtxdg/releases/download/4.4.0/libqtxdg-4.4.0.tar.xz                     34d25949ae7b6275fb54da46187dd8ba41771600353405b15e53bdc90b9e287a

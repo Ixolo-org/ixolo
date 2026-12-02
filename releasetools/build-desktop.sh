@@ -47,6 +47,7 @@ COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
+plasma-wayland-protocols
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -956,6 +957,16 @@ build_knotifications() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/knotifications-b"; mkdir -p "$WORK/knotifications-b"
 	( cd "$WORK/knotifications-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_plasma-wayland-protocols() {
+	# Plasma's extra Wayland protocol XML + a cmake config; libplasma requires it
+	# (>= 1.10.0).  Noarch data only -- no C++.  BUILD_TESTING=OFF skips its
+	# WaylandScanner/Wayland finds.
+	local s; s=$(extract plasma-wayland-protocols)
+	rm -rf "$WORK/pwp-b"; mkdir -p "$WORK/pwp-b"
+	( cd "$WORK/pwp-b" && cross_cmake "$s" -DKF_IGNORE_PLATFORM_CHECK=TRUE \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
