@@ -71,6 +71,7 @@ kwayland            6.3.5     https://download.kde.org/stable/plasma/6.3.5/kwayl
 plasma-activities-stats 6.3.5 https://download.kde.org/stable/plasma/6.3.5/plasma-activities-stats-6.3.5.tar.xz         654fac92571decbda51bdc9fedb8c0e3e5f70d742f71091984c10b137f1cc46e
 kidletime            6.10.0    https://download.kde.org/stable/frameworks/6.10/kidletime-6.10.0.tar.xz                           fa25fe866aefd4536022142822ce9856f7a85ffa95070980527de9b31eab0988
 qcoro                0.11.0    https://github.com/danvratil/qcoro/archive/refs/tags/v0.11.0.tar.gz                              9942c5b4c533192f6c5954dc6d10178b3829075e6a621b67df73f0a4b74d8297
+libksysguard        6.3.5     https://download.kde.org/stable/plasma/6.3.5/libksysguard-6.3.5.tar.xz                           36c01f8c8218c175062e8a0db2c07ca39abeac34fc62d7e6b48194f053bc3523
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6
 libqtxdg            4.4.0     https://github.com/lxqt/libqtxdg/releases/download/4.4.0/libqtxdg-4.4.0.tar.xz                     34d25949ae7b6275fb54da46187dd8ba41771600353405b15e53bdc90b9e287a

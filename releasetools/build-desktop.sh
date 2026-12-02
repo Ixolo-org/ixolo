@@ -48,7 +48,7 @@ pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative qt5compat qtpositioning
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
-kwayland plasma-activities-stats kidletime qcoro
+kwayland plasma-activities-stats kidletime qcoro libksysguard
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -1094,6 +1094,21 @@ build_libplasma() {
 }
 
 # --- plasma-workspace prerequisites (Plasma 6.3.5 components) --------------
+
+build_libksysguard() {
+	# KSysGuard libs (process/sensors/systemstats); Plasma5Support REQUIREs its
+	# ProcessCore/Process/Processes targets.  Qt DBus/Network/Widgets/Qml/Quick +
+	# KF6 CoreAddons/Config/I18n/Auth/Service/Package/Solid (all built) + zlib.
+	# 01-libksysguard patch drops unused NewStuff and adds a MINIX process backend
+	# (enumeration stubbed; kill/renice real).  Sensor/systemstats subdirs that
+	# read Linux /proc//sys are skipped on MINIX via the same patch if they block.
+	local s; s=$(extract libksysguard)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*libksysguard-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/libksysguard-b"; mkdir -p "$WORK/libksysguard-b"
+	( cd "$WORK/libksysguard-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
 
 build_kidletime() {
 	# KF6 framework: user idle-time detection; a Plasma5Support dep.  WITH_X11=OFF
