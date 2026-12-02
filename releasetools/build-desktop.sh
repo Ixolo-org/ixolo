@@ -46,7 +46,7 @@ log() { echo "==> $*" >&2; }
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
-kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio
+kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -801,6 +801,19 @@ build_kirigami() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kirigami-b"; mkdir -p "$WORK/kirigami-b"
 	( cd "$WORK/kirigami-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kcmutils() {
+	# KF6 tier-5: KConfigModule (KCM) framework used by Plasma System Settings.
+	# KF6 KIO/ItemViews/ConfigWidgets/CoreAddons/GuiAddons/I18n/XmlGui/
+	# WidgetsAddons (all built) + Qt Widgets/Qml/Quick/QuickWidgets.
+	# 01-kcmutils-minix.patch drops the unconditional Qt6Test dep (tests only).
+	local s; s=$(extract kcmutils)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kcmutils-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kcmutils-b"; mkdir -p "$WORK/kcmutils-b"
+	( cd "$WORK/kcmutils-b" && kf6_cmake "$s" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
