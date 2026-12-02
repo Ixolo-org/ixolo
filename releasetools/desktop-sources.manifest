@@ -37,6 +37,7 @@ karchive            6.10.0    https://download.kde.org/stable/frameworks/6.10/ka
 kguiaddons          6.10.0    https://download.kde.org/stable/frameworks/6.10/kguiaddons-6.10.0.tar.xz                         b3be04077313e559c5a8f66491d5d286cefe947aaf7c8937544ce85af4853ffa
 kwidgetsaddons      6.10.0    https://download.kde.org/stable/frameworks/6.10/kwidgetsaddons-6.10.0.tar.xz                     e0fa4943d7874287fd2c2c254f1ef21edf7e573b6b19354df5fdef8cbbefe74e
 ki18n               6.10.0    https://download.kde.org/stable/frameworks/6.10/ki18n-6.10.0.tar.xz                               2f59f093f8ce340ab46c556b35c2ead2b96dfeb2ff0024c553ac8c53e9b8a11a
+kcolorscheme        6.10.0    https://download.kde.org/stable/frameworks/6.10/kcolorscheme-6.10.0.tar.xz                       f070ed593f1d4010af5a56e247532be96a2c7ca9befc922b084c16215af79bdf
 kwindowsystem       6.10.0    https://download.kde.org/stable/frameworks/6.10/kwindowsystem-6.10.0.tar.xz                       046b7aa2247811323e48b629884b824a6ffec475df2316256e7ff0b9df677944
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6

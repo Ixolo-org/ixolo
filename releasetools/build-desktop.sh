@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -534,6 +534,16 @@ build_kconfig() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kconfig-b"; mkdir -p "$WORK/kconfig-b"
 	( cd "$WORK/kconfig-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kcolorscheme() {
+	# KF6 tier-2: KConfig(Gui) + KGuiAddons + KI18n (all built).  Qt6::Gui.
+	local s; s=$(extract kcolorscheme)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kcolorscheme-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kcolorscheme-b"; mkdir -p "$WORK/kcolorscheme-b"
+	( cd "$WORK/kcolorscheme-b" && kf6_cmake "$s" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
