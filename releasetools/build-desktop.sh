@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -568,6 +568,19 @@ build_kconfig() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kconfig-b"; mkdir -p "$WORK/kconfig-b"
 	( cd "$WORK/kconfig-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kglobalaccel() {
+	# KF6 tier-2: KConfig + KCoreAddons + KCrash + KDBusAddons + KWindowSystem
+	# (all built).  Global shortcut registration (D-Bus to the accel daemon).
+	# WITH_X11=OFF (no X11 keygrab path on MINIX; shortcuts go via the compositor).
+	local s; s=$(extract kglobalaccel)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kglobalaccel-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kglobalaccel-b"; mkdir -p "$WORK/kglobalaccel-b"
+	( cd "$WORK/kglobalaccel-b" && kf6_cmake "$s" \
+		-DWITH_X11=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
