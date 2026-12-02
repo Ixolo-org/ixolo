@@ -48,7 +48,7 @@ pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative qt5compat qtpositioning
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
-kwayland plasma-activities-stats kidletime qcoro libksysguard
+kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -1094,6 +1094,21 @@ build_libplasma() {
 }
 
 # --- plasma-workspace prerequisites (Plasma 6.3.5 components) --------------
+
+build_plasma5support() {
+	# Plasma5Support: compat/support lib a plasma-workspace dep.  Qt Core/Gui/
+	# Quick/Sql/Qml/Widgets + KF6 Config/CoreAddons/GuiAddons/I18n/Notifications/
+	# Solid/Service/IdleTime/KIO + KSysGuard (all built).  NetworkManagerQt
+	# (geolocation) optional, absent.
+	local s; s=$(extract plasma5support)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*plasma5support-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	# WITH_X11=OFF: it defaults ON only for an X11 mouse data engine; no X11 on MINIX.
+	rm -rf "$WORK/plasma5support-b"; mkdir -p "$WORK/plasma5support-b"
+	( cd "$WORK/plasma5support-b" && kf6_cmake "$s" \
+		-DWITH_X11=OFF \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
 
 build_libksysguard() {
 	# KSysGuard libs (process/sensors/systemstats); Plasma5Support REQUIREs its

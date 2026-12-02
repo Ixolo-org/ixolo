@@ -1,0 +1,25 @@
+Plasma5Support 6.3.5 on MINIX: skip the data-engine plugins.
+
+src/CMakeLists.txt: the dataengines/ subdir builds SHARED MODULE (.so) plasma
+data-engine plugins (devicenotifications, hotplug, powermanagement, places,
+favicons, ...) that a static app can't dlopen and that fail to link against the
+non-PIC static libs.  The Plasma5Support library and its QML imports -- what
+plasma-workspace links -- still build.  Those runtime data engines don't work on
+MINIX (part of the stubbed desktop surface).
+--- a/src/CMakeLists.txt	2026-12-02 14:36:02.063841720 +0100
++++ b/src/CMakeLists.txt	2026-12-02 14:36:02.073100274 +0100
+@@ -2,7 +2,13 @@
+ 
+ add_subdirectory(plasma5support)
+ add_subdirectory(declarativeimports)
+-add_subdirectory(dataengines)
++# dataengines/ are SHARED MODULE (.so) plasma data-engine plugins a static app
++# can't dlopen (device notifications, hotplug, powermanagement, ...).  The
++# Plasma5Support library and QML imports -- what plasma-workspace links -- still
++# build.
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(dataengines)
++endif()
+ 
+ ecm_qt_install_logging_categories(
+     EXPORT PLASMA5SUPPORT
