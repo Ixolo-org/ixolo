@@ -1,0 +1,36 @@
+MINIX: drop the ifr_ifindex overload of ifreq_index() in QtNetwork.
+
+MINIX's <net/if.h> defines the interface-index field the BSD way and then
+adds a Linux-compat alias for it:
+
+    #define ifr_index    ifr_ifru.ifru_value   /* interface index, BSD */
+    #define ifr_ifindex  ifr_index             /* interface index, linux */
+
+So .ifr_index and .ifr_ifindex preprocess to the SAME member.  Qt provides
+two ifreq_index() template overloads, one selected by each name, assuming a
+platform has exactly one.  On MINIX both overloads become textually identical
+after preprocessing, which the compiler reports as "redefinition of default
+argument".  The ifr_index overload already works for MINIX, so compile the
+ifr_ifindex one only on non-MINIX platforms.
+
+--- a/src/network/kernel/qnetworkinterface_unix.cpp
++++ b/src/network/kernel/qnetworkinterface_unix.cpp
+@@ -61,11 +61,18 @@
+     return req.ifr_index;
+ }
+ 
++#if !defined(__minix)
++// MINIX's <net/if.h> provides ifr_ifindex as a compatibility #define for
++// ifr_index (both expand to ifr_ifru.ifru_value), so this overload would be
++// textually identical to the ifr_index one above -- a redefinition of the same
++// function template (and its default argument).  The ifr_index overload already
++// covers MINIX; drop this one there.
+ template <typename Req> [[maybe_unused]]
+ static auto &ifreq_index(Req &req, std::enable_if_t<sizeof(std::declval<Req>().ifr_ifindex) != 0, int> = 0)
+ {
+     return req.ifr_ifindex;
+ }
++#endif
+ 
+ uint QNetworkInterfaceManager::interfaceIndexFromName(const QString &name)
+ {

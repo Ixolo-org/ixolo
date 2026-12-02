@@ -283,6 +283,14 @@ build_qtbase() {
 	# it), but Qt's WrapXkbcommon only finds it when pkg-config is aimed there.
 	# Do that in a subshell, like the glib build above, so the sysroot
 	# pkg-config env does not leak into the native tool builds that follow.
+	#
+	# FEATURE_network=ON: QtNetwork was off while only LXQt (which needs no
+	# network) was built; KIO -- a hard dependency of plasma-workspace --
+	# requires it, so it goes on now.  MINIX has BSD sockets, getaddrinfo and
+	# res_* in libc, so QtNetwork's core builds.  ssl/openssl stay OFF for now
+	# to keep this rebuild deterministic: nothing on the shell path needs TLS
+	# to build.  MINIX ships static libssl.a/libcrypto.a (OpenSSL 3), so a
+	# later, well-scoped step can turn FEATURE_openssl_linked on for https.
 	(
 		export PKG_CONFIG_LIBDIR="$DESTDIR/usr/lib/pkgconfig"
 		export PKG_CONFIG_SYSROOT_DIR="$DESTDIR"
@@ -297,7 +305,8 @@ build_qtbase() {
 			-DINPUT_harfbuzz=qt -DINPUT_pcre=qt -DINPUT_libpng=qt -DINPUT_libjpeg=qt \
 			-DINPUT_zlib=system -DINPUT_freetype=system \
 			-DFEATURE_libudev=OFF -DFEATURE_evdev=OFF -DFEATURE_libinput=OFF \
-			-DFEATURE_sql=OFF -DFEATURE_testlib=OFF -DFEATURE_network=OFF \
+			-DFEATURE_sql=OFF -DFEATURE_testlib=OFF \
+			-DFEATURE_network=ON -DFEATURE_ssl=OFF -DFEATURE_openssl=OFF \
 			-DFEATURE_printsupport=OFF \
 			-DFEATURE_xkbcommon=ON -DFEATURE_xkbcommon_x11=OFF \
 			-DFEATURE_dbus_linked=ON -DDBus1_LIBRARY="$DESTDIR/usr/lib/libdbus-1.a" \
