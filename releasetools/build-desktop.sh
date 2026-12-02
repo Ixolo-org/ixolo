@@ -46,7 +46,7 @@ log() { echo "==> $*" >&2; }
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
-kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice
+kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -793,6 +793,17 @@ build_kirigami() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kirigami-b"; mkdir -p "$WORK/kirigami-b"
 	( cd "$WORK/kirigami-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kbookmarks() {
+	# KF6 tier-3: KF6Config + KF6CoreAddons + KF6WidgetsAddons + Qt Widgets/Xml
+	# (all built).  A KIO dependency.
+	local s; s=$(extract kbookmarks)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kbookmarks-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kbookmarks-b"; mkdir -p "$WORK/kbookmarks-b"
+	( cd "$WORK/kbookmarks-b" && kf6_cmake "$s" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
