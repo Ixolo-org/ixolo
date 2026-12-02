@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -465,6 +465,35 @@ build_extra-cmake-modules() {
 		&& DESTDIR="$DESTDIR" ninja install )
 }
 
+build_kcoreaddons() {
+	# KF6 tier-1 (QtCore only) and the base every other KF6/Plasma framework
+	# links.  No Qt6::Gui/Quick, so the plain cross_cmake shape (as kwindowsystem)
+	# is enough.  Options we force for MINIX:
+	#   BUILD_PYTHON_BINDINGS=OFF  — no shiboken/python cross-tooling here.
+	#   KF_IGNORE_PLATFORM_CHECK=TRUE — ECM's platform allowlist has no MINIX.
+	#   USE_DBUS=OFF — KCoreAddons' only Qt6::DBus use is KDBusAddons glue it can
+	#     build without; MINIX has dbus, but keep this probe QtCore-pure so a
+	#     failure points at KCoreAddons itself, not the DBus plumbing.
+	local s; s=$(extract kcoreaddons)
+	# MINIX port fixes: ksdclock semaphoreTimedLock guard + kfilesystemtype
+	# statvfs branch.  KF6 patches are id-scoped (NN-<id>-minix.patch) so each
+	# framework applies only its own.
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kcoreaddons-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kca-b"; mkdir -p "$WORK/kca-b"
+	( cd "$WORK/kca-b" && cross_cmake "$s" \
+		-DKF_IGNORE_PLATFORM_CHECK=TRUE \
+		-DBUILD_PYTHON_BINDINGS=OFF \
+		-DUSE_DBUS=OFF \
+		-DKCOREADDONS_USE_QML=OFF \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+	# KCOREADDONS_USE_QML=OFF: the QML plugin (org.kde.coreaddons) is the ONLY
+	# thing here that pulls in Qt6::Network, and our qtbase is built without the
+	# Network module.  The C++ library -- which is what every KF6/Plasma framework
+	# links -- needs no QtNetwork.  Flip this back ON once qtbase gains Network
+	# (KIO will force that rebuild anyway).
+}
+
 build_kwindowsystem() {
 	local s; s=$(extract kwindowsystem)
 	rm -rf "$WORK/kws-b"; mkdir -p "$WORK/kws-b"
@@ -476,7 +505,8 @@ build_kwindowsystem() {
 
 build_layer-shell-qt() {
 	local s; s=$(extract layer-shell-qt)
-	( cd "$s" && for p in "$EXT/kf6"/patches/*.patch; do apply_patch "$p"; done )
+	( cd "$s" && for p in "$EXT/kf6"/patches/*layer-shell-qt-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/lsq-b"; mkdir -p "$WORK/lsq-b"
 	( cd "$WORK/lsq-b" && cross_cmake "$s" -DKF_IGNORE_PLATFORM_CHECK=TRUE \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
@@ -601,15 +631,36 @@ build_xdg-user-dirs() {
 # ---------------------------------------------------------------------------
 # Prereqs + subcommands
 # ---------------------------------------------------------------------------
+# Which components will actually build this run.  RESUME skips the .done ones,
+# so the prereq check below need only demand the tools those pending components
+# use -- e.g. a resume run of the cmake-only KF6/Plasma stack needs no meson.
+pending_components() {
+	local c
+	for c in $COMPONENTS; do
+		if [ "${RESUME:-0}" = 1 ] && [ -f "$WORK/.done-$c" ]; then continue; fi
+		echo "$c"
+	done
+}
+
 check_prereqs() {
-	local miss=0 t
-	for t in curl tar sha256sum cmake ninja meson patch pkg-config; do
+	local miss=0 t pending
+	pending=" $(pending_components | tr '\n' ' ') "
+	for t in curl tar sha256sum cmake ninja patch pkg-config; do
 		command -v "$t" >/dev/null || { echo "missing host tool: $t" >&2; miss=1; }
 	done
+	# meson builds only glib and wayland-protocols; demand it just when one of
+	# those is pending (not already stamped .done).
+	case "$pending" in
+		*" glib "*|*" wayland-protocols "*)
+			command -v meson >/dev/null || { echo "missing host tool: meson" >&2; miss=1; } ;;
+	esac
 	# wayland-protocols' meson build needs the host wayland-scanner (via
 	# pkg-config) at configure time.  openSUSE ships it in wayland-devel.
-	command -v wayland-scanner >/dev/null || pkg-config --exists wayland-scanner 2>/dev/null \
-		|| { echo "missing host wayland-scanner — install it (openSUSE: 'zypper in wayland-devel')" >&2; miss=1; }
+	case "$pending" in
+		*" wayland-protocols "*)
+			command -v wayland-scanner >/dev/null || pkg-config --exists wayland-scanner 2>/dev/null \
+				|| { echo "missing host wayland-scanner — install it (openSUSE: 'zypper in wayland-devel')" >&2; miss=1; } ;;
+	esac
 	# host Qt of the exact qtbase version, for moc/rcc/uic via QT_HOST_PATH.
 	# The tools live in Qt's libexec, which is lib64 on multilib distros
 	# (openSUSE/Fedora) and lib elsewhere; ask qmake where, then fall back to

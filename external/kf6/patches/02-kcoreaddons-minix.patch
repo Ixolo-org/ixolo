@@ -1,0 +1,64 @@
+MINIX port fixes for KCoreAddons 6.10.0.
+
+1. caching/ksdclock.cpp: semaphoreTimedLock is only defined when
+   KSDC_TIMEOUTS_SUPPORTED is set.  MINIX has POSIX semaphores but no POSIX
+   timeouts, so the class does not exist, yet the semaphore branch referenced
+   it unconditionally.  Guard that branch; fall back to the untimed
+   semaphoreLock (the runtime lock-type probe already selects it, or the
+   spinlock, when timeouts are unavailable).
+
+2. io/kfilesystemtype.cpp: MINIX is Q_OS_BSD4 but deliberately not
+   Q_OS_NETBSD (qtbase keeps it its own platform so kqueue is not claimed).
+   The FreeBSD-style branch it therefore fell into uses struct statfs /
+   f_fstypename, which MINIX's NetBSD-derived userland does not provide
+   (it has struct statvfs with f_fstypename).  Route MINIX to the statvfs
+   branch and take the f_fstypename return like NetBSD.
+
+--- a/src/lib/caching/ksdclock.cpp
++++ b/src/lib/caching/ksdclock.cpp
+@@ -56,9 +56,15 @@
+     {
+         sem_t tempSemaphore;
+         std::unique_ptr<KSDCLock> tempLock;
++#ifdef KSDC_TIMEOUTS_SUPPORTED
+         if (timeoutsSupported) {
+             tempLock = std::make_unique<semaphoreTimedLock>(tempSemaphore);
+-        } else {
++        } else
++#endif
++        {
++            // semaphoreTimedLock only exists when KSDC_TIMEOUTS_SUPPORTED is
++            // defined; on a platform with semaphores but no POSIX timeouts
++            // (e.g. MINIX) referencing it unconditionally fails to compile.
+             tempLock = std::make_unique<semaphoreLock>(tempSemaphore);
+         }
+ 
+--- a/src/lib/io/kfilesystemtype.cpp
++++ b/src/lib/io/kfilesystemtype.cpp
+@@ -62,7 +62,7 @@
+     return kde_typeFromName(QLatin1String(c));
+ }
+ 
+-#if defined(Q_OS_BSD4) && !defined(Q_OS_NETBSD)
++#if defined(Q_OS_BSD4) && !defined(Q_OS_NETBSD) && !defined(Q_OS_MINIX)
+ #include <sys/mount.h>
+ #include <sys/param.h>
+ 
+@@ -210,7 +210,7 @@
+ }
+ 
+ #elif defined(Q_OS_AIX) || defined(Q_OS_HPUX) || defined(Q_OS_QNX) || defined(Q_OS_SCO) || defined(Q_OS_UNIXWARE) || defined(Q_OS_RELIANT)                     \
+-    || defined(Q_OS_NETBSD)
++    || defined(Q_OS_NETBSD) || defined(Q_OS_MINIX)
+ #include <sys/statvfs.h>
+ 
+ KFileSystemType::Type determineFileSystemTypeImpl(const QByteArray &path)
+@@ -219,7 +219,7 @@
+     if (statvfs(path.constData(), &buf) != 0) {
+         return KFileSystemType::Unknown;
+     }
+-#if defined(Q_OS_NETBSD)
++#if defined(Q_OS_NETBSD) || defined(Q_OS_MINIX)
+     return kde_typeFromName(buf.f_fstypename);
+ #else
+     return kde_typeFromName(buf.f_basetype);
