@@ -155,8 +155,20 @@ harvest_install_list() {
 	done
 	# normalise: strip $DESTDIR prefix and leading /, drop malformed (/./ or //),
 	# keep only paths that exist, unique.
+	#
+	# Then filter to RUNTIME files only.  install.list is the manifest the MKDESKTOP
+	# ISO overlay copies into the image, so it must not carry build/SDK artifacts:
+	#   - headers, cmake configs, pkg-config, .prl, static .a archives (everything
+	#     is static-linked into the apps already -- the image never links)
+	#   - Qt's static-QML-module build leftovers (*.o, objects-Release/, .qt/rcc)
+	#     whose deeply-nested 170+ char paths also crash nbmakefs ("double free")
+	#     when building the cd9660 image.
+	# Runtime .qml/qmldir/.qmltypes, binaries, .so plugins, fonts and share/ data
+	# are kept.
 	sed -e "s#^${DESTDIR}/##" -e 's#^/##' "$raw" \
-	  | grep -vE '/\./|//|^$' | sort -u \
+	  | grep -vE '/\./|//|^$' \
+	  | grep -vE '^usr/include/|/cmake/|\.cmake$|/pkgconfig/|\.prl$|\.a$|\.o$|/objects-|/\.qt/|\.h$|\.hpp$' \
+	  | sort -u \
 	  | while read -r p; do [ -e "$DESTDIR/$p" ] && printf '%s\n' "$p"; done > "$INSTALL_LIST"
 	rm -f "$raw"
 }
