@@ -48,7 +48,7 @@ pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative qt5compat qtpositioning
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
-kwayland plasma-activities-stats
+kwayland plasma-activities-stats kidletime qcoro
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -1094,6 +1094,37 @@ build_libplasma() {
 }
 
 # --- plasma-workspace prerequisites (Plasma 6.3.5 components) --------------
+
+build_kidletime() {
+	# KF6 framework: user idle-time detection; a Plasma5Support dep.  WITH_X11=OFF
+	# (no X11 on MINIX) and WITH_WAYLAND=OFF too: the idle backends are SHARED
+	# MODULE (.so) plugins a static app can't dlopen (and they fail to link against
+	# non-PIC static libs).  With no backend KF6IdleTime builds and links; idle
+	# detection is a no-op at runtime (same as if the plugin couldn't be loaded) --
+	# fine for bring-up (no screensaver/power idle triggers).
+	local s; s=$(extract kidletime)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kidletime-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kidletime-b"; mkdir -p "$WORK/kidletime-b"
+	( cd "$WORK/kidletime-b" && kf6_cmake "$s" \
+		-DWITH_X11=OFF -DWITH_WAYLAND=OFF \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_qcoro() {
+	# QCoro6: Qt coroutine support; a plasma-workspace dep (QCoro6::Core).  Plain
+	# Qt/CMake lib, no KDE deps.  QtWebSockets support off (qtwebsockets not built);
+	# examples/tests off.
+	local s; s=$(extract qcoro)
+	rm -rf "$WORK/qcoro-b"; mkdir -p "$WORK/qcoro-b"
+	# QCORO_WITH_QTTEST=OFF: QCoro's QtTest wrappers pull in Qt6Test, which our
+	# qtbase is built without (FEATURE_testlib=OFF).  plasma-workspace only needs
+	# QCoro6::Core.  QtWebSockets off too (qtwebsockets not built).
+	( cd "$WORK/qcoro-b" && cross_cmake "$s" \
+		-DQCORO_BUILD_EXAMPLES=OFF -DQCORO_BUILD_TESTING=OFF -DBUILD_TESTING=OFF \
+		-DQCORO_WITH_QTWEBSOCKETS=OFF -DQCORO_WITH_QTTEST=OFF \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
 
 build_plasma-activities-stats() {
 	# Activity usage statistics (Qt Core/DBus/Sql + KF6Config + PlasmaActivities,
