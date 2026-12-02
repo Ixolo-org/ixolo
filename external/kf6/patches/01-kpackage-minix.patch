@@ -1,11 +1,17 @@
-KPackage 6.10.0 on MINIX: drop the dead static-only install.
+KPackage 6.10.0 on MINIX: drop the dead static-only install + static config deps.
 
-With BUILD_SHARED_LIBS=OFF, src/kpackage/CMakeLists.txt installs a target
+(1) src/kpackage/CMakeLists.txt: with BUILD_SHARED_LIBS=OFF it installs a target
 "kpackage_common_STATIC" that is never created anywhere in the source (the only
 reference to it is this install line) -- an upstream bug in the static-build
 path, which almost nobody exercises.  CMake aborts with "install TARGETS given
 target kpackage_common_STATIC which does not exist".  The real library,
 KF6Package, is installed by the line just above; drop the dead block.
+
+(2) KF6PackageConfig.cmake.in: KF6Package links KF6::Archive, KF6::I18n and
+Qt6::DBus PRIVATE; in a static build these propagate into KF6::Package's link
+interface, so a static consumer must resolve them (and they must exist before the
+Targets file is included).  Upstream only find_dependency's CoreAddons; add the
+PRIVATE deps under the static-consumer guard, ahead of the targets include.
 --- a/src/kpackage/CMakeLists.txt	2026-12-02 11:00:24.867708565 +0100
 +++ b/src/kpackage/CMakeLists.txt	2026-12-02 11:00:24.869580181 +0100
 @@ -85,9 +85,6 @@
@@ -18,3 +24,24 @@ KF6Package, is installed by the line just above; drop the dead block.
  
  if(BUILD_QCH)
      ecm_add_qch(
+--- a/KF6PackageConfig.cmake.in	2026-12-02 13:03:59.657638303 +0100
++++ b/KF6PackageConfig.cmake.in	2026-12-02 13:03:59.667988402 +0100
+@@ -2,6 +2,18 @@
+ 
+ # Any changes in this ".cmake" file will be overwritten by CMake, the source is the ".cmake.in" file.
+ 
++# KF6Package links KF6::Archive, KF6::I18n and (with DBus) Qt6::DBus PRIVATE; in a
++# static build these propagate into KF6::Package's link interface, so a static
++# consumer must resolve them -- and they must exist BEFORE the Targets file is
++# included below (it references them).  Upstream only find_dependency's CoreAddons.
++include(CMakeFindDependencyMacro)
++find_dependency(KF6CoreAddons "@KF_DEP_VERSION@")
++if (NOT @BUILD_SHARED_LIBS@)
++    find_dependency(KF6Archive "@KF_DEP_VERSION@")
++    find_dependency(KF6I18n "@KF_DEP_VERSION@")
++    find_dependency(Qt6DBus "@REQUIRED_QT_VERSION@")
++endif()
++
+ include("${CMAKE_CURRENT_LIST_DIR}/KF6PackageTargets.cmake")
+ if (CMAKE_CROSSCOMPILING AND KF6_HOST_TOOLING)
+     find_file(KPACKAGE_TARGETSFILE KF6Package/KF6PackageToolsTargets.cmake PATHS ${KF6_HOST_TOOLING} ${CMAKE_CURRENT_LIST_DIR} NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
