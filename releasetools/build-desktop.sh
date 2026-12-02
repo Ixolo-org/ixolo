@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -568,6 +568,31 @@ build_kconfig() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kconfig-b"; mkdir -p "$WORK/kconfig-b"
 	( cd "$WORK/kconfig-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kitemviews() {
+	# KF6 tier-1-ish: Qt6::Widgets only (extra item views/models).  No KF deps.
+	local s; s=$(extract kitemviews)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kitemviews-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kitemviews-b"; mkdir -p "$WORK/kitemviews-b"
+	( cd "$WORK/kitemviews-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kcrash() {
+	# KF6 tier-2: KCoreAddons + KWindowSystem.  WITH_X11=OFF (MINIX has no X11;
+	# it defaults ON on UNIX and then find_package(X11 REQUIRED) fails).  The
+	# 01-kcrash patch drops the Qt6::OpenGL (GL_RENDERER logging) and unconditional
+	# Qt6Test deps, neither of which this qtbase has.  Backtrace uses libexecinfo,
+	# resolved at consumer link time.
+	local s; s=$(extract kcrash)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kcrash-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kcrash-b"; mkdir -p "$WORK/kcrash-b"
+	( cd "$WORK/kcrash-b" && kf6_cmake "$s" \
+		-DWITH_X11=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 

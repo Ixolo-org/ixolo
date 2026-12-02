@@ -40,6 +40,8 @@ ki18n               6.10.0    https://download.kde.org/stable/frameworks/6.10/ki
 kcolorscheme        6.10.0    https://download.kde.org/stable/frameworks/6.10/kcolorscheme-6.10.0.tar.xz                       f070ed593f1d4010af5a56e247532be96a2c7ca9befc922b084c16215af79bdf
 kauth               6.10.0    https://download.kde.org/stable/frameworks/6.10/kauth-6.10.0.tar.xz                               be25601b91b129a48e497231be2513a1eb8c9707a82d38395561656d1df10988
 kconfigwidgets      6.10.0    https://download.kde.org/stable/frameworks/6.10/kconfigwidgets-6.10.0.tar.xz                     5cb17bcafaae3eefc144fb1014f14cb9998c9e13b714808d940ab20d9c0fb51c
+kitemviews          6.10.0    https://download.kde.org/stable/frameworks/6.10/kitemviews-6.10.0.tar.xz                         8b15ff5719ea65e9d0c722eea6412e312d05d9da49c872caf9d97d329d56d76d
+kcrash              6.10.0    https://download.kde.org/stable/frameworks/6.10/kcrash-6.10.0.tar.xz                             c0329da6ac28aaac824db235e578999e4a487e5cedbb3cec3a6a39e9ee9b5db4
 kwindowsystem       6.10.0    https://download.kde.org/stable/frameworks/6.10/kwindowsystem-6.10.0.tar.xz                       046b7aa2247811323e48b629884b824a6ffec475df2316256e7ff0b9df677944
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6
