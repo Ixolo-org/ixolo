@@ -46,7 +46,7 @@ log() { echo "==> $*" >&2; }
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
-kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid
+kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -352,10 +352,16 @@ build_qtbase() {
 	# FEATURE_network=ON: QtNetwork was off while only LXQt (which needs no
 	# network) was built; KIO -- a hard dependency of plasma-workspace --
 	# requires it, so it goes on now.  MINIX has BSD sockets, getaddrinfo and
-	# res_* in libc, so QtNetwork's core builds.  ssl/openssl stay OFF for now
-	# to keep this rebuild deterministic: nothing on the shell path needs TLS
-	# to build.  MINIX ships static libssl.a/libcrypto.a (OpenSSL 3), so a
-	# later, well-scoped step can turn FEATURE_openssl_linked on for https.
+	# res_* in libc, so QtNetwork's core builds.
+	#
+	# FEATURE_ssl + openssl_linked ON: KIO's core assumes Qt has SSL -- 23 files
+	# use QSsl* (cert management, SSL error UI, kssld, http/ftp workers), none
+	# guarded by QT_CONFIG(ssl) -- so without it KIO (hence libplasma) cannot build.
+	# MINIX ships static libssl.a/libcrypto.a + headers (OpenSSL 3).  openssl_linked
+	# (not plain openssl) links OpenSSL at build time rather than dlopen'ing it,
+	# which is required for a static Qt; OPENSSL_USE_STATIC_LIBS makes find_package
+	# pick the .a (so Qt6Network's link interface references libssl.a/libcrypto.a,
+	# not the .so -- no "static link of dynamic object" landmine for consumers).
 	#
 	# FEATURE_gssapi=OFF: Qt auto-detects the host Heimdal GSSAPI and would put
 	# GSSAPI::GSSAPI (-> libgssapi.so) in Qt6Network's link interface, which every
@@ -379,7 +385,9 @@ build_qtbase() {
 			-DINPUT_zlib=system -DINPUT_freetype=system \
 			-DFEATURE_libudev=OFF -DFEATURE_evdev=OFF -DFEATURE_libinput=OFF \
 			-DFEATURE_sql=OFF -DFEATURE_testlib=OFF \
-			-DFEATURE_network=ON -DFEATURE_ssl=OFF -DFEATURE_openssl=OFF \
+			-DFEATURE_network=ON \
+			-DFEATURE_ssl=ON -DFEATURE_openssl=ON -DFEATURE_openssl_linked=ON \
+			-DOPENSSL_ROOT_DIR="$DESTDIR/usr" -DOPENSSL_USE_STATIC_LIBS=ON \
 			-DFEATURE_gssapi=OFF \
 			-DFEATURE_printsupport=OFF \
 			-DFEATURE_xkbcommon=ON -DFEATURE_xkbcommon_x11=OFF \
@@ -793,6 +801,31 @@ build_kirigami() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kirigami-b"; mkdir -p "$WORK/kirigami-b"
 	( cd "$WORK/kirigami-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kio() {
+	# KF6 tier-5: the KDE I/O framework; libplasma hard-requires it.  All its KF6
+	# deps are built (Archive/Config/CoreAddons/I18n/Service/Solid/Crash/Bookmarks/
+	# ColorScheme/Completion/GuiAddons/IconThemes/ItemViews/JobWidgets/
+	# WidgetsAddons/WindowSystem + DBusAddons/Auth); KDED + ACL are optional and
+	# absent.  Qt6Core5Compat is skipped (Qt >= 6.7); LibMount is Linux-only.
+	#   WITH_X11=OFF  — no X11 on MINIX.
+	#   WITH_WAYLAND=OFF — KIO's wayland integration only adds window-handle
+	#     passing (xdg-foreign/activation) for helper dialogs; off for this first
+	#     build to minimise variables.  Can be revisited when the desktop wants
+	#     dialog/window association.
+	#   BUILD_DESIGNERPLUGIN=OFF — KIO uses a plain option() (not the cross-aware
+	#     cmake_dependent_option other frameworks use), so it stays ON under cross
+	#     and hard-requires Qt6UiPlugin (qttools, not built).  Designer plugins are
+	#     a dev-only convenience; off.
+	# 01-kio-minix.patch drops the unconditional Qt6Test dep (tests only).
+	local s; s=$(extract kio)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kio-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kio-b"; mkdir -p "$WORK/kio-b"
+	( cd "$WORK/kio-b" && kf6_cmake "$s" \
+		-DWITH_X11=OFF -DWITH_WAYLAND=OFF -DBUILD_DESIGNERPLUGIN=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 

@@ -1,0 +1,127 @@
+KIO 6.10.0 on MINIX: Qt6Test, statvfs f_flag, copy_file_range, skip plugins.
+
+1) CMakeLists.txt: KIO lists Test in its top-level REQUIRED Qt6 components, but
+   Qt6::Test is only referenced under tests/ and autotests/ subdirectories
+   (kioworkers/trash/tests, kpasswdserver/autotests) -- no installed KIO library
+   links it.  Our qtbase is built with FEATURE_testlib=OFF (no Qt6Test), and we
+   build with BUILD_TESTING=OFF so those test subdirs are never added.  Drop Test
+   from the required components.
+
+2) src/core/kmountpoint.cpp: the getmntinfo(3) mount-listing path reads
+   mounted[i].f_flags, a FreeBSD `struct statfs` field.  MINIX is NetBSD-derived
+   and getmntinfo fills `struct statvfs`, whose mount-flags member is the POSIX
+   singular f_flag.  Select f_flag under __minix (the other fields KIO uses --
+   f_mntfromname/f_mntonname/f_fstypename -- exist in MINIX's statvfs).
+
+3) src/kioworkers/file/ConfigureChecks.cmake: force HAVE_COPY_FILE_RANGE off on
+   MINIX.  Its libc exports a copy_file_range symbol but ships no prototype, so
+   the link-only check_function_exists reports it present while the compile of
+   file_unix.cpp fails ("no member named copy_file_range").  The file worker
+   falls back to sendfile/read-write copying.
+
+4) src/CMakeLists.txt: skip the plugin subdirs (kioworkers, kssld, kpasswdserver,
+   kioexec, urifilters) on MINIX.  They build SHARED MODULE (.so) plugins that a
+   static app cannot dlopen and that fail to link against the non-PIC static KF6
+   libraries (R_X86_64_64 against KPluginFactory/KDEDModule vtables).  The KIO
+   libraries libplasma links (KIOCore/Gui/Widgets/FileWidgets) and the plain
+   executables (kioworker, kiod6, ktelnetservice6) still build.  Consequence: the
+   KIO API is present but its protocol workers/daemons do not run on MINIX -- a
+   consequence of the static-only (no-dlopen) model, to be revisited if/when
+   static KIO workers are tackled.
+--- a/CMakeLists.txt	2026-12-02 11:17:10.813628361 +0100
++++ b/CMakeLists.txt	2026-12-02 11:17:10.815337215 +0100
+@@ -104,7 +104,7 @@
+                       )
+ 
+ set(REQUIRED_QT_VERSION 6.6.0)
+-find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Widgets Network Concurrent Xml Test)
++find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Widgets Network Concurrent Xml)
+ 
+ # shall we use DBus?
+ # enabled per default on Linux & BSD systems
+--- a/src/core/kmountpoint.cpp	2026-12-02 11:28:51.172967363 +0100
++++ b/src/core/kmountpoint.cpp	2026-12-02 11:28:51.176065916 +0100
+@@ -314,7 +314,12 @@
+                 QString options = QFile::decodeName(ft->fs_mntops);
+                 mp->d->m_mountOptions = options.split(QLatin1Char(','));
+             } else {
+-                translateMountOptions(mp->d->m_mountOptions, mounted[i].f_flags);
++                translateMountOptions(mp->d->m_mountOptions,
++#if defined(__minix)
++                                     mounted[i].f_flag); // NetBSD statvfs: singular f_flag
++#else
++                                     mounted[i].f_flags);
++#endif
+             }
+         }
+ 
+--- a/src/kioworkers/file/ConfigureChecks.cmake	2026-12-02 11:34:48.520326509 +0100
++++ b/src/kioworkers/file/ConfigureChecks.cmake	2026-12-02 11:34:48.522819609 +0100
+@@ -13,7 +13,15 @@
+ # On FreeBSD extattr.h doesn't compile without manually including sys/types.h
+ check_include_files("sys/types.h;sys/extattr.h" HAVE_SYS_EXTATTR_H)
+ 
+-check_function_exists(copy_file_range HAVE_COPY_FILE_RANGE)
++if (CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    # MINIX libc exports a copy_file_range symbol but ships no prototype, so the
++    # link-only check_function_exists wrongly reports it present while the actual
++    # compile fails ("not declared").  Force off; the file worker falls back to
++    # sendfile/read-write copying.
++    set(HAVE_COPY_FILE_RANGE FALSE)
++else()
++    check_function_exists(copy_file_range HAVE_COPY_FILE_RANGE)
++endif()
+ 
+ check_function_exists(posix_fadvise    HAVE_FADVISE)                  # KIO worker
+ 
+--- a/src/CMakeLists.txt	2026-12-02 11:39:52.938630894 +0100
++++ b/src/CMakeLists.txt	2026-12-02 11:39:52.947465664 +0100
+@@ -1,14 +1,27 @@
+ add_subdirectory(core)
+ 
++# MINIX is static-only (no runtime dlopen): KIO's protocol workers, KDED modules
++# and URI filters are SHARED MODULE (.so) plugins that a static app cannot load,
++# and that fail to link against the non-PIC static KF6 libraries.  Skip those
++# subdirs so the KIO libraries (KIOCore/Gui/Widgets/FileWidgets) that libplasma
++# links still build; the KIO API is present but its workers/daemons are absent.
++if (CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    set(KIO_SKIP_MODULE_PLUGINS TRUE)
++endif()
++
+ # KIOCore-only executables
+ if (NOT ANDROID)
+-    add_subdirectory(kioworkers)
++    if (NOT KIO_SKIP_MODULE_PLUGINS)
++        add_subdirectory(kioworkers)
++    endif()
+     add_subdirectory(schemehandlers)
+ endif()
+ 
+ if (HAVE_QTDBUS)
+     add_subdirectory(kiod)
+-    add_subdirectory(kssld)
++    if (NOT KIO_SKIP_MODULE_PLUGINS)
++        add_subdirectory(kssld)
++    endif()
+ endif()
+ add_subdirectory(kioworker)
+ 
+@@ -16,14 +29,16 @@
+ add_subdirectory(gui)
+ add_subdirectory(widgets)
+ 
+-if (HAVE_QTDBUS)
++if (HAVE_QTDBUS AND NOT KIO_SKIP_MODULE_PLUGINS)
+     add_subdirectory(kpasswdserver)
+     add_subdirectory(kioexec)
+ endif()
+ 
+ if (NOT ANDROID)
+     add_subdirectory(filewidgets)
+-    add_subdirectory(urifilters)
++    if (NOT KIO_SKIP_MODULE_PLUGINS)
++        add_subdirectory(urifilters)
++    endif()
+ endif()
+ 
+ set(NON_KIOCORE_LINK_QCHS
