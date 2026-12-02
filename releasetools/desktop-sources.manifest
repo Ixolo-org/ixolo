@@ -34,6 +34,7 @@ kcoreaddons         6.10.0    https://download.kde.org/stable/frameworks/6.10/kc
 kconfig             6.10.0    https://download.kde.org/stable/frameworks/6.10/kconfig-6.10.0.tar.xz                             00ef2c75be68bacf8c30e3bf072358b8f6d2bc78d462e7b14c086808c69d8d7f
 kcodecs             6.10.0    https://download.kde.org/stable/frameworks/6.10/kcodecs-6.10.0.tar.xz                             96183ffbb18502cd67b6fc78ac286e233ef46ee0d713ee1df2cb4c138f2141a0
 karchive            6.10.0    https://download.kde.org/stable/frameworks/6.10/karchive-6.10.0.tar.xz                           ac5160c19dd110bbdadeba9c5355cbfd3b5c1bd00ce3dbdc4a085776698c8a48
+kguiaddons          6.10.0    https://download.kde.org/stable/frameworks/6.10/kguiaddons-6.10.0.tar.xz                         b3be04077313e559c5a8f66491d5d286cefe947aaf7c8937544ce85af4853ffa
 kwindowsystem       6.10.0    https://download.kde.org/stable/frameworks/6.10/kwindowsystem-6.10.0.tar.xz                       046b7aa2247811323e48b629884b824a6ffec475df2316256e7ff0b9df677944
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6
