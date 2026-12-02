@@ -48,7 +48,11 @@ pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative qt5compat qtpositioning
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
-kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support libkscreen phonon dbusstubs
+kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support libkscreen phonon
+kitemmodels kunitconversion sonnet attica ksyntaxhighlighting qrencode prison
+knotifyconfig kded kstatusnotifieritem ktextwidgets krunner kwallet
+kparts ktexteditor knewstuff
+dbusstubs
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -185,6 +189,12 @@ cross_cmake() { # $1=srcdir ; $2..=extra -D flags
 		-DCMAKE_INSTALL_PREFIX=/usr \
 		-DCMAKE_PREFIX_PATH="$DESTDIR/usr;$DESTDIR/usr/share/ECM" \
 		-DCMAKE_PROJECT_INCLUDE="$SHIM" \
+		`# host rcc (Qt 6.12, has zstd) compresses large .qrc with zstd by` \
+		`# default, emitting a qt_resourceFeatureZstd reference the target` \
+		`# QtCore (built without zstd) does not provide -> link fails.  Force` \
+		`# zlib for all AUTORCC-processed resources.  Explicit Qt6::rcc calls` \
+		`# in a few components need --no-zstd patched in separately.` \
+		-DCMAKE_AUTORCC_OPTIONS=--no-zstd \
 		-DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
 		"$@"
 }
@@ -1094,6 +1104,59 @@ build_libplasma() {
 }
 
 # --- plasma-workspace prerequisites (Plasma 6.3.5 components) --------------
+
+# Generic KF6 framework cross-build: extract, apply any id-scoped MINIX patches,
+# configure with kf6_cmake (+ any extra -D flags), build, install.  The
+# plasma-workspace prerequisite frameworks below are all standard KDE Frameworks
+# that need nothing beyond this; per-component quirks go in a *<id>-minix.patch.
+kf6_component_build() { # $1=id ; $2..=extra cmake -D flags
+	local id="$1"; shift
+	local s; s=$(extract "$id")
+	( cd "$s" && for p in "$EXT/kf6"/patches/*"$id"-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/$id-b"; mkdir -p "$WORK/$id-b"
+	( cd "$WORK/$id-b" && kf6_cmake "$s" "$@" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+# plasma-workspace KF6 prerequisites (6.10.0).  Dependency-ordered in COMPONENTS.
+build_kitemmodels()        { kf6_component_build kitemmodels; }
+build_kunitconversion()    { kf6_component_build kunitconversion; }
+# SONNET_NO_BACKENDS: the spell-check backends (hunspell/aspell/voikko) are .so
+# MODULE plugins a static image can't dlopen, and sonnet FATAL_ERRORs if none is
+# found.  Build the Sonnet core/ui libs with no backend (spell-check inert); the
+# frameworks above it only need libSonnet{Core,Ui}.
+build_sonnet()             { kf6_component_build sonnet -DSONNET_NO_BACKENDS=ON; }
+build_attica()             { kf6_component_build attica; }
+build_ksyntaxhighlighting() { kf6_component_build ksyntaxhighlighting; }
+build_qrencode() {
+	# libqrencode: the QR-code backend KF6Prison REQUIREs.  Pure-C static lib
+	# (BUILD_SHARED_LIBS defaults off); build just the library -- no CLI tool
+	# (needs libpng) and no PNG support.
+	local s; s=$(extract qrencode)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*qrencode-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/qrencode-b"; mkdir -p "$WORK/qrencode-b"
+	# CMAKE_POLICY_VERSION_MINIMUM: qrencode's cmake_minimum_required predates 3.5,
+	# which modern CMake refuses; pin the policy version to configure anyway.
+	( cd "$WORK/qrencode-b" && cross_cmake "$s" \
+		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+		-DWITH_TOOLS=OFF -DWITH_TESTS=OFF -DWITHOUT_PNG=ON \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+# WITH_MULTIMEDIA=OFF: the barcode *scanner* needs Qt6Multimedia (not built);
+# generation (via libqrencode) is what plasma-workspace uses.
+build_prison()             { kf6_component_build prison -DWITH_MULTIMEDIA=OFF; }
+build_knotifyconfig()      { kf6_component_build knotifyconfig; }
+build_kded()               { kf6_component_build kded; }
+build_kstatusnotifieritem() { kf6_component_build kstatusnotifieritem; }
+build_ktextwidgets()       { kf6_component_build ktextwidgets; }
+build_krunner()            { kf6_component_build krunner; }
+build_kwallet()            { kf6_component_build kwallet; }
+build_kparts()             { kf6_component_build kparts; }
+build_ktexteditor()        { kf6_component_build ktexteditor; }
+build_knewstuff()          { kf6_component_build knewstuff; }
 
 build_dbusstubs() {
 	# Vendored stand-ins (external/kf6/dbus-stubs) for the KWinDBusInterface,
