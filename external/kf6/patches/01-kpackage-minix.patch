@@ -1,0 +1,20 @@
+KPackage 6.10.0 on MINIX: drop the dead static-only install.
+
+With BUILD_SHARED_LIBS=OFF, src/kpackage/CMakeLists.txt installs a target
+"kpackage_common_STATIC" that is never created anywhere in the source (the only
+reference to it is this install line) -- an upstream bug in the static-build
+path, which almost nobody exercises.  CMake aborts with "install TARGETS given
+target kpackage_common_STATIC which does not exist".  The real library,
+KF6Package, is installed by the line just above; drop the dead block.
+--- a/src/kpackage/CMakeLists.txt	2026-12-02 11:00:24.867708565 +0100
++++ b/src/kpackage/CMakeLists.txt	2026-12-02 11:00:24.869580181 +0100
+@@ -85,9 +85,6 @@
+         DESTINATION ${KDE_INSTALL_INCLUDEDIR_KF}/KPackage/KPackage COMPONENT Devel)
+ 
+ install(TARGETS KF6Package EXPORT KF6PackageTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
+-if (NOT BUILD_SHARED_LIBS)
+-    install(TARGETS kpackage_common_STATIC EXPORT KF6PackageTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
+-endif()
+ 
+ if(BUILD_QCH)
+     ecm_add_qch(

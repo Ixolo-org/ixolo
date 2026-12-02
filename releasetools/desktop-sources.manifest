@@ -52,6 +52,7 @@ kirigami            6.10.0    https://download.kde.org/stable/frameworks/6.10/ki
 knotifications      6.10.0    https://download.kde.org/stable/frameworks/6.10/knotifications-6.10.0.tar.xz                     36b7881d50400f37b4f3aeaa4c0a6a943e5783d35441e2b0cacdc6dad06af2a1
 kcompletion         6.10.0    https://download.kde.org/stable/frameworks/6.10/kcompletion-6.10.0.tar.xz                       b56e925bbe881c89fce9c80441e1565ad1adfcb16f1cac5bb08a281fb9334bc9
 kjobwidgets         6.10.0    https://download.kde.org/stable/frameworks/6.10/kjobwidgets-6.10.0.tar.xz                       ee3ff5d21c8484959d0af1976a7c1bab01f4368414df2ebb2cb8540b3c28691b
+kpackage            6.10.0    https://download.kde.org/stable/frameworks/6.10/kpackage-6.10.0.tar.xz                         0f49c1cdb49e01c6dce372abbc9814ccbd74b7f2b130c7310674345e3498cec1
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6
 libqtxdg            4.4.0     https://github.com/lxqt/libqtxdg/releases/download/4.4.0/libqtxdg-4.4.0.tar.xz                     34d25949ae7b6275fb54da46187dd8ba41771600353405b15e53bdc90b9e287a
