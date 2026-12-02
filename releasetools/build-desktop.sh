@@ -173,6 +173,26 @@ cross_cmake() { # $1=srcdir ; $2..=extra -D flags
 		"$@"
 }
 
+# KF6 framework cross-build: cross_cmake plus the flags every KDE Framework
+# needs on this target.
+#   KF_IGNORE_PLATFORM_CHECK=TRUE  — ECM's platform allowlist has no MINIX.
+#   BUILD_PYTHON_BINDINGS=OFF      — no shiboken/python cross-tooling here.
+#   KDE_INSTALL_QMLDIR=qml — we install KF6 into the SAME prefix as Qt, whose QML
+#     modules live in <prefix>/qml (our target qtbase has QT_INSTALL_QML="qml").
+#     KDE otherwise defaults to lib64/qt6/qml, splitting the QML import path so
+#     neither the QML engine nor qmlcachegen finds the frameworks' modules when
+#     building the next one up the stack.  NB: KDE_INSTALL_USE_QT_SYS_PATHS is
+#     the usual knob for this but is wrong in a cross-build — it queries the HOST
+#     qtpaths (here openSUSE's lib64 layout), not the target's.  Set the dir
+#     explicitly so it is computed from OUR prefix.  (KDE_INSTALL_LIBDIR already
+#     resolves to lib for this target, matching Qt, so libs need no override.)
+kf6_cmake() { # $1=srcdir ; $2..=extra -D flags
+	cross_cmake "$@" \
+		-DKF_IGNORE_PLATFORM_CHECK=TRUE \
+		-DBUILD_PYTHON_BINDINGS=OFF \
+		-DKDE_INSTALL_QMLDIR=qml
+}
+
 CXXDEF="-D__minix=3 -D__minix__=3 -D__ELF__=1 -D_NETBSD_SOURCE"
 # libqtxdg's GIO/mime backend drags in the whole GLib stack (and pcre2/intl via
 # GLib); any executable that links the static libqtxdg must resolve them at the
@@ -475,14 +495,12 @@ build_extra-cmake-modules() {
 }
 
 build_kcoreaddons() {
-	# KF6 tier-1 (QtCore only) and the base every other KF6/Plasma framework
-	# links.  No Qt6::Gui/Quick, so the plain cross_cmake shape (as kwindowsystem)
-	# is enough.  Options we force for MINIX:
-	#   BUILD_PYTHON_BINDINGS=OFF  — no shiboken/python cross-tooling here.
-	#   KF_IGNORE_PLATFORM_CHECK=TRUE — ECM's platform allowlist has no MINIX.
+	# KF6 tier-1 and the base every other KF6/Plasma framework links.
 	#   USE_DBUS=OFF — KCoreAddons' only Qt6::DBus use is KDBusAddons glue it can
-	#     build without; MINIX has dbus, but keep this probe QtCore-pure so a
-	#     failure points at KCoreAddons itself, not the DBus plumbing.
+	#     build without (a static plugin a static app can't dlopen anyway).
+	#   KCOREADDONS_USE_QML=ON — the QML plugin (org.kde.coreaddons, used by
+	#     Plasma QML) pulls in Qt6::Qml + Qt6::Network, both now in the sysroot
+	#     (qtbase is built with FEATURE_network=ON).
 	local s; s=$(extract kcoreaddons)
 	# MINIX port fixes: ksdclock semaphoreTimedLock guard + kfilesystemtype
 	# statvfs branch.  KF6 patches are id-scoped (NN-<id>-minix.patch) so each
@@ -490,17 +508,10 @@ build_kcoreaddons() {
 	( cd "$s" && for p in "$EXT/kf6"/patches/*kcoreaddons-minix.patch; do
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kca-b"; mkdir -p "$WORK/kca-b"
-	( cd "$WORK/kca-b" && cross_cmake "$s" \
-		-DKF_IGNORE_PLATFORM_CHECK=TRUE \
-		-DBUILD_PYTHON_BINDINGS=OFF \
+	( cd "$WORK/kca-b" && kf6_cmake "$s" \
 		-DUSE_DBUS=OFF \
-		-DKCOREADDONS_USE_QML=OFF \
+		-DKCOREADDONS_USE_QML=ON \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
-	# KCOREADDONS_USE_QML=OFF: the QML plugin (org.kde.coreaddons) is the ONLY
-	# thing here that pulls in Qt6::Network, and our qtbase is built without the
-	# Network module.  The C++ library -- which is what every KF6/Plasma framework
-	# links -- needs no QtNetwork.  Flip this back ON once qtbase gains Network
-	# (KIO will force that rebuild anyway).
 }
 
 build_kwindowsystem() {
