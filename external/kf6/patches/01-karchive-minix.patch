@@ -1,0 +1,53 @@
+KArchive 6.10.0 vs Qt 6.12: QString::arg(QFlags) no longer compiles.
+
+Qt 6.12 fully templatized QString::arg(T): T is deduced as the exact
+argument type and the overloads are constrained to integral/enum/string
+types, so a QFlags argument (QIODevice::OpenMode) is SFINAE'd out before
+its implicit operator int() could apply -- "no matching member function
+for call to 'arg'".  KArchive 6.10.0 predates that change and passes the
+open mode straight to arg() in four error strings.  Cast to int at each
+call site (the message just prints the numeric mode); portable and
+harmless on older Qt.
+
+--- a/src/kar.cpp
++++ b/src/kar.cpp
+@@ -87,7 +87,7 @@
+         return true;
+     }
+     if (mode != QIODevice::ReadOnly && mode != QIODevice::ReadWrite) {
+-        setErrorString(tr("Unsupported mode %1").arg(mode));
++        setErrorString(tr("Unsupported mode %1").arg(int(mode)));
+         return false;
+     }
+ 
+--- a/src/krcc.cpp
++++ b/src/krcc.cpp
+@@ -114,7 +114,7 @@
+         return true;
+     }
+     if (mode != QIODevice::ReadOnly && mode != QIODevice::ReadWrite) {
+-        setErrorString(tr("Unsupported mode %1").arg(mode));
++        setErrorString(tr("Unsupported mode %1").arg(int(mode)));
+         return false;
+     }
+ 
+--- a/src/karchive.cpp
++++ b/src/karchive.cpp
+@@ -159,7 +159,7 @@
+     }
+ 
+     if (!d->dev->isOpen() && !d->dev->open(mode)) {
+-        setErrorString(tr("Could not open device in mode %1").arg(mode));
++        setErrorString(tr("Could not open device in mode %1").arg(int(mode)));
+         return false;
+     }
+ 
+@@ -205,7 +205,7 @@
+         }
+         break; // continued below
+     default:
+-        setErrorString(tr("Unsupported mode %1").arg(d->mode));
++        setErrorString(tr("Unsupported mode %1").arg(int(d->mode)));
+         return false;
+     }
+     return true;

@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kconfig kcodecs kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kcodecs karchive kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -534,6 +534,21 @@ build_kconfig() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kconfig-b"; mkdir -p "$WORK/kconfig-b"
 	( cd "$WORK/kconfig-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_karchive() {
+	# KF6 tier-1, Qt6::Core + compression backends.  The sysroot has zlib, lzma
+	# and bz2, so gzip/xz/bzip2 archives all work.  zstd is absent and KArchive
+	# makes it REQUIRED by default (WITH_LIBZSTD=ON), so turn that off -- zstd
+	# archives are rare in KDE/Plasma and the other backends cover the shell's
+	# needs; a target libzstd can be added later if something wants it.
+	local s; s=$(extract karchive)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*karchive-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/karchive-b"; mkdir -p "$WORK/karchive-b"
+	( cd "$WORK/karchive-b" && kf6_cmake "$s" \
+		-DWITH_LIBZSTD=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
