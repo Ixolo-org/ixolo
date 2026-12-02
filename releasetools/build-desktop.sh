@@ -47,7 +47,7 @@ COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
-plasma-wayland-protocols
+plasma-wayland-protocols plasma-activities
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -957,6 +957,21 @@ build_knotifications() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/knotifications-b"; mkdir -p "$WORK/knotifications-b"
 	( cd "$WORK/knotifications-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_plasma-activities() {
+	# Plasma's activities library; libplasma requires it.  ECM + Qt Core/DBus only.
+	# PLASMA_ACTIVITIES_LIBRARY_ONLY=ON builds just libPlasmaActivities and skips
+	# src/imports -- the QML import plugin (a .so a static app can't dlopen) and
+	# the only thing that needs Boost::headers.  So no Boost dependency and no
+	# doomed plugin: exactly what the static MINIX model needs.
+	local s; s=$(extract plasma-activities)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*plasma-activities-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/plasma-activities-b"; mkdir -p "$WORK/plasma-activities-b"
+	( cd "$WORK/plasma-activities-b" && kf6_cmake "$s" \
+		-DPLASMA_ACTIVITIES_LIBRARY_ONLY=ON \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
