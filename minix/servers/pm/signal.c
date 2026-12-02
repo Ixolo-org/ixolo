@@ -297,8 +297,14 @@ int do_sigreturn(void)
  * pending unblocked signals.
  */
   int r, stopped;
+  sigset_t oldmask;
 
   assert(!(mp->mp_flags & (PROC_STOPPED | VFS_CALL | UNPAUSED | EVENT_CALL)));
+
+  if (mp->mp_flags & MP_GROUP_DYING)
+	return(SUSPEND);
+
+  oldmask = mp->mp_sigmask;
 
   mp->mp_sigmask = m_in.m_lc_pm_sigset.set;
   sigdelset(&mp->mp_sigmask, SIGKILL);
@@ -306,13 +312,16 @@ int do_sigreturn(void)
 
   /* On success sys_sigreturn() unblocks the caller without a reply, so stop
    * it first if check_pending() has a signal to act on before it may run.
+   * If DELAY_CALL is set, receiving this call already raised SIGSNDELAY
+   * (RTS_SIG_PENDING), which holds the caller until process_ksig() runs.
    */
-  stopped = has_pending_unblocked(mp);
+  stopped = !(mp->mp_flags & DELAY_CALL) && has_pending_unblocked(mp);
   if (stopped)
 	stop_proc(mp, FALSE /*may_delay*/);
 
   r = sys_sigreturn(who_e, (struct sigmsg *)m_in.m_lc_pm_sigset.ctx);
   if (r != OK) {
+	mp->mp_sigmask = oldmask;
 	if (stopped)
 		try_resume_proc(mp);
 	check_pending(mp);

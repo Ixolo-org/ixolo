@@ -53,9 +53,13 @@ static void
 forge(int trap_style, long pc)
 {
 	static struct sigcontext sc;
+	sigset_t before, after;
+
+	if (sigreturn(NULL) != -1 || errno != EINVAL)
+		_exit(1);
 
 	memset(&sc, 0, sizeof(sc));
-	sigemptyset(&sc.sc_mask);
+	sigfillset(&sc.sc_mask);
 	sc.trap_style = trap_style;
 	sc.sc_magic = SC_MAGIC;
 #if defined(__x86_64__)
@@ -67,9 +71,14 @@ forge(int trap_style, long pc)
 	sc.sc_esp = (long)&landing_stack[1024 - 1];
 	sc.sc_eflags = 0x202;
 #endif
+	if (sigprocmask(0, NULL, &before) != 0)
+		_exit(1);
 	(void)sigreturn(&sc);
-	/* Refused: the call returns. */
-	_exit(errno == EINVAL ? 0 : 1);
+	/* Refused: the call returns without altering the signal mask. */
+	if (errno != EINVAL || sigprocmask(0, NULL, &after) != 0 ||
+	    sigismember(&after, SIGUSR1) != sigismember(&before, SIGUSR1))
+		_exit(1);
+	_exit(0);
 }
 
 static void
