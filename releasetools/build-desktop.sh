@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -192,14 +192,48 @@ cross_cmake() { # $1=srcdir ; $2..=extra -D flags
 #     in libintl (a static archive, so it must follow its callers on the link
 #     line).  Harmless for the frameworks that build no executable.  A framework
 #     needing more (e.g. the full GLib stack) overrides via its own -D… in "$@".
+#   KF6_HOST_TOOLING — frameworks with .kcfg files run kconfig_compiler at BUILD
+#     time; our target kconfig_compiler is a MINIX binary that can't run on the
+#     build host.  build_host_tools() installs a NATIVE kconfig_compiler under
+#     $WORK/host-tools; KF6ConfigConfig.cmake, when CMAKE_CROSSCOMPILING, picks
+#     the host tool up from KF6_HOST_TOOLING instead of the sysroot one.
 kf6_cmake() { # $1=srcdir ; $2..=extra -D flags (override the defaults)
 	local src="$1"; shift
+	local ht="" d
+	for d in "$WORK/host-tools/lib64/cmake" "$WORK/host-tools/lib/cmake"; do
+		[ -d "$d" ] && { ht="$d"; break; }
+	done
 	cross_cmake "$src" \
 		-DKF_IGNORE_PLATFORM_CHECK=TRUE \
 		-DBUILD_PYTHON_BINDINGS=OFF \
 		-DKDE_INSTALL_QMLDIR=qml \
 		-DMINIX_EXTRA_STANDARD_LIBRARIES=-lintl \
+		${ht:+-DKF6_HOST_TOOLING="$ht"} \
 		"$@"
+}
+
+build_host_tools() {
+	# Native (build-host) KF6 code-generation tools that cross-builds must RUN at
+	# build time.  Currently just kconfig_compiler (every framework with a .kcfg).
+	# Built with the host compiler + host Qt6; ECM is noarch, taken from the
+	# target install.  Installed under $WORK/host-tools and wired into cross-builds
+	# via KF6_HOST_TOOLING in kf6_cmake.  QML/DBus off -- the compiler needs
+	# neither, and it keeps the host dependency surface minimal.
+	local tarball top src
+	tarball=$(fetch kconfig)
+	top=$(tar -tf "$tarball"); top=${top%%/*}
+	rm -rf "$WORK/host-src"; mkdir -p "$WORK/host-src"
+	tar -xf "$tarball" -C "$WORK/host-src"
+	src="$WORK/host-src/$top"
+	rm -rf "$WORK/host-kconfig-b"
+	cmake -S "$src" -B "$WORK/host-kconfig-b" -GNinja \
+		-DCMAKE_INSTALL_PREFIX="$WORK/host-tools" \
+		-DCMAKE_PREFIX_PATH="$DESTDIR/usr/share/ECM" \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+		-DKF_IGNORE_PLATFORM_CHECK=TRUE -DBUILD_PYTHON_BINDINGS=OFF \
+		-DKCONFIG_USE_DBUS=OFF -DKCONFIG_USE_QML=OFF
+	ninja -C "$WORK/host-kconfig-b" -j"$JOBS"
+	ninja -C "$WORK/host-kconfig-b" install
 }
 
 CXXDEF="-D__minix=3 -D__minix__=3 -D__ELF__=1 -D_NETBSD_SOURCE"
@@ -537,6 +571,23 @@ build_kconfig() {
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
+build_kauth() {
+	# KF6 tier-2: KCoreAddons.  Both backends FAKE:
+	#   KAUTH_BACKEND_NAME=FAKE       — no polkit on MINIX; the always-allow stub.
+	#   KAUTH_HELPER_BACKEND_NAME=FAKE — otherwise KAuth builds kauth_backend_plugin
+	#     and kauth_helper_plugin as SHARED MODULEs (.so), which (a) a static MINIX
+	#     app can't dlopen and (b) fail to link anyway since our KF6AuthCore.a is
+	#     not PIC.  FAKE skips both; KF6AuthCore.a still builds with the stub in.
+	# Nothing on the desktop escalates privileges, so always-allow is correct.
+	local s; s=$(extract kauth)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kauth-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kauth-b"; mkdir -p "$WORK/kauth-b"
+	( cd "$WORK/kauth-b" && kf6_cmake "$s" \
+		-DKAUTH_BACKEND_NAME=FAKE -DKAUTH_HELPER_BACKEND_NAME=FAKE \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
 build_kcolorscheme() {
 	# KF6 tier-2: KConfig(Gui) + KGuiAddons + KI18n (all built).  Qt6::Gui.
 	local s; s=$(extract kcolorscheme)
@@ -832,6 +883,16 @@ cmd_build() {
 	# environment so they are not tied to one machine's paths.
 	export MINIX_SYSROOT="$DESTDIR" MINIX_TOOLS="$TOOLDIR/bin"
 	INSTALL_LIST="$WORK/install.list"
+	# Native host code-gen tools (kconfig_compiler) the KF6 cross-builds run at
+	# build time.  Built once into $WORK/host-tools and stamped like a component;
+	# it installs OUTSIDE the target DESTDIR so it never reaches the image.
+	if [ "${RESUME:-0}" = 1 ] && [ -f "$WORK/.done-host-tools" ]; then
+		log "skip host-tools (RESUME: already built)"
+	else
+		log "build host tooling (native kconfig_compiler)"
+		build_host_tools
+		touch "$WORK/.done-host-tools"
+	fi
 	local c
 	for c in $COMPONENTS; do
 		# RESUME=1 skips components already built (stamp in $WORK), so a re-run
