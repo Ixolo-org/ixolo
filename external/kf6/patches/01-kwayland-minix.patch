@@ -1,0 +1,39 @@
+KWayland 6.3.5 on MINIX: make EGL optional + fakeinput <linux/input.h>.
+
+KWayland 6.3.5 is client-only (no server subdir) and marks find_package(EGL) as
+TYPE REQUIRED, but EGL is not used anywhere in the client -- the only "EGL" token
+in the whole source is a comment in surface.h.  MINIX has no EGL/GL stack, so the
+required check aborts configure.  Make EGL OPTIONAL; nothing links or includes it.
+
+fakeinput.cpp includes <linux/input.h> for BTN_LEFT/RIGHT/MIDDLE (0x110-0x112),
+absent on MINIX.  FakeInput is not used by plasma-workspace; define those three
+stable input-event codes under __minix instead of including the Linux header.
+--- a/CMakeLists.txt	2026-12-02 14:05:58.116418127 +0100
++++ b/CMakeLists.txt	2026-12-02 14:05:58.118210755 +0100
+@@ -56,7 +56,7 @@
+ set_package_properties(WaylandProtocols PROPERTIES TYPE REQUIRED)
+ 
+ find_package(EGL)
+-set_package_properties(EGL PROPERTIES TYPE REQUIRED)
++set_package_properties(EGL PROPERTIES TYPE OPTIONAL)
+ 
+ find_package(PlasmaWaylandProtocols 1.16.0 CONFIG)
+ set_package_properties(PlasmaWaylandProtocols PROPERTIES TYPE REQUIRED)
+--- a/src/client/fakeinput.cpp	2026-12-02 14:06:58.983540849 +0100
++++ b/src/client/fakeinput.cpp	2026-12-02 14:06:58.992770769 +0100
+@@ -10,7 +10,15 @@
+ #include <QPointF>
+ #include <QSizeF>
+ 
++#if defined(__minix)
++// MINIX has no <linux/input.h>; fakeinput only needs these three stable Linux
++// input-event button codes (it is not used by plasma-workspace).
++#define BTN_LEFT 0x110
++#define BTN_RIGHT 0x111
++#define BTN_MIDDLE 0x112
++#else
+ #include <linux/input.h>
++#endif
+ 
+ #include <wayland-fake-input-client-protocol.h>
+ 

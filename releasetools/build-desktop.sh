@@ -48,6 +48,7 @@ pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
+kwayland
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -254,6 +255,32 @@ build_host_tools() {
 	# empty -- which silently disables KF6_HOST_TOOLING (same reason build_qtbase
 	# installs with env -u DESTDIR).
 	env -u DESTDIR ninja -C "$WORK/host-kconfig-b" install
+}
+
+ensure_wayland_scanner_data() {
+	# Wayland-protocol codegen (plasmaquick, KWayland, libkscreen, ...) finds the
+	# core wayland.xml via ECM's FindWayland -> pkg_get_variable(wayland-scanner
+	# pkgdatadir).  The MINIX wayland sysroot ships libwayland but neither a
+	# wayland-scanner.pc nor the core share/wayland/wayland.xml, so Wayland_DATADIR
+	# comes back empty.  Provision both from qtwayland's bundled copy (version-
+	# matched) if absent -- idempotent, and really a gap in the base wayland port.
+	if [ ! -f "$DESTDIR/usr/share/wayland/wayland.xml" ]; then
+		mkdir -p "$DESTDIR/usr/share/wayland"
+		cp "$DESTDIR/usr/share/qt6/wayland/protocols/wayland/wayland.xml" \
+			"$DESTDIR/usr/share/wayland/wayland.xml"
+	fi
+	if [ ! -f "$DESTDIR/usr/lib/pkgconfig/wayland-scanner.pc" ]; then
+		cat > "$DESTDIR/usr/lib/pkgconfig/wayland-scanner.pc" <<-PC
+			prefix=/usr
+			datarootdir=\${prefix}/share
+			pkgdatadir=\${datarootdir}/wayland
+			bindir=\${prefix}/bin
+
+			Name: Wayland Scanner
+			Description: Wayland scanner
+			Version: 1.22.0
+		PC
+	fi
 }
 
 CXXDEF="-D__minix=3 -D__minix__=3 -D__ELF__=1 -D_NETBSD_SOURCE"
@@ -983,30 +1010,7 @@ build_libplasma() {
 	# PlasmaWaylandProtocols + Qt WaylandClient are built.  WITHOUT_X11=ON (no X11
 	# on MINIX).  QML modules (ecm_add_qml_module) build as static libs; any .so
 	# MODULE plugins a static app can't dlopen are skipped by the minix patch.
-	# plasmaquick generates Wayland client-protocol glue from the core wayland.xml,
-	# which ECM's FindWayland locates via `pkg_get_variable(wayland-scanner
-	# pkgdatadir)`.  The MINIX wayland sysroot ships libwayland but neither a
-	# wayland-scanner.pc nor the core share/wayland/wayland.xml, so Wayland_DATADIR
-	# comes back empty and the build looks for $SYSROOT/wayland.xml.  Provision
-	# both from qtwayland's bundled copy (version-matched) if absent -- idempotent,
-	# and really a gap in the base wayland port.
-	if [ ! -f "$DESTDIR/usr/share/wayland/wayland.xml" ]; then
-		mkdir -p "$DESTDIR/usr/share/wayland"
-		cp "$DESTDIR/usr/share/qt6/wayland/protocols/wayland/wayland.xml" \
-			"$DESTDIR/usr/share/wayland/wayland.xml"
-	fi
-	if [ ! -f "$DESTDIR/usr/lib/pkgconfig/wayland-scanner.pc" ]; then
-		cat > "$DESTDIR/usr/lib/pkgconfig/wayland-scanner.pc" <<-PC
-			prefix=/usr
-			datarootdir=\${prefix}/share
-			pkgdatadir=\${datarootdir}/wayland
-			bindir=\${prefix}/bin
-
-			Name: Wayland Scanner
-			Description: Wayland scanner
-			Version: 1.22.0
-		PC
-	fi
+	ensure_wayland_scanner_data
 	# KF6_HOST_TOOLING (set by kf6_cmake) makes EVERY KF6 config with a host-tool
 	# branch look in host-tools for its <Fw>Tool(ing)Targets.cmake.  We only build
 	# a host kconfig_compiler, so KF6Package and KF6KCMUtils' configs fail the
@@ -1045,6 +1049,22 @@ build_libplasma() {
 	( cd "$WORK/libplasma-b" && kf6_cmake "$s" \
 		-DWITHOUT_X11=ON \
 		-Dgzip_EXECUTABLE=/usr/bin/gzip \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+# --- plasma-workspace prerequisites (Plasma 6.3.5 components) --------------
+
+build_kwayland() {
+	# Qt wrappers around Wayland client/server protocols; a hard dep of
+	# plasma-workspace (and libkscreen/kscreenlocker).  Qt Gui/Concurrent/
+	# WaylandClient(Private) + wayland + WaylandProtocols + PlasmaWaylandProtocols
+	# (all built).  Needs the host wayland-scanner + the provisioned wayland.xml.
+	ensure_wayland_scanner_data
+	local s; s=$(extract kwayland)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kwayland-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kwayland-b"; mkdir -p "$WORK/kwayland-b"
+	( cd "$WORK/kwayland-b" && kf6_cmake "$s" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
