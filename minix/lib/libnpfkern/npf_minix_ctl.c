@@ -184,6 +184,10 @@ npf_minix_ctl(npf_t *npf, unsigned long op, const void *req, size_t reqlen,
 		npf_minix_rewriting = rewrites ||
 		    (keep_conns && npf_minix_rewriting);
 	}
+	if (op == IOC_NPF_RULE && error == 0 &&
+	    dnvlist_get_bool(reqnv, "nat-ruleset", false) &&
+	    dnvlist_get_number(reqnv, "command", 0) == NPF_CMD_RULE_ADD)
+		npf_minix_rewriting = true;
 
 	resp = nvlist_pack(respnv, &resplen);
 	nvlist_destroy(respnv);

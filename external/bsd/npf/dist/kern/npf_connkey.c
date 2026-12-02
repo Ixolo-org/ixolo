@@ -103,7 +103,7 @@ npf_connkey_getkey(const npf_connkey_t *key, unsigned *alen, unsigned *proto,
 	 */
 
 	*alen = (k[0] >> 28) << 2;
-	*proto = (k[0] >> 16) & 0xff;
+	*proto = (k[0] >> 20) & 0xff;
 	id[NPF_SRC] = k[1] >> 16;
 	id[NPF_DST] = k[1] & 0xffff;
 
@@ -145,7 +145,7 @@ npf_connkey_getckey(const npf_connkey_t *key, unsigned *ifid, unsigned *di)
 {
 	const uint32_t * const k = key->ck_key;
 
-	*ifid = k[0] & ((1U << 20) - 1);
+	*ifid = k[0] & ((1U << 18) - 1);
 	*di = (k[0] >> 18) & PFIL_ALL;
 }
 
@@ -185,7 +185,7 @@ npf_connkey_copy(const npf_connkey_t *skey, npf_connkey_t *dkey, bool invert)
 		const unsigned alen = NPF_CONNKEY_ALEN(skey);
 		const unsigned nwords = alen >> 2;
 
-		dk[0] = sk[1];
+		dk[0] = sk[0];
 		dk[1] = (sk[1] >> 16) | (sk[1] << 16);
 		memcpy(&dk[2], &sk[2 + nwords], alen);
 		memcpy(&dk[2 + nwords], &sk[2], alen);
@@ -335,7 +335,9 @@ npf_connkey_import(npf_t *npf, const nvlist_t *key_nv, npf_connkey_t *key)
 	ids[NPF_DST] = dnvlist_get_number(key_nv, "dport", 0);
 	ips[NPF_SRC] = dnvlist_get_binary(key_nv, "saddr", &alen1, NULL, 0);
 	ips[NPF_DST] = dnvlist_get_binary(key_nv, "daddr", &alen2, NULL, 0);
-	if (alen1 == 0 || alen1 > sizeof(npf_addr_t) || alen1 != alen2) {
+	if (!ips[NPF_SRC] || !ips[NPF_DST] ||
+	    (alen1 != sizeof(struct in_addr) &&
+	    alen1 != sizeof(struct in6_addr)) || alen1 != alen2) {
 		return 0;
 	}
 	ret = npf_connkey_setkey(key, alen1, proto, ips, ids, NPF_FLOW_FORW);

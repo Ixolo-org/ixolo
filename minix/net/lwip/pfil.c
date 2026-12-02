@@ -532,30 +532,35 @@ pfil_is_tcp(const struct pbuf * p)
 }
 
 /*
- * Undo NPF's updates to checksums that lwIP leaves to the interface, in a
- * locally generated packet that NPF may have changed.  lwIP leaves a zero in
- * the IPv4 header checksum and the TCP checksum when the outgoing interface
- * computes them itself (loopback interfaces skip them, and a driver may
- * offload them), and NPF, when it rewrites addresses or ports, updates such a
- * zero as if it were a checksum.  Put the zero back.  NPF leaves zero UDP
- * checksums alone already ("no checksum").
+ * Record whether an outgoing packet leaves the IPv4 header checksum or the
+ * TCP checksum as zero for the outgoing interface to compute (loopback
+ * interfaces skip them, and a driver may offload them), so that
+ * pfil_fix_cksums() can put those zeros back after NPF modifies the packet.
+ * Packets that already carry a non-zero checksum (such as forwarded packets
+ * to non-offload interfaces, or raw IP_HDRINCL packets with user-computed
+ * checksums) keep their checksums.
  */
 static void
-pfil_fix_cksums(struct pbuf * p, struct netif * netif)
+pfil_zero_cksums(const struct pbuf * p, struct netif * netif,
+	int * zero_ipp, int * zero_tcpp)
 {
-	struct ip_hdr *iphdr;
-	struct tcp_hdr *tcphdr;
+	const struct ip_hdr *iphdr;
+	const struct tcp_hdr *tcphdr;
 	unsigned int hlen, proto;
+
+	*zero_ipp = FALSE;
+	*zero_tcpp = FALSE;
 
 	if (p->len < IP_HLEN)
 		return;
 
-	iphdr = (struct ip_hdr *)p->payload;
+	iphdr = (const struct ip_hdr *)p->payload;
 
 	switch (IPH_V(iphdr)) {
 	case 4:
-		if (!NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_IP))
-			IPH_CHKSUM_SET(iphdr, 0);
+		if (!NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_IP) &&
+		    IPH_CHKSUM(iphdr) == 0)
+			*zero_ipp = TRUE;
 		if ((IPH_OFFSET(iphdr) & PP_HTONS(IP_OFFMASK)) != 0)
 			return;		/* not the first fragment */
 		hlen = IPH_HL_BYTES(iphdr);
@@ -567,7 +572,7 @@ pfil_fix_cksums(struct pbuf * p, struct netif * netif)
 		if (p->len < IP6_HLEN)
 			return;
 		hlen = IP6_HLEN;
-		proto = IP6H_NEXTH((struct ip6_hdr *)p->payload);
+		proto = IP6H_NEXTH((const struct ip6_hdr *)p->payload);
 		break;
 	default:
 		return;
@@ -575,6 +580,47 @@ pfil_fix_cksums(struct pbuf * p, struct netif * netif)
 
 	if (proto == IP_PROTO_TCP && p->len >= hlen + TCP_HLEN &&
 	    !NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_TCP)) {
+		tcphdr = (const struct tcp_hdr *)((const uint8_t *)p->payload +
+		    hlen);
+		if (tcphdr->chksum == 0)
+			*zero_tcpp = TRUE;
+	}
+}
+
+/*
+ * Undo NPF's updates to checksums that were left zero for the outgoing
+ * interface.  NPF leaves zero UDP checksums alone already ("no checksum").
+ */
+static void
+pfil_fix_cksums(struct pbuf * p, int zero_ip, int zero_tcp)
+{
+	struct ip_hdr *iphdr;
+	struct tcp_hdr *tcphdr;
+	unsigned int hlen;
+
+	if (!zero_ip && !zero_tcp)
+		return;
+	if (p->len < IP_HLEN)
+		return;
+
+	iphdr = (struct ip_hdr *)p->payload;
+
+	if (IPH_V(iphdr) == 4) {
+		if (zero_ip)
+			IPH_CHKSUM_SET(iphdr, 0);
+		if (!zero_tcp)
+			return;
+		hlen = IPH_HL_BYTES(iphdr);
+		if (hlen < IP_HLEN)
+			return;
+	} else if (IPH_V(iphdr) == 6) {
+		if (p->len < IP6_HLEN)
+			return;
+		hlen = IP6_HLEN;
+	} else
+		return;
+
+	if (zero_tcp && p->len >= hlen + TCP_HLEN) {
 		tcphdr = (struct tcp_hdr *)((uint8_t *)p->payload + hlen);
 		tcphdr->chksum = 0;
 	}
@@ -591,19 +637,23 @@ static err_t
 pfil_output(struct pbuf * p, struct netif * netif, struct pbuf ** copyp)
 {
 	struct pbuf *c, *q;
-	int fix;
+	int rewrites, zero_ip, zero_tcp;
 
-	/* Is this a locally generated packet that NPF may change? */
-	fix = (copyp != NULL && npf_minix_rewrites());
+	/* Can NPF change the packet (NAT or rule procedure)? */
+	rewrites = npf_minix_rewrites();
+	zero_ip = zero_tcp = FALSE;
+	if (rewrites)
+		pfil_zero_cksums(p, netif, &zero_ip, &zero_tcp);
 
 	/*
-	 * If so, and it is a TCP segment, which lwIP keeps to retransmit it,
-	 * give NPF a copy.  Leave room for a link-layer header, as lwIP does,
-	 * and keep the flags that lwIP looks at on output (multicast loop).
-	 * If NPF replaces the copy with a contiguous one, which has no such
-	 * room (see pfil_m_ensure_contig()), copy the result back into it.
+	 * For locally generated TCP segments (which lwIP keeps to retransmit
+	 * them), give NPF a copy if it may change the packet.  Leave room for
+	 * a link-layer header, as lwIP does, and keep the flags that lwIP
+	 * looks at on output (multicast loop).  If NPF replaces the copy with
+	 * a contiguous one, which has no such room (see pfil_m_ensure_contig()),
+	 * copy the result back into it.
 	 */
-	if (fix && pfil_is_tcp(p)) {
+	if (copyp != NULL && rewrites && pfil_is_tcp(p)) {
 		if ((c = pchain_alloc(PBUF_LINK, p->tot_len)) == NULL)
 			return ERR_MEM;
 
@@ -628,7 +678,7 @@ pfil_output(struct pbuf * p, struct netif * netif, struct pbuf ** copyp)
 			return ERR_BUF;
 		}
 
-		pfil_fix_cksums(c, netif);
+		pfil_fix_cksums(c, zero_ip, zero_tcp);
 
 		/* lwIP sends the copy and frees it. */
 		*copyp = c;
@@ -642,8 +692,7 @@ pfil_output(struct pbuf * p, struct netif * netif, struct pbuf ** copyp)
 	} else if (!pfil_copyback(p, q))
 		return ERR_BUF;
 
-	if (fix)
-		pfil_fix_cksums(p, netif);
+	pfil_fix_cksums(p, zero_ip, zero_tcp);
 
 	return ERR_OK;
 }
@@ -802,10 +851,10 @@ pfil_ifdetach(struct ifdev * ifdev)
 
 /*
  * Call 'func' with each IPv4 and IPv6 address of the given interface, as it
- * appears in packets (without a zone).  Leave out IPv6 addresses that are
- * not valid (tentative or duplicated), which cannot be used as a source:
- * those are also the ones whose coming and going pfil_ifaddr_changed()
- * hears about.
+ * appears in packets (without a zone).  Leave out IPv4 0.0.0.0 (used while
+ * DHCP is waiting for a lease) and IPv6 addresses that are not valid
+ * (tentative or duplicated), which cannot be used as a source: those are also
+ * the ones whose coming and going pfil_ifaddr_changed() hears about.
  */
 void
 npf_minix_ifaddrs(struct ifnet * ifp, void (*func)(void *, int, const void *),
@@ -816,9 +865,12 @@ npf_minix_ifaddrs(struct ifnet * ifp, void (*func)(void *, int, const void *),
 	ifaddr_v4_num_t num4;
 	ifaddr_v6_num_t num6;
 
-	for (num4 = 0; ifaddr_v4_enum(ifdev, &num4); num4++)
+	for (num4 = 0; ifaddr_v4_enum(ifdev, &num4); num4++) {
+		if (ip4_addr_isany(netif_ip4_addr(netif)))
+			continue;
 		func(arg, sizeof(netif_ip4_addr(netif)->addr),
 		    &netif_ip4_addr(netif)->addr);
+	}
 
 	for (num6 = 0; ifaddr_v6_enum(ifdev, &num6); num6++) {
 		if (ifaddr_v6_get_flags(ifdev, num6) &

@@ -16,6 +16,8 @@
  * - NAT to lo0's own address table, "ifaddrs(lo0)", which has 127.0.0.1 as
  *   its only IPv4 address: the client binds a port below NPF's port range,
  *   so the server must see another port.
+ * - An open translated TCP connection keeps working across "npfctl save",
+ *   "npfctl flush", "npfctl load", and "npfctl start".
  * - A TCP connection that a "normalize" procedure applies to (random IP
  *   IDs) keeps that procedure after a reload of a configuration without
  *   procedures or NAT, which keeps the connections.  Its packets must still
@@ -47,7 +49,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#define	CONF		"/tmp/npfnat_test.conf"
+#define	NPF_DB		"/var/db/npf.db"
 #define	PORT_TCP	40100
 #define	PORT_UDP	40101
 #define	PORT_IFA	40102		/* NAT to ifaddrs(lo0), UDP */
@@ -59,6 +61,8 @@
 
 static void	write_conf(int);
 
+static char conf_path[64];
+static int had_npf_db;
 static int bpf_fd = -1;
 static char *bpf_buf;
 static size_t bpf_len;
@@ -75,7 +79,10 @@ cleanup(void)
 	(void)system("npfctl stop >/dev/null 2>&1");
 	(void)system("npfctl flush >/dev/null 2>&1");
 	(void)system("route -q delete -inet -host " ADDR_NAT " >/dev/null 2>&1");
-	(void)unlink(CONF);
+	if (conf_path[0] != '\0')
+		(void)unlink(conf_path);
+	if (!had_npf_db)
+		(void)unlink(NPF_DB);
 }
 
 static void
@@ -419,6 +426,66 @@ test_ifaddrs(void)
 }
 
 /*
+ * Save and load the active configuration with an open translated TCP
+ * connection, and verify the restored NAT entry still translates traffic.
+ */
+static void
+test_save_load(void)
+{
+	struct sockaddr_in srv, peer;
+	socklen_t len;
+	int l, s, c, one = 1;
+
+	srv = sin_make(ADDR_ORIG, PORT_TCP);
+	if ((l = socket(AF_INET, SOCK_STREAM, 0)) < 0 ||
+	    (c = socket(AF_INET, SOCK_STREAM, 0)) < 0)
+		err(1, "socket");
+	(void)setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	if (bind(l, (struct sockaddr *)&srv, sizeof(srv)) < 0 ||
+	    listen(l, 1) < 0)
+		err(1, "bind/listen");
+	(void)setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+
+	(void)fcntl(c, F_SETFL, fcntl(c, F_GETFL) | O_NONBLOCK);
+	if (connect(c, (struct sockaddr *)&srv, sizeof(srv)) < 0 &&
+	    errno != EINPROGRESS)
+		err(1, "connect");
+	wait_readable(l, "save/load TCP connection");
+	len = sizeof(peer);
+	if ((s = accept(l, (struct sockaddr *)&peer, &len)) < 0)
+		err(1, "accept");
+	close(l);
+	(void)fcntl(c, F_SETFL, fcntl(c, F_GETFL) & ~O_NONBLOCK);
+	(void)setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+	if (peer.sin_addr.s_addr != sin_make(ADDR_NAT, 0).sin_addr.s_addr)
+		errx(1, "save/load TCP connection from %s, expected %s",
+		    inet_ntoa(peer.sin_addr), ADDR_NAT);
+
+	tcp_send(c, "save1", "TCP data before save");
+	tcp_expect(s, "save1", "TCP data before save");
+	tcp_send(s, "load1", "TCP reply before save");
+	tcp_expect(c, "load1", "TCP reply before save");
+	/* Drain lwIP's 250ms delayed-ACK timer before flushing NAT state. */
+	usleep(300000);
+
+	npfctl("save");
+	npfctl("flush");
+	npfctl("load");
+	npfctl("start");
+
+	if (system("npfctl list | grep -q " ADDR_NAT) != 0)
+		errx(1, "npfctl list: no translated connection after load");
+
+	tcp_send(c, "save2", "TCP data after load");
+	tcp_expect(s, "save2", "TCP data after load");
+	tcp_send(s, "load2", "TCP reply after load");
+	tcp_expect(c, "load2", "TCP reply after load");
+
+	close(c);
+	close(s);
+}
+
+/*
  * Make a TCP connection that the "norm" procedure applies to, reload a
  * configuration without procedures or NAT, and use the connection again.
  */
@@ -427,6 +494,7 @@ test_norm_reload(void)
 {
 	struct sockaddr_in srv, peer;
 	socklen_t len;
+	char cmd[128];
 	int l, s, c, one = 1, seen;
 
 	srv = sin_make(ADDR_ORIG, PORT_NORM);
@@ -457,7 +525,8 @@ test_norm_reload(void)
 	seen = seen_norm;
 
 	write_conf(0);
-	npfctl("reload " CONF);
+	snprintf(cmd, sizeof(cmd), "reload %s", conf_path);
+	npfctl(cmd);
 
 	tcp_send(c, "vier", "normalized TCP data after reload");
 	tcp_expect(s, "vier", "normalized TCP data after reload");
@@ -485,8 +554,8 @@ write_conf(int full)
 {
 	FILE *fp;
 
-	if ((fp = fopen(CONF, "w")) == NULL)
-		err(1, "fopen " CONF);
+	if ((fp = fopen(conf_path, "w")) == NULL)
+		err(1, "fopen %s", conf_path);
 	if (full)
 		fprintf(fp,
 		    "procedure \"norm\" {\n"
@@ -511,12 +580,17 @@ write_conf(int full)
 		    "\tpass all\n"
 		    "}\n");
 	if (fclose(fp) != 0)
-		err(1, "fclose " CONF);
+		err(1, "fclose %s", conf_path);
 }
 
 int
 main(void)
 {
+	char cmd[128];
+
+	had_npf_db = (access(NPF_DB, F_OK) == 0);
+	snprintf(conf_path, sizeof(conf_path), "/tmp/npfnat_test.%d.conf",
+	    (int)getpid());
 	atexit(cleanup);
 
 	write_conf(1);
@@ -526,7 +600,8 @@ main(void)
 
 	bpf_open();
 
-	npfctl("reload " CONF);
+	snprintf(cmd, sizeof(cmd), "reload %s", conf_path);
+	npfctl(cmd);
 	npfctl("start");
 
 	test_udp();
@@ -545,6 +620,8 @@ main(void)
 		errx(1, "translated packets with nonzero checksums: "
 		    "UDP %d of %d, TCP %d of %d", bad_udp, seen_udp, bad_tcp,
 		    seen_tcp);
+
+	test_save_load();
 
 	/* Last: it reloads a configuration without NAT. */
 	test_norm_reload();

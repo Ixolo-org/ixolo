@@ -191,7 +191,8 @@ npf_natpolicy_create(npf_t *npf, const nvlist_t *nat, npf_ruleset_t *rset)
 		np->n_flags |= NPF_NAT_USETABLE;
 	} else {
 		addr = dnvlist_get_binary(nat, "nat-addr", &len, NULL, 0);
-		if (!addr || len == 0 || len > sizeof(npf_addr_t)) {
+		if (!addr || (len != sizeof(struct in_addr) &&
+		    len != sizeof(struct in6_addr))) {
 			goto err;
 		}
 		memcpy(&np->n_taddr, addr, len);
@@ -925,21 +926,22 @@ npf_nat_import(npf_t *npf, const nvlist_t *nat,
 	}
 
 	alen = dnvlist_get_number(nat, "alen", 0);
-	if (alen == 0 || alen > sizeof(npf_addr_t)) {
+	if (alen != sizeof(struct in_addr) && alen != sizeof(struct in6_addr)) {
 		goto err;
 	}
+	nt->nt_alen = alen;
 
 	taddr = dnvlist_get_binary(nat, "taddr", &len, NULL, 0);
 	if (!taddr || len != alen) {
 		goto err;
 	}
-	memcpy(&nt->nt_taddr, taddr, sizeof(npf_addr_t));
+	memcpy(&nt->nt_taddr, taddr, alen);
 
 	oaddr = dnvlist_get_binary(nat, "oaddr", &len, NULL, 0);
 	if (!oaddr || len != alen) {
 		goto err;
 	}
-	memcpy(&nt->nt_oaddr, oaddr, sizeof(npf_addr_t));
+	memcpy(&nt->nt_oaddr, oaddr, alen);
 
 	nt->nt_oport = dnvlist_get_number(nat, "oport", 0);
 	nt->nt_tport = dnvlist_get_number(nat, "tport", 0);

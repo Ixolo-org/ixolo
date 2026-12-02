@@ -45,6 +45,18 @@ Local changes (MINIX):
 - dist/kern/npf_tableset.c: table_ent_copyout() and table_cdb_list()
   validate the address length, zero the stack struct before copyout(),
   and copy only alen bytes instead of reading past short CDB entries.
+- dist/kern/npf_nat.c, dist/kern/npf_conn.c, dist/kern/npf_connkey.c,
+  dist/kern/npf_conf.c: validate imported address lengths (IPv4 or IPv6
+  only), record nt_alen and c_alen on import (npf_nat_import() and
+  npf_conn_import()), copy only alen bytes instead of over-reading heap
+  nvlist address buffers, import connection keys into stack temporaries
+  before copying into the allocated connection, fix npf_connkey_getkey()
+  protocol shift, npf_connkey_getckey() ifid mask, and npf_connkey_copy()
+  header word on inversion, and flush existing connections in place (before
+  flushing portmap/ifmap) on npf_conn_load() with no replacement database.
+- dist/kern/npf_ctl.c: validate that NAT rule direction matches policy
+  type (NPF_NATIN/NPF_NATOUT) so outbound rules cannot rewrite the
+  destination or inbound rules the source.
 - dist/lib/ext_rndblock/npfext_rndblock.c: bound "mod" at INT_MAX rather
   than LONG_MAX (avoiding LP64 truncation to 32 bits) and range-check
   "percentage" in double before converting to long.
@@ -126,8 +138,9 @@ Behaviour:
     procedures; a flush, or a load with its own connections, resets it;
   - lwIP leaves the IPv4 header and TCP checksums zero when the interface
     computes them (lo0, and drivers that offload them).  NPF would update
-    such a zero as if it were a checksum, so the LWIP service puts the zero
-    back in locally generated packets;
+    such a zero as if it were a checksum, so the LWIP service preserves
+    those zeros across NPF on both locally generated and forwarded packets
+    (along with liblwip's ip4_forward() offload check fix);
   - NAT ports, random IP IDs and random blocking come from a generator in
     the LWIP service: SHA-256 blocks keyed from minix_rand32(), which uses
     RDRAND where the CPU has it, and only the time-stamp counter otherwise,
@@ -137,8 +150,9 @@ Behaviour:
   addresses as on NetBSD: NPF fills them when it loads a configuration and
   when the interface comes or goes, and the LWIP service updates them as
   soon as an address is added or deleted, or an IPv6 address becomes valid
-  (DAD done) or stops being valid (duplicated).  Tentative and duplicated
-  IPv6 addresses are left out: they cannot be used as a source address.
+  (DAD done) or stops being valid (duplicated).  IPv4 0.0.0.0 (used while
+  waiting for a DHCP lease) and tentative or duplicated IPv6 addresses are
+  left out: they cannot be used as a source address.
 - Only root may open /dev/npf or use its ioctls.
 
 Tested by minix/tests/npf (testnpf.sh).

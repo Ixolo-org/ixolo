@@ -217,6 +217,11 @@ npf_conn_load(npf_t *npf, npf_conndb_t *ndb, bool track)
 		npf_conndb_destroy(odb);
 		pool_cache_invalidate(npf->conn_cache[0]);
 		pool_cache_invalidate(npf->conn_cache[1]);
+	} else if (!track) {
+		npf_conndb_gc(npf, atomic_load_relaxed(&npf->conn_db),
+		    true, false);
+		pool_cache_invalidate(npf->conn_cache[0]);
+		pool_cache_invalidate(npf->conn_cache[1]);
 	}
 }
 
@@ -834,7 +839,7 @@ npf_conn_import(npf_t *npf, npf_conndb_t *cd, const nvlist_t *cdict,
     npf_ruleset_t *natlist)
 {
 	npf_conn_t *con;
-	npf_connkey_t *fw, *bk;
+	npf_connkey_t *fw, *bk, kfw, kbk;
 	const nvlist_t *nat, *conkey;
 	unsigned flags, alen, idx;
 	const char *ifname;
@@ -846,6 +851,9 @@ npf_conn_import(npf_t *npf, npf_conndb_t *cd, const nvlist_t *cdict,
 	 * on the address length in the connection keys.
 	 */
 	alen = dnvlist_get_number(cdict, "alen", 0);
+	if (alen != sizeof(struct in_addr) && alen != sizeof(struct in6_addr)) {
+		return EINVAL;
+	}
 	idx = NPF_CONNCACHE(alen);
 
 	/* Allocate a connection and initialize it (clear first). */
@@ -855,6 +863,7 @@ npf_conn_import(npf_t *npf, npf_conndb_t *cd, const nvlist_t *cdict,
 	npf_stats_inc(npf, NPF_STAT_CONN_CREATE);
 
 	con->c_proto = dnvlist_get_number(cdict, "proto", 0);
+	con->c_alen = alen;
 	flags = dnvlist_get_number(cdict, "flags", 0);
 	flags &= PFIL_ALL | CONN_ACTIVE | CONN_PASS;
 	atomic_store_relaxed(&con->c_flags, flags);
@@ -878,23 +887,27 @@ npf_conn_import(npf_t *npf, npf_conndb_t *cd, const nvlist_t *cdict,
 	}
 
 	/*
-	 * Fetch and copy the keys for each direction.
+	 * Fetch and copy the keys for each direction.  Import into stack
+	 * buffers first so a mismatching key length cannot overrun an IPv4
+	 * connection allocation.
 	 */
-	fw = npf_conn_getforwkey(con);
 	conkey = dnvlist_get_nvlist(cdict, "forw-key", NULL);
-	if (conkey == NULL || !npf_connkey_import(npf, conkey, fw)) {
+	if (conkey == NULL || !npf_connkey_import(npf, conkey, &kfw)) {
 		goto err;
 	}
-	bk = npf_conn_getbackkey(con, NPF_CONNKEY_ALEN(fw));
 	conkey = dnvlist_get_nvlist(cdict, "back-key", NULL);
-	if (conkey == NULL || !npf_connkey_import(npf, conkey, bk)) {
+	if (conkey == NULL || !npf_connkey_import(npf, conkey, &kbk)) {
 		goto err;
 	}
 
 	/* Guard against the contradicting address lengths. */
-	if (NPF_CONNKEY_ALEN(fw) != alen || NPF_CONNKEY_ALEN(bk) != alen) {
+	if (NPF_CONNKEY_ALEN(&kfw) != alen || NPF_CONNKEY_ALEN(&kbk) != alen) {
 		goto err;
 	}
+	fw = npf_conn_getforwkey(con);
+	memcpy(fw, &kfw, NPF_CONNKEY_LEN(&kfw));
+	bk = npf_conn_getbackkey(con, alen);
+	memcpy(bk, &kbk, NPF_CONNKEY_LEN(&kbk));
 
 	/* Insert the entries and the connection itself. */
 	if (!npf_conndb_insert(cd, fw, con, NPF_FLOW_FORW)) {

@@ -429,6 +429,24 @@ npf_mk_singlenat(npf_t *npf, const nvlist_t *nat, nvlist_t *resp,
 		return 0;
 	}
 
+	/*
+	 * Inbound/outbound NAT must match the rule direction so an outbound
+	 * rule cannot rewrite the destination or an inbound rule the source.
+	 */
+	{
+		uint64_t type = dnvlist_get_number(nat, "type", 0);
+		uint32_t attr = dnvlist_get_number(nat, "attr", 0);
+
+		if ((type == NPF_NATOUT &&
+		    (attr & NPF_RULE_DIMASK) != NPF_RULE_OUT) ||
+		    (type == NPF_NATIN &&
+		    (attr & NPF_RULE_DIMASK) != NPF_RULE_IN)) {
+			NPF_ERR_DEBUG(resp);
+			error = EINVAL;
+			goto out;
+		}
+	}
+
 	/* Check the table ID. */
 	if (nvlist_exists_number(nat, "nat-table-id")) {
 		unsigned tid = nvlist_get_number(nat, "nat-table-id");
@@ -444,7 +462,7 @@ npf_mk_singlenat(npf_t *npf, const nvlist_t *nat, nvlist_t *resp,
 	np = npf_natpolicy_create(npf, nat, ntset);
 	if (np == NULL) {
 		NPF_ERR_DEBUG(resp);
-		error = ENOMEM;
+		error = EINVAL;
 		goto out;
 	}
 	npf_rule_setnat(rl, np);

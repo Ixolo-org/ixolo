@@ -345,37 +345,61 @@ ip4_forward(struct pbuf *p, struct ip_hdr *iphdr, struct netif *inp)
   }
 
   /* Take care of setting checksums to 0 for checksum offload netifs */
-  if (CHECKSUM_GEN_IP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_IP)) {
+#if !CHECKSUM_GEN_IP
+  IPH_CHKSUM_SET(iphdr, 0);
+#elif LWIP_CHECKSUM_CTRL_PER_NETIF
+  if (!NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_IP)) {
     IPH_CHKSUM_SET(iphdr, 0);
   }
-  switch (IPH_PROTO(iphdr)) {
+#endif /* !CHECKSUM_GEN_IP */
+  if ((IPH_OFFSET(iphdr) & PP_HTONS(IP_OFFMASK)) == 0) {
+    switch (IPH_PROTO(iphdr)) {
 #if LWIP_UDP
 #if LWIP_UDPLITE
-  case IP_PROTO_UDPLITE:
+    case IP_PROTO_UDPLITE:
 #endif
-  case IP_PROTO_UDP:
-    if (CHECKSUM_GEN_UDP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_UDP)) {
-      ((struct udp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
-    }
-    break;
+    case IP_PROTO_UDP:
+#if !CHECKSUM_GEN_UDP || LWIP_CHECKSUM_CTRL_PER_NETIF
+      if (
+#if CHECKSUM_GEN_UDP
+          !NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_UDP) &&
+#endif
+          p->len >= (u16_t)(IPH_HL_BYTES(iphdr) + sizeof(struct udp_hdr))) {
+        ((struct udp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
+      }
+#endif
+      break;
 #endif
 #if LWIP_TCP
-  case IP_PROTO_TCP:
-    if (CHECKSUM_GEN_TCP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_TCP)) {
-      ((struct tcp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
-    }
-    break;
+    case IP_PROTO_TCP:
+#if !CHECKSUM_GEN_TCP || LWIP_CHECKSUM_CTRL_PER_NETIF
+      if (
+#if CHECKSUM_GEN_TCP
+          !NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_TCP) &&
+#endif
+          p->len >= (u16_t)(IPH_HL_BYTES(iphdr) + sizeof(struct tcp_hdr))) {
+        ((struct tcp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
+      }
+#endif
+      break;
 #endif
 #if LWIP_ICMP
-  case IP_PROTO_ICMP:
-    if (CHECKSUM_GEN_ICMP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_ICMP)) {
-      ((struct icmp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
-    }
-    break;
+    case IP_PROTO_ICMP:
+#if !CHECKSUM_GEN_ICMP || LWIP_CHECKSUM_CTRL_PER_NETIF
+      if (
+#if CHECKSUM_GEN_ICMP
+          !NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_ICMP) &&
 #endif
-  default:
-    /* there's really nothing to do here other than satisfying 'switch-default' */
-    break;
+          p->len >= (u16_t)(IPH_HL_BYTES(iphdr) + sizeof(struct icmp_hdr))) {
+        ((struct icmp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
+      }
+#endif
+      break;
+#endif
+    default:
+      /* there's really nothing to do here other than satisfying 'switch-default' */
+      break;
+    }
   }
 
 #ifdef LWIP_HOOK_IP4_OUTPUT
