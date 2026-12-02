@@ -411,7 +411,10 @@ npf_mk_singlenat(npf_t *npf, const nvlist_t *nat, nvlist_t *resp,
 {
 	npf_rule_t *rl = NULL;
 	npf_natpolicy_t *np;
+	const char *ifname;
 	int error;
+
+	*rlp = NULL;
 
 	/*
 	 * NAT rules are standard rules, plus the translation policy.
@@ -422,11 +425,19 @@ npf_mk_singlenat(npf_t *npf, const nvlist_t *nat, nvlist_t *resp,
 		return error;
 	}
 	KASSERT(rl != NULL);
-	*rlp = rl;
 
 	/* If this rule is named, then it is a group with NAT policies. */
 	if (dnvlist_get_string(nat, "name", NULL)) {
+		*rlp = rl;
 		return 0;
+	}
+
+	/* NAT translations track the interface ID (KASSERT in npf_nat_create). */
+	ifname = dnvlist_get_string(nat, "ifname", NULL);
+	if (!ifname || ifname[0] == '\0') {
+		NPF_ERR_DEBUG(resp);
+		error = EINVAL;
+		goto out;
 	}
 
 	/*
@@ -466,6 +477,7 @@ npf_mk_singlenat(npf_t *npf, const nvlist_t *nat, nvlist_t *resp,
 		goto out;
 	}
 	npf_rule_setnat(rl, np);
+	*rlp = rl;
 out:
 	if (error) {
 		npf_rule_free(rl);
@@ -744,7 +756,7 @@ npfctl_rule(npf_t *npf, const nvlist_t *req, nvlist_t *resp)
 		size_t len;
 
 		key = dnvlist_get_binary(req, "key", &len, NULL, 0);
-		if (len == 0 || len > NPF_RULE_MAXKEYLEN) {
+		if (!key || len == 0 || len > NPF_RULE_MAXKEYLEN) {
 			error = EINVAL;
 			break;
 		}

@@ -844,6 +844,7 @@ npf_conn_import(npf_t *npf, npf_conndb_t *cd, const nvlist_t *cdict,
 	unsigned flags, alen, idx;
 	const char *ifname;
 	const void *state;
+	uint64_t proto;
 	size_t len;
 
 	/*
@@ -854,6 +855,10 @@ npf_conn_import(npf_t *npf, npf_conndb_t *cd, const nvlist_t *cdict,
 	if (alen != sizeof(struct in_addr) && alen != sizeof(struct in6_addr)) {
 		return EINVAL;
 	}
+	proto = dnvlist_get_number(cdict, "proto", UINT64_MAX);
+	if (proto >= IPPROTO_MAX) {
+		return EINVAL;
+	}
 	idx = NPF_CONNCACHE(alen);
 
 	/* Allocate a connection and initialize it (clear first). */
@@ -862,7 +867,7 @@ npf_conn_import(npf_t *npf, npf_conndb_t *cd, const nvlist_t *cdict,
 	mutex_init(&con->c_lock, MUTEX_DEFAULT, IPL_SOFTNET);
 	npf_stats_inc(npf, NPF_STAT_CONN_CREATE);
 
-	con->c_proto = dnvlist_get_number(cdict, "proto", 0);
+	con->c_proto = proto;
 	con->c_alen = alen;
 	flags = dnvlist_get_number(cdict, "flags", 0);
 	flags &= PFIL_ALL | CONN_ACTIVE | CONN_PASS;
@@ -879,11 +884,16 @@ npf_conn_import(npf_t *npf, npf_conndb_t *cd, const nvlist_t *cdict,
 		goto err;
 	}
 	memcpy(&con->c_state, state, sizeof(npf_state_t));
+	if (!npf_state_valid(&con->c_state, con->c_proto)) {
+		goto err;
+	}
 
 	/* Reconstruct NAT association, if any. */
-	if ((nat = dnvlist_get_nvlist(cdict, "nat", NULL)) != NULL &&
-	    (con->c_nat = npf_nat_import(npf, nat, natlist, con)) == NULL) {
-		goto err;
+	if ((nat = dnvlist_get_nvlist(cdict, "nat", NULL)) != NULL) {
+		if (dnvlist_get_number(nat, "alen", 0) != alen ||
+		    (con->c_nat = npf_nat_import(npf, nat, natlist, con)) == NULL) {
+			goto err;
+		}
 	}
 
 	/*
@@ -900,8 +910,10 @@ npf_conn_import(npf_t *npf, npf_conndb_t *cd, const nvlist_t *cdict,
 		goto err;
 	}
 
-	/* Guard against the contradicting address lengths. */
-	if (NPF_CONNKEY_ALEN(&kfw) != alen || NPF_CONNKEY_ALEN(&kbk) != alen) {
+	/* Guard against the contradicting address lengths or protocols. */
+	if (NPF_CONNKEY_ALEN(&kfw) != alen || NPF_CONNKEY_ALEN(&kbk) != alen ||
+	    NPF_CONNKEY_PROTO(&kfw) != con->c_proto ||
+	    NPF_CONNKEY_PROTO(&kbk) != con->c_proto) {
 		goto err;
 	}
 	fw = npf_conn_getforwkey(con);

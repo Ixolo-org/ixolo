@@ -199,6 +199,16 @@ EOF
 npfctl reload $v6conf >/dev/null || fail "v6 block reload failed"
 canping6 && fail "ping6 ::1 passed despite being in block list"
 
+# Stateful IPv6 ICMPv6 tracking (npf_state.c IPPROTO_ICMPV6).
+cat > $v6conf <<'EOF'
+group default {
+	pass stateful out final family inet6 proto ipv6-icmp all
+	block all
+}
+EOF
+npfctl reload $v6conf >/dev/null || fail "v6 stateful icmpv6 reload failed"
+canping6 || fail "ping6 ::1 failed with stateful ipv6-icmp rule"
+
 npfctl stop >/dev/null || fail "stop failed"
 npfctl flush >/dev/null || fail "flush failed"
 npfctl show | grep -q 'filtering:.*inactive' || fail "show: not inactive after stop"

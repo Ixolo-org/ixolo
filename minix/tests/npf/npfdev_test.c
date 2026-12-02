@@ -425,6 +425,135 @@ load_bpf_rules(void)
 		nvlist_destroy(resp);
 }
 
+static nvlist_t *
+make_connkey_nv(uint64_t proto, in_addr_t saddr, in_addr_t daddr,
+    uint16_t sport, uint16_t dport)
+{
+	nvlist_t *key;
+
+	key = nvlist_create(0);
+	nvlist_add_number(key, "proto", proto);
+	nvlist_add_binary(key, "saddr", &saddr, sizeof(saddr));
+	nvlist_add_binary(key, "daddr", &daddr, sizeof(daddr));
+	nvlist_add_number(key, "sport", htons(sport));
+	nvlist_add_number(key, "dport", htons(dport));
+	return key;
+}
+
+/*
+ * Check validation on dynamic NAT rules and imported connection state so
+ * invalid nvlists return EINVAL instead of double-freeing rules or
+ * tripping kernel assertions.
+ */
+static void
+test_validation(void)
+{
+	struct in_addr lo = { htonl(INADDR_LOOPBACK) };
+	uint32_t state[9];
+	nvlist_t *req, *resp, *nat, *conn;
+	int error;
+
+	/* Load a config with a named dynamic NAT group "nat-dyn". */
+	req = nvlist_create(0);
+	nvlist_add_number(req, "version", NPF_VERSION);
+	nat = nvlist_create(0);
+	nvlist_add_string(nat, "name", "nat-dyn");
+	nvlist_add_number(nat, "attr", NPF_DYNAMIC_GROUP | NPF_RULE_PASS |
+	    NPF_RULE_IN | NPF_RULE_OUT);
+	nvlist_append_nvlist_array(req, "nat", nat);
+	nvlist_destroy(nat);
+	if ((error = npf_op(IOC_NPF_LOAD, req, &resp, NULL, 0)) != 0)
+		errc(1, error, "load dynamic NAT group");
+	nvlist_destroy(req);
+	if (resp != NULL)
+		nvlist_destroy(resp);
+
+	/* Dynamic NAT rule without "ifname" -> EINVAL (no double-free). */
+	req = nvlist_create(0);
+	nvlist_add_number(req, "version", NPF_VERSION);
+	nvlist_add_number(req, "command", NPF_CMD_RULE_ADD);
+	nvlist_add_bool(req, "nat-ruleset", true);
+	nvlist_add_string(req, "ruleset-name", "nat-dyn");
+	nvlist_add_number(req, "attr", NPF_RULE_DYNAMIC | NPF_RULE_PASS |
+	    NPF_RULE_OUT);
+	nvlist_add_number(req, "type", NPF_NATOUT);
+	nvlist_add_binary(req, "nat-addr", &lo.s_addr, sizeof(lo.s_addr));
+	error = npf_op(IOC_NPF_RULE, req, &resp, NULL, 0);
+	nvlist_destroy(req);
+	if (resp != NULL)
+		nvlist_destroy(resp);
+	if (error != EINVAL)
+		errx(1, "NAT rule without ifname: error %d, expected EINVAL",
+		    error);
+
+	/* Dynamic NAT rule with mismatched direction -> EINVAL (no double-free). */
+	req = nvlist_create(0);
+	nvlist_add_number(req, "version", NPF_VERSION);
+	nvlist_add_number(req, "command", NPF_CMD_RULE_ADD);
+	nvlist_add_bool(req, "nat-ruleset", true);
+	nvlist_add_string(req, "ruleset-name", "nat-dyn");
+	nvlist_add_string(req, "ifname", "lo0");
+	nvlist_add_number(req, "attr", NPF_RULE_DYNAMIC | NPF_RULE_PASS |
+	    NPF_RULE_IN);
+	nvlist_add_number(req, "type", NPF_NATOUT);
+	nvlist_add_binary(req, "nat-addr", &lo.s_addr, sizeof(lo.s_addr));
+	error = npf_op(IOC_NPF_RULE, req, &resp, NULL, 0);
+	nvlist_destroy(req);
+	if (resp != NULL)
+		nvlist_destroy(resp);
+	if (error != EINVAL)
+		errx(1, "NAT rule bad dir: error %d, expected EINVAL", error);
+
+	/* Unsupported protocol in conn-list -> EINVAL. */
+	memset(state, 0, sizeof(state));
+	req = nvlist_create(0);
+	nvlist_add_number(req, "version", NPF_VERSION);
+	conn = nvlist_create(0);
+	nvlist_add_number(conn, "alen", sizeof(lo.s_addr));
+	nvlist_add_number(conn, "proto", 99);
+	nvlist_add_number(conn, "flags", 0);
+	nvlist_add_binary(conn, "state", state, sizeof(state));
+	nvlist_move_nvlist(conn, "forw-key",
+	    make_connkey_nv(99, lo.s_addr, lo.s_addr, 1000, 2000));
+	nvlist_move_nvlist(conn, "back-key",
+	    make_connkey_nv(99, lo.s_addr, lo.s_addr, 2000, 1000));
+	nvlist_append_nvlist_array(req, "conn-list", conn);
+	nvlist_destroy(conn);
+	error = npf_op(IOC_NPF_LOAD, req, &resp, NULL, 0);
+	nvlist_destroy(req);
+	if (resp != NULL)
+		nvlist_destroy(resp);
+	if (error != EINVAL)
+		errx(1, "conn bad proto: error %d, expected EINVAL", error);
+
+	/* Out-of-range TCP FSM state in conn-list -> EINVAL. */
+	memset(state, 0, sizeof(state));
+	state[0] = 99;
+	req = nvlist_create(0);
+	nvlist_add_number(req, "version", NPF_VERSION);
+	conn = nvlist_create(0);
+	nvlist_add_number(conn, "alen", sizeof(lo.s_addr));
+	nvlist_add_number(conn, "proto", IPPROTO_TCP);
+	nvlist_add_number(conn, "flags", 0);
+	nvlist_add_binary(conn, "state", state, sizeof(state));
+	nvlist_move_nvlist(conn, "forw-key",
+	    make_connkey_nv(IPPROTO_TCP, lo.s_addr, lo.s_addr, 1000, 2000));
+	nvlist_move_nvlist(conn, "back-key",
+	    make_connkey_nv(IPPROTO_TCP, lo.s_addr, lo.s_addr, 2000, 1000));
+	nvlist_append_nvlist_array(req, "conn-list", conn);
+	nvlist_destroy(conn);
+	error = npf_op(IOC_NPF_LOAD, req, &resp, NULL, 0);
+	nvlist_destroy(req);
+	if (resp != NULL)
+		nvlist_destroy(resp);
+	if (error != EINVAL)
+		errx(1, "conn bad TCP state: error %d, expected EINVAL",
+		    error);
+
+	if ((error = npf_load(true, NPF_VERSION, NULL)) != 0)
+		errc(1, error, "flush after validation");
+}
+
 int
 main(void)
 {
@@ -552,6 +681,8 @@ main(void)
 		errx(1, "reassembly failures");
 	expect_unused_zero(s1, "after filtering");
 	(void)lo0_mtu(saved_mtu);
+
+	test_validation();
 
 	/* Off again. */
 	npf_switch(0);

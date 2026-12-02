@@ -911,10 +911,11 @@ npf_nat_import(npf_t *npf, const nvlist_t *nat,
 	const char *ifname;
 	const void *taddr, *oaddr;
 	size_t alen, len;
-	uint64_t np_id;
+	uint64_t np_id, oport, tport;
 
 	np_id = dnvlist_get_number(nat, "nat-policy", UINT64_MAX);
-	if ((np = npf_ruleset_findnat(natlist, np_id)) == NULL) {
+	if ((np = npf_ruleset_findnat(natlist, np_id)) == NULL ||
+	    (np->n_flags & NPF_NAT_STATIC) != 0) {
 		return NULL;
 	}
 	nt = pool_cache_get(nat_cache, PR_WAITOK);
@@ -926,7 +927,8 @@ npf_nat_import(npf_t *npf, const nvlist_t *nat,
 	}
 
 	alen = dnvlist_get_number(nat, "alen", 0);
-	if (alen != sizeof(struct in_addr) && alen != sizeof(struct in6_addr)) {
+	if ((alen != sizeof(struct in_addr) && alen != sizeof(struct in6_addr)) ||
+	    ((np->n_flags & NPF_NAT_USETABLE) == 0 && alen != np->n_alen)) {
 		goto err;
 	}
 	nt->nt_alen = alen;
@@ -943,8 +945,17 @@ npf_nat_import(npf_t *npf, const nvlist_t *nat,
 	}
 	memcpy(&nt->nt_oaddr, oaddr, alen);
 
-	nt->nt_oport = dnvlist_get_number(nat, "oport", 0);
-	nt->nt_tport = dnvlist_get_number(nat, "tport", 0);
+	oport = dnvlist_get_number(nat, "oport", 0);
+	tport = dnvlist_get_number(nat, "tport", 0);
+	if (oport > UINT16_MAX || tport > UINT16_MAX) {
+		goto err;
+	}
+	nt->nt_oport = oport;
+	nt->nt_tport = tport;
+	if ((np->n_flags & NPF_NAT_PORTS) == 0 &&
+	    (nt->nt_oport != 0 || nt->nt_tport != 0)) {
+		goto err;
+	}
 
 	/* Take a specific port from port-map. */
 	if ((np->n_flags & NPF_NAT_PORTMAP) != 0 && nt->nt_tport) {

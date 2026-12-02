@@ -85,6 +85,7 @@ typedef struct {
 #define	NPF_CONNKEY_MAXWORDS	(NPF_CONNKEY_V6WORDS)
 
 #define	NPF_CONNKEY_ALEN(key)	(((key)->ck_key[0] >> 28) << 2)
+#define	NPF_CONNKEY_PROTO(key)	(((key)->ck_key[0] >> 20) & 0xff)
 #define	NPF_CONNKEY_LEN(key)	(8 + (NPF_CONNKEY_ALEN(key) * 2))
 
 typedef struct npf_connkey {

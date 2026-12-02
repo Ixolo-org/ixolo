@@ -46,17 +46,22 @@ Local changes (MINIX):
   validate the address length, zero the stack struct before copyout(),
   and copy only alen bytes instead of reading past short CDB entries.
 - dist/kern/npf_nat.c, dist/kern/npf_conn.c, dist/kern/npf_connkey.c,
-  dist/kern/npf_conf.c: validate imported address lengths (IPv4 or IPv6
-  only), record nt_alen and c_alen on import (npf_nat_import() and
-  npf_conn_import()), copy only alen bytes instead of over-reading heap
-  nvlist address buffers, import connection keys into stack temporaries
-  before copying into the allocated connection, fix npf_connkey_getkey()
-  protocol shift, npf_connkey_getckey() ifid mask, and npf_connkey_copy()
-  header word on inversion, and flush existing connections in place (before
-  flushing portmap/ifmap) on npf_conn_load() with no replacement database.
-- dist/kern/npf_ctl.c: validate that NAT rule direction matches policy
-  type (NPF_NATIN/NPF_NATOUT) so outbound rules cannot rewrite the
-  destination or inbound rules the source.
+  dist/kern/npf_conf.c, dist/kern/npf_state.c, dist/kern/npf_state_tcp.c:
+  validate imported address lengths (IPv4 or IPv6 only), protocols, state
+  machine values (including TCP wscale bounds), and NAT port/table/type
+  invariants on import; record nt_alen and c_alen; copy only alen bytes
+  instead of over-reading heap nvlist address buffers; import connection
+  keys into stack temporaries before copying into the allocated connection;
+  fix npf_connkey_getkey() protocol shift, npf_connkey_getckey() ifid
+  mask, and npf_connkey_copy() header word on inversion; flush existing
+  connections in place (before flushing portmap/ifmap) on npf_conn_load()
+  with no replacement database; and support IPPROTO_ICMPV6 in the state
+  engine.
+- dist/kern/npf_ctl.c: require a non-empty interface name and validate
+  that NAT rule direction matches policy type (NPF_NATIN/NPF_NATOUT) so
+  outbound rules cannot rewrite the destination or inbound rules the
+  source, clear *rlp before freeing on error so npfctl_rule() does not
+  double-free, and check for NULL key in NPF_CMD_RULE_REMKEY.
 - dist/lib/ext_rndblock/npfext_rndblock.c: bound "mod" at INT_MAX rather
   than LONG_MAX (avoiding LP64 truncation to 32 bits) and range-check
   "percentage" in double before converting to long.

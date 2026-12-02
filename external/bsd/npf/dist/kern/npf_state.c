@@ -137,6 +137,7 @@ npf_state_init(npf_cache_t *npc, npf_state_t *nst)
 		break;
 	case IPPROTO_UDP:
 	case IPPROTO_ICMP:
+	case IPPROTO_ICMPV6:
 	case IPPROTO_GRE:
 		/* Generic. */
 		nst->nst_state = npf_generic_fsm[nst->nst_state][NPF_FLOW_FORW];
@@ -147,6 +148,22 @@ npf_state_init(npf_cache_t *npc, npf_state_t *nst)
 	}
 	NPF_STATE_SAMPLE(nst, ret);
 	return ret;
+}
+
+bool
+npf_state_valid(const npf_state_t *nst, const int proto)
+{
+	switch (proto) {
+	case IPPROTO_TCP:
+		return npf_state_tcp_valid(nst);
+	case IPPROTO_UDP:
+	case IPPROTO_ICMP:
+	case IPPROTO_ICMPV6:
+	case IPPROTO_GRE:
+		return nst->nst_state < NPF_ANY_CONN_NSTATES;
+	default:
+		return false;
+	}
 }
 
 void
@@ -174,6 +191,7 @@ npf_state_inspect(npf_cache_t *npc, npf_state_t *nst, const npf_flow_t flow)
 		break;
 	case IPPROTO_UDP:
 	case IPPROTO_ICMP:
+	case IPPROTO_ICMPV6:
 	case IPPROTO_GRE:
 		/* Generic. */
 		nst->nst_state = npf_generic_fsm[nst->nst_state][flow];
@@ -204,6 +222,7 @@ npf_state_etime(npf_t *npf, const npf_state_t *nst, const int proto)
 		break;
 	case IPPROTO_UDP:
 	case IPPROTO_ICMP:
+	case IPPROTO_ICMPV6:
 		/* Generic. */
 		params = npf->params[NPF_PARAMS_GENERIC_STATE];
 		timeout = params->timeouts[state];
