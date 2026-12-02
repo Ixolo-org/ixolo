@@ -44,7 +44,7 @@ log() { echo "==> $*" >&2; }
 # matching manifest record.  Native-only helpers (ECM, lxqt-build-tools) install
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
-pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
+pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative qt5compat qtpositioning wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
@@ -399,6 +399,10 @@ build_qtbase() {
 	# requires it, so it goes on now.  MINIX has BSD sockets, getaddrinfo and
 	# res_* in libc, so QtNetwork's core builds.
 	#
+	# FEATURE_sql + sql_sqlite ON (system_sqlite=OFF -> Qt's bundled SQLite, no
+	# external dep): Qt6Sql is a hard dep of several Plasma pieces (Plasma5Support,
+	# PlasmaActivitiesStats, plasma-workspace itself).
+	#
 	# FEATURE_ssl + openssl_linked ON: KIO's core assumes Qt has SSL -- 23 files
 	# use QSsl* (cert management, SSL error UI, kssld, http/ftp workers), none
 	# guarded by QT_CONFIG(ssl) -- so without it KIO (hence libplasma) cannot build.
@@ -429,7 +433,8 @@ build_qtbase() {
 			-DINPUT_harfbuzz=qt -DINPUT_pcre=qt -DINPUT_libpng=qt -DINPUT_libjpeg=qt \
 			-DINPUT_zlib=system -DINPUT_freetype=system \
 			-DFEATURE_libudev=OFF -DFEATURE_evdev=OFF -DFEATURE_libinput=OFF \
-			-DFEATURE_sql=OFF -DFEATURE_testlib=OFF \
+			-DFEATURE_testlib=OFF \
+			-DFEATURE_sql=ON -DFEATURE_sql_sqlite=ON -DFEATURE_system_sqlite=OFF \
 			-DFEATURE_network=ON \
 			-DFEATURE_ssl=ON -DFEATURE_openssl=ON -DFEATURE_openssl_linked=ON \
 			-DOPENSSL_ROOT_DIR="$DESTDIR/usr" -DOPENSSL_USE_STATIC_LIBS=ON \
@@ -577,6 +582,42 @@ build_qtdeclarative() {
 
 	ninja -C "$WORK/qtdeclarative-b" -j"$JOBS"
 	DESTDIR="$DESTDIR" ninja -C "$WORK/qtdeclarative-b" install
+}
+
+build_qt5compat() {
+	# Qt6Core5Compat (QTextCodec, QStringConverter compat, QRegExp, ...).  A hard
+	# dep of plasma-workspace (Core5Compat).  Plain Qt module.
+	# FEATURE_iconv=OFF: Core5Compat's qiconvcodec (extended/legacy codecs) assumes
+	# glibc's iconv(char**) prototype, but MINIX (NetBSD) iconv takes const char**,
+	# so it doesn't compile.  Disabled -> Qt's built-in codecs (UTF-*/Latin-1, what
+	# the desktop uses) still work; only the extra legacy encodings are dropped.
+	local s; s=$(extract qt5compat)
+	rm -rf "$WORK/qt5compat-b"
+	cmake -S "$s" -B "$WORK/qt5compat-b" -GNinja \
+		-DCMAKE_TOOLCHAIN_FILE="$DESTDIR/usr/lib/cmake/Qt6/qt.toolchain.cmake" \
+		-DQT_HOST_PATH="$QT_HOST_PATH" \
+		-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+		-DFEATURE_iconv=OFF \
+		-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
+	ninja -C "$WORK/qt5compat-b" -j"$JOBS"
+	DESTDIR="$DESTDIR" ninja -C "$WORK/qt5compat-b" install
+}
+
+build_qtpositioning() {
+	# Qt6Positioning (geolocation API); a plasma-workspace dep.  MINIX has no
+	# geoclue/GPS backend, so only the core library + the API build (no positioning
+	# source plugins) -- enough for plasma-workspace to link against.
+	local s; s=$(extract qtpositioning)
+	rm -rf "$WORK/qtpositioning-b"
+	cmake -S "$s" -B "$WORK/qtpositioning-b" -GNinja \
+		-DCMAKE_TOOLCHAIN_FILE="$DESTDIR/usr/lib/cmake/Qt6/qt.toolchain.cmake" \
+		-DQT_HOST_PATH="$QT_HOST_PATH" \
+		-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+		-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
+	ninja -C "$WORK/qtpositioning-b" -j"$JOBS"
+	DESTDIR="$DESTDIR" ninja -C "$WORK/qtpositioning-b" install
 }
 
 build_wayland-protocols() {
