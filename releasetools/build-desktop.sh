@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -568,6 +568,18 @@ build_kconfig() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kconfig-b"; mkdir -p "$WORK/kconfig-b"
 	( cd "$WORK/kconfig-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kdbusaddons() {
+	# KF6 tier-1-ish: Qt6::DBus (+Gui).  WITH_X11=OFF (KDBusAddons' only X11 use
+	# is X11 startup-notification cleanup, absent on MINIX).
+	local s; s=$(extract kdbusaddons)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kdbusaddons-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kdbusaddons-b"; mkdir -p "$WORK/kdbusaddons-b"
+	( cd "$WORK/kdbusaddons-b" && kf6_cmake "$s" \
+		-DWITH_X11=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
