@@ -45,7 +45,9 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
+kirigami
+layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -354,6 +356,14 @@ build_qtbase() {
 	# to keep this rebuild deterministic: nothing on the shell path needs TLS
 	# to build.  MINIX ships static libssl.a/libcrypto.a (OpenSSL 3), so a
 	# later, well-scoped step can turn FEATURE_openssl_linked on for https.
+	#
+	# FEATURE_gssapi=OFF: Qt auto-detects the host Heimdal GSSAPI and would put
+	# GSSAPI::GSSAPI (-> libgssapi.so) in Qt6Network's link interface, which every
+	# static Network consumer then inherits -- and libgssapi's Heimdal chain has
+	# no complete static form on MINIX (no libhcrypto.a/libresolv.a), so the
+	# static link fails ("attempted static link of dynamic object libgssapi.so").
+	# GSSAPI only provides SPNEGO/Kerberos HTTP "Negotiate" auth, which the desktop
+	# does not use; turning it off keeps QtNetwork self-contained for static links.
 	(
 		export PKG_CONFIG_LIBDIR="$DESTDIR/usr/lib/pkgconfig"
 		export PKG_CONFIG_SYSROOT_DIR="$DESTDIR"
@@ -370,6 +380,7 @@ build_qtbase() {
 			-DFEATURE_libudev=OFF -DFEATURE_evdev=OFF -DFEATURE_libinput=OFF \
 			-DFEATURE_sql=OFF -DFEATURE_testlib=OFF \
 			-DFEATURE_network=ON -DFEATURE_ssl=OFF -DFEATURE_openssl=OFF \
+			-DFEATURE_gssapi=OFF \
 			-DFEATURE_printsupport=OFF \
 			-DFEATURE_xkbcommon=ON -DFEATURE_xkbcommon_x11=OFF \
 			-DFEATURE_dbus_linked=ON -DDBus1_LIBRARY="$DESTDIR/usr/lib/libdbus-1.a" \
@@ -470,7 +481,7 @@ build_qtdeclarative() {
 		-DCMAKE_PROJECT_INCLUDE_BEFORE="$shim" \
 		-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX=/usr \
 		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-		-DFEATURE_qml_network=OFF \
+		-DFEATURE_qml_network=ON \
 		-DFEATURE_qml_jit=OFF \
 		-DMINIX_EXTRA_STANDARD_LIBRARIES="-lintl" \
 		-DQT_BUILD_TOOLS_BY_DEFAULT=OFF \
@@ -486,6 +497,12 @@ build_qtdeclarative() {
 	# host emits AOT lookup tables referencing struct fields the target headers
 	# lack, and the QML modules won't compile.  Keep host Qt6 and the manifest's
 	# pinned version in lockstep (both 6.12.1 here).
+	# qml_network=ON: QQmlEngine::networkAccessManager() and QML remote-resource
+	# loading.  qtbase is built with FEATURE_network=ON, so the module is present.
+	# KDE QML code (Kirigami's Icon, libplasma, ...) uses networkAccessManager()
+	# unguarded -- it assumes qml_network is always available -- so leaving it off
+	# breaks the whole Plasma QML stack at compile time.  qml_ssl stays off
+	# automatically (qtbase has openssl off).
 	# qml_jit=OFF: the V4 engine falls back to its bytecode interpreter (moth).
 	# The JIT path drags in 3rdparty/masm, whose MINIX wtf stubs lack
 	# cryptographicallyRandomNumber() (used for JIT constant blinding), so it
@@ -760,6 +777,22 @@ build_kwindowsystem() {
 	( cd "$WORK/kws-b" && cross_cmake "$s" \
 		-DKF_IGNORE_PLATFORM_CHECK=TRUE \
 		-DKWINDOWSYSTEM_X11=OFF -DKWINDOWSYSTEM_WAYLAND=OFF -DKWINDOWSYSTEM_QML=OFF \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+# --- KF6 frameworks on the path to libplasma (6.3.5) -----------------------
+
+build_kirigami() {
+	# KF6 QML UI framework; provides KF6::KirigamiPlatform (Kirigami.Theme) that
+	# KSvg and libplasma need.  No KF6 deps — only Qt Quick/QuickControls2/Svg/
+	# Concurrent/ShaderTools (all built).  Shaders are compiled by the HOST qsb
+	# via QT_HOST_PATH.  BUILD_SHARED_LIBS=OFF (from kf6_cmake) builds the QML
+	# plugins static, as the static app model requires.
+	local s; s=$(extract kirigami)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kirigami-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kirigami-b"; mkdir -p "$WORK/kirigami-b"
+	( cd "$WORK/kirigami-b" && kf6_cmake "$s" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 

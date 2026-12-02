@@ -1,0 +1,43 @@
+Kirigami 6.10.0 on MINIX: link Qt6::Network explicitly.
+
+Icon.cpp uses QNetworkReply/QNetworkAccessManager (remote-icon loading over
+http/ftp) but neither the top-level find_package(Qt6 ...) nor the
+KirigamiPrimitives target references Qt6::Network -- upstream relies on the
+QtNetwork headers leaking in transitively through Qt6::Qml/Quick.  With our
+statically-built Qt that include path is not propagated, so the compile fails
+with "'QNetworkReply' file not found".  Add Network to the Qt6 components and
+link Qt6::Network into KirigamiPrimitives (we build qtbase with
+FEATURE_network=ON, so the module is present).
+
+--- a/CMakeLists.txt	2026-12-02 10:19:11.089479420 +0100
++++ b/CMakeLists.txt	2026-12-02 10:19:11.092793028 +0100
+@@ -31,7 +31,7 @@
+ 
+ include(FeatureSummary)
+ include(KDEInstallDirs)
+-find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Core Quick Gui Svg QuickControls2 Concurrent ShaderTools)
++find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Core Quick Gui Svg QuickControls2 Concurrent ShaderTools Network)
+ if (BUILD_TESTING)
+     find_package(Qt6QuickTest ${REQUIRED_QT_VERSION} CONFIG QUIET)
+ endif()
+--- a/src/primitives/CMakeLists.txt	2026-12-02 10:19:11.090973469 +0100
++++ b/src/primitives/CMakeLists.txt	2026-12-02 10:19:11.094605543 +0100
+@@ -46,7 +46,7 @@
+ 
+ target_include_directories(KirigamiPrimitives PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+ 
+-target_link_libraries(KirigamiPrimitives PRIVATE Qt6::Quick KirigamiPlatform)
++target_link_libraries(KirigamiPrimitives PRIVATE Qt6::Quick Qt6::Network KirigamiPlatform)
+ 
+ if ("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
+     set(_extra_options DEBUGINFO)
+--- a/src/layouts/toolbarlayout.cpp	2026-12-02 10:48:04.657071358 +0100
++++ b/src/layouts/toolbarlayout.cpp	2026-12-02 10:48:04.658923388 +0100
+@@ -10,6 +10,7 @@
+ #include <unordered_map>
+ 
+ #include <QDeadlineTimer>
++#include <QElapsedTimer>
+ #include <QQmlComponent>
+ #include <QTimer>
+ 
