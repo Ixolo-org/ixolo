@@ -48,7 +48,7 @@ pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative qt5compat qtpositioning
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
-kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support libkscreen
+kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support libkscreen phonon
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -1094,6 +1094,24 @@ build_libplasma() {
 }
 
 # --- plasma-workspace prerequisites (Plasma 6.3.5 components) --------------
+
+build_phonon() {
+	# Phonon4Qt6: the multimedia abstraction API; a plasma-workspace dep.  Builds
+	# the core library (no audio backend -- phonon-vlc/gstreamer are separate and
+	# not built), enough for plasma-workspace to link Phonon::phonon4qt6.
+	# PHONON_BUILD_QT5=OFF/QT6=ON; designer plugin off (needs qttools).
+	local s; s=$(extract phonon)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*phonon-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/phonon-b"; mkdir -p "$WORK/phonon-b"
+	# -lintl: phonon's tool exes (phononsettings) call gettext/bindtextdomain,
+	# which live in libintl on MINIX (not libc); put it on the link line.
+	( cd "$WORK/phonon-b" && cross_cmake "$s" \
+		-DPHONON_BUILD_QT5=OFF -DPHONON_BUILD_QT6=ON \
+		-DPHONON_BUILD_DESIGNER_PLUGIN=OFF -DPHONON_BUILD_DEMOS=OFF -DPHONON_BUILD_EXPERIMENTAL=OFF \
+		-DMINIX_EXTRA_STANDARD_LIBRARIES=-lintl \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
 
 build_libkscreen() {
 	# KF6Screen: output/screen management; a plasma-workspace dep.  Qt Core/DBus/
