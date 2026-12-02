@@ -1,0 +1,18 @@
+KNotifications 6.10.0 on MINIX: make Canberra optional.
+
+On the UNIX (non-Apple/Android/Win/Haiku) branch KNotifications hard-requires
+Canberra for audio notifications.  MINIX has no libcanberra, and audio
+notifications are not needed for the desktop.  Drop REQUIRED: the existing
+`if (TARGET Canberra::Canberra)` guard already compiles out the audio backend
+(HAVE_CANBERRA) when it is absent, so the DBus notification path is unaffected.
+--- a/CMakeLists.txt	2026-12-02 10:53:02.811174527 +0100
++++ b/CMakeLists.txt	2026-12-02 10:53:02.813266616 +0100
+@@ -80,7 +80,7 @@
+ 
+ if (NOT APPLE AND NOT ANDROID AND NOT WIN32 AND NOT HAIKU OR (WIN32 AND NOT WITH_SNORETOAST))
+     find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED DBus)
+-    find_package(Canberra REQUIRED)
++    find_package(Canberra)
+     set_package_properties(Canberra PROPERTIES
+         PURPOSE "Needed to build audio notification support")
+     if (TARGET Canberra::Canberra)
