@@ -45,6 +45,7 @@ kcrash              6.10.0    https://download.kde.org/stable/frameworks/6.10/kc
 kdbusaddons         6.10.0    https://download.kde.org/stable/frameworks/6.10/kdbusaddons-6.10.0.tar.xz                         e88bfaa6a10f80d9f7b2116281c4485213984caed555ac68557bb53ee88bbb32
 kglobalaccel        6.10.0    https://download.kde.org/stable/frameworks/6.10/kglobalaccel-6.10.0.tar.xz                       05b0ec6a44d43ce7a9cfd6cd70c8d07dca5c5f6216968af8128fe9a5ed9b1928
 kiconthemes         6.10.0    https://download.kde.org/stable/frameworks/6.10/kiconthemes-6.10.0.tar.xz                       15807e785183c048810af0141b3a560085f2bbf00f3a21fe962eb37a673f9314
+kxmlgui             6.10.0    https://download.kde.org/stable/frameworks/6.10/kxmlgui-6.10.0.tar.xz                             561fa755638da16cae204b670f62fab70156b9121b9313612238ca9c9e8e1292
 kwindowsystem       6.10.0    https://download.kde.org/stable/frameworks/6.10/kwindowsystem-6.10.0.tar.xz                       046b7aa2247811323e48b629884b824a6ffec475df2316256e7ff0b9df677944
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6

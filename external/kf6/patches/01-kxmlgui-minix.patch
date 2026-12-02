@@ -1,0 +1,70 @@
+KXmlGui 6.10.0 on MINIX: drop the Qt6::PrintSupport dependency.
+
+KXmlGui hard-requires Qt6::PrintSupport for one feature -- printing the
+shortcut list from KShortcutsEditor (QPrinter/QPrintDialog).  Our qtbase is
+built with FEATURE_printsupport=OFF (MINIX has no print stack), so:
+  * drop PrintSupport from find_package and the link line;
+  * compile the print path out under __minix (printShortcuts() becomes a
+    no-op -- the "Print" button in the shortcuts dialog does nothing);
+  * drop the Qt6PrintSupport find_dependency the installed config emits for
+    static consumers (the if(NOT BUILD_SHARED_LIBS) block), so apps linking
+    KXmlGui aren't made to require a module it no longer uses.
+Everything else in KXmlGui is unaffected.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -45,7 +45,7 @@
+ 
+ # Dependencies
+ set(REQUIRED_QT_VERSION 6.6.0)
+-find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Widgets Xml Network PrintSupport)
++find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Widgets Xml Network)
+ 
+ # shall we use DBus?
+ # enabled per default on Linux & BSD systems
+--- a/KF6XmlGuiConfig.cmake.in
++++ b/KF6XmlGuiConfig.cmake.in
+@@ -12,7 +12,8 @@
+ 
+ if (NOT @BUILD_SHARED_LIBS@) 
+     find_dependency(Qt6Network "@REQUIRED_QT_VERSION@")
+-    find_dependency(Qt6PrintSupport "@REQUIRED_QT_VERSION@")
++    # Qt6PrintSupport dropped on MINIX: KXmlGui is built without it (no print
++    # stack), so a static consumer must not be made to require it either.
+ 
+     if (@KF6GlobalAccel_FOUND@)
+         find_dependency(KF6GlobalAccel "@KF_DEP_VERSION@")
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -98,7 +98,6 @@
+     KF6::ConfigWidgets  #KStandardAction, KToggleAction...
+ PRIVATE
+     Qt6::Network        #QNetworkAccessManager in kaboutapplicationpersonmodel_p
+-    Qt6::PrintSupport   #QPrinter in kshortcutseditor
+     Qt6::CorePrivate    #QSystemLocale in initializeLanguages
+     KF6::CoreAddons     #KAboutData
+     KF6::GuiAddons
+--- a/src/kshortcutseditor.cpp
++++ b/src/kshortcutseditor.cpp
+@@ -24,8 +24,10 @@
+ #include <QHeaderView>
+ #include <QList>
+ #include <QObject>
++#if !defined(__minix)
+ #include <QPrintDialog>
+ #include <QPrinter>
++#endif
+ #include <QTextCursor>
+ #include <QTextDocument>
+ #include <QTextTable>
+@@ -511,8 +513,8 @@
+ */
+ void KShortcutsEditorPrivate::printShortcuts() const
+ {
+-// One can't print on wince
+-#ifndef _WIN32_WCE
++// One can't print on wince; MINIX has no Qt PrintSupport module either.
++#if !defined(_WIN32_WCE) && !defined(__minix)
+     QTreeWidgetItem *root = ui.list->invisibleRootItem();
+     QTextDocument doc;
+ 

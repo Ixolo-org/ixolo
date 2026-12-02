@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -568,6 +568,19 @@ build_kconfig() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kconfig-b"; mkdir -p "$WORK/kconfig-b"
 	( cd "$WORK/kconfig-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kxmlgui() {
+	# KF6 tier-3: the XMLGUI / KMainWindow widget framework.  Pulls together
+	# KConfig(Widgets) + KGlobalAccel + KIconThemes + KItemViews + KWidgetsAddons
+	# + KWindowSystem + KI18n (all built).  WITH_X11=OFF (no X11 on MINIX).
+	local s; s=$(extract kxmlgui)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kxmlgui-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kxmlgui-b"; mkdir -p "$WORK/kxmlgui-b"
+	( cd "$WORK/kxmlgui-b" && kf6_cmake "$s" \
+		-DWITH_X11=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
