@@ -48,7 +48,7 @@ pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative qt5compat qtpositioning
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
-kwayland
+kwayland plasma-activities-stats
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -1094,6 +1094,17 @@ build_libplasma() {
 }
 
 # --- plasma-workspace prerequisites (Plasma 6.3.5 components) --------------
+
+build_plasma-activities-stats() {
+	# Activity usage statistics (Qt Core/DBus/Sql + KF6Config + PlasmaActivities,
+	# all built; Boost optional).  A plasma-workspace dep.  Uses Qt6Sql (SQLite).
+	local s; s=$(extract plasma-activities-stats)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*plasma-activities-stats-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/pastats-b"; mkdir -p "$WORK/pastats-b"
+	( cd "$WORK/pastats-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
 
 build_kwayland() {
 	# Qt wrappers around Wayland client/server protocols; a hard dep of
