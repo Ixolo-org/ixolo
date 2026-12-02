@@ -1,0 +1,19 @@
+knotifyconfig 6.10.0 on MINIX: notification-sound backend optional.
+
+knotifyconfig wants Canberra or (failing that) Qt6Multimedia to preview
+notification sounds, and REQUIREs Multimedia when Canberra is absent.  We have
+neither; the sound-preview code (knotifyconfigactionswidget.cpp) is guarded by
+HAVE_CANBERRA/HAVE_QTMULTIMEDIA and compiles to a no-op when both are unset, so
+just make the Multimedia lookup optional (sound preview inert).
+
+--- a/CMakeLists.txt	2026-12-02 15:22:35.010623979 +0100
++++ b/CMakeLists.txt	2026-12-02 15:22:35.010689432 +0100
+@@ -54,7 +54,7 @@
+     TYPE OPTIONAL)
+ if (NOT Canberra_FOUND)
+     # This is REQUIRED since you cannot tell CMake "either one of those two optional ones are required"
+-    find_package(Qt6Multimedia REQUIRED)
++    find_package(Qt6Multimedia)
+     set_package_properties(Qt6Multimedia PROPERTIES
+         DESCRIPTION "Qt multimedia library"
+         PURPOSE "Needed to preview notification sounds when Canberra isn't available")

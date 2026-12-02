@@ -51,7 +51,7 @@ plasma-wayland-protocols plasma-activities libplasma
 kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support libkscreen phonon
 kitemmodels kunitconversion sonnet attica ksyntaxhighlighting qrencode prison
 knotifyconfig kded kstatusnotifieritem ktextwidgets krunner kwallet
-kparts ktexteditor knewstuff
+kparts knewstuff
 dbusstubs
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
@@ -1151,11 +1151,11 @@ build_prison()             { kf6_component_build prison -DWITH_MULTIMEDIA=OFF; }
 build_knotifyconfig()      { kf6_component_build knotifyconfig; }
 build_kded()               { kf6_component_build kded; }
 build_kstatusnotifieritem() { kf6_component_build kstatusnotifieritem; }
-build_ktextwidgets()       { kf6_component_build ktextwidgets; }
+# WITH_TEXT_TO_SPEECH=OFF: needs Qt6TextToSpeech (qtspeech, not built).
+build_ktextwidgets()       { kf6_component_build ktextwidgets -DWITH_TEXT_TO_SPEECH=OFF; }
 build_krunner()            { kf6_component_build krunner; }
 build_kwallet()            { kf6_component_build kwallet; }
 build_kparts()             { kf6_component_build kparts; }
-build_ktexteditor()        { kf6_component_build ktexteditor; }
 build_knewstuff()          { kf6_component_build knewstuff; }
 
 build_dbusstubs() {

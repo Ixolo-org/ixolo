@@ -1,0 +1,17 @@
+krunner 6.10.0 on MINIX: static KF6Runner.
+
+add_library(KF6Runner SHARED) is hardcoded; a shared lib text-relocs against the
+non-PIC static deps on this toolchain.  Drop SHARED so it honours
+BUILD_SHARED_LIBS=OFF.
+
+--- a/src/CMakeLists.txt	2026-12-02 15:27:04.119529341 +0100
++++ b/src/CMakeLists.txt	2026-12-02 15:27:04.119591397 +0100
+@@ -1,7 +1,7 @@
+ # SPDX-FileCopyrightText: KDE Contributors
+ # SPDX-License-Identifier: BSD-2-Clause
+ 
+-add_library(KF6Runner SHARED)
++add_library(KF6Runner)
+ add_library(KF6::Runner ALIAS KF6Runner)
+ 
+ set_target_properties(KF6Runner PROPERTIES

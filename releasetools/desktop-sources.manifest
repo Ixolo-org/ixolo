@@ -102,6 +102,5 @@ ktextwidgets        6.10.0    https://download.kde.org/stable/frameworks/6.10/kt
 krunner             6.10.0    https://download.kde.org/stable/frameworks/6.10/krunner-6.10.0.tar.xz                            459c97ad510c3565d4547b51c4dbaf19b3834c0afdf77bf6ee4dff346957d62b
 kwallet             6.10.0    https://download.kde.org/stable/frameworks/6.10/kwallet-6.10.0.tar.xz                            e1993911a15b4318d64abce0acdc1b5fc5a6116dc7595eff86dde03b35e6bd50
 kparts              6.10.0    https://download.kde.org/stable/frameworks/6.10/kparts-6.10.0.tar.xz                             a3c460f635f32e254093da3d46d53fe9a4a7cca5987149047981b477c50a060c
-ktexteditor         6.10.0    https://download.kde.org/stable/frameworks/6.10/ktexteditor-6.10.0.tar.xz                        3f80c4feb8737cef83775e2c79f86060c16af89ee8b48e2d72f94bdc1a180b9f
 knewstuff           6.10.0    https://download.kde.org/stable/frameworks/6.10/knewstuff-6.10.0.tar.xz                          81cb5ea54fe03d27f80a481dde18a767ca1a95267403bd87483cfdd81981e4e7
 qrencode            4.1.1     https://github.com/fukuchi/libqrencode/archive/refs/tags/v4.1.1.tar.gz                           5385bc1b8c2f20f3b91d258bf8ccc8cf62023935df2d2676b5b67049f31a049c
