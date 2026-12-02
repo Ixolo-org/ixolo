@@ -46,7 +46,7 @@ log() { echo "==> $*" >&2; }
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
-kirigami knotifications kcompletion
+kirigami knotifications kcompletion kjobwidgets
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -793,6 +793,20 @@ build_kirigami() {
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kirigami-b"; mkdir -p "$WORK/kirigami-b"
 	( cd "$WORK/kirigami-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kjobwidgets() {
+	# KF6 tier-3: KF6CoreAddons + KF6WidgetsAddons + KF6Notifications (all built).
+	# WITH_X11=OFF: it defaults ON and pulls private/qtx11extras_p.h (QX11Info::
+	# appUserTime() for focus-stealing prevention), absent on MINIX.  The source
+	# guards that use under #if WITH_X11, so the option cleanly drops it.
+	local s; s=$(extract kjobwidgets)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kjobwidgets-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kjobwidgets-b"; mkdir -p "$WORK/kjobwidgets-b"
+	( cd "$WORK/kjobwidgets-b" && kf6_cmake "$s" \
+		-DWITH_X11=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
