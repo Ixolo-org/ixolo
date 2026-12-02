@@ -48,7 +48,7 @@ pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative qt5compat qtpositioning
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
-kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support libkscreen phonon
+kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support libkscreen phonon dbusstubs
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -1095,6 +1095,19 @@ build_libplasma() {
 
 # --- plasma-workspace prerequisites (Plasma 6.3.5 components) --------------
 
+build_dbusstubs() {
+	# Vendored stand-ins (external/kf6/dbus-stubs) for the KWinDBusInterface,
+	# ScreenSaverDBusInterface and KScreenLocker cmake packages that
+	# plasma-workspace requires but which upstream ships from kwin/kscreenlocker
+	# -- neither built here.  Installs the D-Bus interface XML, the three config
+	# packages, and a no-op PW::KScreenLocker (KSldApp) stub lib.  Not a tarball
+	# component: the source is in-tree, so there is no manifest row.
+	local s="$EXT/kf6/dbus-stubs"
+	rm -rf "$WORK/dbusstubs-b"; mkdir -p "$WORK/dbusstubs-b"
+	( cd "$WORK/dbusstubs-b" && cross_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
 build_phonon() {
 	# Phonon4Qt6: the multimedia abstraction API; a plasma-workspace dep.  Builds
 	# the core library (no audio backend -- phonon-vlc/gstreamer are separate and
@@ -1431,13 +1444,15 @@ cmd_checksums() {
 	ALLOW_TOFILL=1
 	local id p
 	for id in $COMPONENTS; do
+		# vendored (in-tree) components have no manifest row -- skip them
+		[ -n "$(manifest_field "$id" 3)" ] || continue
 		p=$(fetch "$id")
 		printf '%-20s %s\n' "$id" "$(sha256sum "$p" | cut -d' ' -f1)"
 	done
 	echo "# paste the sha256 column into releasetools/desktop-sources.manifest" >&2
 }
 
-cmd_list() { for c in $COMPONENTS; do echo "$c $(manifest_field "$c" 2)"; done; }
+cmd_list() { for c in $COMPONENTS; do echo "$c $(manifest_field "$c" 2 || echo vendored)"; done; }
 
 cmd_build() {
 	[ -n "${DESTDIR:-}" ] || die "DESTDIR is required"

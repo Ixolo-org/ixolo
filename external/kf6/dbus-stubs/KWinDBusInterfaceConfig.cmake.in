@@ -1,0 +1,7 @@
+@PACKAGE_INIT@
+
+# plasma-workspace consumes only KWIN_VIRTUALKEYBOARD_INTERFACE from this
+# package; it is the one XML we ship (authored to match kwin's interface).  The
+# other KWIN_*_INTERFACE variables upstream sets are omitted deliberately -- no
+# consumer references them on MINIX and their XML is generated inside kwin.
+set(KWIN_VIRTUALKEYBOARD_INTERFACE "@PACKAGE_KDE_INSTALL_DBUSINTERFACEDIR@/org.kde.kwin.VirtualKeyboard.xml")

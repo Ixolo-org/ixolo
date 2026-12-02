@@ -1,0 +1,31 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!--
+    org.kde.kwin.VirtualKeyboard D-Bus interface.
+
+    MINIX synthesised stand-in: on the upstream desktop this XML is generated at
+    build time by kwin (from src/virtualkeyboard_dbus.h) and shipped by the
+    KWinDBusInterface cmake package.  We do not build kwin (wlcompd replaces it),
+    so this file reproduces that interface verbatim -- the same properties,
+    methods and signals -- so plasma-workspace's components/keyboardlayout can
+    generate its OrgKdeKwinVirtualKeyboardInterface proxy.  There is no kwin at
+    runtime to answer it; the virtual-keyboard control is inert.
+-->
+<node>
+  <interface name="org.kde.kwin.VirtualKeyboard">
+    <property name="available" type="b" access="read"/>
+    <property name="enabled" type="b" access="readwrite"/>
+    <property name="active" type="b" access="readwrite"/>
+    <property name="visible" type="b" access="read"/>
+    <property name="activeClientSupportsTextInput" type="b" access="read"/>
+    <method name="willShowOnActive">
+      <arg type="b" direction="out"/>
+    </method>
+    <method name="forceActivate">
+    </method>
+    <signal name="enabledChanged"/>
+    <signal name="activeChanged"/>
+    <signal name="visibleChanged"/>
+    <signal name="availableChanged"/>
+    <signal name="activeClientSupportsTextInputChanged"/>
+  </interface>
+</node>
