@@ -45,7 +45,7 @@ log() { echo "==> $*" >&2; }
 # host CMake modules into the sysroot; everything else is cross-compiled.
 COMPONENTS="
 pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative wayland-protocols
-extra-cmake-modules kcoreaddons kwindowsystem layer-shell-qt
+extra-cmake-modules kcoreaddons kconfig kwindowsystem layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -186,11 +186,20 @@ cross_cmake() { # $1=srcdir ; $2..=extra -D flags
 #     qtpaths (here openSUSE's lib64 layout), not the target's.  Set the dir
 #     explicitly so it is computed from OUR prefix.  (KDE_INSTALL_LIBDIR already
 #     resolves to lib for this target, matching Qt, so libs need no override.)
-kf6_cmake() { # $1=srcdir ; $2..=extra -D flags
-	cross_cmake "$@" \
+#   MINIX_EXTRA_STANDARD_LIBRARIES=-lintl — KF6 executables (kconfig_compiler,
+#     etc.) link Qt6Core, whose static interface drags in libglib-2.0.a; GLib's
+#     g_dngettext/glib_gettext call gettext/bindtextdomain, which on MINIX live
+#     in libintl (a static archive, so it must follow its callers on the link
+#     line).  Harmless for the frameworks that build no executable.  A framework
+#     needing more (e.g. the full GLib stack) overrides via its own -D… in "$@".
+kf6_cmake() { # $1=srcdir ; $2..=extra -D flags (override the defaults)
+	local src="$1"; shift
+	cross_cmake "$src" \
 		-DKF_IGNORE_PLATFORM_CHECK=TRUE \
 		-DBUILD_PYTHON_BINDINGS=OFF \
-		-DKDE_INSTALL_QMLDIR=qml
+		-DKDE_INSTALL_QMLDIR=qml \
+		-DMINIX_EXTRA_STANDARD_LIBRARIES=-lintl \
+		"$@"
 }
 
 CXXDEF="-D__minix=3 -D__minix__=3 -D__ELF__=1 -D_NETBSD_SOURCE"
@@ -511,6 +520,20 @@ build_kcoreaddons() {
 	( cd "$WORK/kca-b" && kf6_cmake "$s" \
 		-DUSE_DBUS=OFF \
 		-DKCOREADDONS_USE_QML=ON \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_kconfig() {
+	# KF6 tier-1.  Builds its own kconfig_compiler (a target binary; the host
+	# version needed by downstream .kcfg codegen is a separate concern handled
+	# when the first consumer needs it).  QML + DBus stay on (both in the sysroot):
+	# the org.kde.config QML module is used by Plasma, and KConfigWatcher's
+	# cross-process notification uses DBus, which MINIX has.
+	local s; s=$(extract kconfig)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kconfig-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/kconfig-b"; mkdir -p "$WORK/kconfig-b"
+	( cd "$WORK/kconfig-b" && kf6_cmake "$s" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
