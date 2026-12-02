@@ -239,6 +239,9 @@ copy_executable(const char *src, const char *dst)
 	return 1;
 }
 
+/* Exit status of a bad image that was not refused and ran. */
+#define NOT_REFUSED	99
+
 static int
 expect_enoexec(const char *bin)
 {
@@ -248,7 +251,8 @@ expect_enoexec(const char *bin)
 	if ((pid = fork()) == -1)
 		return 0;
 	if (pid == 0) {
-		execl(bin, bin, "child", bin, (char *) NULL);
+		/* A bad image that runs anyway exits NOT_REFUSED. */
+		execl(bin, bin, "notrefused", (char *) NULL);
 		_exit(errno == ENOEXEC ? 0 : 1);
 	}
 	return waitpid(pid, &status, 0) == pid &&
@@ -423,6 +427,8 @@ main(int argc, char **argv)
 
 	if (argc == 3 && strcmp(argv[1], "child") == 0)
 		_exit(child(argv[2]));
+	if (argc == 2 && strcmp(argv[1], "notrefused") == 0)
+		_exit(NOT_REFUSED);
 
 	/* start() changes directory; exec ourselves by an absolute path. */
 	if (argc > 0 && argv[0] != NULL && argv[0][0] == '/') {
@@ -472,10 +478,10 @@ main(int argc, char **argv)
 	if (!test_bad_pie(path, "./t181_span4tb", PT_LOAD, 1,
 	    (Elf64_Xword) 4 << 40))
 		e(11);
-	/* So big it would end past the stack, wherever it goes: the loader
-	 * must refuse it before it tears down the old image. */
-	if (!test_bad_pie(path, "./t181_span127tb", PT_LOAD, 1,
-	    (Elf64_Xword) 127 << 40))
+	/* So big (128 TB) it ends past the stack wherever it goes: the
+	 * loader must refuse it before it tears down the old image. */
+	if (!test_bad_pie(path, "./t181_span128tb", PT_LOAD, 1,
+	    (Elf64_Xword) 1 << 47))
 		e(12);
 
 	quit();
