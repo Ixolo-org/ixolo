@@ -1,4 +1,4 @@
-KIO 6.10.0 on MINIX: Qt6Test, statvfs f_flag, copy_file_range, skip plugins.
+KIO 6.10.0 on MINIX: Qt6Test, statvfs f_flag, copy_file_range, plugins, config.
 
 1) CMakeLists.txt: KIO lists Test in its top-level REQUIRED Qt6 components, but
    Qt6::Test is only referenced under tests/ and autotests/ subdirectories
@@ -28,6 +28,13 @@ KIO 6.10.0 on MINIX: Qt6Test, statvfs f_flag, copy_file_range, skip plugins.
    KIO API is present but its protocol workers/daemons do not run on MINIX -- a
    consequence of the static-only (no-dlopen) model, to be revisited if/when
    static KIO workers are tackled.
+
+5) KF6KIOConfig.cmake.in: add Qt6Concurrent + Qt6Xml to the static-consumer
+   block.  KIOCore links them PRIVATE (Concurrent; Xml for QDom in davjob), which
+   in a static build propagate into KIOCore's link interface, so a static
+   consumer (KCMUtils) must be able to find them -- upstream lists only
+   Qt6Network/Qt6DBus, so find_package(KF6KIO) fails with "KF6::KIOCore ... link
+   interface contains Qt6::Concurrent but the target was not found".
 --- a/CMakeLists.txt	2026-12-02 11:17:10.813628361 +0100
 +++ b/CMakeLists.txt	2026-12-02 11:17:10.815337215 +0100
 @@ -104,7 +104,7 @@
@@ -125,3 +132,22 @@ KIO 6.10.0 on MINIX: Qt6Test, statvfs f_flag, copy_file_range, skip plugins.
  endif()
  
  set(NON_KIOCORE_LINK_QCHS
+--- a/KF6KIOConfig.cmake.in	2026-12-02 11:47:52.757531478 +0100
++++ b/KF6KIOConfig.cmake.in	2026-12-02 11:47:52.760495441 +0100
+@@ -43,5 +43,16 @@
+     find_dependency(Qt6DBus "@REQUIRED_QT_VERSION@")
+ endif()
+ 
++# Static consumers inherit KIOCore's PRIVATE deps (KAuth, KColorScheme, KI18n,
++# Qt Concurrent, Qt Xml for QDom in davjob) in its link interface, so they must
++# be findable here too.  Upstream lists only a subset.
++if (NOT @BUILD_SHARED_LIBS@)
++    find_dependency(KF6I18n "@KF_DEP_VERSION@")
++    find_dependency(KF6ColorScheme "@KF_DEP_VERSION@")
++    find_dependency(KF6Auth "@KF_DEP_VERSION@")
++    find_dependency(Qt6Concurrent "@REQUIRED_QT_VERSION@")
++    find_dependency(Qt6Xml "@REQUIRED_QT_VERSION@")
++endif()
++
+ include("${CMAKE_CURRENT_LIST_DIR}/KF6KIOTargets.cmake")
+ @PACKAGE_INCLUDE_QCHTARGETS@
