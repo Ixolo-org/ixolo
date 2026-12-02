@@ -73,6 +73,7 @@ kidletime            6.10.0    https://download.kde.org/stable/frameworks/6.10/k
 qcoro                0.11.0    https://github.com/danvratil/qcoro/archive/refs/tags/v0.11.0.tar.gz                              9942c5b4c533192f6c5954dc6d10178b3829075e6a621b67df73f0a4b74d8297
 libksysguard        6.3.5     https://download.kde.org/stable/plasma/6.3.5/libksysguard-6.3.5.tar.xz                           36c01f8c8218c175062e8a0db2c07ca39abeac34fc62d7e6b48194f053bc3523
 plasma5support      6.3.5     https://download.kde.org/stable/plasma/6.3.5/plasma5support-6.3.5.tar.xz                          e82549de043e8befa2156ad81caf7c7a81519149cd7aa804ffd602a0c4a548be
+libkscreen          6.3.5     https://download.kde.org/stable/plasma/6.3.5/libkscreen-6.3.5.tar.xz                             5a5d14bacfec9b0591c1e6d6e14f398e694366c1ff2f38f6e0cd752eda91b9e3
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6
 libqtxdg            4.4.0     https://github.com/lxqt/libqtxdg/releases/download/4.4.0/libqtxdg-4.4.0.tar.xz                     34d25949ae7b6275fb54da46187dd8ba41771600353405b15e53bdc90b9e287a

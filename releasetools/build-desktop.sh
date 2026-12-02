@@ -48,7 +48,7 @@ pcre2 glib dbus qtbase qtsvg qtshadertools qtdeclarative qt5compat qtpositioning
 extra-cmake-modules kcoreaddons kconfig kcodecs karchive kguiaddons kwidgetsaddons ki18n kcolorscheme kauth kconfigwidgets kitemviews kcrash kdbusaddons kglobalaccel kiconthemes kxmlgui kwindowsystem
 kirigami knotifications kcompletion kjobwidgets kpackage kdeclarative ksvg kservice kbookmarks solid kio kcmutils
 plasma-wayland-protocols plasma-activities libplasma
-kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support
+kwayland plasma-activities-stats kidletime qcoro libksysguard plasma5support libkscreen
 layer-shell-qt
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -1094,6 +1094,20 @@ build_libplasma() {
 }
 
 # --- plasma-workspace prerequisites (Plasma 6.3.5 components) --------------
+
+build_libkscreen() {
+	# KF6Screen: output/screen management; a plasma-workspace dep.  Qt Core/DBus/
+	# Gui/WaylandClient + wayland (output-management protocol, no DRM).  The patch
+	# drops Qt6Test and skips the .so output backends; the KF6::Screen library
+	# (what plasma-workspace links) builds, output mgmt is backend-less at runtime.
+	ensure_wayland_scanner_data
+	local s; s=$(extract libkscreen)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*libkscreen-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/libkscreen-b"; mkdir -p "$WORK/libkscreen-b"
+	( cd "$WORK/libkscreen-b" && kf6_cmake "$s" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
 
 build_plasma5support() {
 	# Plasma5Support: compat/support lib a plasma-workspace dep.  Qt Core/Gui/
