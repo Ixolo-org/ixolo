@@ -918,26 +918,32 @@ build_kcodecs() {
 }
 
 build_kwindowsystem() {
-	# Both platform backends off: X11 is absent, and the wayland backend's
-	# qtwaylandscanner codegen needs a Wayland_DATADIR our base wayland port
-	# doesn't expose to ECM's FindWayland.  So KWindowSystem provides only its
-	# portable classes; the X11-only ones (KX11Extras, KWindowInfo, KStartupInfo,
-	# netwm) and KWaylandExtras are absent, and plasma-workspace's users of them
-	# are guarded out.  (Re-enabling the wayland backend for KWaylandExtras ==
-	# window-activation tokens is a roadmap item.)
+	# X11 backend off (no X11).  The wayland backend is on: it is the
+	# KF6WindowSystemKWaylandPlugin platform plugin plus the real KWaylandExtras
+	# (xdg-activation tokens, window export).  Its codegen needs the core
+	# wayland.xml (provisioned by ensure_wayland_scanner_data) as
+	# ${Wayland_DATADIR}/wayland.xml, but it never finds Wayland itself: the
+	# Wayland shim already has, through Qt's bundled FindWayland, which does not
+	# set Wayland_DATADIR.  So it is passed explicitly.  The QML module (org.kde.kwindowsystem)
+	# is on too: Plasma's Desktop.qml and Panel.qml import it, and without it
+	# plasmashell creates neither the desktop nor the panel.  The X11-only
+	# classes (KX11Extras, KWindowInfo, KStartupInfo, netwm) stay absent, and
+	# plasma-workspace's users of them are guarded out.
+	ensure_wayland_scanner_data
 	local s; s=$(extract kwindowsystem)
 	# Overwrite the X11-only KX11Extras with a standalone no-op stub, then let
 	# 01-kwindowsystem-minix.patch compile + install it (see the patch header).
+	# The no-op KWaylandExtras stub in the same directory is only for a build
+	# with the wayland backend off; this one uses upstream's.
 	cp "$EXT/kf6/kwindowsystem-x11stub/kx11extras.h"   "$s/src/kx11extras.h"
 	cp "$EXT/kf6/kwindowsystem-x11stub/kx11extras.cpp" "$s/src/kx11extras.cpp"
-	cp "$EXT/kf6/kwindowsystem-x11stub/kwaylandextras.h"   "$s/src/kwaylandextras.h"
-	cp "$EXT/kf6/kwindowsystem-x11stub/kwaylandextras.cpp" "$s/src/kwaylandextras.cpp"
 	( cd "$s" && for p in "$EXT/kf6"/patches/*kwindowsystem-minix.patch; do
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kws-b"; mkdir -p "$WORK/kws-b"
 	( cd "$WORK/kws-b" && cross_cmake "$s" \
 		-DKF_IGNORE_PLATFORM_CHECK=TRUE \
-		-DKWINDOWSYSTEM_X11=OFF -DKWINDOWSYSTEM_WAYLAND=OFF -DKWINDOWSYSTEM_QML=OFF \
+		-DKWINDOWSYSTEM_X11=OFF -DKWINDOWSYSTEM_WAYLAND=ON -DKWINDOWSYSTEM_QML=ON \
+		-DWayland_DATADIR="$DESTDIR/usr/share/wayland" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
