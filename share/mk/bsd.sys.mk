@@ -356,6 +356,26 @@ LDFLAGS+=	-Wl,-z,noseparate-code -Wl,--no-rosegment
 LDFLAGS+=	-Wl,--image-base=0x400000
 
 
+# Static PIE (MKPIE, amd64): a static program linked position-independent,
+# with no interpreter.  VFS loads it at a random base and crt0 applies its
+# R_X86_64_RELATIVE relocations itself, so it may have no other kind:
+# -z text refuses text relocations, and -z nodynamic-undefined-weak resolves
+# undefined weak symbols to 0 instead of leaving dynamic relocations for
+# them.  Library objects are compiled the same way, so static archives can
+# be linked into it.  bsd.prog.mk adds the link flags only to programs
+# linked -static; NOPIE opts a directory out (services, drivers, the
+# kernel, ld.elf_so, boot code).
+STATIC_PIE_CFLAGS?=	-fPIE
+STATIC_PIE_AFLAGS?=	-fPIE
+STATIC_PIE_LDFLAGS?=	-Wl,-pie -Wl,--no-dynamic-linker -Wl,-z,text \
+			-Wl,-z,nodynamic-undefined-weak
+# Expanded when used, not when bsd.prog.mk or bsd.lib.mk is included, so a
+# NOPIE set anywhere in a Makefile (or in a Makefile.inc it includes later,
+# as the i386 boot code does) still takes effect.
+_STATIC_PIE_CFLAGS=	${NOPIE:D:U${STATIC_PIE_CFLAGS}}
+_STATIC_PIE_AFLAGS=	${NOPIE:D:U${STATIC_PIE_AFLAGS}}
+_STATIC_PIE_LDFLAGS=	${NOPIE:D:U${STATIC_PIE_LDFLAGS}}
+
 .if !defined(LDSTATIC) || ${LDSTATIC} != "-static"
 # Position Independent Executable flags
 PIE_CFLAGS?=        -fPIC

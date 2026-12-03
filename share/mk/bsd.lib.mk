@@ -43,8 +43,13 @@ realinstall:	checkver libinstall
 # Perhaps a more correct solution is to always generate _pic.a
 # files or always have a shared library.
 .if defined(MKPIE) && (${MKPIE} != "no")
+.if defined(__MINIX)
+CFLAGS+=        ${_STATIC_PIE_CFLAGS}
+AFLAGS+=        ${_STATIC_PIE_AFLAGS}
+.else
 CFLAGS+=        ${PIE_CFLAGS}
 AFLAGS+=        ${PIE_AFLAGS}
+.endif
 .endif
 
 ##### Libraries that this may depend upon.

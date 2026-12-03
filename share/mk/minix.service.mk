@@ -1,6 +1,10 @@
 # MINIX-specific servers/drivers options
 .include <bsd.own.mk>
 
+# Services and drivers are not static PIEs: RS and VM load them where they
+# are linked, and VM has its own linker script.
+NOPIE=	yes
+
 # No stack protector for system services yet: libminc's guard is never
 # seeded, and its __stack_chk_fail is not fit for a service.
 USE_SSP=	no

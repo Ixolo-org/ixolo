@@ -17,6 +17,7 @@ LDELFSO_MACHINE_ARCH?= ${MACHINE_ARCH}
 # We are not building this with PIE
 PIE_CFLAGS=
 PIE_LDFLAGS=
+NOPIE=		yes	# a shared object; it relocates itself
 .include <bsd.init.mk>			# for MKPIC definition
 .include <bsd.shlib.mk>			# for SHLINKINSTALLDIR definition
 

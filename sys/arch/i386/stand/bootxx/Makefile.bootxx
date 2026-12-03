@@ -25,6 +25,7 @@ BOOTXX_MAXSIZE?= $$(( ${BOOTXX_SECTORS} * 512 ))
 SRCS= pbr.S label.S bootxx.S boot1.c
 
 .include <bsd.own.mk>
+NOPIE=	yes	# boot code: linked at fixed addresses, never a PIE
 
 STRIPFLAG=	# nothing
 

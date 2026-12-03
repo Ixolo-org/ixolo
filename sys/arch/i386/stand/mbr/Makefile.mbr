@@ -19,6 +19,7 @@ USE_BITCODE=no
 .endif # defined(__MINIX)
 
 .include <bsd.own.mk>
+NOPIE=	yes	# boot code: linked at fixed addresses, never a PIE
 
 STRIPFLAG=	# override
 

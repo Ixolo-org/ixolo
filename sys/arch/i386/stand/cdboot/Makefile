@@ -13,6 +13,7 @@ PIE_AFLAGS=
 
 NOMAN=		# defined
 .include <bsd.own.mk>
+NOPIE=	yes	# boot code: linked at fixed addresses, never a PIE
 
 STRIPFLAG=	# nothing
 

@@ -50,9 +50,17 @@ CLEANFILES+=strings
 .endif
 
 .if defined(MKPIE) && (${MKPIE} != "no")
+.if defined(__MINIX)
+# MKPIE means static PIEs (bsd.sys.mk); a dynamically linked program is not
+# made a PIE yet, so NetBSD's PIE_* flags (-pie for every link of the
+# directory, -shared ones included) do not apply.
+CFLAGS+=	${_STATIC_PIE_CFLAGS}
+AFLAGS+=	${_STATIC_PIE_AFLAGS}
+.else
 CFLAGS+=	${PIE_CFLAGS}
 AFLAGS+=	${PIE_AFLAGS}
 LDFLAGS+=	${PIE_LDFLAGS}
+.endif
 .endif
 
 CFLAGS+=	${COPTS}
@@ -521,6 +529,10 @@ _DPADD.${_P}=		${DPADD}    ${DPADD.${_P}}
 _LDADD.${_P}=		${LDADD}    ${LDADD.${_P}}
 _LDFLAGS.${_P}=		${LDFLAGS}  ${LDFLAGS.${_P}}
 _LDSTATIC.${_P}=	${LDSTATIC} ${LDSTATIC.${_P}}
+# A program linked -static (the last LDSTATIC word wins) is a static PIE.
+.if ${MKPIE:Uno} != "no" && "${_LDSTATIC.${_P}:[-1]}" == "-static"
+_LDFLAGS.${_P}+=	${_STATIC_PIE_LDFLAGS}
+.endif
 
 ##### Build and install rules
 .if !empty(_APPEND_SRCS:M[Yy][Ee][Ss])

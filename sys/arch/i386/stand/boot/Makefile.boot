@@ -20,6 +20,7 @@ PIE_AFLAGS=
 PIE_LDFLAGS=
 
 .include <bsd.own.mk>
+NOPIE=	yes	# boot code: linked at fixed addresses, never a PIE
 
 STRIPFLAG=	# nothing
 
