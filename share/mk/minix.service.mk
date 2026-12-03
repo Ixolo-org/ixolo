@@ -1,9 +1,15 @@
 # MINIX-specific servers/drivers options
 .include <bsd.own.mk>
 
-# Services and drivers are not static PIEs: RS and VM load them where they
-# are linked, and VM has its own linker script.
+# Services and drivers are static PIEs only with MKPIE_SERVICES=yes.  RS,
+# VM and (for VM) the kernel load a PIE service at the fixed base
+# LIBEXEC_PIE_BASE_LOW, never a random one: SEF live update and stateful
+# restart need the old and new instance at the same addresses.  So a PIE
+# service gains no randomization yet; the option tests those load paths
+# and prepares for it.  The kernel includes this file but sets NOPIE itself.
+.if ${MKPIE_SERVICES:Uno} == "no"
 NOPIE=	yes
+.endif
 
 # No stack protector for system services yet: libminc's guard is never
 # seeded, and its __stack_chk_fail is not fit for a service.

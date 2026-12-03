@@ -1379,7 +1379,8 @@ _MKVARS.no= \
 
 #MINIX-specific vars
 _MKVARS.no+= \
-	MKIMAGEONLY MKSMALL MKBITCODE MKMAGIC MKPAE MKASR MKSRC MKPIE
+	MKIMAGEONLY MKSMALL MKBITCODE MKMAGIC MKPAE MKASR MKSRC MKPIE \
+	MKPIE_SERVICES
 
 # Static programs are static PIEs on amd64: VFS loads them at a random
 # base and crt0 relocates them (see bsd.sys.mk, STATIC_PIE_*).
