@@ -17,6 +17,10 @@
 #   build-desktop.sh [build]        install the desktop into DESTDIR (default)
 #   build-desktop.sh checksums      fetch each source, print sha256 lines
 #   build-desktop.sh list           print the ordered component list
+#   build-desktop.sh clean          remove all desktop files from DESTDIR (backed
+#                                   up to a tar in DESKTOP_WORK) + RESUME stamps
+#
+# MINIX_DESKTOP_LINK=shared|static selects the link model (default shared).
 #
 # Environment (with defaults):
 #   DESTDIR       required — the MINIX sysroot to install into
@@ -37,6 +41,20 @@ SHIM="$QT6DIR/cmake/MinixWaylandShim.cmake"
 : "${QT_HOST_PATH:=/usr}"
 : "${JOBS:=$(nproc 2>/dev/null || echo 4)}"
 
+# Link model for the whole stack: shared (default) or static.  See the long note
+# in external/qt6/minix-toolchain.cmake, which reads the same variable.  Shared
+# is what Plasma needs: its runtime plugins are .so files it has to dlopen().
+# Switching models on a populated DESTDIR leaves the other model's .a/.so and
+# CMake package files behind, so run `build-desktop.sh clean` first.
+: "${MINIX_DESKTOP_LINK:=shared}"
+case "$MINIX_DESKTOP_LINK" in
+	shared) BSL=ON ;;
+	static) BSL=OFF ;;
+	*) echo "build-desktop: MINIX_DESKTOP_LINK must be shared or static" >&2; exit 1 ;;
+esac
+export MINIX_DESKTOP_LINK
+is_shared() { [ "$MINIX_DESKTOP_LINK" = shared ]; }
+
 die() { echo "build-desktop: ERROR: $*" >&2; exit 1; }
 log() { echo "==> $*" >&2; }
 
@@ -54,6 +72,7 @@ knotifyconfig kded kstatusnotifieritem ktextwidgets krunner kwallet
 kparts knewstuff
 dbusstubs
 layer-shell-qt
+plasmaworkspace
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -172,7 +191,7 @@ harvest_install_list() {
 	# are kept.
 	sed -e "s#^${DESTDIR}/##" -e 's#^/##' "$raw" \
 	  | grep -vE '/\./|//|^$' \
-	  | grep -vE '^usr/include/|/cmake/|\.cmake$|/pkgconfig/|\.prl$|\.a$|\.o$|/objects-|/\.qt/|\.h$|\.hpp$' \
+	  | grep -vE '^usr/include/|/cmake/|\.cmake$|/pkgconfig/|\.prl$|/mkspecs/|\.a$|\.o$|/objects-|/\.qt/|\.h$|\.hpp$' \
 	  | sort -u \
 	  | while read -r p; do [ -e "$DESTDIR/$p" ] && printf '%s\n' "$p"; done > "$INSTALL_LIST"
 	rm -f "$raw"
@@ -195,7 +214,9 @@ cross_cmake() { # $1=srcdir ; $2..=extra -D flags
 		`# zlib for all AUTORCC-processed resources.  Explicit Qt6::rcc calls` \
 		`# in a few components need --no-zstd patched in separately.` \
 		-DCMAKE_AUTORCC_OPTIONS=--no-zstd \
-		-DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
+		`# ECM install dirs for Qt plugins and QML modules: see kf6_cmake.` \
+		-DKDE_INSTALL_QTPLUGINDIR=plugins -DKDE_INSTALL_QMLDIR=qml \
+		-DBUILD_SHARED_LIBS=$BSL -DBUILD_TESTING=OFF \
 		"$@"
 }
 
@@ -203,15 +224,18 @@ cross_cmake() { # $1=srcdir ; $2..=extra -D flags
 # needs on this target.
 #   KF_IGNORE_PLATFORM_CHECK=TRUE  — ECM's platform allowlist has no MINIX.
 #   BUILD_PYTHON_BINDINGS=OFF      — no shiboken/python cross-tooling here.
-#   KDE_INSTALL_QMLDIR=qml — we install KF6 into the SAME prefix as Qt, whose QML
-#     modules live in <prefix>/qml (our target qtbase has QT_INSTALL_QML="qml").
-#     KDE otherwise defaults to lib64/qt6/qml, splitting the QML import path so
-#     neither the QML engine nor qmlcachegen finds the frameworks' modules when
-#     building the next one up the stack.  NB: KDE_INSTALL_USE_QT_SYS_PATHS is
-#     the usual knob for this but is wrong in a cross-build — it queries the HOST
-#     qtpaths (here openSUSE's lib64 layout), not the target's.  Set the dir
-#     explicitly so it is computed from OUR prefix.  (KDE_INSTALL_LIBDIR already
-#     resolves to lib for this target, matching Qt, so libs need no override.)
+#   KDE_INSTALL_QMLDIR=qml, KDE_INSTALL_QTPLUGINDIR=plugins (set in cross_cmake,
+#     which non-KF6 KDE projects like layer-shell-qt use directly) -- we install
+#     KF6 into the SAME prefix as Qt, whose QML modules live in <prefix>/qml and
+#     plugins in <prefix>/plugins (target qtbase: QT_INSTALL_QML="qml",
+#     QT_INSTALL_PLUGINS="plugins").  ECM otherwise asks the HOST qtpaths
+#     (KDE_INSTALL_USE_QT_SYS_PATHS; here openSUSE's lib64/qt6/...), which
+#     splits the QML import path, so neither the QML engine nor qmlcachegen
+#     finds the frameworks' modules when building the next one up the stack.
+#     It also puts every KF6/Plasma plugin (KIO workers, applets, kded modules,
+#     Qt QPA shell integrations) where the target Qt never looks.
+#     PLUGINDIR derives from QTPLUGINDIR.  (KDE_INSTALL_LIBDIR already resolves
+#     to lib for this target, matching Qt, so libs need no override.)
 #   MINIX_EXTRA_STANDARD_LIBRARIES=-lintl — KF6 executables (kconfig_compiler,
 #     etc.) link Qt6Core, whose static interface drags in libglib-2.0.a; GLib's
 #     g_dngettext/glib_gettext call gettext/bindtextdomain, which on MINIX live
@@ -232,7 +256,6 @@ kf6_cmake() { # $1=srcdir ; $2..=extra -D flags (override the defaults)
 	cross_cmake "$src" \
 		-DKF_IGNORE_PLATFORM_CHECK=TRUE \
 		-DBUILD_PYTHON_BINDINGS=OFF \
-		-DKDE_INSTALL_QMLDIR=qml \
 		-DMINIX_EXTRA_STANDARD_LIBRARIES=-lintl \
 		${ht:+-DKF6_HOST_TOOLING="$ht"} \
 		"$@"
@@ -316,7 +339,7 @@ build_pcre2() {
 		-DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN_FILE" \
 		-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX=/usr \
 		-DCMAKE_BUILD_TYPE=Release \
-		-DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF \
+		-DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=$BSL \
 		-DPCRE2_BUILD_TESTS=OFF -DPCRE2_BUILD_PCRE2GREP=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
@@ -331,7 +354,11 @@ build_glib() {
 	# Generate the meson cross file from the committed template (meson has no env
 	# substitution, so the paths are filled in here).
 	local xfile="$WORK/glib-minix-cross.ini"
+	# @MINIX_EXE_STATIC@ becomes '-static', (static model) or nothing (shared).
+	local exe_static="" libkind=shared
+	is_shared || { exe_static="'-static', "; libkind=static; }
 	sed -e "s#@MINIX_TOOLS@#$TOOLDIR/bin#g" -e "s#@MINIX_SYSROOT@#$DESTDIR#g" \
+		-e "s#@MINIX_EXE_STATIC@#$exe_static#g" \
 		"$EXT/glib/minix-cross.ini" > "$xfile"
 	rm -rf "$WORK/glib-b"
 	# Scope the sysroot pkg-config env to a subshell: exporting it into the whole
@@ -341,12 +368,14 @@ build_glib() {
 	(
 		export PKG_CONFIG_LIBDIR="$DESTDIR/usr/lib/pkgconfig"
 		export PKG_CONFIG_SYSROOT_DIR="$DESTDIR"
-		# prefer_static: the cross file forces -static, but meson otherwise
-		# resolves dependency('libffi') et al to the shared .so (an absolute
-		# path), which lld then refuses to link statically.  Make meson pick
-		# the static archive for every dependency, matching -static.
+		# Static model only, prefer_static: the cross file forces -static, but
+		# meson otherwise resolves dependency('libffi') et al to the shared .so
+		# (an absolute path), which lld then refuses to link statically.  Make
+		# meson pick the static archive for every dependency, matching -static.
+		local prefer_static=false
+		is_shared || prefer_static=true
 		meson setup "$WORK/glib-b" "$s" --cross-file "$xfile" \
-			--default-library=static -Dprefer_static=true \
+			--default-library=$libkind -Dprefer_static=$prefer_static \
 			-Dtests=false -Dintrospection=disabled -Dman-pages=disabled \
 			-Dnls=disabled -Dlibmount=disabled -Dselinux=disabled -Dxattr=false
 		ninja -C "$WORK/glib-b" -j"$JOBS"
@@ -378,6 +407,8 @@ build_dbus() {
 	rm -rf "$WORK/dbus-b"; mkdir -p "$WORK/dbus-b"
 	( cd "$WORK/dbus-b" && cmake "$s" -GNinja "${common[@]}" \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+	# The shared model links Qt against libdbus-1.so; only static needs an archive.
+	is_shared && return 0
 	# static archive.  dbus hardcodes add_library(dbus-1 SHARED); flip it to
 	# STATIC with sed rather than the committed patch, whose context (a blank
 	# line before add_library) does not match dbus 1.16.2's CMakeLists.
@@ -429,6 +460,11 @@ build_qtbase() {
 	# static link fails ("attempted static link of dynamic object libgssapi.so").
 	# GSSAPI only provides SPNEGO/Kerberos HTTP "Negotiate" auth, which the desktop
 	# does not use; turning it off keeps QtNetwork self-contained for static links.
+	#
+	# Shared model: link libssl/libcrypto/libdbus-1 as .so.  dbus stays "linked"
+	# (no dlopen of libdbus at runtime): it's simpler and costs nothing.
+	local ssl_static=ON dbus_lib="$DESTDIR/usr/lib/libdbus-1.a"
+	if is_shared; then ssl_static=OFF; dbus_lib="$DESTDIR/usr/lib/libdbus-1.so"; fi
 	(
 		export PKG_CONFIG_LIBDIR="$DESTDIR/usr/lib/pkgconfig"
 		export PKG_CONFIG_SYSROOT_DIR="$DESTDIR"
@@ -437,7 +473,7 @@ build_qtbase() {
 			-DQT_HOST_PATH="$QT_HOST_PATH" \
 			-DQT_QMAKE_TARGET_MKSPEC=minix-clang \
 			-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX="$DESTDIR/usr" \
-			-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+			-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=$BSL \
 			-DINPUT_opengl=no -DINPUT_egl=no -DINPUT_xcb=no -DINPUT_dbus=no \
 			-DINPUT_glib=no -DINPUT_icu=no -DINPUT_fontconfig=no \
 			-DINPUT_harfbuzz=qt -DINPUT_pcre=qt -DINPUT_libpng=qt -DINPUT_libjpeg=qt \
@@ -447,11 +483,11 @@ build_qtbase() {
 			-DFEATURE_sql=ON -DFEATURE_sql_sqlite=ON -DFEATURE_system_sqlite=OFF \
 			-DFEATURE_network=ON \
 			-DFEATURE_ssl=ON -DFEATURE_openssl=ON -DFEATURE_openssl_linked=ON \
-			-DOPENSSL_ROOT_DIR="$DESTDIR/usr" -DOPENSSL_USE_STATIC_LIBS=ON \
+			-DOPENSSL_ROOT_DIR="$DESTDIR/usr" -DOPENSSL_USE_STATIC_LIBS=$ssl_static \
 			-DFEATURE_gssapi=OFF \
 			-DFEATURE_printsupport=OFF \
 			-DFEATURE_xkbcommon=ON -DFEATURE_xkbcommon_x11=OFF \
-			-DFEATURE_dbus_linked=ON -DDBus1_LIBRARY="$DESTDIR/usr/lib/libdbus-1.a" \
+			-DFEATURE_dbus_linked=ON -DDBus1_LIBRARY="$dbus_lib" \
 			-DFEATURE_concurrent=ON \
 			-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
 	)
@@ -476,7 +512,7 @@ build_qtsvg() {
 		-DCMAKE_TOOLCHAIN_FILE="$DESTDIR/usr/lib/cmake/Qt6/qt.toolchain.cmake" \
 		-DQT_HOST_PATH="$QT_HOST_PATH" \
 		-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX=/usr \
-		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=$BSL \
 		-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
 	ninja -C "$WORK/qtsvg-b" -j"$JOBS"
 	DESTDIR="$DESTDIR" ninja -C "$WORK/qtsvg-b" install
@@ -494,7 +530,7 @@ build_qtshadertools() {
 		-DCMAKE_TOOLCHAIN_FILE="$DESTDIR/usr/lib/cmake/Qt6/qt.toolchain.cmake" \
 		-DQT_HOST_PATH="$QT_HOST_PATH" \
 		-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX=/usr \
-		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=$BSL \
 		-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
 	ninja -C "$WORK/qtshadertools-b" -j"$JOBS"
 	DESTDIR="$DESTDIR" ninja -C "$WORK/qtshadertools-b" install
@@ -528,15 +564,17 @@ build_qtdeclarative() {
 	# pre-create the two imported targets (pointing at the libwayland already in
 	# destdir) before find_package(Qt6) runs, via CMAKE_PROJECT_INCLUDE_BEFORE.
 	local shim="$WORK/qtdeclarative-b-wayland-shim.cmake"
+	local wl_kind=STATIC wl_ext=a
+	is_shared && { wl_kind=SHARED; wl_ext=so; }
 	mkdir -p "$WORK"
 	cat > "$shim" <<-SHIM
 		# Auto-generated by build-desktop.sh build_qtdeclarative(); see the note there.
 		foreach(_wl Client Cursor)
 		  string(TOLOWER "\${_wl}" _wll)
 		  if(NOT TARGET Wayland::\${_wl})
-		    add_library(Wayland::\${_wl} STATIC IMPORTED)
+		    add_library(Wayland::\${_wl} $wl_kind IMPORTED)
 		    set_target_properties(Wayland::\${_wl} PROPERTIES
-		      IMPORTED_LOCATION "$DESTDIR/usr/lib/libwayland-\${_wll}.a"
+		      IMPORTED_LOCATION "$DESTDIR/usr/lib/libwayland-\${_wll}.$wl_ext"
 		      INTERFACE_INCLUDE_DIRECTORIES "$DESTDIR/usr/include")
 		  endif()
 		endforeach()
@@ -548,7 +586,7 @@ build_qtdeclarative() {
 		-DCMAKE_PREFIX_PATH="$DESTDIR/usr" \
 		-DCMAKE_PROJECT_INCLUDE_BEFORE="$shim" \
 		-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX=/usr \
-		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=$BSL \
 		-DFEATURE_qml_network=ON \
 		-DFEATURE_qml_jit=OFF \
 		-DMINIX_EXTRA_STANDARD_LIBRARIES="-lintl" \
@@ -584,11 +622,13 @@ build_qtdeclarative() {
 	# during find_package(Qt6), so rewrite those five references to the static
 	# archive directly in the generated ninja file.  The Qt libraries are archives
 	# that never link these, so only the tool executables are affected -- the libs
-	# and QML modules are untouched.
-	for _l in libz libfreetype libxkbcommon libdbus-1 librt; do
-		sed -i "s#$DESTDIR/usr/lib/$_l.so#$DESTDIR/usr/lib/$_l.a#g" \
-			"$WORK/qtdeclarative-b/build.ninja"
-	done
+	# and QML modules are untouched.  The shared model links the .so, as recorded.
+	if ! is_shared; then
+		for _l in libz libfreetype libxkbcommon libdbus-1 librt; do
+			sed -i "s#$DESTDIR/usr/lib/$_l.so#$DESTDIR/usr/lib/$_l.a#g" \
+				"$WORK/qtdeclarative-b/build.ninja"
+		done
+	fi
 
 	ninja -C "$WORK/qtdeclarative-b" -j"$JOBS"
 	DESTDIR="$DESTDIR" ninja -C "$WORK/qtdeclarative-b" install
@@ -607,7 +647,7 @@ build_qt5compat() {
 		-DCMAKE_TOOLCHAIN_FILE="$DESTDIR/usr/lib/cmake/Qt6/qt.toolchain.cmake" \
 		-DQT_HOST_PATH="$QT_HOST_PATH" \
 		-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX=/usr \
-		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=$BSL \
 		-DFEATURE_iconv=OFF \
 		-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
 	ninja -C "$WORK/qt5compat-b" -j"$JOBS"
@@ -624,7 +664,7 @@ build_qtpositioning() {
 		-DCMAKE_TOOLCHAIN_FILE="$DESTDIR/usr/lib/cmake/Qt6/qt.toolchain.cmake" \
 		-DQT_HOST_PATH="$QT_HOST_PATH" \
 		-DMINIX_NO_STAGING=1 -DCMAKE_INSTALL_PREFIX=/usr \
-		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=$BSL \
 		-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
 	ninja -C "$WORK/qtpositioning-b" -j"$JOBS"
 	DESTDIR="$DESTDIR" ninja -C "$WORK/qtpositioning-b" install
@@ -876,7 +916,22 @@ build_kcodecs() {
 }
 
 build_kwindowsystem() {
+	# Both platform backends off: X11 is absent, and the wayland backend's
+	# qtwaylandscanner codegen needs a Wayland_DATADIR our base wayland port
+	# doesn't expose to ECM's FindWayland.  So KWindowSystem provides only its
+	# portable classes; the X11-only ones (KX11Extras, KWindowInfo, KStartupInfo,
+	# netwm) and KWaylandExtras are absent, and plasma-workspace's users of them
+	# are guarded out.  (Re-enabling the wayland backend for KWaylandExtras ==
+	# window-activation tokens is a roadmap item.)
 	local s; s=$(extract kwindowsystem)
+	# Overwrite the X11-only KX11Extras with a standalone no-op stub, then let
+	# 01-kwindowsystem-minix.patch compile + install it (see the patch header).
+	cp "$EXT/kf6/kwindowsystem-x11stub/kx11extras.h"   "$s/src/kx11extras.h"
+	cp "$EXT/kf6/kwindowsystem-x11stub/kx11extras.cpp" "$s/src/kx11extras.cpp"
+	cp "$EXT/kf6/kwindowsystem-x11stub/kwaylandextras.h"   "$s/src/kwaylandextras.h"
+	cp "$EXT/kf6/kwindowsystem-x11stub/kwaylandextras.cpp" "$s/src/kwaylandextras.cpp"
+	( cd "$s" && for p in "$EXT/kf6"/patches/*kwindowsystem-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/kws-b"; mkdir -p "$WORK/kws-b"
 	( cd "$WORK/kws-b" && cross_cmake "$s" \
 		-DKF_IGNORE_PLATFORM_CHECK=TRUE \
@@ -1085,8 +1140,20 @@ build_libplasma() {
 			fi
 		done
 		mkdir -p "$ht/bin" "$ht/libexec/kf6"
-		cp "$DESTDIR/usr/bin/kpackagetool6" "$ht/bin/" 2>/dev/null || true
-		cp "$DESTDIR/usr/libexec/kf6/kcmdesktopfilegenerator" "$ht/libexec/kf6/" 2>/dev/null || true
+		# plasma-workspace RUNS these at build time (kpackagetool6 installs plasma
+		# packages; kcmdesktopfilegenerator makes KCM .desktop files), so prefer the
+		# host's own Linux builds -- the DESTDIR copies are MINIX binaries that
+		# SIGSEGV on the host.  Fall back to the target binary (existence stub) only
+		# if the host lacks the tool (then only libplasma's EXISTS check is served).
+		if [ -x /usr/bin/kpackagetool6 ]; then cp /usr/bin/kpackagetool6 "$ht/bin/"
+		else cp "$DESTDIR/usr/bin/kpackagetool6" "$ht/bin/" 2>/dev/null || true; fi
+		local kcmgen
+		for kcmgen in /usr/libexec/kf6/kcmdesktopfilegenerator \
+		              /usr/lib64/libexec/kf6/kcmdesktopfilegenerator \
+		              /usr/lib/libexec/kf6/kcmdesktopfilegenerator \
+		              "$DESTDIR/usr/libexec/kf6/kcmdesktopfilegenerator"; do
+			[ -x "$kcmgen" ] && { cp "$kcmgen" "$ht/libexec/kf6/"; break; }
+		done
 		break
 	done
 	local s; s=$(extract libplasma)
@@ -1143,6 +1210,11 @@ build_qrencode() {
 		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 		-DWITH_TOOLS=OFF -DWITH_TESTS=OFF -DWITHOUT_PNG=ON \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+	# libqrencode ships only a .pc; install a CMake package config so
+	# find_package(QRencode) works in CONFIG mode for KF6Prison's static consumers.
+	install -d "$DESTDIR/usr/lib/cmake/QRencode"
+	install -m644 "$EXT/kf6/qrencode-cmake/QRencodeConfig.cmake" \
+		"$DESTDIR/usr/lib/cmake/QRencode/QRencodeConfig.cmake"
 }
 
 # WITH_MULTIMEDIA=OFF: the barcode *scanner* needs Qt6Multimedia (not built);
@@ -1157,6 +1229,21 @@ build_krunner()            { kf6_component_build krunner; }
 build_kwallet()            { kf6_component_build kwallet; }
 build_kparts()             { kf6_component_build kparts; }
 build_knewstuff()          { kf6_component_build knewstuff; }
+
+build_plasmaworkspace() {
+	# The Plasma shell itself (plasmashell, ksmserver, krunner KCMs, applets, ...).
+	# Large: 43 subdirs, several Linux subsystems stubbed (see docs/ROADMAP.md).
+	local s; s=$(extract plasmaworkspace)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*plasmaworkspace-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	ensure_wayland_scanner_data
+	rm -rf "$WORK/plasmaworkspace-b"; mkdir -p "$WORK/plasmaworkspace-b"
+	# WITH_X11=OFF: no X11/XCB on MINIX (pure Wayland over wlcompd).  PLASMA_X11_
+	# DEFAULT_SESSION stays off, so the X11 session/libs are never pulled in.
+	( cd "$WORK/plasmaworkspace-b" && kf6_cmake "$s" \
+		-DWITH_X11=OFF \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
 
 build_dbusstubs() {
 	# Vendored stand-ins (external/kf6/dbus-stubs) for the KWinDBusInterface,
@@ -1254,6 +1341,15 @@ build_qcoro() {
 	# Qt/CMake lib, no KDE deps.  QtWebSockets support off (qtwebsockets not built);
 	# examples/tests off.
 	local s; s=$(extract qcoro)
+	# qcoro_find_qt() drops every *Private component, assuming find_package(Qt6
+	# COMPONENTS Qml) also brings in QmlPrivate.  Since Qt 6.9 the private modules
+	# are separate packages, so QCoro6Qml/Quick then fail with "Qt::QmlPrivate
+	# ... target was not found".  (A static Qt hid this because its link interface
+	# pulled the private targets in as a side effect.)  Keep them as components.
+	sed -i '/list(FILTER REQUIRED_QT_COMPONENTS EXCLUDE REGEX "Private\$\$")/d' \
+		"$s/cmake/QCoroFindQt.cmake"
+	grep -q 'EXCLUDE REGEX "Private' "$s/cmake/QCoroFindQt.cmake" \
+		&& die "qcoro: QCoroFindQt.cmake Private-filter line not removed"
 	rm -rf "$WORK/qcoro-b"; mkdir -p "$WORK/qcoro-b"
 	# QCORO_WITH_QTTEST=OFF: QCoro's QtTest wrappers pull in Qt6Test, which our
 	# qtbase is built without (FEATURE_testlib=OFF).  plasma-workspace only needs
@@ -1316,7 +1412,12 @@ build_plasma-wayland-protocols() {
 
 build_layer-shell-qt() {
 	local s; s=$(extract layer-shell-qt)
-	( cd "$s" && for p in "$EXT/kf6"/patches/*layer-shell-qt-minix.patch; do
+	# The patch is static-model only: it makes the layer-shell QPA plugin a static
+	# archive for Q_IMPORT_PLUGIN and drops the QML bindings (written before
+	# qtdeclarative was ported).  The shared model builds upstream as-is: the
+	# plugin is a .so Qt dlopen()s from plugins/wayland-shell-integration, and
+	# org.kde.layershell (which Plasma uses) is built.
+	is_shared || ( cd "$s" && for p in "$EXT/kf6"/patches/*layer-shell-qt-minix.patch; do
 		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
 	rm -rf "$WORK/lsq-b"; mkdir -p "$WORK/lsq-b"
 	( cd "$WORK/lsq-b" && cross_cmake "$s" -DKF_IGNORE_PLATFORM_CHECK=TRUE \
@@ -1432,7 +1533,7 @@ build_xdg-user-dirs() {
 	( cd "$s" && \
 	  CC="$T/x86_64-elf64-minix-clang" \
 	  CFLAGS="-O2 $CXXDEF --sysroot=$DESTDIR" \
-	  LDFLAGS="--sysroot=$DESTDIR -static -fuse-ld=lld -L$DESTDIR/usr/lib -Wl,-z,noseparate-code -Wl,-z,norelro -Wl,--no-rosegment" \
+	  LDFLAGS="--sysroot=$DESTDIR $(is_shared || echo -static) -fuse-ld=lld -L$DESTDIR/usr/lib -Wl,-z,noseparate-code -Wl,-z,norelro -Wl,--no-rosegment" \
 	  ./configure --host=x86_64-elf64-minix --build=x86_64-linux-gnu \
 		--prefix=/usr --disable-nls --disable-documentation && \
 	  make -j"$JOBS" LIBS="-lintl" && \
@@ -1517,6 +1618,42 @@ cmd_checksums() {
 
 cmd_list() { for c in $COMPONENTS; do echo "$c $(manifest_field "$c" 2 || echo vendored)"; done; }
 
+# Remove every desktop-installed file from DESTDIR, for a from-scratch rebuild
+# (e.g. after switching MINIX_DESKTOP_LINK, whose leftover .a/.so and CMake
+# package files would otherwise be picked up by the other model).  "Desktop
+# file" = anything in DESTDIR that the base build did not record in METALOG,
+# minus build.sh's own bookkeeping.  The install manifests can't be used for
+# this because build dirs get recycled.  The removed files are tarred into
+# $WORK first unless DESKTOP_CLEAN_BACKUP=0.  Also clears the RESUME stamps.
+cmd_clean() {
+	[ -n "${DESTDIR:-}" ] || die "DESTDIR is required"
+	local metalog="$DESTDIR/METALOG" list n
+	[ -f "$metalog" ] || die "no $metalog -- cannot tell base files from desktop files"
+	list=$(mktemp)
+	( cd "$DESTDIR" && find . -mindepth 1 \( -type f -o -type l \) | sed 's#^\./##' | LC_ALL=C sort ) \
+	  | LC_ALL=C comm -23 - <(awk '{print $1}' "$metalog" | sed 's#^\./##' | LC_ALL=C sort -u) \
+	  | grep -vE '^(METALOG|SETS\.|etc/mtree/)' > "$list" || true
+	n=$(wc -l < "$list")
+	if [ "$n" -gt 0 ]; then
+		if [ "${DESKTOP_CLEAN_BACKUP:-1}" = 1 ]; then
+			local bk="$WORK/desktop-clean-backup-$(date +%Y%m%d-%H%M%S).tar"
+			log "clean: backing up $n files to $bk"
+			tar -C "$DESTDIR" -cf "$bk" -T "$list"
+		fi
+		log "clean: removing $n desktop files from $DESTDIR"
+		( cd "$DESTDIR" && tr '\n' '\0' < "$list" | xargs -0 rm -f )
+	else
+		log "clean: no desktop files in $DESTDIR"
+	fi
+	# Prune directories the removal emptied, but never one the base system owns.
+	# Deepest first (reverse sort), so a parent is tried after its children;
+	# rmdir leaves any directory that still has content.
+	( cd "$DESTDIR" && find . -mindepth 1 -type d | sed 's#^\./##' | LC_ALL=C sort ) \
+	  | LC_ALL=C comm -23 - <(awk '{print $1}' "$metalog" | sed 's#^\./##' | LC_ALL=C sort -u) \
+	  | LC_ALL=C sort -r | while read -r d; do rmdir "$DESTDIR/$d" 2>/dev/null || true; done
+	rm -f "$WORK"/.done-* "$list"
+}
+
 cmd_build() {
 	[ -n "${DESTDIR:-}" ] || die "DESTDIR is required"
 	[ -n "${TOOLDIR:-}" ] || die "TOOLDIR is required"
@@ -1526,27 +1663,32 @@ cmd_build() {
 	# environment so they are not tied to one machine's paths.
 	export MINIX_SYSROOT="$DESTDIR" MINIX_TOOLS="$TOOLDIR/bin"
 	INSTALL_LIST="$WORK/install.list"
-	# Native host code-gen tools (kconfig_compiler) the KF6 cross-builds run at
-	# build time.  Built once into $WORK/host-tools and stamped like a component;
-	# it installs OUTSIDE the target DESTDIR so it never reaches the image.
-	if [ "${RESUME:-0}" = 1 ] && [ -f "$WORK/.done-host-tools" ]; then
-		log "skip host-tools (RESUME: already built)"
-	else
-		log "build host tooling (native kconfig_compiler)"
-		build_host_tools
-		touch "$WORK/.done-host-tools"
-	fi
 	local c
 	for c in $COMPONENTS; do
 		# RESUME=1 skips components already built (stamp in $WORK), so a re-run
 		# picks up where it stopped.  The install list is harvested from install
 		# manifests at the end, so it is complete regardless of RESUME.
 		if [ "${RESUME:-0}" = 1 ] && [ -f "$WORK/.done-$c" ]; then
-			log "skip $c (RESUME: already built)"; continue
+			log "skip $c (RESUME: already built)"
+		else
+			log "build component: $c"
+			"build_$c"
+			touch "$WORK/.done-$c"
 		fi
-		log "build component: $c"
-		"build_$c"
-		touch "$WORK/.done-$c"
+		# Native host code-gen tools (kconfig_compiler) the KF6 cross-builds run
+		# at build time.  They need ECM from DESTDIR, so they are built right
+		# after extra-cmake-modules and before the first framework.  Built once
+		# into $WORK/host-tools and stamped like a component; installed OUTSIDE
+		# the target DESTDIR so they never reach the image.
+		if [ "$c" = extra-cmake-modules ]; then
+			if [ "${RESUME:-0}" = 1 ] && [ -f "$WORK/.done-host-tools" ]; then
+				log "skip host-tools (RESUME: already built)"
+			else
+				log "build host tooling (native kconfig_compiler)"
+				build_host_tools
+				touch "$WORK/.done-host-tools"
+			fi
+		fi
 	done
 	harvest_install_list
 	log "done — $(wc -l < "$INSTALL_LIST") files installed into $DESTDIR"
@@ -1567,7 +1709,8 @@ main() {
 		build)     cmd_build ;;
 		checksums) cmd_checksums ;;
 		list)      cmd_list ;;
-		*) die "unknown command '${1:-}'; use: build | checksums | list" ;;
+		clean)     cmd_clean ;;
+		*) die "unknown command '${1:-}'; use: build | checksums | list | clean" ;;
 	esac
 }
 main "$@"

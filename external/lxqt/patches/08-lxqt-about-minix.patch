@@ -4,7 +4,7 @@
      lxqt
  )
  
-+if(CMAKE_SYSTEM_NAME STREQUAL "Minix")
++if(CMAKE_SYSTEM_NAME STREQUAL "Minix" AND MINIX_DESKTOP_LINK STREQUAL "static")
 +    # Static Qt: register the wayland QPA plugin by hand (see minix_static_plugins.cpp).
 +    target_sources(${PROJECT_NAME} PRIVATE minix_static_plugins.cpp)
 +    target_link_libraries(${PROJECT_NAME} Qt6::QWaylandIntegrationPlugin)

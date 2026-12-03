@@ -1,0 +1,20 @@
+prison 6.10.0 on MINIX: export QRencode dependency to static consumers.
+
+KF6Prison links QRencode PRIVATE; in a static build that leaks QRencode::QRencode
+into the install link interface, but KF6PrisonConfig does not find_dependency it,
+so a consumer (plasma-workspace) fails with 'QRencode::QRencode not found'.  Add
+the dependency under static (QRencode is now a CONFIG-mode package, installed by
+the qrencode component).
+
+--- a/KF6PrisonConfig.cmake.in	2026-12-02 16:08:03.645649870 +0100
++++ b/KF6PrisonConfig.cmake.in	2026-12-02 16:08:03.645711946 +0100
+@@ -3,5 +3,9 @@
+ include(CMakeFindDependencyMacro)
+ find_dependency(Qt6Gui @REQUIRED_QT_VERSION@)
+ 
++if (NOT @BUILD_SHARED_LIBS@)
++    find_dependency(QRencode)
++endif()
++
+ include("${CMAKE_CURRENT_LIST_DIR}/KF6PrisonTargets.cmake")
+ @PACKAGE_INCLUDE_QCHTARGETS@

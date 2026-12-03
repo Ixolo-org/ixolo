@@ -53,6 +53,11 @@ install(FILES org.freedesktop.ScreenSaver.xml
 install(FILES org.kde.screensaver.xml org.kde.kwin.VirtualKeyboard.xml
     DESTINATION ${KDE_INSTALL_DBUSINTERFACEDIR})
 
+# No-op libcanberra API: MINIX has no dlopen/audio, so libcanberra is not built,
+# but plasma-workspace calls ca_* unconditionally.  This silent stub header lets
+# it compile + link (against the empty Canberra::Canberra stub target).
+install(FILES canberra.h DESTINATION ${KDE_INSTALL_INCLUDEDIR})
+
 # ---- cmake package config files -------------------------------------------
 function(_install_pkg name)
     configure_package_config_file(${name}Config.cmake.in
