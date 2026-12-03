@@ -79,6 +79,9 @@ static void sigq_next(struct mproc *rmp, int signo);
 static void sigq_flush(struct mproc *rmp, int signo);
 static int sigwait_take(struct mproc *rmp, struct mproc *from, int signo);
 static void sigwait_expire(int arg);
+static int stop_proc(struct mproc *rmp, int may_delay);
+static void try_resume_proc(struct mproc *rmp);
+static int has_pending_unblocked(const struct mproc *rmp);
 
 /*===========================================================================*
  *				do_sigaction				     *
@@ -247,7 +250,26 @@ int do_sigprocmask(void)
 	return(EINVAL);
 	break;
   }
+  if ((mp->mp_flags & (IN_USE | EXITING | MP_GROUP_DYING | MP_LWP_TEARDOWN)) !=
+      IN_USE)
+	return(SUSPEND);
   return OK;
+}
+
+/*===========================================================================*
+ *				has_pending_unblocked			     *
+ *===========================================================================*/
+static int
+has_pending_unblocked(const struct mproc *rmp)
+{
+  int i;
+
+  for (i = _NSIG - 1; i >= 1; i--) {
+	if (sigismember(&rmp->mp_sigpending, i) &&
+	    !sigismember(&rmp->mp_sigmask, i))
+		return TRUE;
+  }
+  return FALSE;
 }
 
 /*===========================================================================*
@@ -274,17 +296,48 @@ int do_sigreturn(void)
 /* A user signal handler is done.  Restore context and check for
  * pending unblocked signals.
  */
-  int r;
+  int r, stopped;
+  sigset_t oldmask;
 
   assert(!(mp->mp_flags & (PROC_STOPPED | VFS_CALL | UNPAUSED | EVENT_CALL)));
+
+  if (mp->mp_flags & MP_GROUP_DYING)
+	return(SUSPEND);
+
+  oldmask = mp->mp_sigmask;
 
   mp->mp_sigmask = m_in.m_lc_pm_sigset.set;
   sigdelset(&mp->mp_sigmask, SIGKILL);
   sigdelset(&mp->mp_sigmask, SIGSTOP);
 
+  /* On success sys_sigreturn() unblocks the caller without a reply, so stop
+   * it first if check_pending() has a signal to act on before it may run.
+   * If DELAY_CALL is set, receiving this call already raised SIGSNDELAY
+   * (RTS_SIG_PENDING), which holds the caller until process_ksig() runs.
+   */
+  stopped = !(mp->mp_flags & DELAY_CALL) && has_pending_unblocked(mp);
+  if (stopped)
+	stop_proc(mp, FALSE /*may_delay*/);
+
   r = sys_sigreturn(who_e, (struct sigmsg *)m_in.m_lc_pm_sigset.ctx);
-  check_pending(mp);
-  return(r);
+  if (r != OK) {
+	mp->mp_sigmask = oldmask;
+	if (stopped)
+		try_resume_proc(mp);
+	check_pending(mp);
+	if ((mp->mp_flags & (IN_USE | EXITING | MP_GROUP_DYING |
+	    MP_LWP_TEARDOWN)) != IN_USE)
+		return(SUSPEND);
+	return(r);
+  }
+
+  if (stopped) {
+	check_pending(mp);
+	if ((mp->mp_flags & (IN_USE | EXITING)) == IN_USE &&
+	    (mp->mp_flags & PROC_STOPPED))
+		try_resume_proc(mp);
+  }
+  return(SUSPEND);
 }
 
 /*===========================================================================*
@@ -590,7 +643,8 @@ static void try_resume_proc(struct mproc *rmp)
    * VFS or event call is replied to.  If the process has died, do not resume
    * it either.
    */
-  if (rmp->mp_flags & (VFS_CALL | EVENT_CALL | MP_EXEC_DETHREAD | EXITING))
+  if (rmp->mp_flags & (VFS_CALL | EVENT_CALL | MP_EXEC_DETHREAD |
+      MP_GROUP_DYING | MP_LWP_TEARDOWN | EXITING))
 	return;
 
   /* A process stopped by job control stays stopped until SIGCONT. */

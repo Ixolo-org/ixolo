@@ -191,7 +191,8 @@ npf_natpolicy_create(npf_t *npf, const nvlist_t *nat, npf_ruleset_t *rset)
 		np->n_flags |= NPF_NAT_USETABLE;
 	} else {
 		addr = dnvlist_get_binary(nat, "nat-addr", &len, NULL, 0);
-		if (!addr || len == 0 || len > sizeof(npf_addr_t)) {
+		if (!addr || (len != sizeof(struct in_addr) &&
+		    len != sizeof(struct in6_addr))) {
 			goto err;
 		}
 		memcpy(&np->n_taddr, addr, len);
@@ -910,10 +911,11 @@ npf_nat_import(npf_t *npf, const nvlist_t *nat,
 	const char *ifname;
 	const void *taddr, *oaddr;
 	size_t alen, len;
-	uint64_t np_id;
+	uint64_t np_id, oport, tport;
 
 	np_id = dnvlist_get_number(nat, "nat-policy", UINT64_MAX);
-	if ((np = npf_ruleset_findnat(natlist, np_id)) == NULL) {
+	if ((np = npf_ruleset_findnat(natlist, np_id)) == NULL ||
+	    (np->n_flags & NPF_NAT_STATIC) != 0) {
 		return NULL;
 	}
 	nt = pool_cache_get(nat_cache, PR_WAITOK);
@@ -925,24 +927,35 @@ npf_nat_import(npf_t *npf, const nvlist_t *nat,
 	}
 
 	alen = dnvlist_get_number(nat, "alen", 0);
-	if (alen == 0 || alen > sizeof(npf_addr_t)) {
+	if ((alen != sizeof(struct in_addr) && alen != sizeof(struct in6_addr)) ||
+	    ((np->n_flags & NPF_NAT_USETABLE) == 0 && alen != np->n_alen)) {
 		goto err;
 	}
+	nt->nt_alen = alen;
 
 	taddr = dnvlist_get_binary(nat, "taddr", &len, NULL, 0);
 	if (!taddr || len != alen) {
 		goto err;
 	}
-	memcpy(&nt->nt_taddr, taddr, sizeof(npf_addr_t));
+	memcpy(&nt->nt_taddr, taddr, alen);
 
 	oaddr = dnvlist_get_binary(nat, "oaddr", &len, NULL, 0);
 	if (!oaddr || len != alen) {
 		goto err;
 	}
-	memcpy(&nt->nt_oaddr, oaddr, sizeof(npf_addr_t));
+	memcpy(&nt->nt_oaddr, oaddr, alen);
 
-	nt->nt_oport = dnvlist_get_number(nat, "oport", 0);
-	nt->nt_tport = dnvlist_get_number(nat, "tport", 0);
+	oport = dnvlist_get_number(nat, "oport", 0);
+	tport = dnvlist_get_number(nat, "tport", 0);
+	if (oport > UINT16_MAX || tport > UINT16_MAX) {
+		goto err;
+	}
+	nt->nt_oport = oport;
+	nt->nt_tport = tport;
+	if ((np->n_flags & NPF_NAT_PORTS) == 0 &&
+	    (nt->nt_oport != 0 || nt->nt_tport != 0)) {
+		goto err;
+	}
 
 	/* Take a specific port from port-map. */
 	if ((np->n_flags & NPF_NAT_PORTMAP) != 0 && nt->nt_tport) {

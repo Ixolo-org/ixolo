@@ -337,8 +337,19 @@ npfkern_percpu_foreach(percpu_t *pc, percpu_callback_t cb, void *arg)
  * Random number generator.
  */
 
+#if defined(__minix)
+/*
+ * MINIX-local: the host (the LWIP service) provides a cryptographically
+ * strong generator, for NAT port selection in particular: random() is
+ * predictable from a few outputs.
+ */
+uint32_t	npf_minix_rand32(void);
+#define	cprng_fast32()			npf_minix_rand32()
+#define	ip_randomid()			((uint16_t)npf_minix_rand32())
+#else
 #define	cprng_fast32()			((uint32_t)random())
 #define	ip_randomid()			((uint16_t)random())
+#endif
 
 /*
  * Hashing.

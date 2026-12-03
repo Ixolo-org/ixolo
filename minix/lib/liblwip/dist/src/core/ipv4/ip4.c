@@ -345,41 +345,65 @@ ip4_forward(struct pbuf *p, struct ip_hdr *iphdr, struct netif *inp)
   }
 
   /* Take care of setting checksums to 0 for checksum offload netifs */
-  if (CHECKSUM_GEN_IP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_IP)) {
+#if !CHECKSUM_GEN_IP
+  IPH_CHKSUM_SET(iphdr, 0);
+#elif LWIP_CHECKSUM_CTRL_PER_NETIF
+  if (!NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_IP)) {
     IPH_CHKSUM_SET(iphdr, 0);
   }
-  switch (IPH_PROTO(iphdr)) {
+#endif /* !CHECKSUM_GEN_IP */
+  if ((IPH_OFFSET(iphdr) & PP_HTONS(IP_OFFMASK)) == 0) {
+    switch (IPH_PROTO(iphdr)) {
 #if LWIP_UDP
 #if LWIP_UDPLITE
-  case IP_PROTO_UDPLITE:
+    case IP_PROTO_UDPLITE:
 #endif
-  case IP_PROTO_UDP:
-    if (CHECKSUM_GEN_UDP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_UDP)) {
-      ((struct udp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
-    }
-    break;
+    case IP_PROTO_UDP:
+#if !CHECKSUM_GEN_UDP || LWIP_CHECKSUM_CTRL_PER_NETIF
+      if (
+#if CHECKSUM_GEN_UDP
+          !NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_UDP) &&
+#endif
+          p->len >= (u16_t)(IPH_HL_BYTES(iphdr) + sizeof(struct udp_hdr))) {
+        ((struct udp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
+      }
+#endif
+      break;
 #endif
 #if LWIP_TCP
-  case IP_PROTO_TCP:
-    if (CHECKSUM_GEN_TCP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_TCP)) {
-      ((struct tcp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
-    }
-    break;
+    case IP_PROTO_TCP:
+#if !CHECKSUM_GEN_TCP || LWIP_CHECKSUM_CTRL_PER_NETIF
+      if (
+#if CHECKSUM_GEN_TCP
+          !NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_TCP) &&
+#endif
+          p->len >= (u16_t)(IPH_HL_BYTES(iphdr) + sizeof(struct tcp_hdr))) {
+        ((struct tcp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
+      }
+#endif
+      break;
 #endif
 #if LWIP_ICMP
-  case IP_PROTO_ICMP:
-    if (CHECKSUM_GEN_ICMP || NETIF_CHECKSUM_ENABLED(inp, NETIF_CHECKSUM_GEN_ICMP)) {
-      ((struct icmp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
-    }
-    break;
+    case IP_PROTO_ICMP:
+#if !CHECKSUM_GEN_ICMP || LWIP_CHECKSUM_CTRL_PER_NETIF
+      if (
+#if CHECKSUM_GEN_ICMP
+          !NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_ICMP) &&
 #endif
-  default:
-    /* there's really nothing to do here other than satisfying 'switch-default' */
-    break;
+          p->len >= (u16_t)(IPH_HL_BYTES(iphdr) + sizeof(struct icmp_hdr))) {
+        ((struct icmp_hdr *)((u8_t *)iphdr + IPH_HL_BYTES(iphdr)))->chksum = 0;
+      }
+#endif
+      break;
+#endif
+    default:
+      /* there's really nothing to do here other than satisfying 'switch-default' */
+      break;
+    }
   }
 
 #ifdef LWIP_HOOK_IP4_OUTPUT
-  if (LWIP_HOOK_IP4_OUTPUT(p, netif) != ERR_OK) {
+  if (LWIP_HOOK_IP4_OUTPUT(p, netif, NULL) != ERR_OK) {
     /* the packet has been filtered out */
     IP_STATS_INC(ip.drop);
     MIB2_STATS_INC(mib2.ipoutdiscards);
@@ -871,6 +895,42 @@ ip4_output_if_opt(struct pbuf *p, const ip4_addr_t *src, const ip4_addr_t *dest,
 }
 
 /**
+ * Send an IPv4 packet whose header is complete on the given interface: loop it
+ * back, fragment it or hand it to the interface.  The second half of
+ * ip4_output_if_opt_src(), separate so that it can send a copy that the
+ * output hook made instead of the packet itself.
+ */
+static err_t
+ip4_output_if_send(struct pbuf *p, struct netif *netif, const ip4_addr_t *dest)
+{
+#if ENABLE_LOOPBACK
+  if (ip4_addr_eq(dest, netif_ip4_addr(netif))
+#if !LWIP_HAVE_LOOPIF
+      || ip4_addr_isloopback(dest)
+#endif /* !LWIP_HAVE_LOOPIF */
+     ) {
+    /* Packet to self, enqueue it for loopback */
+    LWIP_DEBUGF(IP_DEBUG, ("netif_loop_output()\n"));
+    return netif_loop_output(netif, p);
+  }
+#if LWIP_MULTICAST_TX_OPTIONS
+  if ((p->flags & PBUF_FLAG_MCASTLOOP) != 0) {
+    netif_loop_output(netif, p);
+  }
+#endif /* LWIP_MULTICAST_TX_OPTIONS */
+#endif /* ENABLE_LOOPBACK */
+#if IP_FRAG
+  /* don't fragment if interface has mtu set to 0 [loopif] */
+  if (netif->mtu && (p->tot_len > netif->mtu)) {
+    return ip4_frag(p, netif, dest);
+  }
+#endif /* IP_FRAG */
+
+  LWIP_DEBUGF(IP_DEBUG, ("ip4_output_if: call netif->output()\n"));
+  return netif->output(netif, p, dest);
+}
+
+/**
  * Same as ip_output_if() but 'src' address is not replaced by netif address
  * when it is 'any'.
  */
@@ -1043,41 +1103,25 @@ ip4_output_if_opt_src(struct pbuf *p, const ip4_addr_t *src, const ip4_addr_t *d
 
 #ifdef LWIP_HOOK_IP4_OUTPUT
   {
-    err_t hook_err = LWIP_HOOK_IP4_OUTPUT(p, netif);
+    struct pbuf *hook_copy = NULL;
+    err_t hook_err = LWIP_HOOK_IP4_OUTPUT(p, netif, &hook_copy);
     if (hook_err != ERR_OK) {
       /* the packet has been filtered out */
+      LWIP_ASSERT("hook_copy set on error", hook_copy == NULL);
       IP_STATS_INC(ip.drop);
       MIB2_STATS_INC(mib2.ipoutdiscards);
+      return hook_err;
+    }
+    if (hook_copy != NULL) {
+      /* send the hook's copy of the packet instead, then free that */
+      hook_err = ip4_output_if_send(hook_copy, netif, dest);
+      pbuf_free(hook_copy);
       return hook_err;
     }
   }
 #endif /* LWIP_HOOK_IP4_OUTPUT */
 
-#if ENABLE_LOOPBACK
-  if (ip4_addr_eq(dest, netif_ip4_addr(netif))
-#if !LWIP_HAVE_LOOPIF
-      || ip4_addr_isloopback(dest)
-#endif /* !LWIP_HAVE_LOOPIF */
-     ) {
-    /* Packet to self, enqueue it for loopback */
-    LWIP_DEBUGF(IP_DEBUG, ("netif_loop_output()\n"));
-    return netif_loop_output(netif, p);
-  }
-#if LWIP_MULTICAST_TX_OPTIONS
-  if ((p->flags & PBUF_FLAG_MCASTLOOP) != 0) {
-    netif_loop_output(netif, p);
-  }
-#endif /* LWIP_MULTICAST_TX_OPTIONS */
-#endif /* ENABLE_LOOPBACK */
-#if IP_FRAG
-  /* don't fragment if interface has mtu set to 0 [loopif] */
-  if (netif->mtu && (p->tot_len > netif->mtu)) {
-    return ip4_frag(p, netif, dest);
-  }
-#endif /* IP_FRAG */
-
-  LWIP_DEBUGF(IP_DEBUG, ("ip4_output_if: call netif->output()\n"));
-  return netif->output(netif, p, dest);
+  return ip4_output_if_send(p, netif, dest);
 }
 
 /**

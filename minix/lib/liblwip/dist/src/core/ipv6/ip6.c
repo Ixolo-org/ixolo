@@ -445,7 +445,7 @@ ip6_forward(struct pbuf *p, struct ip6_hdr *iphdr, struct netif *inp)
   }
 
 #ifdef LWIP_HOOK_IP6_OUTPUT
-  if (LWIP_HOOK_IP6_OUTPUT(p, netif) != ERR_OK) {
+  if (LWIP_HOOK_IP6_OUTPUT(p, netif, NULL) != ERR_OK) {
     /* the packet has been filtered out */
     IP6_STATS_INC(ip6.drop);
     return;
@@ -1184,6 +1184,49 @@ ip6_output_if(struct pbuf *p, const ip6_addr_t *src, const ip6_addr_t *dest,
 }
 
 /**
+ * Send an IPv6 packet whose header is complete on the given interface: loop it
+ * back, fragment it or hand it to the interface.  The second half of
+ * ip6_output_if_src(), separate so that it can send a copy that the output
+ * hook made instead of the packet itself.
+ */
+static err_t
+ip6_output_if_send(struct pbuf *p, struct netif *netif, const ip6_addr_t *dest)
+{
+#if ENABLE_LOOPBACK
+  {
+    int i;
+#if !LWIP_HAVE_LOOPIF
+    if (ip6_addr_isloopback(dest)) {
+      return netif_loop_output(netif, p);
+    }
+#endif /* !LWIP_HAVE_LOOPIF */
+    for (i = 0; i < LWIP_IPV6_NUM_ADDRESSES; i++) {
+      if (ip6_addr_isvalid(netif_ip6_addr_state(netif, i)) &&
+          ip6_addr_eq(dest, netif_ip6_addr(netif, i))) {
+        /* Packet to self, enqueue it for loopback */
+        LWIP_DEBUGF(IP6_DEBUG, ("netif_loop_output()\n"));
+        return netif_loop_output(netif, p);
+      }
+    }
+  }
+#if LWIP_MULTICAST_TX_OPTIONS
+  if ((p->flags & PBUF_FLAG_MCASTLOOP) != 0) {
+    netif_loop_output(netif, p);
+  }
+#endif /* LWIP_MULTICAST_TX_OPTIONS */
+#endif /* ENABLE_LOOPBACK */
+#if LWIP_IPV6_FRAG
+  /* don't fragment if interface has mtu set to 0 [loopif] */
+  if (netif_mtu6(netif) && (p->tot_len > nd6_get_destination_mtu(dest, netif))) {
+    return ip6_frag(p, netif, dest);
+  }
+#endif /* LWIP_IPV6_FRAG */
+
+  LWIP_DEBUGF(IP6_DEBUG, ("netif->output_ip6()\n"));
+  return netif->output_ip6(netif, p, dest);
+}
+
+/**
  * Same as ip6_output_if() but 'src' address is not replaced by netif address
  * when it is 'any'.
  */
@@ -1255,47 +1298,24 @@ ip6_output_if_src(struct pbuf *p, const ip6_addr_t *src, const ip6_addr_t *dest,
 
 #ifdef LWIP_HOOK_IP6_OUTPUT
   {
-    err_t hook_err = LWIP_HOOK_IP6_OUTPUT(p, netif);
+    struct pbuf *hook_copy = NULL;
+    err_t hook_err = LWIP_HOOK_IP6_OUTPUT(p, netif, &hook_copy);
     if (hook_err != ERR_OK) {
       /* the packet has been filtered out */
+      LWIP_ASSERT("hook_copy set on error", hook_copy == NULL);
       IP6_STATS_INC(ip6.drop);
+      return hook_err;
+    }
+    if (hook_copy != NULL) {
+      /* send the hook's copy of the packet instead, then free that */
+      hook_err = ip6_output_if_send(hook_copy, netif, dest);
+      pbuf_free(hook_copy);
       return hook_err;
     }
   }
 #endif /* LWIP_HOOK_IP6_OUTPUT */
 
-#if ENABLE_LOOPBACK
-  {
-    int i;
-#if !LWIP_HAVE_LOOPIF
-    if (ip6_addr_isloopback(dest)) {
-      return netif_loop_output(netif, p);
-    }
-#endif /* !LWIP_HAVE_LOOPIF */
-    for (i = 0; i < LWIP_IPV6_NUM_ADDRESSES; i++) {
-      if (ip6_addr_isvalid(netif_ip6_addr_state(netif, i)) &&
-          ip6_addr_eq(dest, netif_ip6_addr(netif, i))) {
-        /* Packet to self, enqueue it for loopback */
-        LWIP_DEBUGF(IP6_DEBUG, ("netif_loop_output()\n"));
-        return netif_loop_output(netif, p);
-      }
-    }
-  }
-#if LWIP_MULTICAST_TX_OPTIONS
-  if ((p->flags & PBUF_FLAG_MCASTLOOP) != 0) {
-    netif_loop_output(netif, p);
-  }
-#endif /* LWIP_MULTICAST_TX_OPTIONS */
-#endif /* ENABLE_LOOPBACK */
-#if LWIP_IPV6_FRAG
-  /* don't fragment if interface has mtu set to 0 [loopif] */
-  if (netif_mtu6(netif) && (p->tot_len > nd6_get_destination_mtu(dest, netif))) {
-    return ip6_frag(p, netif, dest);
-  }
-#endif /* LWIP_IPV6_FRAG */
-
-  LWIP_DEBUGF(IP6_DEBUG, ("netif->output_ip6()\n"));
-  return netif->output_ip6(netif, p, dest);
+  return ip6_output_if_send(p, netif, dest);
 }
 
 /**

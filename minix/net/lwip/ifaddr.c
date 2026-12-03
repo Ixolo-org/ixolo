@@ -560,6 +560,9 @@ ifaddr_v4_add(struct ifdev * ifdev, const struct sockaddr_in * addr,
 	/* In both cases, we now need to report the address as added. */
 	ifaddr_v4_added(ifdev, (ifaddr_v4_num_t)0);
 
+	/* NPF's interface address table follows the change. */
+	pfil_ifaddr_changed(ifdev);
+
 	return OK;
 }
 
@@ -588,6 +591,9 @@ ifaddr_v4_del(struct ifdev * ifdev, ifaddr_v4_num_t num)
 	netif_set_addr(ifdev_get_netif(ifdev), &ip4zero, &ip4zero, &ip4zero);
 
 	ifdev->ifdev_v4set = FALSE;
+
+	/* NPF's interface address table follows the change. */
+	pfil_ifaddr_changed(ifdev);
 }
 
 /*
@@ -1326,9 +1332,10 @@ ifaddr_v6_check(struct ifdev * ifdev)
 {
 	struct netif *netif;
 	ifaddr_v6_num_t num;
-	int old_state, new_state, was_valid, is_valid;
+	int old_state, new_state, was_valid, is_valid, changed;
 
 	netif = ifdev_get_netif(ifdev);
+	changed = FALSE;
 
 	for (num = 0; num < LWIP_IPV6_NUM_ADDRESSES; num++) {
 		/*
@@ -1351,6 +1358,7 @@ ifaddr_v6_check(struct ifdev * ifdev)
 				ifaddr_v6_added(ifdev, num);
 			else
 				ifaddr_v6_deleted(ifdev, num);
+			changed = TRUE;
 		}
 
 		ifdev->ifdev_v6state[num] = new_state;
@@ -1363,6 +1371,10 @@ ifaddr_v6_check(struct ifdev * ifdev)
 		 * the interface completely when that flag is set.
 		 */
 	}
+
+	/* NPF's interface address table follows the change. */
+	if (changed)
+		pfil_ifaddr_changed(ifdev);
 }
 
 /*

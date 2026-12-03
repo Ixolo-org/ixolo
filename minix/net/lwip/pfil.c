@@ -22,6 +22,12 @@
  * start"); when on and no ruleset has been loaded, NPF passes all packets.
  * A loaded ruleset blocks whatever it does not pass.
  *
+ * NPF changes packets in place when it translates them (NAT) or normalizes
+ * them.  lwIP's TCP keeps the segments it sends, to retransmit them, so when
+ * the loaded configuration may change packets, NPF gets a copy of every
+ * locally generated TCP segment, which lwIP then sends instead (see patch
+ * 0005).  Other packets are not kept, and NPF changes them in place.
+ *
  * The LWIP service is single-threaded: NPF runs on the service's only thread,
  * which is registered for NPF's epoch-based reclamation once.  NPF's garbage
  * collection of expired connections runs from a timer here, as NPF has no
@@ -29,11 +35,15 @@
  */
 
 #include "lwip.h"
+#include "ifaddr.h"
 
 #include "lwip/inet_chksum.h"
 #include "lwip/ip4_frag.h"
 #include "lwip/prot/ip4.h"
 #include "lwip/prot/ip6.h"
+#include "lwip/prot/tcp.h"
+
+#include <sys/sha2.h>
 
 #include <npfkern_minix.h>
 
@@ -262,6 +272,123 @@ npf_minix_ip_reass_packet(struct mbuf ** mp)
 }
 
 /*
+ * A cryptographically strong random number generator for NPF: NAT port
+ * selection, random IP IDs ("normalize") and random blocking ("rndblock").
+ * The service has no other: lwIP's (see lwip_hook_rand()) is lrand48(), and
+ * libc's arc4random() reads /dev/urandom, which a service cannot do.
+ *
+ * Output blocks are SHA256(key || counter).  After each refill of the output
+ * buffer, the key is replaced by another such block, so that earlier output
+ * cannot be recovered from the state.  Entropy from minix_rand32(), which is
+ * RDRAND where the CPU has it, is hashed into the key on the first refill and
+ * every PFIL_RAND_RESEED refills after that.  Without RDRAND, minix_rand32()
+ * falls back to the time-stamp counter, which is much weaker, so the TCP ISN
+ * secret is hashed into the key as well whenever userland sets it: the boot
+ * scripts and etc/rs.lwip set it from /dev/random or a saved secret, after
+ * every start of the service (see pfil_rand_mix()).
+ */
+#define PFIL_RAND_RESEED	256	/* refills between reseeds */
+
+/*
+ * memset() through a volatile pointer, which the compiler cannot elide as a
+ * dead store: for wiping secrets from the stack.
+ */
+static void *(* const volatile pfil_wipe)(void *, int, size_t) = memset;
+
+static uint8_t pfil_rand_key[SHA256_DIGEST_LENGTH];
+static uint8_t pfil_rand_buf[SHA256_DIGEST_LENGTH];
+static unsigned int pfil_rand_left;	/* unused bytes, at the buffer's end */
+static unsigned int pfil_rand_refills;	/* refills since the last reseed */
+static uint64_t pfil_rand_ctr;		/* block counter */
+
+/*
+ * Hash the key and a counter value into 'out', and advance the counter.
+ */
+static void
+pfil_rand_block(uint8_t out[SHA256_DIGEST_LENGTH])
+{
+	SHA256_CTX ctx;
+
+	SHA256_Init(&ctx);
+	SHA256_Update(&ctx, pfil_rand_key, sizeof(pfil_rand_key));
+	SHA256_Update(&ctx, (const uint8_t *)&pfil_rand_ctr,
+	    sizeof(pfil_rand_ctr));
+	SHA256_Final(out, &ctx);
+	pfil_wipe(&ctx, 0, sizeof(ctx));
+
+	pfil_rand_ctr++;
+}
+
+/*
+ * Refill the output buffer, reseeding first if it is time.
+ */
+static void
+pfil_rand_refill(void)
+{
+	SHA256_CTX ctx;
+	uint32_t seed[8];
+	unsigned int i;
+
+	if (pfil_rand_refills == 0) {
+		for (i = 0; i < __arraycount(seed); i++)
+			seed[i] = minix_rand32();
+
+		SHA256_Init(&ctx);
+		SHA256_Update(&ctx, pfil_rand_key, sizeof(pfil_rand_key));
+		SHA256_Update(&ctx, (const uint8_t *)seed, sizeof(seed));
+		SHA256_Final(pfil_rand_key, &ctx);
+
+		pfil_wipe(&ctx, 0, sizeof(ctx));
+		pfil_wipe(seed, 0, sizeof(seed));
+	}
+	if (++pfil_rand_refills == PFIL_RAND_RESEED)
+		pfil_rand_refills = 0;
+
+	pfil_rand_block(pfil_rand_buf);
+	pfil_rand_block(pfil_rand_key);		/* forget the old key */
+
+	pfil_rand_left = sizeof(pfil_rand_buf);
+}
+
+/*
+ * Hash secret material from userland into the key, and drop the output that
+ * the old key made.  The material stays secret: it cannot be recovered from
+ * the key, nor the key from NPF's output.
+ */
+void
+pfil_rand_mix(const void * data, size_t len)
+{
+	SHA256_CTX ctx;
+
+	SHA256_Init(&ctx);
+	SHA256_Update(&ctx, pfil_rand_key, sizeof(pfil_rand_key));
+	SHA256_Update(&ctx, (const uint8_t *)data, len);
+	SHA256_Final(pfil_rand_key, &ctx);
+	pfil_wipe(&ctx, 0, sizeof(ctx));
+
+	pfil_wipe(pfil_rand_buf, 0, sizeof(pfil_rand_buf));
+	pfil_rand_left = 0;
+}
+
+/*
+ * Return 32 random bits, for NPF.
+ */
+uint32_t
+npf_minix_rand32(void)
+{
+	uint32_t v;
+
+	if (pfil_rand_left < sizeof(v))
+		pfil_rand_refill();
+
+	pfil_rand_left -= sizeof(v);
+	memcpy(&v, &pfil_rand_buf[pfil_rand_left], sizeof(v));
+	memset(&pfil_rand_buf[pfil_rand_left], 0, sizeof(v));
+
+	return v;
+}
+
+/*
  * NPF asks this to report whether packet filtering is on.
  */
 bool
@@ -380,25 +507,194 @@ pfil_input(struct pbuf * p, struct netif * inp)
 }
 
 /*
+ * Return whether the given outgoing packet is a TCP segment.  lwIP's TCP does
+ * not add IPv6 extension headers.
+ */
+static int
+pfil_is_tcp(const struct pbuf * p)
+{
+	const struct ip_hdr *iphdr;
+
+	if (p->len < IP_HLEN)
+		return FALSE;
+
+	iphdr = (const struct ip_hdr *)p->payload;
+
+	switch (IPH_V(iphdr)) {
+	case 4:
+		return IPH_PROTO(iphdr) == IP_PROTO_TCP;
+	case 6:
+		return p->len >= IP6_HLEN && IP6H_NEXTH((const struct ip6_hdr *)
+		    p->payload) == IP6_NEXTH_TCP;
+	default:
+		return FALSE;
+	}
+}
+
+/*
+ * Record whether an outgoing packet leaves the IPv4 header checksum or the
+ * TCP checksum as zero for the outgoing interface to compute (loopback
+ * interfaces skip them, and a driver may offload them), so that
+ * pfil_fix_cksums() can put those zeros back after NPF modifies the packet.
+ * Packets that already carry a non-zero checksum (such as forwarded packets
+ * to non-offload interfaces, or raw IP_HDRINCL packets with user-computed
+ * checksums) keep their checksums.
+ */
+static void
+pfil_zero_cksums(const struct pbuf * p, struct netif * netif,
+	int * zero_ipp, int * zero_tcpp)
+{
+	const struct ip_hdr *iphdr;
+	const struct tcp_hdr *tcphdr;
+	unsigned int hlen, proto;
+
+	*zero_ipp = FALSE;
+	*zero_tcpp = FALSE;
+
+	if (p->len < IP_HLEN)
+		return;
+
+	iphdr = (const struct ip_hdr *)p->payload;
+
+	switch (IPH_V(iphdr)) {
+	case 4:
+		if (!NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_IP) &&
+		    IPH_CHKSUM(iphdr) == 0)
+			*zero_ipp = TRUE;
+		if ((IPH_OFFSET(iphdr) & PP_HTONS(IP_OFFMASK)) != 0)
+			return;		/* not the first fragment */
+		hlen = IPH_HL_BYTES(iphdr);
+		if (hlen < IP_HLEN)
+			return;
+		proto = IPH_PROTO(iphdr);
+		break;
+	case 6:
+		if (p->len < IP6_HLEN)
+			return;
+		hlen = IP6_HLEN;
+		proto = IP6H_NEXTH((const struct ip6_hdr *)p->payload);
+		break;
+	default:
+		return;
+	}
+
+	if (proto == IP_PROTO_TCP && p->len >= hlen + TCP_HLEN &&
+	    !NETIF_CHECKSUM_ENABLED(netif, NETIF_CHECKSUM_GEN_TCP)) {
+		tcphdr = (const struct tcp_hdr *)((const uint8_t *)p->payload +
+		    hlen);
+		if (tcphdr->chksum == 0)
+			*zero_tcpp = TRUE;
+	}
+}
+
+/*
+ * Undo NPF's updates to checksums that were left zero for the outgoing
+ * interface.  NPF leaves zero UDP checksums alone already ("no checksum").
+ */
+static void
+pfil_fix_cksums(struct pbuf * p, int zero_ip, int zero_tcp)
+{
+	struct ip_hdr *iphdr;
+	struct tcp_hdr *tcphdr;
+	unsigned int hlen;
+
+	if (!zero_ip && !zero_tcp)
+		return;
+	if (p->len < IP_HLEN)
+		return;
+
+	iphdr = (struct ip_hdr *)p->payload;
+
+	if (IPH_V(iphdr) == 4) {
+		if (zero_ip)
+			IPH_CHKSUM_SET(iphdr, 0);
+		if (!zero_tcp)
+			return;
+		hlen = IPH_HL_BYTES(iphdr);
+		if (hlen < IP_HLEN)
+			return;
+	} else if (IPH_V(iphdr) == 6) {
+		if (p->len < IP6_HLEN)
+			return;
+		hlen = IP6_HLEN;
+	} else
+		return;
+
+	if (zero_tcp && p->len >= hlen + TCP_HLEN) {
+		tcphdr = (struct tcp_hdr *)((uint8_t *)p->payload + hlen);
+		tcphdr->chksum = 0;
+	}
+}
+
+/*
  * Filter an outgoing packet.  Return ERR_OK if the packet should be sent, or
  * an error if it is to be dropped.  The caller remains responsible for the
- * packet either way.
+ * packet either way.  For locally generated packets, 'copyp' is not NULL, and
+ * on success, *copyp may be set to a copy of the packet to send instead,
+ * which lwIP frees once it has sent it.
  */
 static err_t
-pfil_output(struct pbuf * p, struct netif * netif)
+pfil_output(struct pbuf * p, struct netif * netif, struct pbuf ** copyp)
 {
-	struct pbuf *q;
+	struct pbuf *c, *q;
+	int rewrites, zero_ip, zero_tcp;
 
-	if ((q = pfil_run(p, netif, PFIL_OUT, NULL)) == p) {
-		pbuf_free(p);
+	/* Can NPF change the packet (NAT or rule procedure)? */
+	rewrites = npf_minix_rewrites();
+	zero_ip = zero_tcp = FALSE;
+	if (rewrites)
+		pfil_zero_cksums(p, netif, &zero_ip, &zero_tcp);
 
+	/*
+	 * For locally generated TCP segments (which lwIP keeps to retransmit
+	 * them), give NPF a copy if it may change the packet.  Leave room for
+	 * a link-layer header, as lwIP does, and keep the flags that lwIP
+	 * looks at on output (multicast loop).  If NPF replaces the copy with
+	 * a contiguous one, which has no such room (see pfil_m_ensure_contig()),
+	 * copy the result back into it.
+	 */
+	if (copyp != NULL && rewrites && pfil_is_tcp(p)) {
+		if ((c = pchain_alloc(PBUF_LINK, p->tot_len)) == NULL)
+			return ERR_MEM;
+
+		if (pbuf_copy(c, p) != ERR_OK) {
+			pbuf_free(c);
+
+			return ERR_MEM;
+		}
+		c->flags |= p->flags & (PBUF_FLAG_MCASTLOOP |
+		    PBUF_FLAG_LLBCAST | PBUF_FLAG_LLMCAST);
+
+		if ((q = pfil_run(c, netif, PFIL_OUT, NULL)) == c) {
+			/* Drop NPF's reference. */
+			pbuf_free(c);
+		} else if (q == NULL) {
+			pbuf_free(c);
+
+			return ERR_RTE;
+		} else if (!pfil_copyback(c, q)) {
+			pbuf_free(c);
+
+			return ERR_BUF;
+		}
+
+		pfil_fix_cksums(c, zero_ip, zero_tcp);
+
+		/* lwIP sends the copy and frees it. */
+		*copyp = c;
 		return ERR_OK;
 	}
 
-	if (q == NULL)
+	if ((q = pfil_run(p, netif, PFIL_OUT, NULL)) == p) {
+		pbuf_free(p);
+	} else if (q == NULL) {
 		return ERR_RTE;
+	} else if (!pfil_copyback(p, q))
+		return ERR_BUF;
 
-	return pfil_copyback(p, q) ? ERR_OK : ERR_BUF;
+	pfil_fix_cksums(p, zero_ip, zero_tcp);
+
+	return ERR_OK;
 }
 
 /*
@@ -479,26 +775,28 @@ lwip_hook_ip6_input(struct pbuf * p, struct netif * inp)
  * lwIP hook for every outgoing IPv4 packet: see the top of this file.
  */
 err_t
-lwip_hook_ip4_output(struct pbuf * p, struct netif * netif)
+lwip_hook_ip4_output(struct pbuf * p, struct netif * netif,
+	struct pbuf ** copyp)
 {
 
 	if (!pfil_active)
 		return ERR_OK;
 
-	return pfil_output(p, netif);
+	return pfil_output(p, netif, copyp);
 }
 
 /*
  * lwIP hook for every outgoing IPv6 packet: see the top of this file.
  */
 err_t
-lwip_hook_ip6_output(struct pbuf * p, struct netif * netif)
+lwip_hook_ip6_output(struct pbuf * p, struct netif * netif,
+	struct pbuf ** copyp)
 {
 
 	if (!pfil_active)
 		return ERR_OK;
 
-	return pfil_output(p, netif);
+	return pfil_output(p, netif, copyp);
 }
 
 /*
@@ -525,6 +823,9 @@ pfil_ifattach(struct ifdev * ifdev)
 {
 
 	npfk_ifmap_attach(pfil_npf, (struct ifnet *)ifdev);
+
+	/* Fill its address table, if NPF has one ("ifaddrs(em0)"). */
+	npf_ifaddr_sync(pfil_npf, (struct ifnet *)ifdev);
 }
 
 /*
@@ -535,6 +836,77 @@ pfil_ifdetach(struct ifdev * ifdev)
 {
 
 	npfk_ifmap_detach(pfil_npf, (struct ifnet *)ifdev);
+
+	/* Empty its address table, if NPF has one ("ifaddrs(em0)"). */
+	npf_ifaddr_flush(pfil_npf, (struct ifnet *)ifdev);
+}
+
+/*
+ * NPF's interface address tables: for "ifaddrs(em0)" in a configuration, NPF
+ * keeps a table of em0's addresses, which follows them as they change.  NPF
+ * fills the tables through the two functions below.  As on NetBSD, it does so
+ * when it loads a configuration, when an interface comes or goes, and when an
+ * address is added or deleted (see pfil_ifaddr_changed()).
+ */
+
+/*
+ * Call 'func' with each IPv4 and IPv6 address of the given interface, as it
+ * appears in packets (without a zone).  Leave out IPv4 0.0.0.0 (used while
+ * DHCP is waiting for a lease) and IPv6 addresses that are not valid
+ * (tentative or duplicated), which cannot be used as a source: those are also
+ * the ones whose coming and going pfil_ifaddr_changed() hears about.
+ */
+void
+npf_minix_ifaddrs(struct ifnet * ifp, void (*func)(void *, int, const void *),
+	void * arg)
+{
+	struct ifdev *ifdev = (struct ifdev *)ifp;
+	struct netif *netif = ifdev_get_netif(ifdev);
+	ifaddr_v4_num_t num4;
+	ifaddr_v6_num_t num6;
+
+	for (num4 = 0; ifaddr_v4_enum(ifdev, &num4); num4++) {
+		if (ip4_addr_isany(netif_ip4_addr(netif)))
+			continue;
+		func(arg, sizeof(netif_ip4_addr(netif)->addr),
+		    &netif_ip4_addr(netif)->addr);
+	}
+
+	for (num6 = 0; ifaddr_v6_enum(ifdev, &num6); num6++) {
+		if (ifaddr_v6_get_flags(ifdev, num6) &
+		    (IN6_IFF_TENTATIVE | IN6_IFF_DUPLICATED))
+			continue;
+		func(arg, sizeof(netif_ip6_addr(netif, num6)->addr),
+		    netif_ip6_addr(netif, num6)->addr);
+	}
+}
+
+/*
+ * Call 'func' with each interface.
+ */
+void
+npf_minix_ifnets(npf_t * npf, void (*func)(npf_t *, struct ifnet *))
+{
+	struct ifdev *ifdev;
+
+	for (ifdev = NULL; (ifdev = ifdev_enum(ifdev)) != NULL; )
+		func(npf, (struct ifnet *)ifdev);
+}
+
+/*
+ * The valid addresses of an interface have changed: an address has been
+ * added or deleted, or an IPv6 address has become valid or stopped being
+ * valid.  Update the interface's NPF address table now, as NetBSD's
+ * npf_ifaddrhook() does, so that the table is current by the time the
+ * request that changed the address returns.  NPF is never running here:
+ * lwIP changes addresses only outside packet filtering.
+ */
+void
+pfil_ifaddr_changed(struct ifdev * ifdev)
+{
+
+	if (pfil_npf != NULL)
+		npf_ifaddr_sync(pfil_npf, (struct ifnet *)ifdev);
 }
 
 /*
@@ -573,14 +945,6 @@ pfil_get_npf(void)
 void
 pfil_init(void)
 {
-
-	/*
-	 * NPF uses random() to randomize NAT ports and IP IDs.  Seed it from
-	 * lwIP's random source, mixed with the clock; see the lwip_hook_rand()
-	 * comment on why that is good enough for now.  (NAT, which needs better,
-	 * is not supported yet.)
-	 */
-	srandom((unsigned int)(lrand48() ^ getticks()));
 
 	if (npfk_sysinit(0 /*nworkers*/) != 0)
 		panic("unable to initialize NPF");

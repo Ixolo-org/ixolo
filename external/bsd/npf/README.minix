@@ -31,11 +31,37 @@ Local changes (MINIX):
   aligned for them, and npfkern_percpu_alloc() allocates room for the
   header too; it allocated only the counters' size, so they overran.
 
+- dist/kern/stand/npf_stand.h: cprng_fast32() and ip_randomid() call the
+  host's npf_minix_rand32(), a cryptographically strong generator, instead
+  of random(), whose output predicts the rest: NAT ports must not be
+  guessable.
+- dist/kern/npf_ifaddr.c: built (it is NetBSD-only upstream), with the
+  interfaces and their addresses listed by the LWIP service
+  (npf_minix_ifnets(), npf_minix_ifaddrs()) instead of NetBSD's kernel
+  lists, whose prototypes it takes from minix/lib/libnpfkern/npfkern_minix.h;
+  dist/kern/stand/npfkern.c: no empty npf_ifaddr_syncall() stub.
 - dist/kern/npf.h: npf_minix_table_t, the request that /dev/npf takes for
   IOC_NPF_TABLE in place of npf_ioctl_table_t, which has pointers.
 - dist/kern/npf_tableset.c: table_ent_copyout() and table_cdb_list()
   validate the address length, zero the stack struct before copyout(),
   and copy only alen bytes instead of reading past short CDB entries.
+- dist/kern/npf_nat.c, dist/kern/npf_conn.c, dist/kern/npf_connkey.c,
+  dist/kern/npf_conf.c, dist/kern/npf_state.c, dist/kern/npf_state_tcp.c:
+  validate imported address lengths (IPv4 or IPv6 only), protocols, state
+  machine values (including TCP wscale bounds), and NAT port/table/type
+  invariants on import; record nt_alen and c_alen; copy only alen bytes
+  instead of over-reading heap nvlist address buffers; import connection
+  keys into stack temporaries before copying into the allocated connection;
+  fix npf_connkey_getkey() protocol shift, npf_connkey_getckey() ifid
+  mask, and npf_connkey_copy() header word on inversion; flush existing
+  connections in place (before flushing portmap/ifmap) on npf_conn_load()
+  with no replacement database; and support IPPROTO_ICMPV6 in the state
+  engine.
+- dist/kern/npf_ctl.c: require a non-empty interface name and validate
+  that NAT rule direction matches policy type (NPF_NATIN/NPF_NATOUT) so
+  outbound rules cannot rewrite the destination or inbound rules the
+  source, clear *rlp before freeing on error so npfctl_rule() does not
+  double-free, and check for NULL key in NPF_CMD_RULE_REMKEY.
 - dist/lib/ext_rndblock/npfext_rndblock.c: bound "mod" at INT_MAX rather
   than LONG_MAX (avoiding LP64 truncation to 32 bits) and range-check
   "percentage" in double before converting to long.
@@ -103,9 +129,35 @@ Behaviour:
 - A blocked outgoing packet fails the send with EHOSTUNREACH.
 - Outgoing packets that are IPv4 fragments already (raw IP_HDRINCL sockets)
   are dropped while "ip4.reassembly" is on.
-- NAT is not supported yet: a configuration with NAT rules is refused
-  (EOPNOTSUPP).  NPF rewrites packets in place, and lwIP keeps TCP segments
-  it may retransmit.
+- NAT works as on NetBSD.  How it fits lwIP:
+  - NPF rewrites only the source of outgoing packets
+    and the destination of incoming ones (npf_nat_which()).  lwIP routes
+    an outgoing packet before NPF sees it, by a destination that NPF
+    leaves alone, and an incoming one after, so it never needs to route a
+    translated packet again;
+  - NPF rewrites packets in place, but lwIP keeps the TCP segments it
+    sends, to retransmit them.  So when the loaded configuration has NAT
+    policies or procedures, NPF gets a copy of each locally generated TCP
+    segment, which lwIP sends instead (liblwip patch 0005).  A reload that
+    keeps the connections keeps the copying on, as connections keep their
+    procedures; a flush, or a load with its own connections, resets it;
+  - lwIP leaves the IPv4 header and TCP checksums zero when the interface
+    computes them (lo0, and drivers that offload them).  NPF would update
+    such a zero as if it were a checksum, so the LWIP service preserves
+    those zeros across NPF on both locally generated and forwarded packets
+    (along with liblwip's ip4_forward() offload check fix);
+  - NAT ports, random IP IDs and random blocking come from a generator in
+    the LWIP service: SHA-256 blocks keyed from minix_rand32(), which uses
+    RDRAND where the CPU has it, and only the time-stamp counter otherwise,
+    and from the TCP ISN secret, which userland sets from /dev/random (or
+    a saved secret) whenever the service starts.
+- Interface address tables ("ifaddrs(em0)") follow the interface's
+  addresses as on NetBSD: NPF fills them when it loads a configuration and
+  when the interface comes or goes, and the LWIP service updates them as
+  soon as an address is added or deleted, or an IPv6 address becomes valid
+  (DAD done) or stops being valid (duplicated).  IPv4 0.0.0.0 (used while
+  waiting for a DHCP lease) and tentative or duplicated IPv6 addresses are
+  left out: they cannot be used as a source address.
 - Only root may open /dev/npf or use its ioctls.
 
 Tested by minix/tests/npf (testnpf.sh).

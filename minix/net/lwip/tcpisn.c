@@ -123,6 +123,14 @@ tcpisn_secret(struct rmib_call * call __unused,
 		    TCPISN_SECRET_LENGTH);
 
 		tcpisn_set = TRUE;
+
+		/*
+		 * Userland sets the secret from /dev/random or a saved one,
+		 * after every start of the service: also use it to seed NPF's
+		 * random number generator, which has no better source of
+		 * entropy than the CPU (see pfil.c).
+		 */
+		pfil_rand_mix(secret, TCPISN_SECRET_LENGTH);
 	}
 
 	/* Return the length of the node. */

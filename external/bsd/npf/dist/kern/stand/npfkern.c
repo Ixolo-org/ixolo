@@ -49,8 +49,10 @@ npf_active_p(void)
 	return true;
 }
 
+#if !defined(__minix)	/* MINIX-local: npf_ifaddr.c is built */
 void
 npf_ifaddr_syncall(struct npf *npf)
 {
 	(void)npf;
 }
+#endif

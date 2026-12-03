@@ -60,11 +60,43 @@ int	npf_minix_ctl(npf_t *, unsigned long, const void *, size_t, void **,
 	    size_t *);
 
 /*
+ * Provided by libnpfkern (npf_minix_ctl.c): whether the configuration loaded
+ * last may make NPF change packets (NAT, normalize), rather than only pass or
+ * block them.
+ */
+#include <stdbool.h>
+bool	npf_minix_rewrites(void);
+
+/*
+ * Provided by the host: 32 bits from a cryptographically strong generator,
+ * for NAT port selection, random IP IDs and random blocking.
+ */
+#include <stdint.h>
+uint32_t npf_minix_rand32(void);
+
+/*
+ * Provided by libnpfkern (npf_ifaddr.c): bring NPF's interface address tables
+ * ("ifaddrs(em0)") up to date with an interface's addresses, or all
+ * interfaces', or empty an interface's table.
+ */
+void	npf_ifaddr_sync(npf_t *, struct ifnet *);
+void	npf_ifaddr_syncall(npf_t *);
+void	npf_ifaddr_flush(npf_t *, struct ifnet *);
+
+/*
+ * Provided by the host, for npf_ifaddr.c: call the function with each address
+ * of an interface (as an address length and a pointer to the address), or
+ * with each interface.
+ */
+void	npf_minix_ifaddrs(struct ifnet *, void (*)(void *, int, const void *),
+	    void *);
+void	npf_minix_ifnets(npf_t *, void (*)(npf_t *, struct ifnet *));
+
+/*
  * Provided by the host: whether packet filtering is enabled ("npfctl start").
  * The standalone stub, which always returns true, is renamed away by the
  * libnpfkern Makefile.
  */
-#include <stdbool.h>
 bool	npf_active_p(void);
 
 #endif /* !_NPFKERN_MINIX_H_ */

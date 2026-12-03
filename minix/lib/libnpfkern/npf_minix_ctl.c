@@ -32,6 +32,35 @@ __CTASSERT(NPF_MINIX_IOC_RULE == IOC_NPF_RULE);
 __CTASSERT(NPF_MINIX_IOC_CONN_LOOKUP == IOC_NPF_CONN_LOOKUP);
 __CTASSERT(NPF_MINIX_IOC_TABLE_REPLACE == IOC_NPF_TABLE_REPLACE);
 
+/* Can the active configuration change packets?  See npf_minix_rewrites(). */
+static bool npf_minix_rewriting = false;
+
+/*
+ * Return whether NPF may change packets: whether the active configuration has
+ * NAT policies or rule procedures (normalize), or whether connections that an
+ * earlier configuration made may still apply such a procedure.  Dynamic rules
+ * can only apply procedures that the configuration has.
+ */
+bool
+npf_minix_rewrites(void)
+{
+
+	return npf_minix_rewriting;
+}
+
+/*
+ * Return whether the nvlist has a non-empty array of nvlists by this name.
+ */
+static bool
+npf_minix_has_items(const nvlist_t *nvl, const char *name)
+{
+	size_t nitems = 0;
+
+	if (nvlist_exists_nvlist_array(nvl, name))
+		(void)nvlist_get_nvlist_array(nvl, name, &nitems);
+	return nitems > 0;
+}
+
 /*
  * IOC_NPF_TABLE: the request is an npf_minix_table_t (see <npf.h>), which
  * becomes the npf_ioctl_table_t that npfctl_table() takes.  For a list, the
@@ -129,26 +158,36 @@ npf_minix_ctl(npf_t *npf, unsigned long op, const void *req, size_t reqlen,
 	if ((reqnv = nvlist_unpack(req, reqlen, 0)) == NULL)
 		return EINVAL;
 
-	/*
-	 * NAT is not supported yet: NPF rewrites packets in place, and lwIP
-	 * may keep and resend the same TCP segment buffers.
-	 */
-	if (op == IOC_NPF_LOAD && nvlist_exists_nvlist_array(reqnv, "nat")) {
-		size_t nitems;
-
-		(void)nvlist_get_nvlist_array(reqnv, "nat", &nitems);
-		if (nitems > 0) {
-			nvlist_destroy(reqnv);
-			return EOPNOTSUPP;
-		}
-	}
-
 	if ((respnv = nvlist_create(0)) == NULL) {
 		nvlist_destroy(reqnv);
 		return ENOMEM;
 	}
 
 	error = npfctl_run_op(npf, op, reqnv, respnv);
+
+	/*
+	 * A failed load leaves the previous configuration active.  A load
+	 * that neither flushes the connections nor replaces them with its own
+	 * keeps them, and each keeps the rule procedure that it applies
+	 * (con->c_rproc) after the procedure is gone from the configuration;
+	 * a NAT connection whose policy is gone is expired, though.  So only
+	 * stop counting on rewrites when the old connections go.
+	 */
+	if (op == IOC_NPF_LOAD && error == 0) {
+		bool rewrites, keep_conns;
+
+		rewrites = npf_minix_has_items(reqnv, "nat") ||
+		    npf_minix_has_items(reqnv, "rprocs");
+		keep_conns = !dnvlist_get_bool(reqnv, "flush", false) &&
+		    !nvlist_exists_nvlist_array(reqnv, "conn-list");
+
+		npf_minix_rewriting = rewrites ||
+		    (keep_conns && npf_minix_rewriting);
+	}
+	if (op == IOC_NPF_RULE && error == 0 &&
+	    dnvlist_get_bool(reqnv, "nat-ruleset", false) &&
+	    dnvlist_get_number(reqnv, "command", 0) == NPF_CMD_RULE_ADD)
+		npf_minix_rewriting = true;
 
 	resp = nvlist_pack(respnv, &resplen);
 	nvlist_destroy(respnv);

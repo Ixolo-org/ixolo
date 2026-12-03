@@ -1,8 +1,8 @@
 #!/bin/sh
 
 # Test the NPF packet filter in the LWIP service: through /dev/npf, then
-# with npfctl(8).  Needs root.  The test switches the filter off again and
-# flushes it when it is done.
+# with npfctl(8), then its NAT.  Needs root.  The test switches the filter
+# off again and flushes it when it is done.
 
 PATH=/bin:/usr/bin:/sbin:/usr/sbin
 export PATH
@@ -20,10 +20,12 @@ badconf=/tmp/testnpf.$$.bad.conf
 v6conf=/tmp/testnpf.$$.v6.conf
 tbl=/tmp/testnpf.$$.tbl
 cst=/tmp/testnpf.$$.cst
+addr6=fd00:5::1		# a ULA address, added to lo0 for a while
 
 cleanup() {
 	npfctl stop >/dev/null 2>&1
 	npfctl flush >/dev/null 2>&1
+	ifconfig lo0 inet6 $addr6 delete >/dev/null 2>&1
 	rm -f $conf $badconf $v6conf $tbl $cst
 }
 trap cleanup 0
@@ -49,7 +51,8 @@ cat > $cst <<'EOF'
 EOF
 
 # The normalize procedure is there to load an extension built into npfctl;
-# its rule matches nothing that the test sends.
+# its rule matches nothing that the test sends.  So does the ifaddrs(lo0)
+# rule, which is there to make NPF keep a table of lo0's addresses.
 cat > $conf <<EOF
 \$lo = inet4(lo0)
 
@@ -64,6 +67,7 @@ group default {
 	ruleset "dyn"
 	block in final from <blk>
 	pass in final proto tcp to \$lo port 9 apply "norm"
+	pass in final proto tcp to ifaddrs(lo0) port 9
 	pass all
 }
 EOF
@@ -101,19 +105,26 @@ rc=$?
 [ "$rc" = 1 ] || fail "bad param reload exited $rc, expected 1: $out"
 echo "$out" | grep -q 'invalid parameter' || fail "bad param reload: unexpected error: $out"
 
-cat > $badconf <<'EOF'
-map lo0 dynamic 10.0.0.0/24 -> 127.0.0.1
-
-group default {
-	pass all
-}
-EOF
-out=`npfctl reload $badconf 2>&1`
-rc=$?
-[ "$rc" = 1 ] || fail "NAT reload exited $rc, expected 1: $out"
-echo "$out" | grep -q 'Operation not supported' || fail "NAT reload: unexpected error: $out"
 out=`npfctl show` || fail "show failed after rejected reload"
 echo "$out" | grep -q 'config:.*loaded' || fail "show: config lost after rejected reload"
+
+# The interface address table, which follows lo0's addresses.
+ifaddrs() {
+	npfctl table .ifnet-lo0 list 2>&1
+}
+out=`ifaddrs` || fail "ifaddrs(lo0) table list failed: $out"
+echo "$out" | grep -qx '127\.0\.0\.1' || fail "ifaddrs(lo0): no 127.0.0.1:
+$out"
+echo "$out" | grep -qx '::1' || fail "ifaddrs(lo0): no ::1:
+$out"
+ifconfig lo0 inet6 $addr6 alias || fail "cannot add $addr6 to lo0"
+out=`ifaddrs`
+echo "$out" | grep -qx "$addr6" || fail "ifaddrs(lo0): no $addr6 once added:
+$out"
+ifconfig lo0 inet6 $addr6 delete || fail "cannot delete $addr6 from lo0"
+out=`ifaddrs`
+echo "$out" | grep -q "$addr6" && fail "ifaddrs(lo0): $addr6 once deleted:
+$out"
 
 # Table entries (IOC_NPF_TABLE).
 npfctl table blk add 127.0.0.1 >/dev/null || fail "table add failed"
@@ -188,9 +199,23 @@ EOF
 npfctl reload $v6conf >/dev/null || fail "v6 block reload failed"
 canping6 && fail "ping6 ::1 passed despite being in block list"
 
+# Stateful IPv6 ICMPv6 tracking (npf_state.c IPPROTO_ICMPV6).
+cat > $v6conf <<'EOF'
+group default {
+	pass stateful out final family inet6 proto ipv6-icmp all
+	block all
+}
+EOF
+npfctl reload $v6conf >/dev/null || fail "v6 stateful icmpv6 reload failed"
+canping6 || fail "ping6 ::1 failed with stateful ipv6-icmp rule"
+
 npfctl stop >/dev/null || fail "stop failed"
 npfctl flush >/dev/null || fail "flush failed"
 npfctl show | grep -q 'filtering:.*inactive' || fail "show: not inactive after stop"
+
+# NAT, with npfctl.  It too leaves the filter off and flushed.
+out=`./npfnat_test 2>&1` || { echo "npfnat_test failed:"; echo "$out"; exit 1; }
+echo "$out" | tail -n 1 | grep -q '^ok' || { echo "npfnat_test:"; echo "$out"; exit 1; }
 
 echo "ok"
 exit 0

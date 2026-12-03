@@ -150,16 +150,17 @@ npf_config_load(npf_t *npf, npf_config_t *nc, npf_conndb_t *conns, bool flush)
 
 	/* Synchronise: drain all references. */
 	npf_ebr_full_sync(npf->ebr);
+
+	/*
+	 * G/C the existing connections and, if passed, load the new ones
+	 * before flushing portmap/ifmap so old NAT entries return ports
+	 * first.  If not flushing - enable the connection tracking.
+	 */
+	npf_conn_load(npf, conns, !flush);
 	if (flush) {
 		npf_portmap_flush(npf->portmap);
 		npf_ifmap_flush(npf);
 	}
-
-	/*
-	 * G/C the existing connections and, if passed, load the new ones.
-	 * If not flushing - enable the connection tracking.
-	 */
-	npf_conn_load(npf, conns, !flush);
 	mutex_exit(&npf->config_lock);
 
 	/* Finally, it is safe to destroy the old config. */

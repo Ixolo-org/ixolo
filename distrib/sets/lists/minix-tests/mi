@@ -86,6 +86,7 @@
 ./usr/tests/minix-posix/mod                             minix-tests     pic
 ./usr/tests/minix-posix/npf                             minix-tests
 ./usr/tests/minix-posix/npf/npfdev_test                 minix-tests
+./usr/tests/minix-posix/npf/npfnat_test                 minix-tests
 ./usr/tests/minix-posix/npfdeps                         minix-tests
 ./usr/tests/minix-posix/npfdeps/nvlist_add_test         minix-tests
 ./usr/tests/minix-posix/npfdeps/nvlist_append_test      minix-tests

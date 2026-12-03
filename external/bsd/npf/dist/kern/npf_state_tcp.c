@@ -465,6 +465,21 @@ npf_state_tcp(npf_cache_t *npc, npf_state_t *nst, npf_flow_t flow)
 	return true;
 }
 
+bool
+npf_state_tcp_valid(const npf_state_t *nst)
+{
+	if (nst->nst_state >= NPF_TCP_NSTATES) {
+		return false;
+	}
+	for (unsigned i = 0; i < 2; i++) {
+		if (nst->nst_tcpst[i].nst_wscale < 0 ||
+		    nst->nst_tcpst[i].nst_wscale > TCP_MAX_WINSHIFT) {
+			return false;
+		}
+	}
+	return true;
+}
+
 int
 npf_state_tcp_timeout(npf_t *npf, const npf_state_t *nst)
 {
