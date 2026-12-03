@@ -2,10 +2,22 @@
 #define __VFS_CONST_H__
 
 /* Tables sizes */
-#define NR_FILPS        1024	/* # slots in filp table */
+#define NR_FILPS        4096	/* # slots in filp table */
 #define NR_LOCKS        1024	/* # slots in the file locking table */
 #define NR_MNTS           16 	/* # slots in mount table */
-#define NR_VNODES       1024	/* # slots in vnode table */
+#define NR_VNODES       4096	/* # slots in vnode table; MFS's NR_INODES
+				 * matches it (see minix/fs/mfs/const.h) */
+
+/* VM's handles on memory-mapped files (see vmfd_alloc() in filedes.c).  VM
+ * keeps one per distinct file mapped anywhere in the system: every shared
+ * library, QML cache file and shared-memory buffer.  A desktop session maps
+ * well over OPEN_MAX distinct files, so these do not live in VM's ordinary
+ * descriptor table.  Handles are numbered from VMFD_BASE upward, so they can
+ * never be mistaken for a real descriptor.  NR_FILPS and NR_VNODES leave
+ * room for the files behind them as well as for every process's open files.
+ */
+#define NR_VMFDS        4096	/* # slots in VM's mapped-file handle table */
+#define VMFD_BASE       OPEN_MAX	/* first VM handle number */
 #define NR_WTHREADS	   9	/* # slots in worker thread table */
 #define NR_SOCKDEVS	   8	/* # slots in smap table */
 

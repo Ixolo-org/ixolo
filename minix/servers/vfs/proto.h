@@ -85,6 +85,10 @@ int get_fd(struct fproc *rfp, int start, mode_t bits, int *k,
 	struct filp **fpt);
 struct filp *get_filp(int fild, tll_access_t locktype);
 struct filp *get_filp2(struct fproc *rfp, int fild, tll_access_t locktype);
+int vmfd_alloc(struct filp *f, int *handle);
+struct filp *vmfd_get(int handle);
+int vmfd_close(int handle);
+void vmfd_close_all(void);
 void lock_filp(struct filp *filp, tll_access_t locktype);
 void unlock_filp(struct filp *filp);
 struct filedesc;

@@ -345,17 +345,23 @@ int pm_exec(vir_bytes path, size_t path_len, vir_bytes frame, size_t frame_len,
 	assert(vp);
 	if ((vp->v_vmnt->m_fs_flags & RES_HASPEEK) &&
 			major(vp->v_dev) != MEMORY_MAJOR) {
-		int newfd = -1;
+		int newfd = -1, handle;
+		/* get_fd() only for a free filp: the slot it reserves in
+		 * VM's ordinary table is released with the filp's lock.  VM
+		 * refers to the image by a mapped-file handle (filedes.c). */
 		if(get_fd(vmfp, 0, R_BIT, &newfd, &newfilp) == OK) {
-			assert(newfd >= 0 && newfd < OPEN_MAX);
-			assert(!vmfp->fp_fd->fd_filp[newfd]);
-			newfilp->filp_count = 1;
-			newfilp->filp_vno = vp;
-			newfilp->filp_flags = O_RDONLY;
-			vmfp->fp_fd->fd_filp[newfd] = newfilp;
-			/* dup_vnode(vp); */
-			execi.vmfd = newfd;
-			execi.args.memmap = vfs_memmap;
+			if(vmfd_alloc(newfilp, &handle) == OK) {
+				newfilp->filp_count = 1;
+				newfilp->filp_vno = vp;
+				newfilp->filp_flags = O_RDONLY;
+				/* dup_vnode(vp); */
+				execi.vmfd = handle;
+				execi.args.memmap = vfs_memmap;
+			} else {
+				/* No handle: load without mapping. */
+				unlock_filp(newfilp);
+				newfilp = NULL;
+			}
 		}
 	}
   }
@@ -443,8 +449,8 @@ pm_execfinal:
   }
 
   if(execi.vmfd >= 0 && !execi.vmfd_used) {
-	if(OK != close_fd(vmfp, execi.vmfd, FALSE /*may_suspend*/)) {
-		printf("VFS: unexpected close fail of vm fd\n");
+	if(OK != vmfd_close(execi.vmfd)) {
+		printf("VFS: unexpected close fail of VM handle\n");
 	}
   }
 
