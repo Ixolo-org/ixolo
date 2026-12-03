@@ -74,7 +74,7 @@ dbusstubs
 layer-shell-qt
 plasmaworkspace
 plasmadesktop
-boost kactivitymanagerd
+boost kactivitymanagerd breeze-icons breeze
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -1286,6 +1286,45 @@ build_kactivitymanagerd() {
 	# it ("Aborting shell load: The activity manager daemon (kactivitymanagerd)
 	# is not running").  D-Bus-activated via org.kde.ActivityManager.service.
 	kf6_component_build kactivitymanagerd
+}
+
+build_breeze-icons() {
+	# The Breeze icon theme.  Without it only hicolor is installed, so Plasma's
+	# applets and the menus have no icons.  The theme is data (SVGs and symlinks)
+	# and identical on every target, so it is built NATIVELY, like the host tools.
+	# Its src/ subtree is left out: it compiles the KF6BreezeIcons library (all
+	# icons in one Qt resource) with tools (qrcAlias) that must run during the
+	# build, which a cross-built binary cannot do on the host.  Nothing here
+	# links that library (kiconthemes is built with USE_BreezeIcons=OFF).  With
+	# no library, its export set and cmake config go too.  WITH_ICON_GENERATION
+	# is off (it needs python's lxml and the dark-icon tool from src/), so the
+	# generated 24px monochrome variants are absent and the 22px ones are used.
+	local s; s=$(extract breeze-icons)
+	sed -i -e '/^add_subdirectory(src)$/d' \
+	       -e '/^install(EXPORT KF6BreezeIconsTargets$/,/^)$/d' \
+	       -e '/^install(FILES$/,/^)$/d' "$s/CMakeLists.txt"
+	if grep -qE '^add_subdirectory\(src\)$|^install\(EXPORT|^install\(FILES$' \
+	    "$s/CMakeLists.txt"; then
+		die "breeze-icons: CMakeLists.txt no longer matches the edits in build_breeze-icons"
+	fi
+	rm -rf "$WORK/breeze-icons-b"
+	cmake -S "$s" -B "$WORK/breeze-icons-b" -GNinja \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_PREFIX_PATH="$DESTDIR/usr/share/ECM" \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+		-DWITH_ICON_GENERATION=OFF -DBINARY_ICONS_RESOURCE=OFF
+	ninja -C "$WORK/breeze-icons-b" -j"$JOBS"
+	DESTDIR="$DESTDIR" ninja -C "$WORK/breeze-icons-b" install
+}
+
+build_breeze() {
+	# Plasma's Breeze: the widget style, colour schemes, cursors and the default
+	# "Next" wallpaper, which the Breeze look-and-feel packages name and without
+	# which the desktop is black.  Qt 6 only.  WITH_DECORATIONS=OFF: window
+	# decorations are a KWin plugin (KDecoration3), and wlcompd draws its own.
+	kf6_component_build breeze \
+		-DBUILD_QT5=OFF -DBUILD_QT6=ON \
+		-DWITH_DECORATIONS=OFF -DWITH_WALLPAPERS=ON
 }
 
 build_dbusstubs() {
