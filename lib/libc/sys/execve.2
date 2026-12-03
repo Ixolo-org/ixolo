@@ -29,7 +29,7 @@
 .\"
 .\"     @(#)execve.2	8.5 (Berkeley) 6/1/94
 .\"
-.Dd February 24, 2008
+.Dd December 3, 2026
 .Dt EXECVE 2
 .Os
 .Sh NAME
@@ -255,7 +255,8 @@ the new process file is a script starting with
 and the script interpreter does not exist.
 .It Bq Er ENOEXEC
 The new process file has the appropriate access
-permission, but has an invalid magic number in its header.
+permission, but has an invalid magic number, malformed headers or segments,
+or unsupported segment alignment or layout constraints.
 .It Bq Er ENOMEM
 The new process requires more virtual memory than
 is allowed by the imposed maximum

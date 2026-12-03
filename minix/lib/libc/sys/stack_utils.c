@@ -63,12 +63,7 @@
  * argc, the NULL terminator for argv as well as one for
  * environ, the ELF Aux vectors, executable name and the
  * ps_strings struct. */
-#define STACK_MIN_SZ \
-( \
-	sizeof(void *) + sizeof(void *) * 2 + \
-	sizeof(AuxInfo) * PMEF_AUXVECTORS + PMEF_EXECNAMELEN1 + \
-	sizeof(struct ps_strings) \
-)
+#define STACK_MIN_SZ PMEF_STACK_MIN_SZ
 
 /***************************************************************************** 
  * Computes stack size, argc, envc, for a given set of path, argv, envp.     *

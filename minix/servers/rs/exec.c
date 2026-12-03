@@ -97,6 +97,10 @@ static int do_exec(int proc_e, char *exec, size_t exec_len, char *progname,
 			return r;
 		if (r > 0) {
 #ifdef __x86_64__
+			/* RS services stay below 896 MB at a deterministic base
+			 * so SEF stateful restart / live update
+			 * (sef_cb_init_identity_state_transfer() and VM
+			 * swap_proc_dyn_data()) sees matching addresses. */
 			execi.load_offset = ((LIBEXEC_PIE_BASE_LOW +
 			    align - 1) & ~(align - 1)) - base;
 #else

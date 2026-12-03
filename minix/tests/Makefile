@@ -77,12 +77,15 @@ LDADD.test180=	-lpthread
 # not position-independent).  With no loader, undefined weak symbols (in
 # crtbegin) must resolve to 0 at link time, and the program may have no
 # relocations but relative ones (crt0 applies those).
+# Override <bsd.sys.mk>'s -Wl,-z,norelro so test181 carries a PT_GNU_RELRO
+# segment and exercises static-PIE RELRO enforcement.
 COPTS.test181.c+=	-fPIE
 LDSTATIC.test181=	-static
 LDFLAGS.test181=	-nodefaultlibs -Wl,-pie -Wl,--no-dynamic-linker \
 			-Wl,--image-base=0 -Wl,-z,text \
-			-Wl,-z,nodynamic-undefined-weak
+			-Wl,-z,nodynamic-undefined-weak -Wl,-z,relro
 LDADD.test181=		-lc_pic
+DPADD.test181+=		${LIBC_PIC}
 LDADD.test165=	-lpthread
 LDADD.test169=	-lpthread
 LDSTATIC.test141= -static	# AT_SUN_EXECNAME of a static executable
@@ -149,10 +152,10 @@ MINIX_TESTS= \
 
 FILES += t84_h_nonexec.sh
 
-.if ${MACHINE_ARCH} == "x86_64"
+.if ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"
 MINIX_TESTS+= \
 181
-.endif # ${MACHINE_ARCH} == "x86_64"
+.endif # ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"
 
 .if ${MACHINE_ARCH} == "i386"
 MINIX_TESTS+= \

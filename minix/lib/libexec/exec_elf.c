@@ -159,11 +159,38 @@ int elf_has_interpreter(char *exec_hdr,		/* executable header */
  * load_offset down onto page 0 or erase the random window. */
 #define MAX_PIE_ALIGN	(2UL * 1024 * 1024)
 
+#ifdef __x86_64__
 /* Cap the extent of a static PIE, from its aligned lowest address to the
  * end of its highest segment.  VFS puts it in [4 GB, 4 GB + 1 TB); with at
  * most 1 TB more it stays well below the mmap() area of the high layout
  * (the upper half of the address space under the stack). */
 #define MAX_PIE_SPAN	((vir_bytes) 1 << 40)
+
+/* Kernel mappings and page-directory windows occupy [896 MB, 1 GB)
+ * (VM_HOLE_START..VM_HOLE_END in servers/vm/vm.h); VM refuses MAP_FIXED
+ * there after clearproc, so reject it upfront with ENOEXEC. */
+#define EXEC_X86_64_HOLE_START	((vir_bytes) 0x38000000UL)
+#define EXEC_X86_64_HOLE_END	((vir_bytes) 0x40000000UL)
+#endif
+
+static int elf_range_in_load(const Elf_Ehdr *hdr, const Elf_Phdr *phdr,
+	vir_bytes vaddr, vir_bytes len)
+{
+  int i;
+
+  if (len == 0 || vaddr > ~(vir_bytes)0 - len)
+	return 0;
+  for (i = 0; i < hdr->e_phnum; i++) {
+	if (phdr[i].p_type != PT_LOAD)
+		continue;
+	if (vaddr >= (vir_bytes)phdr[i].p_vaddr &&
+	    vaddr - (vir_bytes)phdr[i].p_vaddr <= (vir_bytes)phdr[i].p_filesz &&
+	    len <= (vir_bytes)phdr[i].p_filesz -
+	    (vaddr - (vir_bytes)phdr[i].p_vaddr))
+		return 1;
+  }
+  return 0;
+}
 
 /* Is this a position-independent executable without an interpreter (a
  * static PIE), which may be loaded at any suitably aligned base?  If so,
@@ -187,13 +214,30 @@ int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp,
   if (hdr->e_type != ET_DYN)
 	return 0;
 
+  /* Check PT_INTERP before validating PT_LOAD so a dynamically linked PIE
+   * always returns 0 regardless of program-header order. */
   for (i = 0; i < hdr->e_phnum; i++) {
 	if (phdr[i].p_type == PT_INTERP)
 		return 0;
-	if (phdr[i].p_type == PT_PHDR)
+  }
+
+  for (i = 0; i < hdr->e_phnum; i++) {
+	if (phdr[i].p_type == PT_PHDR) {
+		size_t phsz = (size_t)hdr->e_phnum * sizeof(Elf_Phdr);
+
+		if (phdr[i].p_filesz < phsz ||
+		    !elf_range_in_load(hdr, phdr, (vir_bytes)phdr[i].p_vaddr,
+		    phsz))
+			return ENOEXEC;
 		has_phdr = 1;
-	if (phdr[i].p_type == PT_DYNAMIC)
+	}
+	if (phdr[i].p_type == PT_DYNAMIC) {
+		if (phdr[i].p_filesz < sizeof(Elf_Dyn) ||
+		    !elf_range_in_load(hdr, phdr, (vir_bytes)phdr[i].p_vaddr,
+		    (vir_bytes)phdr[i].p_filesz))
+			return ENOEXEC;
 		has_dyn = 1;
+	}
 	if (phdr[i].p_type != PT_LOAD)
 		continue;
 	/* p_align is 0 or 1 (none), or a power of two up to MAX_PIE_ALIGN. */
@@ -203,6 +247,8 @@ int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp,
 		return ENOEXEC;
 	if (phdr[i].p_align > align)
 		align = phdr[i].p_align;
+	if (phdr[i].p_filesz > phdr[i].p_memsz)
+		return ENOEXEC;
 	if (phdr[i].p_memsz == 0)
 		continue;
 	if ((vir_bytes)phdr[i].p_vaddr > ~(vir_bytes)0 - (vir_bytes)phdr[i].p_memsz)
@@ -217,8 +263,10 @@ int elf_is_static_pie(char *exec_hdr, size_t hdr_len, vir_bytes *alignp,
 
   if (!has_load || (has_dyn && !has_phdr))
 	return ENOEXEC;
+#ifdef __x86_64__
   if (max_end - (min_vaddr & ~(align - 1)) > MAX_PIE_SPAN)
 	return ENOEXEC;
+#endif
 
   *alignp = align;
   *basep = min_vaddr & ~(align - 1);
@@ -270,22 +318,32 @@ int libexec_load_elf(struct exec_info *execi)
 
 	for (i = 0; i < hdr->e_phnum; i++) {
 		Elf_Phdr *ph = &phdr[i];
-		off_t file_limit = ph->p_offset + ph->p_filesz;
 		vir_bytes start, end;
 		/* sanity check binary before wiping out the target process */
-		if(execi->filesize < file_limit) {
+		if (execi->filesize < 0 ||
+		    ph->p_offset > (uint64_t)execi->filesize ||
+		    ph->p_filesz > (uint64_t)execi->filesize - ph->p_offset) {
 			return ENOEXEC;
 		}
-		/* Every segment, where it will be loaded, must end below the
-		 * stack: otherwise the loader fails below, after the old
-		 * image is gone, and the process dies instead of getting
-		 * ENOEXEC. */
-		if (ph->p_type != PT_LOAD || ph->p_memsz == 0)
+		if (ph->p_type != PT_LOAD)
 			continue;
+		if (ph->p_filesz > ph->p_memsz)
+			return ENOEXEC;
+		if (ph->p_memsz == 0)
+			continue;
+		/* Every segment, where it will be loaded, must end below the
+		 * stack (and stay out of the x86-64 kernel hole): otherwise
+		 * the loader fails below, after the old image is gone, and the
+		 * process dies instead of getting ENOEXEC. */
 		start = (vir_bytes)ph->p_vaddr + execi->load_offset;
 		end = start + (vir_bytes)ph->p_memsz;
 		if (end < start || end > stacklow)
 			return ENOEXEC;
+#ifdef __x86_64__
+		if (rounddown(start, PAGE_SIZE) < EXEC_X86_64_HOLE_END &&
+		    end > EXEC_X86_64_HOLE_START)
+			return ENOEXEC;
+#endif
 	}
 
 	if(execi->clearproc) execi->clearproc(execi);
@@ -443,7 +501,19 @@ int libexec_load_elf(struct exec_info *execi)
 			break;
 		}
 	}
-	if (execi->phdr == 0) execi->phdr = execi->load_base + hdr->e_phoff;
+	if (execi->phdr == 0) {
+		size_t phsz = (size_t)hdr->e_phnum * sizeof(Elf_Phdr);
+		for (i = 0; i < hdr->e_phnum; i++) {
+			if (phdr[i].p_type == PT_LOAD &&
+			    phdr[i].p_offset == 0 &&
+			    hdr->e_phoff <= phdr[i].p_filesz &&
+			    phsz <= phdr[i].p_filesz - hdr->e_phoff) {
+				execi->phdr = phdr[i].p_vaddr +
+				    execi->load_offset + hdr->e_phoff;
+				break;
+			}
+		}
+	}
 
 	return OK;
 }

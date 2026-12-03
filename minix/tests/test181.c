@@ -24,14 +24,19 @@
  * - ROUNDS execs did not all get the same base;
  * - a static PIE whose PT_PHDR is not at index 0 and whose .rela.dyn carries
  *   an R_X86_64_NONE entry still starts and relocates properly;
- * - malformed static PIEs (non-power-of-two p_align, p_align > 2 MB, or
- *   PT_DYNAMIC without PT_PHDR) are rejected with ENOEXEC.
+ * - PT_GNU_RELRO is protected read-only after startup (writing to table[] faults
+ *   with SIGSEGV);
+ * - malformed static PIEs (non-power-of-two p_align, p_align > 2 MB,
+ *   PT_DYNAMIC without PT_PHDR, >1 TB span, >128 TB span, p_filesz > p_memsz,
+ *   unmapped PT_PHDR, or high-bit p_offset) are rejected with ENOEXEC.
  */
 #include <sys/exec_elf.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <link_elf.h>
+#include <signal.h>
 #include <stdint.h>
 #include <unistd.h>
 
@@ -376,12 +381,38 @@ test_reordered_phdr_and_none_reloc(const char *src, uintptr_t link)
 	return i;
 }
 
+enum bad_pie_kind {
+	BAD_NOPHDR,
+	BAD_ALIGN,
+	BAD_MEMSZ,
+	BAD_FILESZ_GT_MEMSZ,
+	BAD_PHDR_UNMAPPED,
+	BAD_OFFSET_HIGHBIT
+};
+
 static int
-test_bad_pie(const char *src, const char *dst, int patch_type,
-	int patch_memsz, Elf64_Xword val)
+expect_relro_fault(const char *bin)
+{
+	pid_t pid;
+	int status;
+
+	if ((pid = fork()) == -1)
+		return 0;
+	if (pid == 0) {
+		execl(bin, bin, "relro", (char *) NULL);
+		_exit(1);
+	}
+	return waitpid(pid, &status, 0) == pid &&
+	    WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV;
+}
+
+static int
+test_bad_pie(const char *src, const char *dst, enum bad_pie_kind kind,
+	Elf64_Xword val)
 {
 	Elf_Ehdr eh;
 	Elf_Phdr ph;
+	struct stat st;
 	int fd, i, found = 0;
 
 	if (!copy_executable(src, dst))
@@ -390,24 +421,51 @@ test_bad_pie(const char *src, const char *dst, int patch_type,
 		unlink(dst);
 		return 0;
 	}
-	if (read(fd, &eh, sizeof(eh)) == sizeof(eh)) {
+	if (read(fd, &eh, sizeof(eh)) == sizeof(eh) &&
+	    fstat(fd, &st) == 0) {
+		Elf_Word target_type = (kind == BAD_NOPHDR ||
+		    kind == BAD_PHDR_UNMAPPED) ? PT_PHDR : PT_LOAD;
+
 		for (i = 0; i < eh.e_phnum; i++) {
 			off_t phoff = (off_t) (eh.e_phoff + i * sizeof(ph));
 
 			if (pread(fd, &ph, sizeof(ph), phoff) != sizeof(ph))
 				break;
-			if (ph.p_type == (Elf_Word) patch_type) {
-				if (patch_type == PT_PHDR)
-					ph.p_type = PT_NULL;
-				else if (patch_memsz)
-					ph.p_memsz = val;
-				else
-					ph.p_align = val;
-				if (pwrite(fd, &ph, sizeof(ph), phoff) ==
-				    sizeof(ph))
-					found = 1;
+			if (ph.p_type != target_type)
+				continue;
+			if (kind == BAD_FILESZ_GT_MEMSZ && ph.p_memsz == 0)
+				continue;
+			switch (kind) {
+			case BAD_NOPHDR:
+				ph.p_type = PT_NULL;
+				break;
+			case BAD_ALIGN:
+				ph.p_align = val;
+				break;
+			case BAD_MEMSZ:
+				ph.p_memsz = val;
+				break;
+			case BAD_FILESZ_GT_MEMSZ:
+				ph.p_filesz = ph.p_memsz + 0x2000;
+				if ((uint64_t) st.st_size <
+				    ph.p_offset + ph.p_filesz &&
+				    ftruncate(fd, (off_t) (ph.p_offset +
+				    ph.p_filesz)) != 0) {
+					close(fd);
+					unlink(dst);
+					return 0;
+				}
+				break;
+			case BAD_PHDR_UNMAPPED:
+				ph.p_vaddr = (Elf_Addr) val;
+				break;
+			case BAD_OFFSET_HIGHBIT:
+				ph.p_offset = (Elf64_Off) val;
 				break;
 			}
+			if (pwrite(fd, &ph, sizeof(ph), phoff) == sizeof(ph))
+				found = 1;
+			break;
 		}
 	}
 	close(fd);
@@ -429,6 +487,10 @@ main(int argc, char **argv)
 		_exit(child(argv[2]));
 	if (argc == 2 && strcmp(argv[1], "notrefused") == 0)
 		_exit(NOT_REFUSED);
+	if (argc == 2 && strcmp(argv[1], "relro") == 0) {
+		*(volatile uintptr_t *) (uintptr_t) &table[0] = 0;
+		_exit(0);
+	}
 
 	/* start() changes directory; exec ourselves by an absolute path. */
 	if (argc > 0 && argv[0] != NULL && argv[0][0] == '/') {
@@ -467,22 +529,32 @@ main(int argc, char **argv)
 
 	if (!test_reordered_phdr_and_none_reloc(path, link))
 		e(7);
-	if (!test_bad_pie(path, "./t181_align3", PT_LOAD, 0, 3))
+	if (!test_bad_pie(path, "./t181_align3", BAD_ALIGN, 3))
 		e(8);
-	if (!test_bad_pie(path, "./t181_align2tb", PT_LOAD, 0,
+	if (!test_bad_pie(path, "./t181_align2tb", BAD_ALIGN,
 	    (Elf64_Xword) 1 << 41))
 		e(9);
-	if (!test_bad_pie(path, "./t181_nophdr", PT_PHDR, 0, 0))
+	if (!test_bad_pie(path, "./t181_nophdr", BAD_NOPHDR, 0))
 		e(10);
 	/* Too big for a static PIE (more than 1 TB from its base). */
-	if (!test_bad_pie(path, "./t181_span4tb", PT_LOAD, 1,
+	if (!test_bad_pie(path, "./t181_span4tb", BAD_MEMSZ,
 	    (Elf64_Xword) 4 << 40))
 		e(11);
 	/* So big (128 TB) it ends past the stack wherever it goes: the
 	 * loader must refuse it before it tears down the old image. */
-	if (!test_bad_pie(path, "./t181_span128tb", PT_LOAD, 1,
+	if (!test_bad_pie(path, "./t181_span128tb", BAD_MEMSZ,
 	    (Elf64_Xword) 1 << 47))
 		e(12);
+	if (!expect_relro_fault(path))
+		e(13);
+	if (!test_bad_pie(path, "./t181_filesz", BAD_FILESZ_GT_MEMSZ, 0))
+		e(14);
+	if (!test_bad_pie(path, "./t181_unmapped_phdr", BAD_PHDR_UNMAPPED,
+	    (Elf64_Xword) 0xdead00000ULL))
+		e(15);
+	if (!test_bad_pie(path, "./t181_off_hi", BAD_OFFSET_HIGHBIT,
+	    (Elf64_Xword) 1 << 63))
+		e(16);
 
 	quit();
 	return 0;

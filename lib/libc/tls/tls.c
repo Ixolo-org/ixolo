@@ -52,6 +52,7 @@ __RCSID("$NetBSD: tls.c,v 1.8 2014/12/14 23:49:17 chs Exp $");
 #include <unistd.h>
 
 __dso_hidden void	__libc_static_tls_setup(void);
+void	*_dlauxinfo(void) __pure;
 #ifdef __minix
 ssize_t	_sys_write(int, const void *, size_t);
 #endif
@@ -66,6 +67,10 @@ static size_t tls_offset;	/* of the initialization image, below the TCB */
 #endif
 static void *initial_thread_tcb;
 static bool is_dynamic;		/* the program has an interpreter */
+static bool has_dynamic;	/* static PIE: PT_DYNAMIC without PT_INTERP */
+static uintptr_t relro_addr;
+static size_t relro_size;
+static bool relro_exec_overlap;
 
 void * __libc_tls_get_addr(void);
 
@@ -179,7 +184,19 @@ __libc_static_tls_setup_cb(struct dl_phdr_info *data, size_t len, void *cookie)
 {
 	const Elf_Phdr *phdr = data->dlpi_phdr;
 	const Elf_Phdr *phlimit;
+	const size_t *pageszp = cookie;
+	size_t pagesz = pageszp != NULL ? *pageszp : 0;
 
+	/*
+	 * ld.elf_so sets dlpi_adds = _rtld_objloads (>= 1), whereas libc's
+	 * static stub zeroes struct dl_phdr_info.  This catches direct
+	 * `/usr/libexec/ld.elf_so ./prog` execution of an image without
+	 * PT_INTERP as well.
+	 */
+	if (data->dlpi_adds != 0) {
+		is_dynamic = true;
+		return -1;
+	}
 	if (phdr == NULL)
 		return 0;
 	phlimit = phdr + data->dlpi_phnum;
@@ -189,12 +206,54 @@ __libc_static_tls_setup_cb(struct dl_phdr_info *data, size_t len, void *cookie)
 			is_dynamic = true;
 			return -1;
 		}
+		if (phdr->p_type == PT_DYNAMIC)
+			has_dynamic = true;
+		if (phdr->p_type == PT_GNU_RELRO) {
+			relro_addr = (uintptr_t)(phdr->p_vaddr +
+			    data->dlpi_addr);
+			relro_size = phdr->p_memsz;
+		}
 		if (phdr->p_type != PT_TLS)
 			continue;
 		tls_initaddr = (void *)(phdr->p_vaddr + data->dlpi_addr);
 		tls_initsize = phdr->p_filesz;
 		tls_size = phdr->p_memsz;
 		tls_align = phdr->p_align;
+	}
+
+	/* Safety guard against -N/--omagic binaries where PT_GNU_RELRO could
+	 * share a page with an executable PT_LOAD segment. */
+	if (relro_size > 0 && pagesz >= sizeof(void *) &&
+	    (pagesz & (pagesz - 1)) == 0 &&
+	    relro_addr <= ~(uintptr_t)0 - relro_size) {
+		uintptr_t relro_start = relro_addr & ~(pagesz - 1);
+		uintptr_t relro_end = (relro_addr + relro_size) & ~(pagesz - 1);
+
+		if (relro_end > relro_start) {
+			for (phdr = data->dlpi_phdr; phdr < phlimit; ++phdr) {
+				uintptr_t seg_start, seg_end;
+
+				if (phdr->p_type != PT_LOAD ||
+				    (phdr->p_flags & PF_X) == 0 ||
+				    phdr->p_memsz == 0)
+					continue;
+				seg_start = (uintptr_t)(phdr->p_vaddr +
+				    data->dlpi_addr);
+				seg_end = (seg_start <= ~(uintptr_t)0 -
+				    phdr->p_memsz) ?
+				    seg_start + phdr->p_memsz : ~(uintptr_t)0;
+				seg_start &= ~(pagesz - 1);
+				seg_end = (seg_end <= ~(uintptr_t)0 -
+				    (pagesz - 1)) ?
+				    (seg_end + pagesz - 1) & ~(pagesz - 1) :
+				    ~(uintptr_t)0;
+				if (seg_end > relro_start &&
+				    seg_start < relro_end) {
+					relro_exec_overlap = true;
+					break;
+				}
+			}
+		}
 	}
 	return 0;
 }
@@ -203,13 +262,24 @@ void
 __libc_static_tls_setup(void)
 {
 	struct tls_tcb *tcb;
+	const AuxInfo *aux;
+	size_t pagesz = 0;
+
+	aux = _dlauxinfo();
+	if (aux != NULL) {
+		for (; aux->a_type != AT_NULL; ++aux) {
+			if (aux->a_type == AT_BASE && aux->a_v != 0)
+				return;
+			if (aux->a_type == AT_PAGESZ)
+				pagesz = (size_t)aux->a_v;
+		}
+	}
 
 	/*
-	 * ld.elf_so sets up TLS for a dynamically linked program.  Tell
-	 * one by its interpreter (from NetBSD-current), not by _DYNAMIC:
-	 * a static PIE has a _DYNAMIC too.
+	 * Tell a dynamic program by its interpreter (from NetBSD-current),
+	 * not by _DYNAMIC: a static PIE has a _DYNAMIC too.
 	 */
-	dl_iterate_phdr(__libc_static_tls_setup_cb, NULL);
+	dl_iterate_phdr(__libc_static_tls_setup_cb, &pagesz);
 	if (is_dynamic)
 		return;
 
@@ -219,6 +289,22 @@ __libc_static_tls_setup(void)
 #else
 	_lwp_setprivate(tcb);
 #endif
+
+	/*
+	 * Make PT_GNU_RELRO read-only now that crt0 self-relocation has
+	 * finished and initial TLS is installed.
+	 */
+	if (has_dynamic && relro_size > 0 && !relro_exec_overlap &&
+	    pagesz >= sizeof(void *) && (pagesz & (pagesz - 1)) == 0 &&
+	    relro_addr <= ~(uintptr_t)0 - relro_size) {
+		uintptr_t relro_start = relro_addr & ~(pagesz - 1);
+		uintptr_t relro_end = (relro_addr + relro_size) & ~(pagesz - 1);
+
+		if (relro_end > relro_start &&
+		    mprotect((void *)relro_start, relro_end - relro_start,
+		    PROT_READ) != 0)
+			_exit(127);
+	}
 }
 
 #endif /* __HAVE_TLS_VARIANT_I || __HAVE_TLS_VARIANT_II */

@@ -167,8 +167,7 @@ static void
 relocate_self(struct ps_strings *ps_strings)
 {
 	/* VFS puts the aux vector right after the environment's NULL. */
-	const AuxInfo *aux = (const AuxInfo *)(ps_strings->ps_envstr +
-	    ps_strings->ps_nenvstr + 1);
+	const AuxInfo *aux;
 	uintptr_t relocbase = (uintptr_t)~0UL;
 	const Elf_Phdr *phdr = NULL, *ph, *phlimit, *dynphdr = NULL;
 	Elf_Half phnum = (Elf_Half)~0;
@@ -177,6 +176,13 @@ relocate_self(struct ps_strings *ps_strings)
 	Elf_Addr relasz = 0;
 	Elf_Addr *where;
 	int n = 0;
+
+	/* Prevent GOT loads or TBAA-reordered globals in ___start from moving
+	 * ahead of self-relocation. */
+	__insn_barrier();
+
+	aux = (const AuxInfo *)(ps_strings->ps_envstr +
+	    ps_strings->ps_nenvstr + 1);
 
 	/* At most the entries there is room for. */
 	for (; n < PMEF_AUXVECTORS && aux->a_type != AT_NULL; ++aux, ++n) {
@@ -215,6 +221,10 @@ relocate_self(struct ps_strings *ps_strings)
 		case DT_RELASZ:
 			relasz = dynp->d_un.d_val;
 			break;
+		case DT_RELAENT:
+			if (dynp->d_un.d_val != sizeof(Elf_Rela))
+				__builtin_trap();
+			break;
 		case DT_JMPREL:
 		case DT_REL:
 			/*
@@ -245,6 +255,8 @@ relocate_self(struct ps_strings *ps_strings)
 			__builtin_trap();
 		}
 	}
+
+	__insn_barrier();
 }
 #endif /* __minix && __x86_64__ */
 
