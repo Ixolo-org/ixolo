@@ -272,6 +272,17 @@ should allocate its buffers contiguously.
 **`hw.ncpu` reports 8 with `-smp 2`.** The CPU count in sysctl doesn't
 match the number of CPUs started.
 
+**To do: validate `setup` end to end with MFS version 4.** This was flagged in
+[upstream issue #386](https://github.com/Stichting-MINIX-Research-Foundation/minix/issues/386)
+(December 2026). The author of another amd64 port, which also made MFS v4 its
+default, reports that their installer "did not recognize MFS4" until they
+fixed it. Ixolo's `mkfs.mfs` also defaults to v4, so our `setup` may have the
+same class of bug. After the desktop work, run a full install on a blank disk
+and reboot from it: partition, `mkfs.mfs` (v4), mount, copy the sets, reboot,
+then `fsck.mfs`. Check every place in `setup` that detects or mounts a file
+system type, including re-running `setup` over an existing v4 disk, which
+exercises the detection path.
+
 ---
 
 ## Done
