@@ -15,8 +15,10 @@
 #include <minix/vm.h>
 #include <minix/ipc.h>
 #include <minix/syslib.h>
+#include <sys/exec.h>
 #include <sys/mman.h>
 #include <machine/elf.h>
+#include <machine/vmparam.h>
 
 int libexec_alloc_mmap_prealloc_junk(struct exec_info *execi, vir_bytes vaddr, size_t len)
 {
@@ -91,4 +93,39 @@ int libexec_pm_newexec(endpoint_t proc_e, struct exec_info *e)
   e->allow_setuid = !!m.m_pm_lexec_exec_new.suid;
 
   return(m.m_type);
+}
+
+int libexec_fill_auxv(const struct exec_info *execi, char *frame,
+	size_t frame_len, vir_bytes vsp)
+{
+	const Elf_Ehdr *ehdr = (const Elf_Ehdr *)execi->hdr;
+	const struct ps_strings *psp;
+	AuxInfo *aux;
+	vir_bytes vap;
+
+	if (execi->hdr_len < sizeof(*ehdr) ||
+	    frame_len < sizeof(*psp) + sizeof(AuxInfo) * PMEF_AUXVECTORS)
+		return ENOEXEC;
+
+	psp = (const struct ps_strings *)(frame + frame_len - sizeof(*psp));
+	if (psp->ps_nenvstr < 0)
+		return ENOEXEC;
+	vap = (vir_bytes)psp->ps_envstr +
+	    ((vir_bytes)(unsigned int)psp->ps_nenvstr + 1) * sizeof(char *);
+	if (vap < (vir_bytes)psp->ps_envstr || vap < vsp ||
+	    vap - vsp > frame_len - sizeof(*psp) -
+	    sizeof(AuxInfo) * PMEF_AUXVECTORS)
+		return ENOEXEC;
+
+	aux = (AuxInfo *)(frame + (vap - vsp));
+	__CTASSERT(PMEF_AUXVECTORS >= 7);
+	aux[0].a_type = AT_BASE;   aux[0].a_v = 0;
+	aux[1].a_type = AT_ENTRY;  aux[1].a_v = execi->pc;
+	aux[2].a_type = AT_PHDR;   aux[2].a_v = execi->phdr;
+	aux[3].a_type = AT_PHENT;  aux[3].a_v = ehdr->e_phentsize;
+	aux[4].a_type = AT_PHNUM;  aux[4].a_v = ehdr->e_phnum;
+	aux[5].a_type = AT_PAGESZ; aux[5].a_v = PAGE_SIZE;
+	aux[6].a_type = AT_NULL;   aux[6].a_v = 0;
+
+	return OK;
 }

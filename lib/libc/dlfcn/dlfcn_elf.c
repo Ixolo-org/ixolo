@@ -174,6 +174,25 @@ dl_iterate_phdr_setup(void)
 			break;
 		}
 	}
+
+	/*
+	 * The program's load bias is where its program headers are less
+	 * where it was linked to have them (from NetBSD-current).  A static
+	 * PIE is loaded at a random base, and AT_BASE is 0 for it: it has
+	 * no interpreter.
+	 */
+	if (dlpi_phdr != NULL) {
+		const Elf_Phdr *ph = dlpi_phdr;
+		const Elf_Phdr *phlimit = ph + dlpi_phnum;
+
+		for (; ph < phlimit; ++ph) {
+			if (ph->p_type == PT_PHDR) {
+				dlpi_addr = (Elf_Addr)((uintptr_t)dlpi_phdr -
+				    ph->p_vaddr);
+				break;
+			}
+		}
+	}
 }
 
 /*ARGSUSED*/

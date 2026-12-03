@@ -63,12 +63,7 @@
  * argc, the NULL terminator for argv as well as one for
  * environ, the ELF Aux vectors, executable name and the
  * ps_strings struct. */
-#define STACK_MIN_SZ \
-( \
-	sizeof(void *) + sizeof(void *) * 2 + \
-	sizeof(AuxInfo) * PMEF_AUXVECTORS + PMEF_EXECNAMELEN1 + \
-	sizeof(struct ps_strings) \
-)
+#define STACK_MIN_SZ PMEF_STACK_MIN_SZ
 
 /***************************************************************************** 
  * Computes stack size, argc, envc, for a given set of path, argv, envp.     *
@@ -161,6 +156,13 @@ void minix_stack_fill(const char *path, int argc, char * const *argv,
 		fp += n;
 	}
 	*fpw++ = NULL;
+
+	/* An empty aux vector (AT_NULL is 0) and execname slot in the room
+	 * reserved for them, which the strings follow: VFS fills them in for
+	 * the programs it starts, while VM and RS copy this frame directly to
+	 * boot and system services, and crt0 reads every program's aux vector.
+	 */
+	memset(fpw, 0, sizeof(AuxInfo) * PMEF_AUXVECTORS + PMEF_EXECNAMELEN1);
 
 	/* Padding to position ps_strings at exactly stack_size - sizeof(ps_strings).
 	 *

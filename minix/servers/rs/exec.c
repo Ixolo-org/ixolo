@@ -89,6 +89,26 @@ static int do_exec(int proc_e, char *exec, size_t exec_len, char *progname,
 	execi.allocmem_prealloc_junk = libexec_alloc_mmap_prealloc_junk;
 	execi.allocmem_ondemand = libexec_alloc_mmap_ondemand;
 
+	{
+		vir_bytes align, base;
+
+		r = elf_is_static_pie(execi.hdr, execi.hdr_len, &align, &base);
+		if (r < 0)
+			return r;
+		if (r > 0) {
+#ifdef __x86_64__
+			/* RS services stay below 896 MB at a deterministic base
+			 * so SEF stateful restart / live update
+			 * (sef_cb_init_identity_state_transfer() and VM
+			 * swap_proc_dyn_data()) sees matching addresses. */
+			execi.load_offset = ((LIBEXEC_PIE_BASE_LOW +
+			    align - 1) & ~(align - 1)) - base;
+#else
+			return ENOEXEC;
+#endif
+		}
+	}
+
 	for(i = 0; exec_loaders[i].load_object != NULL; i++) {
 	    r = (*exec_loaders[i].load_object)(&execi);
 	    /* Loaded successfully, so no need to try other loaders */
@@ -101,12 +121,15 @@ static int do_exec(int proc_e, char *exec, size_t exec_len, char *progname,
 	    return r;
 	}
 
+	vsp = execi.stack_high - frame_len;
+	if ((r = libexec_fill_auxv(&execi, frame, frame_len, vsp)) != OK)
+		return r;
+
 	/* Inform PM */
         if((r = libexec_pm_newexec(execi.proc_e, &execi)) != OK)
 		return r;
 
 	/* Patch up stack and copy it from RS to new core image. */
-	vsp = execi.stack_high - frame_len;
 	r = sys_datacopy(SELF, (vir_bytes) frame,
 		proc_e, (vir_bytes) vsp, (phys_bytes)frame_len);
 	if (r != OK) {

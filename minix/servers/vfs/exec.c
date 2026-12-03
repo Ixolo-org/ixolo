@@ -39,6 +39,15 @@
 #define _KERNEL	/* for ELF_AUX_ENTRIES */
 #include <libexec.h>
 
+#ifdef __x86_64__
+/* Where a static PIE goes: a random base in [PIE_BASE, PIE_BASE + PIE_SPAN)
+ * (4 GB up, 1 TB), or LIBEXEC_PIE_BASE_LOW without the high layout.  The
+ * base is a random page rounded down to the program's alignment: 28 bits
+ * for 4 KB, 19 bits for the largest alignment allowed (2 MB). */
+#define PIE_BASE	((vir_bytes) 0x100000000UL)
+#define PIE_SPAN	((vir_bytes) 1 << 40)
+#endif
+
 /* fields only used by elf and in VFS */
 struct vfs_exec_info {
     struct exec_info args;		/* libexec exec args */
@@ -226,10 +235,10 @@ int pm_exec(vir_bytes path, size_t path_len, vir_bytes frame, size_t frame_len,
 
   /* passed from exec() libc code */
   execi.userflags = 0;
-  /* The stack goes where its frame was made for: the frame's ps_strings is
-   * at its top (minix_stack_fill()).  libc's execve() makes it for
-   * minix_get_user_sp(), RS for the low stack top of system services
-   * (kernel/const.h); checked below. */
+  /* The stack goes at the user stack top advertised by the kernel
+   * (minix_get_user_sp()): libc's minix_stack_fill() places ps_strings at
+   * the very top of that frame.  RS and VM load services through their own
+   * exec paths, so any other stack_high here is a malformed/spoofed frame. */
   execi.args.stack_high = *ps_str + sizeof(struct ps_strings);
   execi.args.stack_size = DEFAULT_STACK_LIMIT;
 
@@ -241,8 +250,7 @@ int pm_exec(vir_bytes path, size_t path_len, vir_bytes frame, size_t frame_len,
   /* Fetch the stack from the user before destroying the old core image. */
   if (frame_len > ARG_MAX)
 	FAILCHECK(ENOMEM); /* stack too big */
-  if (execi.args.stack_high % PAGE_SIZE != 0 ||
-      execi.args.stack_high < DEFAULT_STACK_LIMIT + ARG_MAX)
+  if (execi.args.stack_high != minix_get_user_sp())
 	FAILCHECK(ENOEXEC); /* not a frame minix_stack_fill() made */
 
   r = sys_datacopy_wrapper(fp->fp_endpoint, (vir_bytes) frame, SELF, (vir_bytes) mbuf,
@@ -337,6 +345,34 @@ int pm_exec(vir_bytes path, size_t path_len, vir_bytes frame, size_t frame_len,
 	strlcpy(fullpath, elf_interpreter, PATH_MAX);
 	strlcpy(firstexec, elf_interpreter, PATH_MAX);
 	Get_read_vp(execi, fullpath, 0, 0, &resolve, fp);
+  } else {
+	vir_bytes align, base;
+
+	/* A static PIE relocates itself (crt0): load it at a random offset
+	 * from its link address (ASLR), in the low half of the address space,
+	 * which the high stack and mmap() area leave to the program and its
+	 * heap.  An address space without the high layout gets the base a
+	 * fixed-position program has. */
+	r = elf_is_static_pie(execi.args.hdr, execi.args.hdr_len, &align,
+	    &base);
+	if (r < 0)
+		FAILCHECK(r);
+	if (r > 0) {
+#ifdef __x86_64__
+		vir_bytes target;
+
+		if (execi.args.stack_high >= PIE_BASE + PIE_SPAN)
+			target = (PIE_BASE + PAGE_SIZE *
+			    (vir_bytes) (minix_rand32() %
+			    (PIE_SPAN / PAGE_SIZE))) & ~(align - 1);
+		else
+			target = (LIBEXEC_PIE_BASE_LOW + align - 1) &
+			    ~(align - 1);
+		execi.args.load_offset = target - base;
+#else
+		FAILCHECK(ENOEXEC);
+#endif
+	}
   }
 
   /* We also want an FD for VM to mmap() the process in if possible. */
@@ -453,14 +489,7 @@ pm_execfinal:
   return(r);
 }
 
-/* This is a copy-paste of the same macro in minix/lib/libc/sys/stack_utils.c.
- * Keep it synchronized. */
-#define STACK_MIN_SZ \
-( \
-       sizeof(int) + sizeof(void *) * 2 + \
-       sizeof(AuxInfo) * PMEF_AUXVECTORS + PMEF_EXECNAMELEN1 + \
-       sizeof(struct ps_strings) \
-)
+#define STACK_MIN_SZ PMEF_STACK_MIN_SZ
 
 static int stack_prepare_elf(struct vfs_exec_info *execi, char *frame, size_t *frame_size,
 	vir_bytes *vsp)
@@ -496,24 +525,23 @@ static int stack_prepare_elf(struct vfs_exec_info *execi, char *frame, size_t *f
 		return ENOEXEC;
 	}
 
+	if (psp->ps_nenvstr < 0) {
+		printf("VFS: malformed stack for exec(), negative ps_nenvstr.\n");
+		return ENOEXEC;
+	}
+
 	/* Find first Aux vector in the stack frame. */
-	vap = (vir_bytes)(psp->ps_envstr + (psp->ps_nenvstr + 1));
+	vap = (vir_bytes)psp->ps_envstr +
+	    ((vir_bytes)(unsigned int)psp->ps_nenvstr + 1) * sizeof(char *);
+	if (vap < (vir_bytes)psp->ps_envstr || vap < *vsp ||
+	    vap - *vsp > *frame_size - sizeof(struct ps_strings) -
+	    sizeof(AuxInfo) * PMEF_AUXVECTORS) {
+		printf("VFS: malformed stack for exec(), AuxVector is"
+		       " not on the stack.\n");
+		return ENOEXEC;
+	}
 	aux_vec = (AuxInfo *) (frame + (vap - *vsp));
 	aux_vec_end = aux_vec + PMEF_AUXVECTORS;
-
-	if (((char *)aux_vec < frame) ||
-		((char *)aux_vec > (frame + *frame_size))) {
-		printf("VFS: malformed stack for exec(), first AuxVector is"
-		       " not on the stack.\n");
-		return ENOEXEC;
-	}
-
-	if (((char *)aux_vec_end < frame) ||
-		((char *)aux_vec_end > (frame + *frame_size))) {
-		printf("VFS: malformed stack for exec(), last AuxVector is"
-		       " not on the stack.\n");
-		return ENOEXEC;
-	}
 
 	/* Userland provides a fully filled stack frame, with argc, argv, envp
 	 * and then all the argv and envp strings; consistent with ELF ABI,
@@ -559,21 +587,25 @@ static int stack_prepare_elf(struct vfs_exec_info *execi, char *frame, size_t *f
 	AUXINFO(aux_vec, AT_PAGESZ, PAGE_SIZE);
 
 	if(execname_len < PMEF_EXECNAMELEN1) {
-		char *spacestart;
-		vir_bytes userp;
+		char *spacestart = (char *) aux_vec + 2 * sizeof(AuxInfo);
+		char *psp_start = frame + (*frame_size - sizeof(struct ps_strings));
 
-		/* Empty space starts after aux_vec table; we can put the name
-		 * here. */
-		spacestart = (char *) aux_vec + 2 * sizeof(AuxInfo);
-		strlcpy(spacestart, execi->execname, PMEF_EXECNAMELEN1);
-		memset(spacestart + execname_len, '\0',
-			PMEF_EXECNAMELEN1 - execname_len);
+		/* Empty space starts after aux_vec table; put the name here if
+		 * it fits before ps_strings (e.g. after #! insert_arg). */
+		if (spacestart < psp_start &&
+		    (size_t)(psp_start - spacestart) > execname_len) {
+			size_t room = MIN((size_t)PMEF_EXECNAMELEN1,
+			    (size_t)(psp_start - spacestart));
+			vir_bytes userp;
 
-		/* What will the address of the string for the user be */
-		userp = *vsp + (spacestart - frame);
+			strlcpy(spacestart, execi->execname, room);
+			memset(spacestart + execname_len, '\0',
+			    room - execname_len);
+			userp = *vsp + (spacestart - frame);
 
-		/* Move back to where the AT_NULL is */
-		AUXINFO(aux_vec, AT_SUN_EXECNAME, userp);
+			/* Move back to where the AT_NULL is */
+			AUXINFO(aux_vec, AT_SUN_EXECNAME, userp);
+		}
 	}
 
 	/* Always terminate with AT_NULL */

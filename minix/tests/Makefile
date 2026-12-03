@@ -72,6 +72,20 @@ LDADD.test177=	-lpthread
 LDADD.test178=	-lpthread
 LDSTATIC.test178= -static	# static with libpthread: see the test
 LDADD.test180=	-lpthread
+# A static PIE: position-independent code, linked -static -pie with no
+# interpreter, against libc's position-independent archive only (libc.a is
+# not position-independent).  With no loader, undefined weak symbols (in
+# crtbegin) must resolve to 0 at link time, and the program may have no
+# relocations but relative ones (crt0 applies those).
+# Override <bsd.sys.mk>'s -Wl,-z,norelro so test181 carries a PT_GNU_RELRO
+# segment and exercises static-PIE RELRO enforcement.
+COPTS.test181.c+=	-fPIE
+LDSTATIC.test181=	-static
+LDFLAGS.test181=	-nodefaultlibs -Wl,-pie -Wl,--no-dynamic-linker \
+			-Wl,--image-base=0 -Wl,-z,text \
+			-Wl,-z,nodynamic-undefined-weak -Wl,-z,relro
+LDADD.test181=		-lc_pic
+DPADD.test181+=		${LIBC_PIC}
 LDADD.test165=	-lpthread
 LDADD.test169=	-lpthread
 LDSTATIC.test141= -static	# AT_SUN_EXECNAME of a static executable
@@ -137,6 +151,11 @@ MINIX_TESTS= \
 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180
 
 FILES += t84_h_nonexec.sh
+
+.if ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"
+MINIX_TESTS+= \
+181
+.endif # ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"
 
 .if ${MACHINE_ARCH} == "i386"
 MINIX_TESTS+= \

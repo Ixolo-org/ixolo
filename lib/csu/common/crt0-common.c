@@ -144,6 +144,122 @@ _fini(void)
 }
 #endif /* HAVE_INITFINI_ARRAY */
 
+#if defined(__minix) && defined(__x86_64__)
+/*
+ * Static PIE (from NetBSD-current): a program linked with -static -pie has
+ * no ld.elf_so to apply its relocations, so it applies its own, before it
+ * touches anything that needs them: every pointer in its data is a
+ * R_X86_64_RELATIVE relocation against the bias it was loaded at.  The bias
+ * is where VFS put the program headers (AT_PHDR) less their link-time
+ * address (PT_PHDR).  Nothing to do for a program loaded where it was
+ * linked (no PT_DYNAMIC), or for one that ld.elf_so loaded (AT_BASE is
+ * ld.elf_so's base then, and ld.elf_so relocated the program).
+ *
+ * This runs before relocation: it may use only local variables, the stack
+ * and position-independent references, and must not call into libc.
+ */
+#include <sys/exec_elf.h>
+#include <minix/com.h>		/* PMEF_AUXVECTORS */
+
+static void relocate_self(struct ps_strings *) __noinline;
+
+static void
+relocate_self(struct ps_strings *ps_strings)
+{
+	/* VFS puts the aux vector right after the environment's NULL. */
+	const AuxInfo *aux;
+	uintptr_t relocbase = (uintptr_t)~0UL;
+	const Elf_Phdr *phdr = NULL, *ph, *phlimit, *dynphdr = NULL;
+	Elf_Half phnum = (Elf_Half)~0;
+	const Elf_Dyn *dynp;
+	const Elf_Rela *rela = NULL, *relalim;
+	Elf_Addr relasz = 0;
+	Elf_Addr *where;
+	int n = 0;
+
+	/* Prevent GOT loads or TBAA-reordered globals in ___start from moving
+	 * ahead of self-relocation. */
+	__insn_barrier();
+
+	aux = (const AuxInfo *)(ps_strings->ps_envstr +
+	    ps_strings->ps_nenvstr + 1);
+
+	/* At most the entries there is room for. */
+	for (; n < PMEF_AUXVECTORS && aux->a_type != AT_NULL; ++aux, ++n) {
+		switch (aux->a_type) {
+		case AT_BASE:
+			if (aux->a_v)
+				return;
+			break;
+		case AT_PHDR:
+			phdr = (const Elf_Phdr *)aux->a_v;
+			break;
+		case AT_PHNUM:
+			phnum = (Elf_Half)aux->a_v;
+			break;
+		}
+	}
+	if (phdr == NULL || phnum == (Elf_Half)~0)
+		return;
+
+	for (ph = phdr, phlimit = phdr + phnum; ph < phlimit; ++ph) {
+		if (ph->p_type == PT_DYNAMIC)
+			dynphdr = ph;
+		if (ph->p_type == PT_PHDR)
+			relocbase = (uintptr_t)phdr - ph->p_vaddr;
+	}
+	if (dynphdr == NULL || relocbase == (uintptr_t)~0UL)
+		return;
+
+	for (dynp = (const Elf_Dyn *)(relocbase + dynphdr->p_vaddr);
+	    dynp->d_tag != DT_NULL; dynp++) {
+		switch (dynp->d_tag) {
+		case DT_RELA:
+			rela = (const Elf_Rela *)(relocbase +
+			    dynp->d_un.d_ptr);
+			break;
+		case DT_RELASZ:
+			relasz = dynp->d_un.d_val;
+			break;
+		case DT_RELAENT:
+			if (dynp->d_un.d_val != sizeof(Elf_Rela))
+				__builtin_trap();
+			break;
+		case DT_JMPREL:
+		case DT_REL:
+			/*
+			 * PLT or REL relocations do not belong in an x86-64
+			 * static PIE: trap here rather than jumping through an
+			 * unrelocated slot later.
+			 */
+			__builtin_trap();
+		}
+	}
+	if (rela == NULL)
+		return;
+
+	relalim = (const Elf_Rela *)((const uint8_t *)rela + relasz);
+	for (; rela < relalim; ++rela) {
+		where = (Elf_Addr *)(relocbase + rela->r_offset);
+		switch (ELF_R_TYPE(rela->r_info)) {
+		case R_TYPE(NONE):
+			break;
+		case R_TYPE(RELATIVE):		/* B + A */
+			*where = (Elf_Addr)(relocbase + rela->r_addend);
+			break;
+		default:
+			/*
+			 * Anything else needs a symbol: not a static
+			 * PIE.  libc is not usable yet, so stop here.
+			 */
+			__builtin_trap();
+		}
+	}
+
+	__insn_barrier();
+}
+#endif /* __minix && __x86_64__ */
+
 void
 ___start(void (*cleanup)(void),			/* from shared loader */
     const Obj_Entry *obj,			/* from shared loader */
@@ -152,6 +268,9 @@ ___start(void (*cleanup)(void),			/* from shared loader */
 
 	if (ps_strings == NULL)
 		_FATAL("ps_strings missing\n");
+#if defined(__minix) && defined(__x86_64__)
+	relocate_self(ps_strings);
+#endif
 	__ps_strings = ps_strings;
 
 	environ = ps_strings->ps_envstr;
@@ -167,7 +286,11 @@ ___start(void (*cleanup)(void),			/* from shared loader */
 		__progname = empty_string;
 	}
 
-	if (&rtld_DYNAMIC != NULL) {
+	/*
+	 * Started by ld.elf_so.  A static PIE has a _DYNAMIC too, but no
+	 * loader: it gets no Obj_Entry.
+	 */
+	if (&rtld_DYNAMIC != NULL && (obj != NULL || cleanup != NULL)) {
 		if (obj == NULL)
 			_FATAL("NULL Obj_Entry pointer in GOT\n");
 		if (obj->magic != RTLD_MAGIC)

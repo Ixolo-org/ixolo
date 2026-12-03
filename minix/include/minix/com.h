@@ -357,6 +357,9 @@
 /* Constants for exec. FIXME: these do not belong here. */
 #define PMEF_AUXVECTORS	20
 #define PMEF_EXECNAMELEN1 PATH_MAX
+#define PMEF_STACK_MIN_SZ \
+	(sizeof(void *) * 3 + sizeof(AuxInfo) * PMEF_AUXVECTORS + \
+	 PMEF_EXECNAMELEN1 + sizeof(struct ps_strings))
 
 /* Flags for PR_FORK_FLAGS. */
 #define PFF_VMINHIBIT	0x01	/* Don't schedule until release by VM. */

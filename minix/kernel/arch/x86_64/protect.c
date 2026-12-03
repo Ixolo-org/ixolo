@@ -637,18 +637,44 @@ void arch_boot_proc(struct boot_image *ip, struct proc *rp)
             execi.filesize = execi.hdr_len = mod_len;
         }
 
+        {
+            vir_bytes align, pie_base;
+            int pie = elf_is_static_pie(execi.hdr, execi.hdr_len,
+                &align, &pie_base);
+            if (pie < 0)
+                panic("VM malformed static PIE");
+            if (pie > 0)
+                execi.load_offset = ((LIBEXEC_PIE_BASE_LOW +
+                    align - 1) & ~(align - 1)) - pie_base;
+        }
+
         if (libexec_load_elf(&execi) != OK)
             panic("VM loading failed");
 
         sp  = (char *)execi.stack_high;
         sp -= sizeof(struct ps_strings);
         psp = (struct ps_strings *)sp;
-        sp -= (sizeof(void *) + sizeof(void *) + sizeof(int));
+        /* argc, argv[0]=NULL, envp[0]=NULL, and 7 AuxInfo entries; 16B-aligned.
+         * libexec_pg_alloc() already zeroed the stack pages. */
+        sp -= roundup(3 * sizeof(void *) + 7 * sizeof(AuxInfo), 16);
 
-        psp->ps_argvstr  = (char **)(sp + sizeof(int));
+        psp->ps_argvstr  = (char **)(sp + sizeof(void *));
         psp->ps_nargvstr = 0;
-        psp->ps_envstr   = psp->ps_argvstr + sizeof(void *);
+        psp->ps_envstr   = psp->ps_argvstr + 1;
         psp->ps_nenvstr  = 0;
+
+        {
+            const Elf_Ehdr *ehdr = (const Elf_Ehdr *)execi.hdr;
+            AuxInfo *aux = (AuxInfo *)(psp->ps_envstr + 1);
+
+            aux[0].a_type = AT_BASE;   aux[0].a_v = 0;
+            aux[1].a_type = AT_ENTRY;  aux[1].a_v = execi.pc;
+            aux[2].a_type = AT_PHDR;   aux[2].a_v = execi.phdr;
+            aux[3].a_type = AT_PHENT;  aux[3].a_v = ehdr->e_phentsize;
+            aux[4].a_type = AT_PHNUM;  aux[4].a_v = ehdr->e_phnum;
+            aux[5].a_type = AT_PAGESZ; aux[5].a_v = AMD64_PAGE_SIZE;
+            aux[6].a_type = AT_NULL;   aux[6].a_v = 0;
+        }
 
         arch_proc_init(rp, execi.pc, (vir_bytes)sp,
                        execi.stack_high - sizeof(struct ps_strings),
