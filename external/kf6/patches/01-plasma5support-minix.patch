@@ -13,11 +13,11 @@ MINIX (part of the stubbed desktop surface).
  add_subdirectory(plasma5support)
  add_subdirectory(declarativeimports)
 -add_subdirectory(dataengines)
-+# dataengines/ are SHARED MODULE (.so) plasma data-engine plugins a static app
++# Static model only: dataengines/ are SHARED MODULE (.so) plugins a static app
 +# can't dlopen (device notifications, hotplug, powermanagement, ...).  The
 +# Plasma5Support library and QML imports -- what plasma-workspace links -- still
 +# build.
-+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++if (NOT (CMAKE_SYSTEM_NAME STREQUAL "Minix" AND MINIX_DESKTOP_LINK STREQUAL "static"))
 +    add_subdirectory(dataengines)
 +endif()
  

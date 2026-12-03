@@ -64,7 +64,7 @@ KIO 6.10.0 on MINIX: Qt6Test, statvfs f_flag, copy_file_range, plugins, config.
  
 --- a/src/kioworkers/file/ConfigureChecks.cmake	2026-12-02 11:34:48.520326509 +0100
 +++ b/src/kioworkers/file/ConfigureChecks.cmake	2026-12-02 11:34:48.522819609 +0100
-@@ -13,7 +13,15 @@
+@@ -13,7 +13,18 @@
  # On FreeBSD extattr.h doesn't compile without manually including sys/types.h
  check_include_files("sys/types.h;sys/extattr.h" HAVE_SYS_EXTATTR_H)
  
@@ -75,6 +75,9 @@ KIO 6.10.0 on MINIX: Qt6Test, statvfs f_flag, copy_file_range, plugins, config.
 +    # compile fails ("not declared").  Force off; the file worker falls back to
 +    # sendfile/read-write copying.
 +    set(HAVE_COPY_FILE_RANGE FALSE)
++    # <sys/xattr.h> exists but libc implements none of it (getxattr & co. are
++    # undefined at link time), so the worker's xattr copying must stay off.
++    set(HAVE_SYS_XATTR_H FALSE)
 +else()
 +    check_function_exists(copy_file_range HAVE_COPY_FILE_RANGE)
 +endif()
@@ -86,12 +89,12 @@ KIO 6.10.0 on MINIX: Qt6Test, statvfs f_flag, copy_file_range, plugins, config.
 @@ -1,14 +1,27 @@
  add_subdirectory(core)
  
-+# MINIX is static-only (no runtime dlopen): KIO's protocol workers, KDED modules
++# Static model only (MINIX_DESKTOP_LINK): KIO's protocol workers, KDED modules
 +# and URI filters are SHARED MODULE (.so) plugins that a static app cannot load,
 +# and that fail to link against the non-PIC static KF6 libraries.  Skip those
 +# subdirs so the KIO libraries (KIOCore/Gui/Widgets/FileWidgets) that libplasma
 +# links still build; the KIO API is present but its workers/daemons are absent.
-+if (CMAKE_SYSTEM_NAME STREQUAL "Minix")
++if (CMAKE_SYSTEM_NAME STREQUAL "Minix" AND MINIX_DESKTOP_LINK STREQUAL "static")
 +    set(KIO_SKIP_MODULE_PLUGINS TRUE)
 +endif()
 +

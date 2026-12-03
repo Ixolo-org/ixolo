@@ -34,11 +34,11 @@ Plasma/PlasmaQuick libraries and the static QML import modules still build.
 +++ b/src/plasma/CMakeLists.txt	2026-12-02 12:25:52.409162113 +0100
 @@ -1,4 +1,10 @@
 -add_subdirectory(packagestructure)
-+# MINIX (static, no dlopen): packagestructure builds SHARED MODULE (.so) plugins
++# Static model only (MINIX_DESKTOP_LINK): packagestructure builds .so plugins
 +# a static app cannot load and that fail to link against the non-PIC static KF6
 +# libs.  Its only other target (plasma_packagestructure_static) is used nowhere
 +# else, so skip the whole subdir.
-+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++if (NOT (CMAKE_SYSTEM_NAME STREQUAL "Minix" AND MINIX_DESKTOP_LINK STREQUAL "static"))
 +    add_subdirectory(packagestructure)
 +endif()
  
@@ -337,9 +337,9 @@ Plasma/PlasmaQuick libraries and the static QML import modules still build.
  add_subdirectory(core)
  add_subdirectory(plasmaextracomponents)
 -add_subdirectory(kirigamiplasmastyle)
-+# MINIX (static, no dlopen): KirigamiPlasmaStyle is a SHARED MODULE (.so) plugin
++# Static model only (MINIX_DESKTOP_LINK): KirigamiPlasmaStyle is a .so plugin
 +# that cannot be loaded and fails to link against the non-PIC static libs.
-+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++if (NOT (CMAKE_SYSTEM_NAME STREQUAL "Minix" AND MINIX_DESKTOP_LINK STREQUAL "static"))
 +    add_subdirectory(kirigamiplasmastyle)
 +endif()
  

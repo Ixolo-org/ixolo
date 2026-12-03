@@ -13,10 +13,10 @@ CMAKE_SYSTEM_NAME the minix-toolchain sets is "Minix").
      )
  endif()
  
-+# The icon-engine plugin is a dlopen'd SHARED MODULE.  On MINIX everything is
++# Static model only (MINIX_DESKTOP_LINK): the icon-engine plugin is a dlopen'd
 +# linked statically (non-PIC), so the plugin neither links nor could be loaded
 +# by a static app -- skip it.  KDE apps use KIconEngine via the library directly.
-+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++if(NOT (CMAKE_SYSTEM_NAME STREQUAL "Minix" AND MINIX_DESKTOP_LINK STREQUAL "static"))
  add_library(KIconEnginePlugin MODULE kiconengineplugin.cpp)
  
  target_link_libraries(KIconEnginePlugin
