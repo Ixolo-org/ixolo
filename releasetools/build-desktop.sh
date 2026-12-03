@@ -73,6 +73,8 @@ kparts knewstuff
 dbusstubs
 layer-shell-qt
 plasmaworkspace
+plasmadesktop
+boost kactivitymanagerd
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -1243,6 +1245,41 @@ build_plasmaworkspace() {
 	( cd "$WORK/plasmaworkspace-b" && kf6_cmake "$s" \
 		-DWITH_X11=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_plasmadesktop() {
+	# plasma-desktop: the org.kde.plasma.desktop shell package plasmashell loads
+	# (without it: "starting invalid corona"), the desktop/panel containments,
+	# toolboxes, layout templates and core applets.  The MINIX patch builds that
+	# subset; the KCMs (X11/ICU/xkbregistry/libwacom) are left out.  The input
+	# KCM backends are KWin/X11-specific, so their options are off too.
+	local s; s=$(extract plasmadesktop)
+	( cd "$s" && for p in "$EXT/kf6"/patches/*plasmadesktop-minix.patch; do
+		if [ -f "$p" ]; then apply_patch "$p"; fi; done )
+	rm -rf "$WORK/plasmadesktop-b"; mkdir -p "$WORK/plasmadesktop-b"
+	( cd "$WORK/plasmadesktop-b" && kf6_cmake "$s" \
+		-DBUILD_KCM_TABLET=OFF \
+		-DBUILD_KCM_MOUSE_KWIN_WAYLAND=OFF -DBUILD_KCM_MOUSE_X11=OFF \
+		-DBUILD_KCM_TOUCHPAD_KWIN_WAYLAND=OFF -DBUILD_KCM_TOUCHPAD_X11=OFF \
+		-DBUILD_DOC=OFF \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_boost() {
+	# Boost headers only, into the sysroot's include dir: kactivitymanagerd uses
+	# the header-only Boost.Range (adaptors + algorithms) throughout.  Nothing is
+	# compiled and nothing reaches the image (usr/include is not in the install
+	# list).  Copied rather than installed with b2, which would build libraries.
+	local s; s=$(extract boost)
+	rm -rf "$DESTDIR/usr/include/boost"
+	cp -R "$s/boost" "$DESTDIR/usr/include/boost"
+}
+
+build_kactivitymanagerd() {
+	# The activity manager daemon.  plasmashell refuses to load its shell without
+	# it ("Aborting shell load: The activity manager daemon (kactivitymanagerd)
+	# is not running").  D-Bus-activated via org.kde.ActivityManager.service.
+	kf6_component_build kactivitymanagerd
 }
 
 build_dbusstubs() {

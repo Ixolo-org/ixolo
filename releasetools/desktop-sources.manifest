@@ -105,3 +105,6 @@ kparts              6.10.0    https://download.kde.org/stable/frameworks/6.10/kp
 knewstuff           6.10.0    https://download.kde.org/stable/frameworks/6.10/knewstuff-6.10.0.tar.xz                          81cb5ea54fe03d27f80a481dde18a767ca1a95267403bd87483cfdd81981e4e7
 qrencode            4.1.1     https://github.com/fukuchi/libqrencode/archive/refs/tags/v4.1.1.tar.gz                           5385bc1b8c2f20f3b91d258bf8ccc8cf62023935df2d2676b5b67049f31a049c
 plasmaworkspace     6.3.5     https://download.kde.org/stable/plasma/6.3.5/plasma-workspace-6.3.5.tar.xz                       7f508f6ca27d7d615eee27919dd0b0f94d168ba81c3a4d543968046bccb787f2
+plasmadesktop       6.3.5     https://download.kde.org/stable/plasma/6.3.5/plasma-desktop-6.3.5.tar.xz                         047f79e931f2094354b184d4b1fca9154a732c7498bf1871a8010207f8029f9a
+boost               1.86.0    https://archives.boost.io/release/1.86.0/source/boost_1_86_0.tar.bz2                             1bed88e40401b2cb7a1f76d4bab499e352fa4d0c5f31c0dbae64e24d34d7513b
+kactivitymanagerd   6.3.5     https://download.kde.org/stable/plasma/6.3.5/kactivitymanagerd-6.3.5.tar.xz                     154477e756bfedaa94159c886c0d6dd63bc709c1f3bcc8acc4984c88f7c33fd5
