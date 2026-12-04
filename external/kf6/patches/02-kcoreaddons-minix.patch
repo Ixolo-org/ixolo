@@ -14,6 +14,10 @@ MINIX port fixes for KCoreAddons 6.10.0.
    (it has struct statvfs with f_fstypename).  Route MINIX to the statvfs
    branch and take the f_fstypename return like NetBSD.
 
+3. util/kuser_unix.cpp: in a BSD passwd name field, '&' stands for the
+   login name, capitalized, as finger(1) shows it.  MINIX's root is
+   "Charlie &", which Plasma's launcher showed verbatim; expand it.
+
 --- a/src/lib/caching/ksdclock.cpp
 +++ b/src/lib/caching/ksdclock.cpp
 @@ -56,9 +56,15 @@
@@ -62,3 +66,22 @@ MINIX port fixes for KCoreAddons 6.10.0.
      return kde_typeFromName(buf.f_fstypename);
  #else
      return kde_typeFromName(buf.f_basetype);
+--- a/src/lib/util/kuser_unix.cpp
++++ b/src/lib/util/kuser_unix.cpp
+@@ -133,6 +133,16 @@
+             uid = p->pw_uid;
+             gid = p->pw_gid;
+             loginName = QString::fromLocal8Bit(p->pw_name);
++#ifdef __minix
++            // BSD convention, as finger(1) applies it: an '&' in the name
++            // field stands for the login name, capitalized ("Charlie &" for
++            // root is "Charlie Root").
++            if (gecosList[0].contains(QLatin1Char('&')) && !loginName.isEmpty()) {
++                QString capitalized = loginName;
++                capitalized[0] = capitalized[0].toUpper();
++                gecosList[0].replace(QLatin1Char('&'), capitalized);
++            }
++#endif
+             properties[KUser::FullName] = QVariant(gecosList[0]);
+             properties[KUser::RoomNumber] = QVariant(gecosList[1]);
+             properties[KUser::WorkPhone] = QVariant(gecosList[2]);
