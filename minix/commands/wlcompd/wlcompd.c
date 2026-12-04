@@ -142,6 +142,7 @@ struct surface {
 	uint32_t		*pix;
 	pixman_image_t		*img;
 	int			 w, h;
+	int			 opaque;	/* every pixel's alpha is 0xff */
 
 	/* Damage the client named since its last commit, surface-local. */
 	pixman_region32_t	 damage;
@@ -562,7 +563,14 @@ render_surface(struct surface *s)
 		clip_to_damage();
 	}
 
-	pixman_image_composite32(PIXMAN_OP_SRC, s->img, NULL,
+	/*
+	 * A translucent surface -- a floating panel's margins, a popup's
+	 * rounded corners and shadow -- is blended over what is beneath it;
+	 * copied with SRC, its transparent pixels came out black.  An opaque
+	 * one is copied, which is cheaper and gives the same result.
+	 */
+	pixman_image_composite32(s->opaque ? PIXMAN_OP_SRC : PIXMAN_OP_OVER,
+	    s->img, NULL,
 	    fbgui_surface(C.fb), 0, 0, 0, 0, ox, oy, s->w, s->h);
 	clip_off();
 
@@ -807,11 +815,14 @@ surface_take_buffer(struct surface *s, struct wl_resource *buffer)
 	}
 
 	{
-		uint32_t sum = 0;
+		uint32_t sum = 0, alpha = 0xff000000u;
 		int i, n = w * h;
 
-		for (i = 0; i < n; i++)
+		for (i = 0; i < n; i++) {
 			sum = sum * 31u + s->pix[i];
+			alpha &= s->pix[i];
+		}
+		s->opaque = (alpha == 0xff000000u);
 		wlog("commit: %dx%d stride=%d checksum=0x%08x\n", w, h, stride,
 		    sum);
 	}
