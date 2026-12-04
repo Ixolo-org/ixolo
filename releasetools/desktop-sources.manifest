@@ -108,6 +108,7 @@ plasmaworkspace     6.3.5     https://download.kde.org/stable/plasma/6.3.5/plasm
 plasmadesktop       6.3.5     https://download.kde.org/stable/plasma/6.3.5/plasma-desktop-6.3.5.tar.xz                         047f79e931f2094354b184d4b1fca9154a732c7498bf1871a8010207f8029f9a
 boost               1.86.0    https://archives.boost.io/release/1.86.0/source/boost_1_86_0.tar.bz2                             1bed88e40401b2cb7a1f76d4bab499e352fa4d0c5f31c0dbae64e24d34d7513b
 kactivitymanagerd   6.3.5     https://download.kde.org/stable/plasma/6.3.5/kactivitymanagerd-6.3.5.tar.xz                     154477e756bfedaa94159c886c0d6dd63bc709c1f3bcc8acc4984c88f7c33fd5
+hicolor-icon-theme  0.18      https://icon-theme.freedesktop.org/releases/hicolor-icon-theme-0.18.tar.xz                       db0e50a80aa3bf64bb45cbca5cf9f75efd9348cf2ac690b907435238c3cf81d7
 breeze-icons        6.10.0    https://download.kde.org/stable/frameworks/6.10/breeze-icons-6.10.0.tar.xz                        fe458eb957be655ea801d41f1dd3c4cfa829e7ba6040b38d69d09f6b69c31e2a
 breeze              6.3.5     https://download.kde.org/stable/plasma/6.3.5/breeze-6.3.5.tar.xz                                 5803d8e3d4edf7de26e2df21ec28662b611a0bca505c39b991c7763dba6026ab
 kquickcharts        6.10.0    https://download.kde.org/stable/frameworks/6.10/kquickcharts-6.10.0.tar.xz                        a2036f7b1ee7abb9c278c7822fc18723d661d856da9dbf9f006ceebed731598f

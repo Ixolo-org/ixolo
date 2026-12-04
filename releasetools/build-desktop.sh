@@ -74,7 +74,7 @@ dbusstubs
 layer-shell-qt
 plasmaworkspace
 plasmadesktop
-boost kactivitymanagerd breeze-icons breeze kquickcharts kirigami-addons
+boost kactivitymanagerd hicolor-icon-theme breeze-icons breeze kquickcharts kirigami-addons
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -218,6 +218,13 @@ cross_cmake() { # $1=srcdir ; $2..=extra -D flags
 		-DCMAKE_AUTORCC_OPTIONS=--no-zstd \
 		`# ECM install dirs for Qt plugins and QML modules: see kf6_cmake.` \
 		-DKDE_INSTALL_QTPLUGINDIR=plugins -DKDE_INSTALL_QMLDIR=qml \
+		`# Configuration in /etc, where XDG_CONFIG_DIRS (/etc/xdg) looks.` \
+		`# GNUInstallDirs (LXQt) maps prefix /usr to /etc by itself; ECM's` \
+		`# KDEInstallDirs does not, and put plasma-workspace's autostart` \
+		`# entries and plasma-applications.menu under /usr/etc -- so` \
+		`# KService found no menu, the launcher listed no applications and` \
+		`# task bar buttons had no icons.` \
+		-DKDE_INSTALL_SYSCONFDIR=/etc \
 		-DBUILD_SHARED_LIBS=$BSL -DBUILD_TESTING=OFF \
 		"$@"
 }
@@ -1286,6 +1293,19 @@ build_kactivitymanagerd() {
 	# it ("Aborting shell load: The activity manager daemon (kactivitymanagerd)
 	# is not running").  D-Bus-activated via org.kde.ActivityManager.service.
 	kf6_component_build kactivitymanagerd
+}
+
+build_hicolor-icon-theme() {
+	# The freedesktop fallback icon theme: only its index.theme and the empty
+	# size directories.  Every theme falls back to hicolor, and applications
+	# put their own icons there (qterminal's is hicolor/64x64/apps), but an
+	# icon theme without an index.theme is skipped by Qt's lookup -- so
+	# without this, those icons are never found and a task bar button for
+	# the window stays blank.  Data only: a native meson install.
+	local s; s=$(extract hicolor-icon-theme)
+	rm -rf "$WORK/hicolor-icon-theme-b"
+	meson setup "$WORK/hicolor-icon-theme-b" "$s" --prefix=/usr
+	DESTDIR="$DESTDIR" ninja -C "$WORK/hicolor-icon-theme-b" install
 }
 
 build_breeze-icons() {
