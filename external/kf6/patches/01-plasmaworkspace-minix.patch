@@ -19,6 +19,12 @@ The logout path is made to work without KWin and ksmserver:
   * plasma-shutdown, finding no KWin on the bus, skips asking it to close the
     windows, and ends the session by quitting plasmashell -- which is what the
     MINIX session is (startplasma runs it).  wlgreetd or startplasma cleans up.
+  * Restart and Shut Down: with no logind, libkworkspace's session backend
+    is a MINIX one that asks wlgreetd (over /var/run/wlgreetd/control) to
+    restart or power off once the session has ended -- or, for a root session
+    started from a console, runs shutdown(8) itself.  plasma-shutdown sends
+    that request before it quits plasmashell, since ending the session ends
+    plasma-shutdown too.
 
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
@@ -370,6 +376,135 @@ The logout path is made to work without KWin and ksmserver:
  
  WaylandOutputOrderWatcher::WaylandOutputOrderWatcher(QObject *parent)
      : OutputOrderWatcher(parent)
+--- a/libkworkspace/sessionmanagementbackend.cpp
++++ b/libkworkspace/sessionmanagementbackend.cpp
+@@ -19,6 +19,115 @@
+ 
+ #include "login1_manager_interface.h"
+ 
++#ifdef __minix
++#include <QProcess>
++
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++/*
++ * MINIX has no logind.  Restart and power-off go to wlgreetd, the graphical
++ * login, over its control socket; it carries them out once the session has
++ * ended.  A root session started from a console (startplasma) runs
++ * shutdown(8) itself.  Suspend and hibernate are not available.
++ */
++class MinixSessionBackend : public SessionBackend
++{
++public:
++    static bool exists()
++    {
++        return haveControl() || getuid() == 0;
++    }
++
++    SessionManagement::State state() const override
++    {
++        return SessionManagement::State::Ready;
++    }
++    void shutdown() override
++    {
++        request("poweroff");
++    }
++    void reboot() override
++    {
++        request("reboot");
++    }
++    void suspend() override
++    {
++    }
++    void hybridSuspend() override
++    {
++    }
++    void hibernate() override
++    {
++    }
++    void suspendThenHibernate() override
++    {
++    }
++    bool canShutdown() const override
++    {
++        return true;
++    }
++    bool canReboot() const override
++    {
++        return true;
++    }
++    bool canSuspend() const override
++    {
++        return false;
++    }
++    bool canHybridSuspend() const override
++    {
++        return false;
++    }
++    bool canHibernate() const override
++    {
++        return false;
++    }
++    bool canSuspendThenHibernate() const override
++    {
++        return false;
++    }
++
++private:
++    static constexpr const char *s_control = "/var/run/wlgreetd/control";
++
++    /* wlgreetd hands the socket to whoever's session it is. */
++    static bool haveControl()
++    {
++        return access(s_control, R_OK | W_OK) == 0;
++    }
++
++    static void request(const char *what)
++    {
++        if (haveControl()) {
++            const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
++            struct sockaddr_un sun = {};
++            sun.sun_family = AF_UNIX;
++            strlcpy(sun.sun_path, s_control, sizeof(sun.sun_path));
++            if (fd != -1 && ::connect(fd, reinterpret_cast<struct sockaddr *>(&sun), sizeof(sun)) == 0) {
++                char line[16], answer[64] = {};
++                const int len = snprintf(line, sizeof(line), "%s\n", what);
++                if (write(fd, line, len) == len && read(fd, answer, sizeof(answer) - 1) > 0 && strncmp(answer, "ok", 2) == 0) {
++                    close(fd);
++                    return;
++                }
++                qWarning() << "wlgreetd refused" << what << answer;
++            } else {
++                qWarning() << "cannot reach wlgreetd for" << what;
++            }
++            if (fd != -1) {
++                close(fd);
++            }
++        }
++        if (getuid() == 0) {
++            const bool reboot = strcmp(what, "reboot") == 0;
++            QProcess::startDetached(QStringLiteral("/sbin/shutdown"), {reboot ? QStringLiteral("-r") : QStringLiteral("-p"), QStringLiteral("now")});
++        }
++    }
++};
++#endif
++
+ static SessionBackend *s_backend = nullptr;
+ 
+ SessionBackend *SessionBackend::self()
+@@ -34,6 +143,10 @@
+         s_backend = new TestSessionBackend();
+     } else if (LogindSessionBackend::exists()) {
+         s_backend = new LogindSessionBackend();
++#ifdef __minix
++    } else if (MinixSessionBackend::exists()) {
++        s_backend = new MinixSessionBackend();
++#endif
+     } else {
+         s_backend = new DummySessionBackend();
+     }
 --- a/libnotificationmanager/CMakeLists.txt
 +++ b/libnotificationmanager/CMakeLists.txt
 @@ -97,7 +97,7 @@
@@ -663,14 +798,21 @@ The logout path is made to work without KWin and ksmserver:
      OrgKdeKWinSessionInterface kwinInterface(QStringLiteral("org.kde.KWin"), QStringLiteral("/Session"), QDBusConnection::sessionBus());
      kwinInterface.setTimeout(INT32_MAX);
      auto reply = kwinInterface.closeWaylandWindows();
-@@ -167,6 +177,19 @@
+@@ -167,6 +177,28 @@
          reply.waitForFinished();
      }
  
 +#ifdef __minix
-+    // On MINIX the session is plasmashell: startplasma execs it, and the
-+    // session ends when it exits.  (Elsewhere it ends with KWin, just above.)
-+    // Whoever started it -- wlgreetd or startplasma -- then cleans up.
++    // On MINIX the session is plasmashell (startplasma runs it), and the
++    // session ends when it exits; whoever started it -- wlgreetd or
++    // startplasma -- then cleans up, which takes this process with it.  So
++    // ask for the restart or power-off first: wlgreetd carries it out once
++    // the session is over.
++    if (m_shutdownType == KWorkSpace::ShutdownTypeHalt) {
++        SessionBackend::self()->shutdown();
++    } else if (m_shutdownType == KWorkSpace::ShutdownTypeReboot) {
++        SessionBackend::self()->reboot();
++    }
 +    {
 +        auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"),
 +                                                  QStringLiteral("/MainApplication"),
@@ -678,6 +820,8 @@ The logout path is made to work without KWin and ksmserver:
 +                                                  QStringLiteral("quit"));
 +        QDBusConnection::sessionBus().call(msg);
 +    }
++    qApp->quit();
++    return;
 +#endif
 +
      if (m_shutdownType == KWorkSpace::ShutdownTypeHalt) {

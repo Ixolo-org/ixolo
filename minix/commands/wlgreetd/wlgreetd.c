@@ -21,16 +21,25 @@
  *	wlgreetd -> greeter	"ok\n"  or  "error <message>\n"
  *
  * After "ok" the greeter exits.
+ *
+ * During a session, the desktop can ask for the machine to be restarted or
+ * powered off by connecting to RUNDIR/control and writing "reboot\n" or
+ * "poweroff\n" (Plasma's Restart and Shut Down do this).  Like the
+ * compositor's socket, it belongs to the user whose session it is, and the
+ * caller's uid is checked too.  The request is carried out once the session
+ * has ended and been cleaned up, so the user is logged out properly first.
  */
 
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 
 #include <errno.h>
 #include <fcntl.h>
 #include <login_cap.h>
+#include <poll.h>
 #include <pwd.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -44,6 +53,7 @@
 #define RUNDIR		"/var/run/wlgreetd"	/* wlcompd's runtime dir */
 #define SOCKNAME	"wayland-0"
 #define SOCKPATH	RUNDIR "/" SOCKNAME
+#define CTLPATH		RUNDIR "/control"	/* session -> wlgreetd */
 #define USERRUN		"/var/run/user"		/* per-user runtime dirs */
 #define WLCOMPD		"/usr/bin/wlcompd"
 #define WLCOMPD_LOG	"/var/log/wlcompd.log"
@@ -61,6 +71,7 @@ static const struct session {
 #define NSESSIONS	(sizeof(sessions) / sizeof(sessions[0]))
 
 static pid_t wlcompd_pid = -1;
+static int ctl_fd = -1;
 static volatile sig_atomic_t quit;
 static int debug;
 
@@ -77,6 +88,8 @@ msg(int pri, const char *fmt, ...)
 		vsyslog(pri, fmt, ap);
 	va_end(ap);
 }
+
+static void reply(int, const char *);
 
 static void
 on_term(int sig)
@@ -189,7 +202,82 @@ give_screen(uid_t uid, gid_t gid)
 		msg(LOG_ERR, "%s: %s", SOCKPATH, strerror(errno));
 		return -1;
 	}
+	/* The control socket goes with it (see the top of the file). */
+	if (ctl_fd != -1 && chown(CTLPATH, uid, gid) == -1)
+		msg(LOG_ERR, "%s: %s", CTLPATH, strerror(errno));
 	return 0;
+}
+
+/* The control socket the session asks for a restart or power-off on. */
+static void
+open_control(void)
+{
+	struct sockaddr_un sun;
+
+	(void)unlink(CTLPATH);
+	if ((ctl_fd = socket(AF_UNIX, SOCK_STREAM, 0)) == -1)
+		goto fail;
+	memset(&sun, 0, sizeof(sun));
+	sun.sun_family = AF_UNIX;
+	strlcpy(sun.sun_path, CTLPATH, sizeof(sun.sun_path));
+	if (bind(ctl_fd, (struct sockaddr *)&sun, sizeof(sun)) == -1 ||
+	    chmod(CTLPATH, 0600) == -1 || listen(ctl_fd, 4) == -1)
+		goto fail;
+	fcntl(ctl_fd, F_SETFD, FD_CLOEXEC);
+	return;
+fail:
+	msg(LOG_ERR, "%s: %s; restart and power-off from the desktop are off",
+	    CTLPATH, strerror(errno));
+	if (ctl_fd != -1)
+		close(ctl_fd);
+	ctl_fd = -1;
+}
+
+enum action { ACT_NONE, ACT_REBOOT, ACT_POWEROFF };
+
+/*
+ * Serve one connection on the control socket: only `uid` (the session's
+ * owner) or root may ask.  Returns what was asked for.
+ */
+static enum action
+serve_control(uid_t uid)
+{
+	char buf[32];
+	enum action act = ACT_NONE;
+	uid_t peer;
+	gid_t pgid;
+	ssize_t n;
+	int fd;
+
+	if ((fd = accept(ctl_fd, NULL, NULL)) == -1)
+		return ACT_NONE;
+	if (getpeereid(fd, &peer, &pgid) == -1 || (peer != uid && peer != 0)) {
+		reply(fd, "error Not your session\n");
+		close(fd);
+		return ACT_NONE;
+	}
+	n = read(fd, buf, sizeof(buf) - 1);
+	if (n > 0) {
+		buf[n] = '\0';
+		buf[strcspn(buf, "\n")] = '\0';
+		if (strcmp(buf, "reboot") == 0)
+			act = ACT_REBOOT;
+		else if (strcmp(buf, "poweroff") == 0)
+			act = ACT_POWEROFF;
+	}
+	reply(fd, act != ACT_NONE ? "ok\n" : "error Bad request\n");
+	close(fd);
+	return act;
+}
+
+static void
+run_shutdown(enum action act)
+{
+	if (fork() == 0) {
+		execl("/sbin/shutdown", "shutdown",
+		    act == ACT_REBOOT ? "-r" : "-p", "now", (char *)NULL);
+		_exit(127);
+	}
 }
 
 /*
@@ -451,12 +539,7 @@ greet(struct passwd **pwp, const struct session **sessp)
 			    buf);
 			reply(sv[0], "ok\n");
 			out = GREET_SHUTDOWN;
-			if (fork() == 0) {
-				execl("/sbin/shutdown", "shutdown",
-				    buf[0] == 'r' ? "-r" : "-p", "now",
-				    (char *)NULL);
-				_exit(127);
-			}
+			run_shutdown(buf[0] == 'r' ? ACT_REBOOT : ACT_POWEROFF);
 			break;
 		}
 		if (strcmp(buf, "login") != 0 || nf != 4) {
@@ -517,21 +600,27 @@ greet(struct passwd **pwp, const struct session **sessp)
 	return out;
 }
 
-/* Run the user's session and wait for it to end. */
-static void
+/*
+ * Run the user's session and wait for it to end, serving the control socket
+ * meanwhile.  Returns the restart or power-off the session asked for.
+ */
+static enum action
 run_session(struct passwd *pw, const struct session *s)
 {
 	char runtime[64], argv0[64], cmd[256];
 	const char *shell, *base;
-	pid_t pid;
+	enum action act = ACT_NONE, a;
+	struct pollfd pfd;
+	pid_t pid, r;
+	int st;
 
 	if (make_runtime_dir(pw, runtime, sizeof(runtime)) == -1 ||
 	    give_screen(pw->pw_uid, pw->pw_gid) == -1)
-		return;
+		return ACT_NONE;
 	msg(LOG_INFO, "%s session for %s", s->id, pw->pw_name);
 
 	if ((pid = fork()) == -1)
-		return;
+		return ACT_NONE;
 	if (pid == 0) {
 		setsid();
 		/*
@@ -551,7 +640,29 @@ run_session(struct passwd *pw, const struct session *s)
 		execl(shell, argv0, "-c", cmd, (char *)NULL);
 		_exit(127);
 	}
-	wait_for(pid);
+	for (;;) {
+		r = waitpid(-1, &st, WNOHANG);
+		if (r == wlcompd_pid)
+			wlcompd_pid = -1;
+		if (r == pid || quit)
+			break;
+		if (r > 0)
+			continue;
+		if (ctl_fd == -1) {
+			usleep(500000);
+			continue;
+		}
+		pfd.fd = ctl_fd;
+		pfd.events = POLLIN;
+		pfd.revents = 0;
+		if (poll(&pfd, 1, 500) == 1 && (pfd.revents & POLLIN) &&
+		    (a = serve_control(pw->pw_uid)) != ACT_NONE) {
+			act = a;
+			msg(LOG_NOTICE, "%s requested by %s's session",
+			    act == ACT_REBOOT ? "reboot" : "poweroff",
+			    pw->pw_name);
+		}
+	}
 	msg(LOG_INFO, "session for %s ended", pw->pw_name);
 
 	/*
@@ -574,6 +685,7 @@ run_session(struct passwd *pw, const struct session *s)
 			wait_for(pid);
 	} else
 		kill(-pid, SIGTERM);
+	return act;
 }
 
 static void
@@ -596,6 +708,7 @@ main(int argc, char **argv)
 	struct sigaction sa;
 	struct passwd *pw;
 	const struct session *s;
+	enum action act;
 	int ch, failures = 0;
 
 	while ((ch = getopt(argc, argv, "d")) != -1) {
@@ -627,6 +740,7 @@ main(int argc, char **argv)
 		return 1;
 	}
 	chmod(RUNDIR, 0711);
+	open_control();
 
 	while (!quit) {
 		reap();
@@ -638,8 +752,14 @@ main(int argc, char **argv)
 		switch (greet(&pw, &s)) {
 		case GREET_LOGIN:
 			failures = 0;
-			run_session(pw, s);
+			act = run_session(pw, s);
 			free_pw(pw);
+			if (act != ACT_NONE && !quit) {
+				/* Logged out cleanly; now do what was asked. */
+				run_shutdown(act);
+				pause();
+				break;
+			}
 			/* A fresh compositor for the next login. */
 			if (!quit)
 				start_wlcompd();

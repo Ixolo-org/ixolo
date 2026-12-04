@@ -46,6 +46,13 @@ The login screen also offers to restart or power off the machine, which
 .Nm
 does with
 .Xr shutdown 8 .
+A session can ask for the same through
+.Pa /var/run/wlgreetd/control ,
+which, like the compositor's socket, belongs to the user whose session it
+is: KDE Plasma's Restart and Shut Down use it.
+.Nm
+records the request and carries it out once the session has ended and been
+cleaned up.
 .Pp
 .Nm
 is started at boot by
@@ -69,6 +76,13 @@ Log to standard error instead of
 .Bl -tag -width "/var/run/user/<uid>/session.log" -compact
 .It Pa /var/run/wlgreetd/wayland-0
 The compositor's socket.
+.It Pa /var/run/wlgreetd/control
+Where the session asks for a restart or power-off: a line
+.Li reboot
+or
+.Li poweroff ,
+answered with
+.Li ok .
 .It Pa /var/run/user/ Ns Ar uid
 Each user's runtime directory
 .Pq Ev XDG_RUNTIME_DIR ,
