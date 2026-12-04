@@ -2,6 +2,7 @@
 
 LIB=	sa
 LIBISPRIVATE?= yes
+NOPIE=	yes	# standalone library: never a PIE
 
 SA_USE_CREAD?= no		# Read compressed kernels
 SA_INCLUDE_NET?= yes		# Netboot via TFTP, NFS

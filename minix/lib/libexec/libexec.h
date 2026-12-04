@@ -12,7 +12,7 @@ typedef int (*libexec_clearfunc_t)(struct exec_info *execi,
 	vir_bytes vaddr, size_t len);
 
 typedef int (*libexec_allocfunc_t)(struct exec_info *execi,
-	vir_bytes vaddr, size_t len);
+	vir_bytes vaddr, size_t len, int protflags);
 
 typedef int (*libexec_procclearfunc_t)(struct exec_info *execi);
 
@@ -75,9 +75,9 @@ int libexec_copy_memcpy(struct exec_info *execi, off_t offset, vir_bytes vaddr, 
 int libexec_clear_memset(struct exec_info *execi, vir_bytes vaddr, size_t len);
 
 /* Default callbacks. */
-int libexec_alloc_mmap_prealloc_cleared(struct exec_info *execi, vir_bytes vaddr, size_t len);
-int libexec_alloc_mmap_prealloc_junk(struct exec_info *execi, vir_bytes vaddr, size_t len);
-int libexec_alloc_mmap_ondemand(struct exec_info *execi, vir_bytes vaddr, size_t len);
+int libexec_alloc_mmap_prealloc_cleared(struct exec_info *execi, vir_bytes vaddr, size_t len, int protflags);
+int libexec_alloc_mmap_prealloc_junk(struct exec_info *execi, vir_bytes vaddr, size_t len, int protflags);
+int libexec_alloc_mmap_ondemand(struct exec_info *execi, vir_bytes vaddr, size_t len, int protflags);
 int libexec_clearproc_vm_procctl(struct exec_info *execi);
 int libexec_clear_sys_memset(struct exec_info *execi, vir_bytes vaddr, size_t len);
 int libexec_fill_auxv(const struct exec_info *execi, char *frame,

@@ -6,9 +6,6 @@ AFLAGS.bootxx.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
 AFLAGS.label.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
 AFLAGS.pbr.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
 
-PIE_CFLAGS=
-PIE_LDFLAGS=
-PIE_AFLAGS=
 NOMAN=
 PROG?= bootxx_${FS}
 BINDIR= /usr/mdec
@@ -25,6 +22,7 @@ BOOTXX_MAXSIZE?= $$(( ${BOOTXX_SECTORS} * 512 ))
 SRCS= pbr.S label.S bootxx.S boot1.c
 
 .include <bsd.own.mk>
+NOPIE=	yes	# boot code: linked at fixed addresses, never a PIE
 
 STRIPFLAG=	# nothing
 

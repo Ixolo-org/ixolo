@@ -10,15 +10,12 @@ LIBCRTBEGIN=	# nothing
 LIBCRTEND=	# nothing
 LIBC=		# nothing
 
-PIE_CFLAGS=
-PIE_LDFLAGS=
-PIE_AFLAGS=
-
 .if defined(__MINIX)
 USE_BITCODE=no
 .endif # defined(__MINIX)
 
 .include <bsd.own.mk>
+NOPIE=	yes	# boot code: linked at fixed addresses, never a PIE
 
 STRIPFLAG=	# override
 

@@ -87,7 +87,10 @@ NOxxx		If defined, disables a feature.
 		This is to allow Makefiles to disable functionality
 		that they don't support (such as missing man pages).
 		NOxxx variables must be defined before <bsd.own.mk>
-		is included.
+		is included.  NOPIE is also evaluated lazily on MINIX
+		when compiling and linking, so setting it after
+		<bsd.own.mk> (or per-program as NOPIE.<prog>) still
+		disables PIE.
 
 TOOL_xxx	A tool that is provided as part of the USETOOLS
 		framework.  When not using the USETOOLS framework,
@@ -348,7 +351,15 @@ MKPICLIB	If "no", don't build *_pic.a libraries, and build the
 		Default: yes
 
 MKPIE		If "no", create regular executables. Otherwise create
-		PIE (Position Independent Executables).
+		PIE (Position Independent Executables).  On MINIX amd64,
+		builds -static programs as static PIEs (ET_DYN, no
+		interpreter, relocated at startup by crt0 with RELRO
+		and a separate non-executable .rodata segment).
+		Default: yes on amd64, no elsewhere.
+
+MKPIE_SERVICES	If "yes" (and MKPIE != "no"), also build MINIX system
+		services and drivers as static PIEs loaded at the fixed
+		LIBEXEC_PIE_BASE_LOW base.
 		Default: no
 
 MKPIGZGZIP	If "no", only install pigz as pigz, not gzip.
@@ -1482,6 +1493,10 @@ SYMLINKS	See <bsd.links.mk>
 
 MAN		Manual pages (should end in .1 - .9).  If no MAN variable is
 		defined, "MAN=${PROG}.1" is assumed.
+
+NOPIE		If set (and not "no"), disables PIE compilation and
+		static-PIE linking for the Makefile.  NOPIE.<prog>
+		disables static-PIE linking for a single program <prog>.
 
 PAXCTL_FLAGS	If defined, run paxctl(1) on the program binary after link
 		time, with the value of this variable as args to paxctl(1).

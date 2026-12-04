@@ -1,6 +1,7 @@
 # Makefile for kernel
 CONFIG_SMP=	yes
 CONFIG_MAX_CPUS= 32
+NOPIE=		yes	# linked at a fixed address with its own script
 .include <bsd.own.mk>
 
 PROG=		kernel

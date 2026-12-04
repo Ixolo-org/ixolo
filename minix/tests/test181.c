@@ -26,6 +26,8 @@
  *   an R_X86_64_NONE entry still starts and relocates properly;
  * - PT_GNU_RELRO is protected read-only after startup (writing to table[] faults
  *   with SIGSEGV);
+ * - .rodata lives in a separate non-executable segment (calling into .rodata
+ *   faults with SIGSEGV);
  * - malformed static PIEs (non-power-of-two p_align, p_align > 2 MB,
  *   PT_DYNAMIC without PT_PHDR, >1 TB span, >128 TB span, p_filesz > p_memsz,
  *   unmapped PT_PHDR, or high-bit p_offset) are rejected with ENOEXEC.
@@ -59,6 +61,9 @@ static __thread int tls_var = 42;
 static int one(void) { return 1; }
 static int two(void) { return 2; }
 static int (*const table[])(void) = { one, two };
+static const unsigned char rodata_ret[] __attribute__((__aligned__(16))) = {
+	0xc3	/* retq */
+};
 
 __attribute__((constructor)) static void
 construct(void)
@@ -391,7 +396,7 @@ enum bad_pie_kind {
 };
 
 static int
-expect_relro_fault(const char *bin)
+expect_segv(const char *bin, const char *arg)
 {
 	pid_t pid;
 	int status;
@@ -399,7 +404,7 @@ expect_relro_fault(const char *bin)
 	if ((pid = fork()) == -1)
 		return 0;
 	if (pid == 0) {
-		execl(bin, bin, "relro", (char *) NULL);
+		execl(bin, bin, arg, (char *) NULL);
 		_exit(1);
 	}
 	return waitpid(pid, &status, 0) == pid &&
@@ -491,6 +496,12 @@ main(int argc, char **argv)
 		*(volatile uintptr_t *) (uintptr_t) &table[0] = 0;
 		_exit(0);
 	}
+	if (argc == 2 && strcmp(argv[1], "rodata_nx") == 0) {
+		void (*volatile fn)(void) =
+		    (void (*)(void)) (uintptr_t) rodata_ret;
+		fn();
+		_exit(0);
+	}
 
 	/* start() changes directory; exec ourselves by an absolute path. */
 	if (argc > 0 && argv[0] != NULL && argv[0][0] == '/') {
@@ -545,7 +556,7 @@ main(int argc, char **argv)
 	if (!test_bad_pie(path, "./t181_span128tb", BAD_MEMSZ,
 	    (Elf64_Xword) 1 << 47))
 		e(12);
-	if (!expect_relro_fault(path))
+	if (!expect_segv(path, "relro"))
 		e(13);
 	if (!test_bad_pie(path, "./t181_filesz", BAD_FILESZ_GT_MEMSZ, 0))
 		e(14);
@@ -555,6 +566,8 @@ main(int argc, char **argv)
 	if (!test_bad_pie(path, "./t181_off_hi", BAD_OFFSET_HIGHBIT,
 	    (Elf64_Xword) 1 << 63))
 		e(16);
+	if (!expect_segv(path, "rodata_nx"))
+		e(17);
 
 	quit();
 	return 0;
