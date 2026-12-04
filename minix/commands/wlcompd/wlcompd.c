@@ -1115,6 +1115,14 @@ surf_commit(struct wl_client *c, struct wl_resource *r)
 				if (kde_takes_focus(s))
 					keyboard_focus(s);
 			}
+			/*
+			 * A layer surface that wants the keyboard exclusively
+			 * (a login screen) has it from the moment it appears;
+			 * keyboard_focus() then keeps it there.
+			 */
+			if (s->role == ROLE_LAYER && s->lkbd ==
+			    ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE)
+				keyboard_focus(s);
 			dmg_add_surface(s);
 			wlog("%s mapped %dx%d \"%s\" at %d,%d\n",
 			    s->role == ROLE_TOPLEVEL ? "toplevel" :
@@ -4349,12 +4357,48 @@ pointer_focus(struct surface *s)
 	}
 }
 
+/*
+ * The mapped layer surface, on the top or overlay layer, that asked for the
+ * keyboard exclusively -- the topmost one if there are several.  The
+ * protocol says such a surface keeps keyboard focus for as long as it is
+ * mapped on those layers.
+ */
+static struct surface *
+exclusive_layer(void)
+{
+	static const uint32_t layers[] = {
+		ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, ZWLR_LAYER_SHELL_V1_LAYER_TOP
+	};
+	struct surface *s, *found;
+	size_t i;
+
+	for (i = 0; i < sizeof(layers) / sizeof(layers[0]); i++) {
+		found = NULL;
+		wl_list_for_each(s, &C.layers[layers[i]], llink)
+			if (s->mapped && s->resource != NULL && s->lkbd ==
+			    ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE)
+				found = s;	/* later in the list is on top */
+		if (found != NULL)
+			return found;
+	}
+	return NULL;
+}
+
 static void
 keyboard_focus(struct surface *s)
 {
 	struct wl_resource *k;
 	struct wl_array keys;
+	struct surface *ex;
 	uint32_t serial;
+
+	/*
+	 * While a surface holds the keyboard exclusively (a login or lock
+	 * screen), nothing else gets it: clicks, newly mapped windows and
+	 * taskbar activation all land here and are redirected to it.
+	 */
+	if ((ex = exclusive_layer()) != NULL)
+		s = ex;
 
 	if (C.focus == s)
 		return;
