@@ -118,3 +118,10 @@ BINDIR.${_P}-${_N}= ${ASRDIR}
 .endif # ${USE_BITCODE:Uno} == "yes" && ${USE_MAGIC:Uno} == "yes"
 
 .include <bsd.prog.mk>
+
+.if ${MKPIE_SERVICES:Uno} != "no"
+# SEF identity state transfer (sef_cb_init_identity_state_transfer) copies
+# [&_etext .. _brksize) across stateful restarts and self-updates, assuming
+# contiguous writable data after _etext with no read-only RELRO hole.
+STATIC_PIE_LDFLAGS+=	-Wl,-z,norelro -Wl,-z,noseparate-code -Wl,--no-rosegment
+.endif

@@ -15,10 +15,6 @@ SRCS= ${SOURCES}
 SRCS+= vers.c
 .endif
 
-PIE_CFLAGS=
-PIE_AFLAGS=
-PIE_LDFLAGS=
-
 .include <bsd.own.mk>
 NOPIE=	yes	# boot code: linked at fixed addresses, never a PIE
 

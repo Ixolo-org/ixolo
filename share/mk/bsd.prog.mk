@@ -382,10 +382,10 @@ _CCLINKFLAGS=
 PROG=		${PROG_CXX}
 _CCLINK=	${CXX} ${_CCLINKFLAGS}
 
-.if defined(__MINIX)
+.if defined(__MINIX) && ${MKPIC} != "no"
 # BJG - stack unwinding (for C++ exceptions) doesn't work on static executables when built with llvm.
 LDSTATIC=	-dynamic
-.endif # defined(__MINIX)
+.endif # defined(__MINIX) && ${MKPIC} != "no"
 .endif
 
 .if defined(RUMPPRG)
@@ -495,6 +495,9 @@ _CCLINK.CXXDEFAULT= ${CXX} ${_CCLINKFLAGS}
 .for _P in ${PROGS_CXX}
 SRCS.${_P}?=	${_P}.cc
 _CCLINK.${_P}=	${CXX} ${_CCLINKFLAGS}
+.if defined(__MINIX) && ${MKPIC} != "no"
+LDSTATIC.${_P}?=	-dynamic
+.endif
 .endfor
 
 # Language-independent definitions.
@@ -527,12 +530,21 @@ PAXCTL_FLAGS.${_P}?= ${PAXCTL_FLAGS}
 
 _DPADD.${_P}=		${DPADD}    ${DPADD.${_P}}
 _LDADD.${_P}=		${LDADD}    ${LDADD.${_P}}
-_LDFLAGS.${_P}=		${LDFLAGS}  ${LDFLAGS.${_P}}
-_LDSTATIC.${_P}=	${LDSTATIC} ${LDSTATIC.${_P}}
-# A program linked -static (the last LDSTATIC word wins) is a static PIE.
-.if ${MKPIE:Uno} != "no" && "${_LDSTATIC.${_P}:[-1]}" == "-static"
-_LDFLAGS.${_P}+=	${_STATIC_PIE_LDFLAGS}
+_LDFLAGS.${_P}=		${LDFLAGS}
+.if defined(__MINIX)
+# Per-program LDSTATIC.${_P} overrides directory LDSTATIC when defined.
+# Strip the MINIX "-dynamic" sentinel: clang's ELF driver ignores it alone,
+# rejects it with -static under --combine, and never lets "-static -dynamic"
+# cancel -static.
+_LDSTATIC_RAW.${_P}=	${LDSTATIC.${_P}:D${LDSTATIC.${_P}}:U${LDSTATIC}}
+_LDSTATIC.${_P}=	${_LDSTATIC_RAW.${_P}:N-dynamic}
+.if ${MKPIE:Uno} != "no" && !empty(_LDSTATIC.${_P}:M-static)
+_LDFLAGS.${_P}+=	${"${NOPIE.${_P}:Uno}" == "no":?${_STATIC_PIE_LDFLAGS}:}
 .endif
+.else
+_LDSTATIC.${_P}=	${LDSTATIC} ${LDSTATIC.${_P}}
+.endif
+_LDFLAGS.${_P}+=	${LDFLAGS.${_P}}
 
 ##### Build and install rules
 .if !empty(_APPEND_SRCS:M[Yy][Ee][Ss])

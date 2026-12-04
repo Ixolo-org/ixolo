@@ -322,18 +322,20 @@ LDFLAGS+=	-Wl,-z,noexecstack
 #
 LDFLAGS+=	-fuse-ld=lld
 
-# No RELRO.
+# No RELRO (default).
 #
 # lld turns RELRO on by default and splits the data segment in two to do it, so
 # a boot module comes out with three PT_LOAD segments where GNU ld gave two.
 # The kernel loads the boot modules itself, with a loader that expects the
 # classic text+data pair, and an lld-linked module made it jump through a
 # garbage pointer -- a nested pagefault at rip 0x1, before the first server ever
-# ran.  MINIX does not enforce RELRO anyway (nothing re-protects the segment
-# after relocation), so there is nothing to lose by turning it off.
+# ran.  Keep -z norelro as the default for fixed-position executables, shared
+# objects and system services; userland static PIEs override this via
+# STATIC_PIE_LDFLAGS (-Wl,-z,relro), and libc enforces PT_GNU_RELRO read-only
+# via mprotect(2) in __libc_static_tls_setup().
 LDFLAGS+=	-Wl,-z,norelro
 
-# Nor a separate read-only segment.
+# Nor a separate read-only segment (default).
 #
 # lld also gives read-only data a PT_LOAD of its own, which is the other half of
 # the same problem: it is a third segment the boot-module loader does not expect.
@@ -342,7 +344,9 @@ LDFLAGS+=	-Wl,-z,norelro
 # separate behaviours in lld, and dropping only the first still leaves a bare R
 # segment.  --no-rosegment is lld-only (GNU ld rejects it), which is fine now
 # that lld is the linker, but it does mean the tree can no longer be linked with
-# GNU ld without removing this line.
+# GNU ld without removing this line.  Userland static PIEs override this via
+# STATIC_PIE_LDFLAGS (-Wl,-z,separate-code -Wl,--rosegment) so .rodata is
+# mapped read-only and non-executable (NX).
 LDFLAGS+=	-Wl,-z,noseparate-code -Wl,--no-rosegment
 
 # Link executables where GNU ld put them.
@@ -361,20 +365,24 @@ LDFLAGS+=	-Wl,--image-base=0x400000
 # R_X86_64_RELATIVE relocations itself, so it may have no other kind:
 # -z text refuses text relocations, and -z nodynamic-undefined-weak resolves
 # undefined weak symbols to 0 instead of leaving dynamic relocations for
-# them.  Library objects are compiled the same way, so static archives can
-# be linked into it.  bsd.prog.mk adds the link flags only to programs
-# linked -static; NOPIE opts a directory out (services, drivers, the
-# kernel, ld.elf_so, boot code).
+# them.  -z relro, -z separate-code and --rosegment override the boot-module
+# defaults above so PT_GNU_RELRO and non-executable .rodata are enforced.
+# Library objects are compiled the same way, so static archives can be linked
+# into it.  bsd.prog.mk adds the link flags only to programs linked -static;
+# NOPIE (or NOPIE.<prog>) opts a directory (or program) out (services,
+# drivers, the kernel, ld.elf_so, boot code).
 STATIC_PIE_CFLAGS?=	-fPIE
 STATIC_PIE_AFLAGS?=	-fPIE
 STATIC_PIE_LDFLAGS?=	-Wl,-pie -Wl,--no-dynamic-linker -Wl,-z,text \
-			-Wl,-z,nodynamic-undefined-weak
+			-Wl,-z,nodynamic-undefined-weak -Wl,-z,relro \
+			-Wl,-z,separate-code -Wl,--rosegment
 # Expanded when used, not when bsd.prog.mk or bsd.lib.mk is included, so a
 # NOPIE set anywhere in a Makefile (or in a Makefile.inc it includes later,
-# as the i386 boot code does) still takes effect.
-_STATIC_PIE_CFLAGS=	${NOPIE:D:U${STATIC_PIE_CFLAGS}}
-_STATIC_PIE_AFLAGS=	${NOPIE:D:U${STATIC_PIE_AFLAGS}}
-_STATIC_PIE_LDFLAGS=	${NOPIE:D:U${STATIC_PIE_LDFLAGS}}
+# as the i386 boot code does) still takes effect.  Supports both NetBSD's
+# empty "NOPIE=" idiom and boolean "NOPIE=yes" / "NOPIE=no".
+_STATIC_PIE_CFLAGS=	${"${NOPIE:Uno}" == "no":?${STATIC_PIE_CFLAGS}:}
+_STATIC_PIE_AFLAGS=	${"${NOPIE:Uno}" == "no":?${STATIC_PIE_AFLAGS}:}
+_STATIC_PIE_LDFLAGS=	${"${NOPIE:Uno}" == "no":?${STATIC_PIE_LDFLAGS}:}
 
 .if !defined(LDSTATIC) || ${LDSTATIC} != "-static"
 # Position Independent Executable flags

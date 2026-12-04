@@ -10,10 +10,6 @@ LIBCRTBEGIN=	# nothing
 LIBCRTEND=	# nothing
 LIBC=		# nothing
 
-PIE_CFLAGS=
-PIE_LDFLAGS=
-PIE_AFLAGS=
-
 .if defined(__MINIX)
 USE_BITCODE=no
 .endif # defined(__MINIX)
