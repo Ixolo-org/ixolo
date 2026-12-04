@@ -14,9 +14,18 @@ It creates the runtime directory, starts a D-Bus session bus and the
 compositor if they are not already running, sets the environment Plasma
 expects, and runs
 .Nm plasmashell .
-It returns when
+.Pp
+The session ends when
 .Nm plasmashell
-exits; the compositor keeps running.
+exits, which is what choosing Log Out in Plasma does.
+.Nm
+then stops the D-Bus daemon and the compositor if it started them, which
+closes any windows still open, and returns.
+Under
+.Xr wlgreetd 8
+the compositor belongs to
+.Nm wlgreetd
+and is left running.
 .Pp
 A UEFI boot is needed, so that the framebuffer driver provides
 .Pa /dev/fb0 .
@@ -45,4 +54,5 @@ started it.
 .El
 .Sh SEE ALSO
 .Xr startlxqt 1 ,
-.Xr wlcompd 8
+.Xr wlcompd 8 ,
+.Xr wlgreetd 8

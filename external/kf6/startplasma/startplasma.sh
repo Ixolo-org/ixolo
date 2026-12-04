@@ -13,8 +13,9 @@
 # the compositor and window manager, so everything between the login and
 # plasmashell happens here instead.
 #
-# Like startlxqt, it returns when the session ends; wlcompd keeps running and
-# the next startplasma or startlxqt reuses it.
+# It returns when the session ends (Log Out in Plasma quits plasmashell),
+# after stopping the D-Bus daemon and the compositor if it started them.
+# Under wlgreetd(8) the compositor belongs to wlgreetd and is left alone.
 
 # A private, 0700 runtime dir: the D-Bus and Wayland sockets live here.  D-Bus
 # refuses a directory others can write, so /tmp itself will not do, and there is
@@ -62,10 +63,13 @@ export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 # The session bus.  Started after the environment above is final, because the
 # services it activates on demand (kactivitymanagerd, kded6, ...) inherit the
 # bus daemon's environment, not ours.
+bus_pid=
+wl_pid=
 if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
 	if [ ! -S "$XDG_RUNTIME_DIR/bus" ]; then
-		dbus-daemon --session --address="unix:path=$XDG_RUNTIME_DIR/bus" \
-		    --fork || echo "startplasma: could not start dbus-daemon" >&2
+		bus_pid=$(dbus-daemon --session --fork --print-pid \
+		    --address="unix:path=$XDG_RUNTIME_DIR/bus") ||
+		    echo "startplasma: could not start dbus-daemon" >&2
 	fi
 	export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 fi
@@ -76,6 +80,7 @@ if [ -z "$WAYLAND_DISPLAY" ]; then
 	if [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
 		minix-service up /service/fb -dev /dev/fb0 >/dev/null 2>&1
 		wlcompd >"$XDG_RUNTIME_DIR/wlcompd.log" 2>&1 &
+		wl_pid=$!
 		i=0
 		while [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && [ "$i" -lt 30 ]; do
 			sleep 1
@@ -92,4 +97,17 @@ fi
 # The console and wlcompd share /dev/fb0, so anything printed here would land
 # on top of the desktop.  Log instead.
 cd "$HOME" 2>/dev/null
-exec plasmashell >"$XDG_RUNTIME_DIR/plasmashell.log" 2>&1
+plasmashell >"$XDG_RUNTIME_DIR/plasmashell.log" 2>&1
+status=$?
+
+# The session is over.  Stopping the compositor disconnects every window left
+# open, and Qt programs exit when that happens; services the bus started on
+# demand (kded6, kactivitymanagerd) are Wayland clients too.  Then the bus.
+if [ -n "$wl_pid" ]; then
+	kill "$wl_pid" 2>/dev/null
+fi
+if [ -n "$bus_pid" ]; then
+	kill "$bus_pid" 2>/dev/null
+	rm -f "$XDG_RUNTIME_DIR/bus"
+fi
+exit $status

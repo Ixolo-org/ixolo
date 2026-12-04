@@ -13,6 +13,162 @@ Two applets are adapted rather than skipped:
     apart from urlgrabber's WM_CLASS avoid-list, which needs netwm.h and
     KWindowInfo; without them no window is avoided, as on Wayland upstream.
 
+The logout path is made to work without KWin and ksmserver:
+  * logout-greeter (the Log Out / Restart / Shut Down confirmation) is built;
+    on Wayland it is a layer-shell overlay, and its X11 code is under HAVE_X11.
+  * plasma-shutdown, finding no KWin on the bus, skips asking it to close the
+    windows, and ends the session by quitting plasmashell -- which is what the
+    MINIX session is (startplasma runs it).  wlgreetd or startplasma cleans up.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -58,7 +58,7 @@
+ find_package(KF6 ${KF6_MIN_VERSION} REQUIRED COMPONENTS
+                     Archive Auth CoreAddons Crash DBusAddons Declarative GlobalAccel GuiAddons
+                     I18n IconThemes ItemModels KCMUtils KDED KIO NewStuff Notifications
+-                    NotifyConfig Package Parts Prison Runner StatusNotifierItem Svg TextEditor
++                    NotifyConfig Package Parts Prison Runner StatusNotifierItem Svg
+                     TextWidgets UnitConversion Wallet
+                     OPTIONAL_COMPONENTS DocTools)
+ find_package(Plasma5Support ${PROJECT_DEP_VERSION} REQUIRED)
+@@ -112,7 +112,7 @@
+                        PURPOSE "Needed for the File Search runner."
+                       )
+ 
+-pkg_check_modules(QALCULATE libqalculate>2.0 REQUIRED IMPORTED_TARGET)
++pkg_check_modules(QALCULATE libqalculate>2.0 IMPORTED_TARGET)
+ pkg_check_modules(DBus dbus-1 REQUIRED IMPORTED_TARGET)
+ 
+ find_package(KWinDBusInterface CONFIG REQUIRED)
+@@ -134,7 +134,7 @@
+ find_package(Canberra)
+ set_package_properties(Canberra PROPERTIES
+     PURPOSE "Needed to preview notification sounds"
+-    TYPE REQUIRED)
++    TYPE OPTIONAL)
+ 
+ find_package(Breeze ${PROJECT_DEP_VERSION} CONFIG)
+ set_package_properties(Breeze PROPERTIES
+@@ -168,6 +168,23 @@
+     set(WITH_X11 1)
+ endif()
+ 
++# MINIX: empty stand-in targets for the X11/XCB/ICU/Canberra/KSysGuard-sensor
++# libraries absent here, so subdirs that list them in target_link_libraries
++# (behind HAVE_X11/HAVE_ICU/HAVE_CANBERRA guards, or in features we later skip)
++# still configure.  They link nothing; unguarded users are skipped/guarded.
++foreach(_minix_stub
++    X11::X11 X11::Xext X11::Xcursor X11::Xfixes X11::Xtst X11::Xrender X11::Xft
++    X11::Xau X11::ICE X11::SM X11::Xi
++    XCB::XCB XCB::XFIXES XCB::DAMAGE XCB::COMPOSITE XCB::RANDR XCB::SHM XCB::UTIL
++    XCB::IMAGE XCB::AUX XCB::CURSOR XCB::KEYSYMS XCB::ICCCM XCB::EWMH
++    ICU::i18n ICU::uc ICU::data
++    Canberra::Canberra
++    KSysGuard::Sensors KSysGuard::SensorFaces KSysGuard::SystemStats)
++    if(NOT TARGET ${_minix_stub})
++        add_library(${_minix_stub} INTERFACE IMPORTED)
++    endif()
++endforeach()
++
+ if(WITH_X11)
+     find_package(X11)
+     set_package_properties(X11 PROPERTIES DESCRIPTION "X11 libraries"
+@@ -228,10 +245,10 @@
+     set(HAVE_APPSTREAMQT true)
+ endif()
+ 
+-find_package(UDev REQUIRED)
++find_package(UDev)
+ set_package_properties(UDev PROPERTIES
+     PURPOSE "Allows to play notification sounds when (un)plugging devices"
+-    TYPE REQUIRED
++    TYPE OPTIONAL
+ )
+ 
+ # Region & Language KCM
+@@ -327,7 +344,7 @@
+ find_package(ICU COMPONENTS i18n uc)
+ set_package_properties(ICU
+         PROPERTIES DESCRIPTION "Unicode and Globalization support for software applications"
+-        TYPE REQUIRED
++        TYPE OPTIONAL
+         PURPOSE "Better application groups in Kicker, timezone support"
+         )
+ if(ICU_FOUND)
+@@ -399,7 +416,10 @@
+ endif()
+ add_subdirectory(libkworkspace)
+ add_subdirectory(libdbusmenuqt)
+-add_subdirectory(appmenu)
++# appmenu: X11 global-menu exporter (xcb) -- skip on MINIX
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(appmenu)
++endif()
+ add_subdirectory(oom-notifier)
+ 
+ add_subdirectory(libtaskmanager)
+@@ -411,9 +431,17 @@
+ add_subdirectory(plasma-windowed)
+ add_subdirectory(shell)
+ add_subdirectory(freespacenotifier)
++# klipper (the clipboard applet's backend): its X11 code is behind HAVE_X11,
++# apart from urlgrabber.cpp's window-class check, guarded on MINIX below.
+ add_subdirectory(klipper)
+ add_subdirectory(krunner)
+-add_subdirectory(ksmserver)
++# ksmserver: X11/ICE (XSMP) session manager -- skip on MINIX (session mgmt is
++# a roadmap stub).  plasmashell runs standalone for first boot.
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(ksmserver)
++endif()
++# logout-greeter: the "Log out / Restart / Shut down" confirmation, built --
++# on Wayland it is a layer-shell overlay, and its X11 code is under HAVE_X11.
+ add_subdirectory(logout-greeter)
+ add_subdirectory(ksplash)
+ add_subdirectory(statusnotifierwatcher)
+@@ -437,7 +465,9 @@
+ add_subdirectory(phonon)
+ add_subdirectory(donationmessage)
+ 
+-add_subdirectory(interactiveconsole)
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(interactiveconsole)
++endif()
+ 
+ # This ensures pressing the eject button on a CD drive ejects the disc
+ # It listens to the Solid::OpticalDrive::ejectPressed signal that is only
+@@ -446,11 +476,17 @@
+ add_subdirectory(solidautoeject)
+ endif()
+ 
+-ecm_optional_add_subdirectory(xembed-sni-proxy)
++if (HAVE_X11)
++    ecm_optional_add_subdirectory(xembed-sni-proxy)
++endif()
+ 
+-ecm_optional_add_subdirectory(gmenu-dbusmenu-proxy)
++if (HAVE_X11)
++    ecm_optional_add_subdirectory(gmenu-dbusmenu-proxy)
++endif()
+ 
+-add_subdirectory(soliduiserver)
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(soliduiserver)
++endif()
+ 
+ if(KF6Holidays_FOUND)
+     add_subdirectory(plasmacalendarintegration)
+@@ -458,7 +494,9 @@
+ 
+ add_subdirectory(appiumtests)
+ 
+-add_subdirectory(devicenotifications)
++if (UDev_FOUND)
++    add_subdirectory(devicenotifications)
++endif()
+ 
+ ki18n_install(po)
+ 
 --- a/applets/CMakeLists.txt
 +++ b/applets/CMakeLists.txt
 @@ -6,9 +6,14 @@
@@ -102,157 +258,6 @@ Two applets are adapted rather than skipped:
 +#endif
      bool m_isInitialized;
  };
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -58,7 +58,7 @@
- find_package(KF6 ${KF6_MIN_VERSION} REQUIRED COMPONENTS
-                     Archive Auth CoreAddons Crash DBusAddons Declarative GlobalAccel GuiAddons
-                     I18n IconThemes ItemModels KCMUtils KDED KIO NewStuff Notifications
--                    NotifyConfig Package Parts Prison Runner StatusNotifierItem Svg TextEditor
-+                    NotifyConfig Package Parts Prison Runner StatusNotifierItem Svg
-                     TextWidgets UnitConversion Wallet
-                     OPTIONAL_COMPONENTS DocTools)
- find_package(Plasma5Support ${PROJECT_DEP_VERSION} REQUIRED)
-@@ -112,7 +112,7 @@
-                        PURPOSE "Needed for the File Search runner."
-                       )
- 
--pkg_check_modules(QALCULATE libqalculate>2.0 REQUIRED IMPORTED_TARGET)
-+pkg_check_modules(QALCULATE libqalculate>2.0 IMPORTED_TARGET)
- pkg_check_modules(DBus dbus-1 REQUIRED IMPORTED_TARGET)
- 
- find_package(KWinDBusInterface CONFIG REQUIRED)
-@@ -134,7 +134,7 @@
- find_package(Canberra)
- set_package_properties(Canberra PROPERTIES
-     PURPOSE "Needed to preview notification sounds"
--    TYPE REQUIRED)
-+    TYPE OPTIONAL)
- 
- find_package(Breeze ${PROJECT_DEP_VERSION} CONFIG)
- set_package_properties(Breeze PROPERTIES
-@@ -168,6 +168,23 @@
-     set(WITH_X11 1)
- endif()
- 
-+# MINIX: empty stand-in targets for the X11/XCB/ICU/Canberra/KSysGuard-sensor
-+# libraries absent here, so subdirs that list them in target_link_libraries
-+# (behind HAVE_X11/HAVE_ICU/HAVE_CANBERRA guards, or in features we later skip)
-+# still configure.  They link nothing; unguarded users are skipped/guarded.
-+foreach(_minix_stub
-+    X11::X11 X11::Xext X11::Xcursor X11::Xfixes X11::Xtst X11::Xrender X11::Xft
-+    X11::Xau X11::ICE X11::SM X11::Xi
-+    XCB::XCB XCB::XFIXES XCB::DAMAGE XCB::COMPOSITE XCB::RANDR XCB::SHM XCB::UTIL
-+    XCB::IMAGE XCB::AUX XCB::CURSOR XCB::KEYSYMS XCB::ICCCM XCB::EWMH
-+    ICU::i18n ICU::uc ICU::data
-+    Canberra::Canberra
-+    KSysGuard::Sensors KSysGuard::SensorFaces KSysGuard::SystemStats)
-+    if(NOT TARGET ${_minix_stub})
-+        add_library(${_minix_stub} INTERFACE IMPORTED)
-+    endif()
-+endforeach()
-+
- if(WITH_X11)
-     find_package(X11)
-     set_package_properties(X11 PROPERTIES DESCRIPTION "X11 libraries"
-@@ -228,10 +245,10 @@
-     set(HAVE_APPSTREAMQT true)
- endif()
- 
--find_package(UDev REQUIRED)
-+find_package(UDev)
- set_package_properties(UDev PROPERTIES
-     PURPOSE "Allows to play notification sounds when (un)plugging devices"
--    TYPE REQUIRED
-+    TYPE OPTIONAL
- )
- 
- # Region & Language KCM
-@@ -327,7 +344,7 @@
- find_package(ICU COMPONENTS i18n uc)
- set_package_properties(ICU
-         PROPERTIES DESCRIPTION "Unicode and Globalization support for software applications"
--        TYPE REQUIRED
-+        TYPE OPTIONAL
-         PURPOSE "Better application groups in Kicker, timezone support"
-         )
- if(ICU_FOUND)
-@@ -399,7 +416,10 @@
- endif()
- add_subdirectory(libkworkspace)
- add_subdirectory(libdbusmenuqt)
--add_subdirectory(appmenu)
-+# appmenu: X11 global-menu exporter (xcb) -- skip on MINIX
-+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
-+    add_subdirectory(appmenu)
-+endif()
- add_subdirectory(oom-notifier)
- 
- add_subdirectory(libtaskmanager)
-@@ -411,10 +431,18 @@
- add_subdirectory(plasma-windowed)
- add_subdirectory(shell)
- add_subdirectory(freespacenotifier)
-+# klipper (the clipboard applet's backend): its X11 code is behind HAVE_X11,
-+# apart from urlgrabber.cpp's window-class check, guarded on MINIX below.
- add_subdirectory(klipper)
- add_subdirectory(krunner)
--add_subdirectory(ksmserver)
--add_subdirectory(logout-greeter)
-+# ksmserver: X11/ICE (XSMP) session manager -- skip on MINIX (session mgmt is
-+# a roadmap stub).  plasmashell runs standalone for first boot.
-+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
-+    add_subdirectory(ksmserver)
-+endif()
-+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
-+    add_subdirectory(logout-greeter)
-+endif()
- add_subdirectory(ksplash)
- add_subdirectory(statusnotifierwatcher)
- add_subdirectory(startkde)
-@@ -437,7 +465,9 @@
- add_subdirectory(phonon)
- add_subdirectory(donationmessage)
- 
--add_subdirectory(interactiveconsole)
-+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
-+    add_subdirectory(interactiveconsole)
-+endif()
- 
- # This ensures pressing the eject button on a CD drive ejects the disc
- # It listens to the Solid::OpticalDrive::ejectPressed signal that is only
-@@ -446,11 +476,17 @@
- add_subdirectory(solidautoeject)
- endif()
- 
--ecm_optional_add_subdirectory(xembed-sni-proxy)
-+if (HAVE_X11)
-+    ecm_optional_add_subdirectory(xembed-sni-proxy)
-+endif()
- 
--ecm_optional_add_subdirectory(gmenu-dbusmenu-proxy)
-+if (HAVE_X11)
-+    ecm_optional_add_subdirectory(gmenu-dbusmenu-proxy)
-+endif()
- 
--add_subdirectory(soliduiserver)
-+if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
-+    add_subdirectory(soliduiserver)
-+endif()
- 
- if(KF6Holidays_FOUND)
-     add_subdirectory(plasmacalendarintegration)
-@@ -458,7 +494,9 @@
- 
- add_subdirectory(appiumtests)
- 
--add_subdirectory(devicenotifications)
-+if (UDev_FOUND)
-+    add_subdirectory(devicenotifications)
-+endif()
- 
- ki18n_install(po)
- 
 --- a/kcms/icons/iconsmodel.cpp
 +++ b/kcms/icons/iconsmodel.cpp
 @@ -16,6 +16,7 @@
@@ -432,6 +437,72 @@ Two applets are adapted rather than skipped:
  
  namespace TaskManager
  {
+--- a/logout-greeter/shutdowndlg.cpp
++++ b/logout-greeter/shutdowndlg.cpp
+@@ -20,7 +20,10 @@
+ #include <QQuickView>
+ #include <QTimer>
+ #include <limits>
++#include "config-X11.h"
++#if HAVE_X11
+ #include <private/qtx11extras_p.h>
++#endif
+ 
+ #ifdef PACKAGEKIT_OFFLINE_UPDATES
+ #include <PackageKit/Daemon>
+@@ -31,15 +34,21 @@
+ #include <KUser>
+ #include <KWindowEffects>
+ #include <KWindowSystem>
++#if HAVE_X11
+ #include <KX11Extras>
++#endif
+ #include <LayerShellQt/Window>
+ 
+ #include <cstdio>
++#if HAVE_X11
+ #include <netwm.h>
++#endif
+ 
++#if HAVE_X11
+ #include <X11/Xatom.h>
+ #include <X11/Xutil.h>
+ #include <fixx11h.h>
++#endif
+ 
+ #include <debug.h>
+ 
+@@ -90,6 +99,7 @@
+ 
+     // Qt doesn't set this on unmanaged windows
+     // FIXME: or does it?
++#if HAVE_X11
+     if (KWindowSystem::isPlatformX11()) {
+         constexpr auto role = std::string_view("logoutdialog");
+         constexpr std::size_t roleLength = role.length();
+@@ -109,6 +119,7 @@
+         XSetClassHint(QX11Info::display(), winId(), &classHint);
+         KX11Extras::setState(winId(), NET::SkipTaskbar | NET::SkipPager | NET::SkipSwitcher);
+     }
++#endif
+ 
+     // QQuickView *windowContainer = QQuickView::createWindowContainer(m_view, this);
+     // windowContainer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+@@ -244,12 +255,14 @@
+ {
+     QuickViewSharedEngine::resizeEvent(e);
+ 
++#if HAVE_X11
+     if (KX11Extras::compositingActive()) {
+         // TODO: reenable window mask when we are without composite?
+         //        clearMask();
+     } else {
+         //        setMask(m_view->mask());
+     }
++#endif
+ }
+ 
+ void KSMShutdownDlg::slotLogout()
 --- a/lookandfeel/CMakeLists.txt
 +++ b/lookandfeel/CMakeLists.txt
 @@ -20,7 +20,7 @@
@@ -573,3 +644,42 @@ Two applets are adapted rather than skipped:
  install(TARGETS startplasma-wayland ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
  install(PROGRAMS plasma-sourceenv.sh DESTINATION ${KDE_INSTALL_LIBEXECDIR})
  install(PROGRAMS plasma-dbus-run-session-if-needed DESTINATION ${KDE_INSTALL_LIBEXECDIR})
+--- a/startkde/plasma-shutdown/shutdown.cpp
++++ b/startkde/plasma-shutdown/shutdown.cpp
+@@ -92,6 +92,16 @@
+         }
+     }
+ 
++#ifdef __minix
++    // No KWin on MINIX: wlcompd is the compositor, and there is nobody to ask
++    // to close the windows.  Carry on; ending the session (below) takes them
++    // with it.
++    if (!QDBusConnection::sessionBus().interface()->isServiceRegistered(QStringLiteral("org.kde.KWin"))) {
++        logoutComplete();
++        return;
++    }
++#endif
++
+     OrgKdeKWinSessionInterface kwinInterface(QStringLiteral("org.kde.KWin"), QStringLiteral("/Session"), QDBusConnection::sessionBus());
+     kwinInterface.setTimeout(INT32_MAX);
+     auto reply = kwinInterface.closeWaylandWindows();
+@@ -167,6 +177,19 @@
+         reply.waitForFinished();
+     }
+ 
++#ifdef __minix
++    // On MINIX the session is plasmashell: startplasma execs it, and the
++    // session ends when it exits.  (Elsewhere it ends with KWin, just above.)
++    // Whoever started it -- wlgreetd or startplasma -- then cleans up.
++    {
++        auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"),
++                                                  QStringLiteral("/MainApplication"),
++                                                  QStringLiteral("org.qtproject.Qt.QCoreApplication"),
++                                                  QStringLiteral("quit"));
++        QDBusConnection::sessionBus().call(msg);
++    }
++#endif
++
+     if (m_shutdownType == KWorkSpace::ShutdownTypeHalt) {
+         SessionBackend::self()->shutdown();
+     } else if (m_shutdownType == KWorkSpace::ShutdownTypeReboot) {
