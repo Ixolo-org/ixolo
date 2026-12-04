@@ -70,6 +70,7 @@
 #include "ext-workspace-server-protocol.h"
 #include "xdg-decoration-server-protocol.h"
 #include "plasma-shell-server-protocol.h"
+#include "plasma-window-management-server-protocol.h"
 #include "hid_evdev.h"
 
 #define KEYMAP_PATH	"/usr/share/xkb/us.xkb"
@@ -195,6 +196,14 @@ struct surface {
 	uint32_t		 kde_role;	/* ORG_KDE_PLASMA_SURFACE_ROLE_* */
 	int			 skip_taskbar;
 
+	/*
+	 * org_kde_plasma_window_management state (ROLE_TOPLEVEL).  wid names
+	 * the window to Plasma, as a number and as the uuid "wlcompd-<wid>".
+	 */
+	uint32_t		 wid;
+	struct wl_list		 pwin;		/* struct pwin, one per handle */
+	int			 desk_hidden;	/* minimized by show_desktop */
+
 	struct wl_list		 frame_callbacks;
 	struct wl_list		 link;		/* C.toplevels, if a toplevel */
 };
@@ -210,6 +219,9 @@ static struct {
 
 	struct wl_list		 outputs;	/* wl_output resources */
 	struct wl_list		 ftl_managers;	/* foreign-toplevel managers */
+	struct wl_list		 pwm_managers;	/* Plasma window management */
+	uint32_t		 next_wid;
+	int			 show_desktop;
 
 	int			 ws;		/* the desktop on screen now */
 	struct wl_list		 ws_managers;	/* struct wsmgr */
@@ -297,6 +309,17 @@ static void ftl_focus_changed(void);
 static void ftl_state_changed(struct surface *);
 static void ftl_title_changed(struct surface *);
 static void ftl_app_id_changed(struct surface *);
+
+/*
+ * The same notifications for Plasma's window management, which the ftl_*
+ * functions pass on, and its stacking order, which toplevel_stack() reports.
+ */
+static void pwm_announce(struct surface *);
+static void pwm_closed(struct surface *);
+static void pwm_state_changed(struct surface *);
+static void pwm_title_changed(struct surface *);
+static void pwm_app_id_changed(struct surface *);
+static void pwm_stacking_changed(void);
 
 
 static FILE *lg;
@@ -873,9 +896,11 @@ toplevel_stack(struct surface *s)
 		wl_list_for_each(t, &C.toplevels, link)
 			if (kde_above(t)) {
 				wl_list_insert(t->link.prev, &s->link);
+				pwm_stacking_changed();
 				return;
 			}
 	wl_list_insert(C.toplevels.prev, &s->link);
+	pwm_stacking_changed();
 }
 
 static void
@@ -1208,6 +1233,7 @@ comp_create_surface(struct wl_client *client, struct wl_resource *r,
 	}
 	wl_list_init(&s->frame_callbacks);
 	wl_list_init(&s->ftl);
+	wl_list_init(&s->pwin);
 	wl_list_init(&s->children);
 	wl_list_init(&s->sibling);
 	wl_list_init(&s->llink);
@@ -1753,6 +1779,7 @@ xdgsurf_get_toplevel(struct wl_client *c, struct wl_resource *r, uint32_t id)
 	    NULL);
 
 	s->role = ROLE_TOPLEVEL;
+	s->wid = ++C.next_wid;		/* never 0: see pwm_get_window_by_uuid */
 	s->ws = C.ws;			/* it opens on the desktop you are on */
 	toplevel_stack(s);			/* on top */
 
@@ -3093,6 +3120,7 @@ ftl_state_changed(struct surface *s)
 		ftl_send_state(f);
 		zwlr_foreign_toplevel_handle_v1_send_done(f->resource);
 	}
+	pwm_state_changed(s);
 }
 
 /*
@@ -3119,6 +3147,7 @@ ftl_title_changed(struct surface *s)
 		zwlr_foreign_toplevel_handle_v1_send_title(f->resource,
 		    s->title);
 	ftl_done(s);
+	pwm_title_changed(s);
 }
 
 static void
@@ -3132,6 +3161,7 @@ ftl_app_id_changed(struct surface *s)
 		zwlr_foreign_toplevel_handle_v1_send_app_id(f->resource,
 		    s->app_id);
 	ftl_done(s);
+	pwm_app_id_changed(s);
 }
 
 /* The toplevel is going away: tell every manager, and orphan the handles. */
@@ -3150,6 +3180,7 @@ ftl_closed(struct surface *s)
 		wl_list_remove(&f->link);
 		wl_list_init(&f->link);
 	}
+	pwm_closed(s);
 }
 
 static void
@@ -3159,119 +3190,132 @@ ftl_handle_destroy(struct wl_client *c, struct wl_resource *r)
 	wl_resource_destroy(r);
 }
 
+/*
+ * Window management on a client's behalf.  Two protocols ask for it -- a wlr
+ * foreign-toplevel taskbar (LXQt) and Plasma's window management -- and both
+ * end up here, so they cannot disagree.
+ */
 static void
-ftl_handle_set_maximized(struct wl_client *c, struct wl_resource *r)
+wm_set_maximized(struct surface *s, int on)
 {
-	struct ftl *f = wl_resource_get_user_data(r);
-	struct surface *s;
-
-	(void)c;
-	if (f == NULL || (s = f->s) == NULL || s->maximized)
-		return;
-
 	int ux, uy, uw, uh;
 
-	/* Fill the usable area (below/around any panels), with our title bar
-	 * at its top.  The window spans TITLEH (bar) + the configured content
-	 * height, so ask the client for uh - TITLEH. */
-	layer_usable_area(&ux, &uy, &uw, &uh);
-
-	s->mx = s->x; s->my = s->y; s->mw = s->w; s->mh = s->h;
-	s->maximized = 1;
-	s->x = ux;
-	s->y = uy;
-	dmg_add_surface(s);
-	send_configure(s, uw, uh - deco_h(s), 0);
-	ftl_state_changed(s);
-}
-
-static void
-ftl_handle_unset_maximized(struct wl_client *c, struct wl_resource *r)
-{
-	struct ftl *f = wl_resource_get_user_data(r);
-	struct surface *s;
-
-	(void)c;
-	if (f == NULL || (s = f->s) == NULL || !s->maximized)
+	if (s == NULL || s->maximized == (on != 0))
 		return;
 
 	dmg_add_surface(s);
-	s->maximized = 0;
-	s->x = s->mx;
-	s->y = s->my;
-	send_configure(s, s->mw, s->mh, 0);
+	if (on) {
+		/* Fill the usable area (below/around any panels), with our
+		 * title bar at its top: ask the client for the height left
+		 * once the bar has its share. */
+		layer_usable_area(&ux, &uy, &uw, &uh);
+		s->mx = s->x; s->my = s->y; s->mw = s->w; s->mh = s->h;
+		s->maximized = 1;
+		s->x = ux;
+		s->y = uy;
+		send_configure(s, uw, uh - deco_h(s), 0);
+	} else {
+		s->maximized = 0;
+		s->x = s->mx;
+		s->y = s->my;
+		send_configure(s, s->mw, s->mh, 0);
+	}
 	ftl_state_changed(s);
 }
 
 static void
-ftl_handle_set_minimized(struct wl_client *c, struct wl_resource *r)
+wm_set_minimized(struct surface *s, int on)
 {
-	struct ftl *f = wl_resource_get_user_data(r);
-	struct surface *s;
-
-	(void)c;
-	if (f == NULL || (s = f->s) == NULL || s->minimized)
+	if (s == NULL || s->minimized == (on != 0))
 		return;
 
 	dmg_add_surface(s);		/* repaint what it was covering */
-	s->minimized = 1;
-	wlog("foreign-toplevel: minimize \"%s\"\n", s->title);
-	if (C.focus == s)
+	s->minimized = (on != 0);
+	wlog("wm: %s \"%s\"\n", on ? "minimize" : "unminimize", s->title);
+	if (on && C.focus == s)
 		keyboard_focus(top_toplevel());	/* broadcasts for everyone */
 	else
 		ftl_state_changed(s);
 }
 
 static void
-ftl_handle_unset_minimized(struct wl_client *c, struct wl_resource *r)
+wm_activate(struct surface *s)
 {
-	struct ftl *f = wl_resource_get_user_data(r);
-	struct surface *s;
-
-	(void)c;
-	if (f == NULL || (s = f->s) == NULL || !s->minimized)
+	if (s == NULL)
 		return;
 
 	s->minimized = 0;
-	dmg_add_surface(s);
-	ftl_state_changed(s);
-}
-
-static void
-ftl_handle_activate(struct wl_client *c, struct wl_resource *r,
-    struct wl_resource *seat)
-{
-	struct ftl *f = wl_resource_get_user_data(r);
-	struct surface *s;
-
-	(void)c; (void)seat;
-	if (f == NULL || (s = f->s) == NULL)
-		return;
-
-	s->minimized = 0;
-	wlog("foreign-toplevel: activate \"%s\"\n", s->title);
+	wlog("wm: activate \"%s\"\n", s->title);
 
 	/* Raise: C.toplevels is bottom-to-top, so the tail is the top. */
 	wl_list_remove(&s->link);
 	toplevel_stack(s);
 
 	keyboard_focus(s);	/* which broadcasts the new activation state */
+	ftl_state_changed(s);	/* in case it already had focus */
 	dmg_add_surface(s);
+}
+
+static void
+wm_close(struct surface *s)
+{
+	/*
+	 * A request, not an order: xdg_toplevel.close asks the client to close.
+	 * Whether it does is up to it.
+	 */
+	if (s != NULL && s->xdg_toplevel != NULL)
+		xdg_toplevel_send_close(s->xdg_toplevel);
+}
+
+static struct surface *
+ftl_surface(struct wl_resource *r)
+{
+	struct ftl *f = wl_resource_get_user_data(r);
+
+	return f == NULL ? NULL : f->s;
+}
+
+static void
+ftl_handle_set_maximized(struct wl_client *c, struct wl_resource *r)
+{
+	(void)c;
+	wm_set_maximized(ftl_surface(r), 1);
+}
+
+static void
+ftl_handle_unset_maximized(struct wl_client *c, struct wl_resource *r)
+{
+	(void)c;
+	wm_set_maximized(ftl_surface(r), 0);
+}
+
+static void
+ftl_handle_set_minimized(struct wl_client *c, struct wl_resource *r)
+{
+	(void)c;
+	wm_set_minimized(ftl_surface(r), 1);
+}
+
+static void
+ftl_handle_unset_minimized(struct wl_client *c, struct wl_resource *r)
+{
+	(void)c;
+	wm_set_minimized(ftl_surface(r), 0);
+}
+
+static void
+ftl_handle_activate(struct wl_client *c, struct wl_resource *r,
+    struct wl_resource *seat)
+{
+	(void)c; (void)seat;
+	wm_activate(ftl_surface(r));
 }
 
 static void
 ftl_handle_close(struct wl_client *c, struct wl_resource *r)
 {
-	struct ftl *f = wl_resource_get_user_data(r);
-
 	(void)c;
-	if (f == NULL || f->s == NULL || f->s->xdg_toplevel == NULL)
-		return;
-	/*
-	 * A request, not an order: xdg_toplevel.close asks the client to close.
-	 * Whether it does is up to it.
-	 */
-	xdg_toplevel_send_close(f->s->xdg_toplevel);
+	wm_close(ftl_surface(r));
 }
 
 static void
@@ -3368,6 +3412,7 @@ ftl_announce(struct surface *s)
 		return;
 	wl_resource_for_each(mgr, &C.ftl_managers)
 		ftl_announce_to(mgr, s);
+	pwm_announce(s);
 }
 
 static void
@@ -3411,6 +3456,458 @@ bind_ftl_manager(struct wl_client *client, void *data, uint32_t version,
 	wl_list_for_each(s, &C.toplevels, link)
 		if (s->mapped && !s->skip_taskbar)
 			ftl_announce_to(r, s);
+}
+
+/* ------------------------------------ org_kde_plasma_window_management ---- */
+/*
+ * How Plasma's task manager sees other clients' windows: the KDE counterpart
+ * of wlr-foreign-toplevel above, which libtaskmanager does not speak.  The
+ * manager announces each window by uuid; the client then asks for a handle,
+ * which we fill with the window's title, app_id, state, pid and geometry and
+ * close with initial_state -- only after that does the task manager list it.
+ *
+ * Every change reaches here through the ftl_* notifiers, and every request
+ * goes through the same wm_* functions as foreign-toplevel's.  Windows that
+ * skip the task bar are never announced, as with foreign-toplevel.  Virtual
+ * desktops are not reported: Plasma learns them from a different protocol we
+ * do not have, and a window on no desktop counts as on all of them.
+ */
+struct pwin {
+	struct wl_resource	*resource;
+	struct surface		*s;	/* NULL once the toplevel has gone */
+	struct wl_list		 link;	/* in s->pwin */
+};
+
+static void
+pwm_uuid(const struct surface *s, char *buf, size_t len)
+{
+	snprintf(buf, len, "wlcompd-%u", s->wid);
+}
+
+/* Every toplevel the task manager may list, bottom-to-top. */
+#define PWM_LISTED(s)	((s)->mapped && !(s)->skip_taskbar)
+
+static uint32_t
+pwm_state_flags(const struct surface *s)
+{
+	uint32_t f = ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_CLOSEABLE |
+	    ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZABLE |
+	    ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MAXIMIZABLE |
+	    ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MOVABLE |
+	    ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_RESIZABLE;
+
+	if (s == C.focus && !s->minimized)
+		f |= ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_ACTIVE;
+	if (s->minimized)
+		f |= ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED;
+	if (s->maximized)
+		f |= ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MAXIMIZED;
+	return f;
+}
+
+static void
+pwin_send_geometry(struct pwin *pw)
+{
+	const struct surface *s = pw->s;
+
+	if (wl_resource_get_version(pw->resource) >=
+	    ORG_KDE_PLASMA_WINDOW_GEOMETRY_SINCE_VERSION)
+		org_kde_plasma_window_send_geometry(pw->resource, s->x, s->y,
+		    s->w, deco_h(s) + s->h);
+}
+
+static void
+pwm_state_changed(struct surface *s)
+{
+	struct pwin *pw;
+
+	wl_list_for_each(pw, &s->pwin, link) {
+		org_kde_plasma_window_send_state_changed(pw->resource,
+		    pwm_state_flags(s));
+		pwin_send_geometry(pw);		/* a maximize moves it */
+	}
+}
+
+static void
+pwm_title_changed(struct surface *s)
+{
+	struct pwin *pw;
+
+	wl_list_for_each(pw, &s->pwin, link)
+		org_kde_plasma_window_send_title_changed(pw->resource,
+		    s->title);
+}
+
+static void
+pwm_app_id_changed(struct surface *s)
+{
+	struct pwin *pw;
+
+	wl_list_for_each(pw, &s->pwin, link)
+		org_kde_plasma_window_send_app_id_changed(pw->resource,
+		    s->app_id);
+}
+
+/* The window is going away: unmapped, and orphan the handles. */
+static void
+pwm_closed(struct surface *s)
+{
+	struct pwin *pw, *tmp;
+
+	wl_list_for_each_safe(pw, tmp, &s->pwin, link) {
+		org_kde_plasma_window_send_unmapped(pw->resource);
+		pw->s = NULL;
+		wl_list_remove(&pw->link);
+		wl_list_init(&pw->link);
+	}
+	pwm_stacking_changed();
+}
+
+static void
+pwm_announce(struct surface *s)
+{
+	struct wl_resource *mgr;
+	char uuid[32];
+
+	pwm_uuid(s, uuid, sizeof(uuid));
+	wl_resource_for_each(mgr, &C.pwm_managers)
+		org_kde_plasma_window_management_send_window_with_uuid(mgr,
+		    s->wid, uuid);
+	pwm_stacking_changed();
+}
+
+/*
+ * Version 17 clients fetch the order themselves (get_stacking_order) when
+ * told it changed; 12 to 16 take it as one ';'-separated string.
+ */
+static void
+pwm_stacking_changed(void)
+{
+	struct wl_resource *mgr;
+	struct surface *s;
+	char *list = NULL;
+	size_t len = 0;
+	FILE *f;
+
+	wl_resource_for_each(mgr, &C.pwm_managers) {
+		int v = wl_resource_get_version(mgr);
+
+		if (v >= ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STACKING_ORDER_CHANGED_2_SINCE_VERSION) {
+			org_kde_plasma_window_management_send_stacking_order_changed_2(mgr);
+			continue;
+		}
+		if (v < ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STACKING_ORDER_UUID_CHANGED_SINCE_VERSION)
+			continue;
+		if (list == NULL) {
+			char uuid[32];
+			int first = 1;
+
+			if ((f = open_memstream(&list, &len)) == NULL)
+				return;
+			wl_list_for_each(s, &C.toplevels, link) {
+				if (!PWM_LISTED(s))
+					continue;
+				pwm_uuid(s, uuid, sizeof(uuid));
+				fprintf(f, "%s%s", first ? "" : ";", uuid);
+				first = 0;
+			}
+			fclose(f);
+			if (list == NULL)
+				return;
+		}
+		org_kde_plasma_window_management_send_stacking_order_uuid_changed(
+		    mgr, list);
+	}
+	free(list);
+}
+
+static struct surface *
+pwin_surface(struct wl_resource *r)
+{
+	struct pwin *pw = wl_resource_get_user_data(r);
+
+	return pw == NULL ? NULL : pw->s;
+}
+
+static void
+pwin_set_state(struct wl_client *c, struct wl_resource *r, uint32_t flags,
+    uint32_t state)
+{
+	struct surface *s = pwin_surface(r);
+	const uint32_t full = ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MAXIMIZED |
+	    ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_FULLSCREEN;
+
+	(void)c;
+	if (s == NULL)
+		return;
+	if (flags & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED)
+		wm_set_minimized(s,
+		    state & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_MINIMIZED);
+	/* No fullscreen of our own; maximizing is as close as it gets. */
+	if (flags & full)
+		wm_set_maximized(s, (state & full) != 0);
+	if ((flags & state) & ORG_KDE_PLASMA_WINDOW_MANAGEMENT_STATE_ACTIVE)
+		wm_activate(s);
+}
+
+static void
+pwin_close(struct wl_client *c, struct wl_resource *r)
+{
+	(void)c;
+	wm_close(pwin_surface(r));
+}
+
+static void
+pwin_destroy(struct wl_client *c, struct wl_resource *r)
+{
+	(void)c;
+	wl_resource_destroy(r);
+}
+
+static void
+pwin_res_destroy(struct wl_resource *r)
+{
+	struct pwin *pw = wl_resource_get_user_data(r);
+
+	if (pw == NULL)
+		return;
+	wl_list_remove(&pw->link);
+	free(pw);
+}
+
+/* We have no icon pixels to give; Plasma finds one from the app_id. */
+static void
+pwin_get_icon(struct wl_client *c, struct wl_resource *r, int32_t fd)
+{
+	(void)c; (void)r;
+	close(fd);
+}
+
+static void
+pwin_ignore(struct wl_client *c, struct wl_resource *r)
+{
+	(void)c; (void)r;
+}
+
+static void
+pwin_ignore_u(struct wl_client *c, struct wl_resource *r, uint32_t v)
+{
+	(void)c; (void)r; (void)v;
+}
+
+static void
+pwin_ignore_s(struct wl_client *c, struct wl_resource *r, const char *v)
+{
+	(void)c; (void)r; (void)v;
+}
+
+static void
+pwin_ignore_o(struct wl_client *c, struct wl_resource *r,
+    struct wl_resource *o)
+{
+	(void)c; (void)r; (void)o;
+}
+
+/* Where the task bar button is, for a minimize animation.  We have none. */
+static void
+pwin_set_minimized_geometry(struct wl_client *c, struct wl_resource *r,
+    struct wl_resource *panel, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
+{
+	(void)c; (void)r; (void)panel; (void)x; (void)y; (void)w; (void)h;
+}
+
+static const struct org_kde_plasma_window_interface pwin_impl = {
+	.set_state			= pwin_set_state,
+	.set_virtual_desktop		= pwin_ignore_u,
+	.set_minimized_geometry		= pwin_set_minimized_geometry,
+	.unset_minimized_geometry	= pwin_ignore_o,
+	.close				= pwin_close,
+	.request_move			= pwin_ignore,
+	.request_resize			= pwin_ignore,
+	.destroy			= pwin_destroy,
+	.get_icon			= pwin_get_icon,
+	.request_enter_virtual_desktop	= pwin_ignore_s,
+	.request_enter_new_virtual_desktop = pwin_ignore,
+	.request_leave_virtual_desktop	= pwin_ignore_s,
+	.request_enter_activity		= pwin_ignore_s,
+	.request_leave_activity		= pwin_ignore_s,
+	.send_to_output			= pwin_ignore_o,
+};
+
+/* A handle for one window, filled in and closed with initial_state. */
+static void
+pwm_make_window(struct wl_client *c, struct wl_resource *mgr, uint32_t id,
+    struct surface *s)
+{
+	struct wl_resource *r;
+	struct pwin *pw;
+	int v = wl_resource_get_version(mgr);
+	pid_t pid = 0;
+
+	if ((pw = calloc(1, sizeof(*pw))) == NULL) {
+		wl_client_post_no_memory(c);
+		return;
+	}
+	r = wl_resource_create(c, &org_kde_plasma_window_interface, v, id);
+	if (r == NULL) {
+		free(pw);
+		wl_client_post_no_memory(c);
+		return;
+	}
+	pw->resource = r;
+	wl_list_init(&pw->link);
+	wl_resource_set_implementation(r, &pwin_impl, pw, pwin_res_destroy);
+
+	if (s == NULL || !PWM_LISTED(s)) {
+		/* Gone (or never ours to list) before the client asked. */
+		org_kde_plasma_window_send_unmapped(r);
+		return;
+	}
+
+	pw->s = s;
+	wl_list_insert(&s->pwin, &pw->link);
+	org_kde_plasma_window_send_title_changed(r, s->title);
+	org_kde_plasma_window_send_app_id_changed(r, s->app_id);
+	org_kde_plasma_window_send_state_changed(r, pwm_state_flags(s));
+	wl_client_get_credentials(wl_resource_get_client(s->resource), &pid,
+	    NULL, NULL);
+	org_kde_plasma_window_send_pid_changed(r, (uint32_t)pid);
+	pwin_send_geometry(pw);
+	if (v >= ORG_KDE_PLASMA_WINDOW_INITIAL_STATE_SINCE_VERSION)
+		org_kde_plasma_window_send_initial_state(r);
+}
+
+static struct surface *
+pwm_find(uint32_t wid)
+{
+	struct surface *s;
+
+	wl_list_for_each(s, &C.toplevels, link)
+		if (s->wid == wid)
+			return s;
+	return NULL;
+}
+
+static void
+pwm_get_window(struct wl_client *c, struct wl_resource *r, uint32_t id,
+    uint32_t wid)
+{
+	pwm_make_window(c, r, id, pwm_find(wid));
+}
+
+static void
+pwm_get_window_by_uuid(struct wl_client *c, struct wl_resource *r,
+    uint32_t id, const char *uuid)
+{
+	unsigned int wid;
+	char end;
+
+	if (sscanf(uuid, "wlcompd-%u%c", &wid, &end) != 1)
+		wid = 0;			/* no window is 0 */
+	pwm_make_window(c, r, id, pwm_find(wid));
+}
+
+static void
+pwm_get_stacking_order(struct wl_client *c, struct wl_resource *r,
+    uint32_t id)
+{
+	struct wl_resource *so;
+	struct surface *s;
+	char uuid[32];
+
+	so = wl_resource_create(c, &org_kde_plasma_stacking_order_interface,
+	    wl_resource_get_version(r), id);
+	if (so == NULL) {
+		wl_client_post_no_memory(c);
+		return;
+	}
+	wl_resource_set_implementation(so, NULL, NULL, NULL);
+	wl_list_for_each(s, &C.toplevels, link) {
+		if (!PWM_LISTED(s))
+			continue;
+		pwm_uuid(s, uuid, sizeof(uuid));
+		org_kde_plasma_stacking_order_send_window(so, uuid);
+	}
+	org_kde_plasma_stacking_order_send_done(so);	/* a destructor */
+	wl_resource_destroy(so);
+}
+
+/*
+ * "Show the desktop": minimize every window on screen, and bring back the
+ * same ones -- and only those -- when it is turned off.
+ */
+static void
+pwm_show_desktop(struct wl_client *c, struct wl_resource *r, uint32_t on)
+{
+	struct wl_resource *mgr;
+	struct surface *s;
+
+	(void)c; (void)r;
+	on = (on == ORG_KDE_PLASMA_WINDOW_MANAGEMENT_SHOW_DESKTOP_ENABLED);
+	if ((int)on == C.show_desktop)
+		return;
+	C.show_desktop = on;
+
+	wl_list_for_each(s, &C.toplevels, link) {
+		if (on && toplevel_visible(s) && !kde_above(s)) {
+			s->desk_hidden = 1;
+			wm_set_minimized(s, 1);
+		} else if (!on && s->desk_hidden) {
+			s->desk_hidden = 0;
+			wm_set_minimized(s, 0);
+		}
+	}
+	wl_resource_for_each(mgr, &C.pwm_managers)
+		org_kde_plasma_window_management_send_show_desktop_changed(mgr,
+		    on);
+}
+
+static const struct org_kde_plasma_window_management_interface pwm_impl = {
+	.show_desktop		= pwm_show_desktop,
+	.get_window		= pwm_get_window,
+	.get_window_by_uuid	= pwm_get_window_by_uuid,
+	.get_stacking_order	= pwm_get_stacking_order,
+};
+
+static void
+pwm_manager_res_destroy(struct wl_resource *r)
+{
+	wl_list_remove(wl_resource_get_link(r));
+}
+
+static void
+bind_pwm_manager(struct wl_client *client, void *data, uint32_t version,
+    uint32_t id)
+{
+	struct wl_resource *r;
+	struct surface *s;
+	char uuid[32];
+
+	(void)data;
+	r = wl_resource_create(client, &org_kde_plasma_window_management_interface,
+	    version, id);
+	if (r == NULL) {
+		wl_client_post_no_memory(client);
+		return;
+	}
+	wl_resource_set_implementation(r, &pwm_impl, NULL,
+	    pwm_manager_res_destroy);
+	wl_list_insert(&C.pwm_managers, wl_resource_get_link(r));
+	wlog("plasma-window-management: bound (v%u)\n", version);
+
+	org_kde_plasma_window_management_send_show_desktop_changed(r,
+	    C.show_desktop);
+	/* A manager that binds late still has to learn what already exists. */
+	wl_list_for_each(s, &C.toplevels, link) {
+		if (!PWM_LISTED(s))
+			continue;
+		pwm_uuid(s, uuid, sizeof(uuid));
+		if (version >= ORG_KDE_PLASMA_WINDOW_MANAGEMENT_WINDOW_WITH_UUID_SINCE_VERSION)
+			org_kde_plasma_window_management_send_window_with_uuid(
+			    r, s->wid, uuid);
+		else
+			org_kde_plasma_window_management_send_window(r, s->wid);
+	}
 }
 
 /* ------------------------------------------------------- ext-workspace-v1 */
@@ -4265,6 +4762,7 @@ main(int argc, char **argv)
 	wl_list_init(&C.toplevels);
 	wl_list_init(&C.outputs);
 	wl_list_init(&C.ftl_managers);
+	wl_list_init(&C.pwm_managers);
 	wl_list_init(&C.ws_managers);
 	for (int i = 0; i < NLAYERS; i++)
 		wl_list_init(&C.layers[i]);
@@ -4329,7 +4827,14 @@ main(int argc, char **argv)
 	     * its launcher and calendar popups with it.
 	     */
 	    wl_global_create(C.display, &org_kde_plasma_shell_interface, 8,
-		NULL, bind_plasma_shell) == NULL) {
+		NULL, bind_plasma_shell) == NULL ||
+	    /*
+	     * Plasma's task manager: version 17, what Plasma 6.3 asks for (it
+	     * fetches the stacking order itself).
+	     */
+	    wl_global_create(C.display,
+		&org_kde_plasma_window_management_interface, 17, NULL,
+		bind_pwm_manager) == NULL) {
 		wlog("wl_global_create failed\n");
 		return 1;
 	}

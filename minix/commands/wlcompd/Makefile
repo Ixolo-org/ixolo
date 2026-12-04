@@ -14,7 +14,8 @@ MAN=	wlcompd.8
 
 SRCS=	wlcompd.c xdg-shell-protocol.c wlr-layer-shell-protocol.c \
 	wlr-foreign-toplevel-protocol.c ext-workspace-protocol.c \
-	xdg-decoration-protocol.c plasma-shell-protocol.c
+	xdg-decoration-protocol.c plasma-shell-protocol.c \
+	plasma-window-management-protocol.c
 
 # pixman and freetype headers live in their own subdirectories.
 CPPFLAGS+=	-I${DESTDIR}/usr/include/pixman-1
@@ -50,6 +51,8 @@ DECO_XML=	${WLDIR}/protocols/xdg-decoration/xdg-decoration-unstable-v1.xml
 # org_kde_plasma_shell: how Plasma places its own popups, notifications and
 # tooltips.  The XML is LGPL-2.1, so it is kept under external/lgpl2.
 PSHELL_XML=	${NETBSDSRCDIR}/external/lgpl2/plasma-wayland-protocols/dist/plasma-shell.xml
+# org_kde_plasma_window_management: how Plasma's task manager sees windows.
+PWM_XML=	${NETBSDSRCDIR}/external/lgpl2/plasma-wayland-protocols/dist/plasma-window-management.xml
 WL_SCANNER=	${.OBJDIR}/wayland-scanner
 
 CLEANFILES+=	wayland-scanner wayland-version.h \
@@ -59,7 +62,9 @@ CLEANFILES+=	wayland-scanner wayland-version.h \
 		wlr-foreign-toplevel-server-protocol.h \
 		ext-workspace-protocol.c ext-workspace-server-protocol.h \
 		xdg-decoration-protocol.c xdg-decoration-server-protocol.h \
-		plasma-shell-protocol.c plasma-shell-server-protocol.h
+		plasma-shell-protocol.c plasma-shell-server-protocol.h \
+		plasma-window-management-protocol.c \
+		plasma-window-management-server-protocol.h
 
 wayland-version.h: ${WLSRCDIR}/src/wayland-version.h.in
 	${_MKTARGET_CREATE}
@@ -125,13 +130,23 @@ plasma-shell-server-protocol.h: wayland-scanner ${PSHELL_XML}
 	${_MKTARGET_CREATE}
 	${WL_SCANNER} server-header < ${PSHELL_XML} > ${.TARGET}
 
+plasma-window-management-protocol.c: wayland-scanner ${PWM_XML}
+	${_MKTARGET_CREATE}
+	${WL_SCANNER} private-code < ${PWM_XML} > ${.TARGET}
+
+plasma-window-management-server-protocol.h: wayland-scanner ${PWM_XML}
+	${_MKTARGET_CREATE}
+	${WL_SCANNER} server-header < ${PWM_XML} > ${.TARGET}
+
 DPSRCS+=	xdg-shell-protocol.c xdg-shell-server-protocol.h \
 		wlr-layer-shell-protocol.c wlr-layer-shell-server-protocol.h \
 		wlr-foreign-toplevel-protocol.c \
 		wlr-foreign-toplevel-server-protocol.h \
 		ext-workspace-protocol.c ext-workspace-server-protocol.h \
 		xdg-decoration-protocol.c xdg-decoration-server-protocol.h \
-		plasma-shell-protocol.c plasma-shell-server-protocol.h
+		plasma-shell-protocol.c plasma-shell-server-protocol.h \
+		plasma-window-management-protocol.c \
+		plasma-window-management-server-protocol.h
 
 .include <bsd.prog.mk>
 
@@ -139,9 +154,11 @@ DPSRCS+=	xdg-shell-protocol.c xdg-shell-server-protocol.h \
 # under -j, and OBJS only exists once bsd.prog.mk has been read.
 ${OBJS}: xdg-shell-server-protocol.h wlr-layer-shell-server-protocol.h \
 	wlr-foreign-toplevel-server-protocol.h ext-workspace-server-protocol.h \
-	xdg-decoration-server-protocol.h plasma-shell-server-protocol.h
+	xdg-decoration-server-protocol.h plasma-shell-server-protocol.h \
+	plasma-window-management-server-protocol.h
 .for _f in ${SRCS:M*.c:T:R}
 ${_f}.d: xdg-shell-server-protocol.h wlr-layer-shell-server-protocol.h \
 	wlr-foreign-toplevel-server-protocol.h ext-workspace-server-protocol.h \
-	xdg-decoration-server-protocol.h plasma-shell-server-protocol.h
+	xdg-decoration-server-protocol.h plasma-shell-server-protocol.h \
+	plasma-window-management-server-protocol.h
 .endfor
