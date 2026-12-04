@@ -2,7 +2,10 @@
  *
  * Owns /dev/fb0 through libfbgui (pixman to composite, FreeType for the title
  * bars) and speaks Wayland to its clients: wl_compositor, wl_subcompositor,
- * wl_shm, wl_seat, wl_output, wl_data_device_manager and xdg_shell.
+ * wl_shm, wl_seat, wl_output, wl_data_device_manager and xdg_shell, plus the
+ * desktop extensions a panel needs (wlr-layer-shell, wlr-foreign-toplevel,
+ * ext-workspace, xdg-decoration) and KDE's org_kde_plasma_shell, through which
+ * Plasma places its own popups.
  *
  * Everything underneath it has been proved separately, on-target: a client's
  * pixels arrive as a POSIX shm pool (wlprobe), every request is dispatched
@@ -66,6 +69,7 @@
 #include "wlr-foreign-toplevel-server-protocol.h"
 #include "ext-workspace-server-protocol.h"
 #include "xdg-decoration-server-protocol.h"
+#include "plasma-shell-server-protocol.h"
 #include "hid_evdev.h"
 
 #define KEYMAP_PATH	"/usr/share/xkb/us.xkb"
@@ -179,6 +183,17 @@ struct surface {
 	int			 mx, my, mw, mh;	/* geometry before maximize */
 	struct wl_list		 ftl;		/* struct ftl, one per manager */
 
+	/*
+	 * org_kde_plasma_shell state.  Plasma's applet popups, notifications,
+	 * tooltips and OSDs are ordinary xdg toplevels that it places itself,
+	 * in screen coordinates.  The role it gives one tells us to leave off
+	 * the title bar, to keep it above the windows and, for the notices, not
+	 * to hand it the keyboard.  kde_role stays NORMAL for everything else.
+	 */
+	struct wl_resource	*plasma_surface;
+	uint32_t		 kde_role;	/* ORG_KDE_PLASMA_SURFACE_ROLE_* */
+	int			 skip_taskbar;
+
 	struct wl_list		 frame_callbacks;
 	struct wl_list		 link;		/* C.toplevels, if a toplevel */
 };
@@ -233,6 +248,44 @@ static struct {
 static int toplevel_visible(const struct surface *);
 
 /*
+ * A window Plasma draws as part of the shell -- anything with a plasma_surface
+ * role other than "normal" -- has no title bar of ours: its content starts
+ * where it sits.
+ */
+static int
+deco_h(const struct surface *s)
+{
+	return s->kde_role == ORG_KDE_PLASMA_SURFACE_ROLE_NORMAL ? TITLEH : 0;
+}
+
+/* Popups and notices stay above ordinary windows, as they do under KWin. */
+static int
+kde_above(const struct surface *s)
+{
+	return s->kde_role != ORG_KDE_PLASMA_SURFACE_ROLE_NORMAL &&
+	    s->kde_role != ORG_KDE_PLASMA_SURFACE_ROLE_DESKTOP;
+}
+
+/*
+ * Whether mapping (or being next in line) gives a window the keyboard.  A
+ * notification, a tooltip or an OSD must not: an applet popup closes when it
+ * loses focus, so a tooltip appearing over it would shut it.
+ */
+static int
+kde_takes_focus(const struct surface *s)
+{
+	switch (s->kde_role) {
+	case ORG_KDE_PLASMA_SURFACE_ROLE_ONSCREENDISPLAY:
+	case ORG_KDE_PLASMA_SURFACE_ROLE_NOTIFICATION:
+	case ORG_KDE_PLASMA_SURFACE_ROLE_TOOLTIP:
+	case ORG_KDE_PLASMA_SURFACE_ROLE_CRITICALNOTIFICATION:
+		return 0;
+	default:
+		return 1;
+	}
+}
+
+/*
  * wlr-foreign-toplevel notifications.  Defined further down with the rest of the
  * protocol, but the places that must fire them -- map, destroy, focus, set_title
  * -- come first.
@@ -285,7 +338,7 @@ surface_origin(const struct surface *s, int *ox, int *oy)
 	}
 	if (s->role == ROLE_TOPLEVEL || s->parent == NULL) {
 		*ox = s->x;
-		*oy = s->y + TITLEH;
+		*oy = s->y + deco_h(s);
 		return;
 	}
 	surface_origin(s->parent, ox, oy);
@@ -365,7 +418,7 @@ dmg_add_surface(const struct surface *s)
 
 	surface_origin(s, &ox, &oy);
 	if (s->role == ROLE_TOPLEVEL)
-		dmg_add(s->x, s->y, s->w, TITLEH + s->h);	/* with the bar */
+		dmg_add(s->x, s->y, s->w, deco_h(s) + s->h);	/* with the bar */
 	else
 		dmg_add(ox, oy, s->w, s->h);
 
@@ -462,7 +515,7 @@ clamp_toplevel_onscreen(struct surface *s)
 		s->x = (s->w >= uw) ? ux : (ux + uw - s->w);
 	if (s->x < ux)
 		s->x = ux;
-	if (s->y + TITLEH + s->h > uy + uh)
+	if (s->y + deco_h(s) + s->h > uy + uh)
 		s->y = uy;			/* title bar flush to the usable top */
 	if (s->y < uy)
 		s->y = uy;
@@ -493,7 +546,7 @@ render_surface(struct surface *s)
 
 	surface_origin(s, &ox, &oy);
 
-	if (s->role == ROLE_TOPLEVEL) {
+	if (s->role == ROLE_TOPLEVEL && deco_h(s) > 0) {
 		const pixman_color_t *tc =
 		    (s == C.focus) ? &c_tfoc : &c_title;
 
@@ -513,7 +566,7 @@ render_surface(struct surface *s)
 	    fbgui_surface(C.fb), 0, 0, 0, 0, ox, oy, s->w, s->h);
 	clip_off();
 
-	if (s->role == ROLE_TOPLEVEL)
+	if (s->role == ROLE_TOPLEVEL && deco_h(s) > 0)
 		fill_damaged(&c_grip, s->x + s->w - RESIZEW,
 		    s->y + TITLEH + s->h - RESIZEW, RESIZEW, RESIZEW);
 
@@ -790,9 +843,28 @@ top_toplevel(void)
 	struct surface *s, *top = NULL;
 
 	wl_list_for_each(s, &C.toplevels, link)
-		if (toplevel_visible(s))
+		if (toplevel_visible(s) && kde_takes_focus(s))
 			top = s;
 	return top;
+}
+
+/*
+ * Put a toplevel (not in C.toplevels) at the top of its band: an ordinary
+ * window goes just below the first of Plasma's popups and notices, which
+ * always stay on top of the windows.
+ */
+static void
+toplevel_stack(struct surface *s)
+{
+	struct surface *t;
+
+	if (!kde_above(s))
+		wl_list_for_each(t, &C.toplevels, link)
+			if (kde_above(t)) {
+				wl_list_insert(t->link.prev, &s->link);
+				return;
+			}
+	wl_list_insert(C.toplevels.prev, &s->link);
 }
 
 static void
@@ -882,6 +954,8 @@ surface_destroy(struct wl_resource *resource)
 	 */
 	if (s->layer_surface != NULL)
 		wl_resource_set_user_data(s->layer_surface, NULL);
+	if (s->plasma_surface != NULL)		/* the same, for its handler */
+		wl_resource_set_user_data(s->plasma_surface, NULL);
 
 	free(s);
 }
@@ -999,8 +1073,11 @@ surf_commit(struct wl_client *c, struct wl_resource *r)
 				 * those -- so the terminal could show output but
 				 * never accept a keystroke.  keyboard_focus()
 				 * sends the enter and also does ftl_focus_changed.
+				 * Plasma's notices and tooltips are the exception:
+				 * see kde_takes_focus().
 				 */
-				keyboard_focus(s);
+				if (kde_takes_focus(s))
+					keyboard_focus(s);
 			}
 			dmg_add_surface(s);
 			wlog("%s mapped %dx%d \"%s\" at %d,%d\n",
@@ -1020,7 +1097,7 @@ surf_commit(struct wl_client *c, struct wl_resource *r)
 
 			surface_origin(s, &ox, &oy);
 			if (s->role == ROLE_TOPLEVEL)
-				dmg_add(s->x, s->y, ow, TITLEH + oh);
+				dmg_add(s->x, s->y, ow, deco_h(s) + oh);
 			else
 				dmg_add(ox, oy, ow, oh);
 			dmg_add_surface(s);
@@ -1666,7 +1743,7 @@ xdgsurf_get_toplevel(struct wl_client *c, struct wl_resource *r, uint32_t id)
 
 	s->role = ROLE_TOPLEVEL;
 	s->ws = C.ws;			/* it opens on the desktop you are on */
-	wl_list_insert(C.toplevels.prev, &s->link);	/* on top */
+	toplevel_stack(s);			/* on top */
 
 	/* A zero size means "you choose", which is what a first configure says.
 	 * A client must not draw until it has seen and ack'ed this. */
@@ -2225,6 +2302,192 @@ bind_deco_manager(struct wl_client *client, void *data, uint32_t version,
 		return;
 	}
 	wl_resource_set_implementation(r, &decomgr_impl, NULL, NULL);
+}
+
+/* ------------------------------------------------- org_kde_plasma_shell ---- */
+/*
+ * KDE's shell protocol.  Plasma does not use xdg_popup for its applet popups,
+ * notifications, tooltips or OSDs: each is an xdg_toplevel that Plasma places
+ * itself, in screen coordinates, and then labels with a role.  Without this a
+ * launcher or a calendar opens as an ordinary window -- our title bar on top,
+ * at the next spawn offset rather than above its panel button -- and shows up
+ * in the task bar.
+ *
+ * What we honour: the position, the role (no title bar, stacking above the
+ * windows, and no keyboard for notices; see deco_h(), kde_above() and
+ * kde_takes_focus()) and skip_taskbar.  The rest is about panels, which
+ * plasmashell puts on the screen through wlr-layer-shell instead, or about a
+ * window switcher we do not have, so those requests are accepted and ignored.
+ * Only one output exists, so set_output has nothing to choose between.
+ */
+static void
+psurf_destroy(struct wl_client *c, struct wl_resource *r)
+{
+	(void)c;
+	wl_resource_destroy(r);
+}
+
+static void
+psurf_resource_destroy(struct wl_resource *r)
+{
+	struct surface *s = wl_resource_get_user_data(r);
+
+	if (s != NULL && s->plasma_surface == r)
+		s->plasma_surface = NULL;
+}
+
+static void
+psurf_move(struct surface *s, int x, int y)
+{
+	if (s->mapped)
+		dmg_add_surface(s);		/* where it was */
+	s->x = x;
+	s->y = y;
+	if (s->mapped)
+		dmg_add_surface(s);
+}
+
+static void
+psurf_set_position(struct wl_client *c, struct wl_resource *r, int32_t x,
+    int32_t y)
+{
+	struct surface *s = wl_resource_get_user_data(r);
+
+	(void)c;
+	if (s != NULL)
+		psurf_move(s, x, y);
+}
+
+static void
+psurf_open_under_cursor(struct wl_client *c, struct wl_resource *r)
+{
+	struct surface *s = wl_resource_get_user_data(r);
+
+	(void)c;
+	if (s != NULL)
+		psurf_move(s, C.cx, C.cy);
+}
+
+static void
+psurf_set_role(struct wl_client *c, struct wl_resource *r, uint32_t role)
+{
+	struct surface *s = wl_resource_get_user_data(r);
+
+	(void)c;
+	if (s == NULL || s->kde_role == role)
+		return;
+
+	/* Both extents: the title bar may be coming or going. */
+	if (s->mapped)
+		dmg_add_surface(s);
+	s->kde_role = role;
+	if (s->role == ROLE_TOPLEVEL) {
+		wl_list_remove(&s->link);	/* into its stacking band */
+		toplevel_stack(s);
+	}
+	if (s->mapped)
+		dmg_add_surface(s);
+	wlog("plasma-shell: role %u\n", role);
+}
+
+static void
+psurf_set_skip_taskbar(struct wl_client *c, struct wl_resource *r,
+    uint32_t skip)
+{
+	struct surface *s = wl_resource_get_user_data(r);
+
+	(void)c;
+	if (s == NULL || s->skip_taskbar == (skip != 0))
+		return;
+
+	s->skip_taskbar = (skip != 0);
+	/* Already announced (or due to be): take it back, or announce it. */
+	if (s->role == ROLE_TOPLEVEL && s->mapped) {
+		if (s->skip_taskbar)
+			ftl_closed(s);
+		else
+			ftl_announce(s);
+	}
+}
+
+static void
+psurf_ignore(struct wl_client *c, struct wl_resource *r)
+{
+	(void)c; (void)r;
+}
+
+static void
+psurf_ignore_u(struct wl_client *c, struct wl_resource *r, uint32_t v)
+{
+	(void)c; (void)r; (void)v;
+}
+
+static void
+psurf_set_output(struct wl_client *c, struct wl_resource *r,
+    struct wl_resource *output)
+{
+	(void)c; (void)r; (void)output;
+}
+
+static const struct org_kde_plasma_surface_interface psurf_impl = {
+	.destroy		= psurf_destroy,
+	.set_output		= psurf_set_output,
+	.set_position		= psurf_set_position,
+	.set_role		= psurf_set_role,
+	.set_panel_behavior	= psurf_ignore_u,
+	.set_skip_taskbar	= psurf_set_skip_taskbar,
+	/*
+	 * The protocol says hiding a panel that is not auto-hide is an error,
+	 * but we never hide one, so there is nothing to get wrong: accept both.
+	 */
+	.panel_auto_hide_hide	= psurf_ignore,
+	.panel_auto_hide_show	= psurf_ignore,
+	.set_panel_takes_focus	= psurf_ignore_u,
+	.set_skip_switcher	= psurf_ignore_u,
+	.open_under_cursor	= psurf_open_under_cursor,
+};
+
+static void
+pshell_get_surface(struct wl_client *c, struct wl_resource *r, uint32_t id,
+    struct wl_resource *surface)
+{
+	struct surface *s = wl_resource_get_user_data(surface);
+	struct wl_resource *ps;
+
+	ps = wl_resource_create(c, &org_kde_plasma_surface_interface,
+	    wl_resource_get_version(r), id);
+	if (ps == NULL) {
+		wl_client_post_no_memory(c);
+		return;
+	}
+	wl_resource_set_implementation(ps, &psurf_impl, s,
+	    psurf_resource_destroy);
+
+	/* A second one replaces the first, which then talks to no surface. */
+	if (s->plasma_surface != NULL)
+		wl_resource_set_user_data(s->plasma_surface, NULL);
+	s->plasma_surface = ps;
+}
+
+static const struct org_kde_plasma_shell_interface pshell_impl = {
+	.get_surface	= pshell_get_surface,
+};
+
+static void
+bind_plasma_shell(struct wl_client *client, void *data, uint32_t version,
+    uint32_t id)
+{
+	struct wl_resource *r;
+
+	(void)data;
+	r = wl_resource_create(client, &org_kde_plasma_shell_interface,
+	    version, id);
+	if (r == NULL) {
+		wl_client_post_no_memory(client);
+		return;
+	}
+	wl_resource_set_implementation(r, &pshell_impl, NULL, NULL);
+	wlog("plasma-shell: bound (v%u)\n", version);
 }
 
 /* -------------------------------------------------- wl_data_device (clip) */
@@ -2907,7 +3170,7 @@ ftl_handle_set_maximized(struct wl_client *c, struct wl_resource *r)
 	s->x = ux;
 	s->y = uy;
 	dmg_add_surface(s);
-	send_configure(s, uw, uh - TITLEH, 0);
+	send_configure(s, uw, uh - deco_h(s), 0);
 	ftl_state_changed(s);
 }
 
@@ -2979,7 +3242,7 @@ ftl_handle_activate(struct wl_client *c, struct wl_resource *r,
 
 	/* Raise: C.toplevels is bottom-to-top, so the tail is the top. */
 	wl_list_remove(&s->link);
-	wl_list_insert(C.toplevels.prev, &s->link);
+	toplevel_stack(s);
 
 	keyboard_focus(s);	/* which broadcasts the new activation state */
 	dmg_add_surface(s);
@@ -3090,6 +3353,8 @@ ftl_announce(struct surface *s)
 {
 	struct wl_resource *mgr;
 
+	if (s->skip_taskbar)
+		return;
 	wl_resource_for_each(mgr, &C.ftl_managers)
 		ftl_announce_to(mgr, s);
 }
@@ -3133,7 +3398,7 @@ bind_ftl_manager(struct wl_client *client, void *data, uint32_t version,
 
 	/* A manager that binds late still has to learn about what already exists. */
 	wl_list_for_each(s, &C.toplevels, link)
-		if (s->mapped)
+		if (s->mapped && !s->skip_taskbar)
 			ftl_announce_to(r, s);
 }
 
@@ -3443,9 +3708,10 @@ bind_ws_manager(struct wl_client *client, void *data, uint32_t version,
 static int
 in_grip(const struct surface *s, int sx, int sy)
 {
-	return sx >= s->x + s->w - RESIZEW && sx < s->x + s->w &&
-	    sy >= s->y + TITLEH + s->h - RESIZEW &&
-	    sy < s->y + TITLEH + s->h;
+	return deco_h(s) > 0 &&
+	    sx >= s->x + s->w - RESIZEW && sx < s->x + s->w &&
+	    sy >= s->y + deco_h(s) + s->h - RESIZEW &&
+	    sy < s->y + deco_h(s) + s->h;
 }
 
 /* Hit-test a surface's children (topmost first), then the surface itself. */
@@ -3476,7 +3742,7 @@ hit_tree(struct surface *s, int sx, int sy)
 	/* A toplevel also owns its title bar. */
 	if (s->role == ROLE_TOPLEVEL &&
 	    sx >= s->x && sx < s->x + s->w &&
-	    sy >= s->y && sy < s->y + TITLEH)
+	    sy >= s->y && sy < s->y + deco_h(s))
 		return s;
 
 	return NULL;
@@ -3528,7 +3794,7 @@ surface_at(int sx, int sy, int *on_titlebar)
 
 	if (on_titlebar != NULL)
 		*on_titlebar = (hit != NULL && hit->role == ROLE_TOPLEVEL &&
-		    sy < hit->y + TITLEH && sy >= hit->y);
+		    sy < hit->y + deco_h(hit) && sy >= hit->y);
 
 	return hit;
 }
@@ -3822,7 +4088,7 @@ on_mouse(int fd, uint32_t mask, void *data)
 		if (pressed && root != NULL && root->role == ROLE_TOPLEVEL) {
 			keyboard_focus(root);
 			wl_list_remove(&root->link);	/* raise */
-			wl_list_insert(C.toplevels.prev, &root->link);
+			toplevel_stack(root);
 			dmg_add_surface(root);
 
 			if (s == root && !bar && in_grip(root, C.cx, C.cy)) {
@@ -4046,7 +4312,13 @@ main(int argc, char **argv)
 		bind_wm_base) == NULL ||
 	    /* Server-side decorations, so clients do not draw their own on top. */
 	    wl_global_create(C.display, &zxdg_decoration_manager_v1_interface, 1,
-		NULL, bind_deco_manager) == NULL) {
+		NULL, bind_deco_manager) == NULL ||
+	    /*
+	     * Version 8: the applet-popup role.  Plasma 6.3 asks for 8 and marks
+	     * its launcher and calendar popups with it.
+	     */
+	    wl_global_create(C.display, &org_kde_plasma_shell_interface, 8,
+		NULL, bind_plasma_shell) == NULL) {
 		wlog("wl_global_create failed\n");
 		return 1;
 	}

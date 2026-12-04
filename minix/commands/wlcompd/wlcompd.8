@@ -1,4 +1,4 @@
-.Dd November 15, 2026
+.Dd December 4, 2026
 .Dt WLCOMPD 8
 .Os
 .Sh NAME
@@ -63,6 +63,9 @@ Lets a taskbar list, activate, minimize, maximize and close windows.
 Lets a pager list and switch virtual desktops.
 .It Li zxdg_decoration_manager_v1
 Every request is answered with server-side decorations.
+.It Li org_kde_plasma_shell
+Lets the KDE Plasma shell place its own popups, notifications, tooltips
+and on-screen displays, and keep them out of the taskbar.
 .El
 .Ss Windows
 .Nm
@@ -73,6 +76,13 @@ at its right end.
 A small resize grip is drawn in the bottom-right corner of the window.
 .Pp
 New windows open at staggered positions near the top-left corner.
+.Pp
+Windows that Plasma marks as part of the shell (applet popups,
+notifications, tooltips and on-screen displays) are drawn without a
+title bar, at the position Plasma gives them, and stay above ordinary
+windows.
+Notifications, tooltips and on-screen displays do not take keyboard
+focus when they appear.
 A window that is nearly as large as the screen is moved so that its
 title bar stays on screen.
 .Ss Mouse
