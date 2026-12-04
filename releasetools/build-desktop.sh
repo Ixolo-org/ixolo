@@ -73,7 +73,7 @@ kparts knewstuff
 dbusstubs
 layer-shell-qt
 plasmaworkspace
-plasmadesktop startplasma
+plasmadesktop startplasma wlgreeter
 boost kactivitymanagerd hicolor-icon-theme breeze-icons breeze kquickcharts kirigami-addons
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -1287,6 +1287,15 @@ build_startplasma() {
 	( cd "$WORK/startplasma-b" && cmake "$EXT/kf6/startplasma" -GNinja \
 		-DCMAKE_INSTALL_PREFIX=/usr \
 		&& DESTDIR="$DESTDIR" ninja install )
+}
+
+build_wlgreeter() {
+	# The login screen wlgreetd(8) runs (minix/commands/wlgreeter): Qt Widgets
+	# on a LayerShellQt overlay surface.  In-tree, so no manifest row.
+	rm -rf "$WORK/wlgreeter-b"; mkdir -p "$WORK/wlgreeter-b"
+	( cd "$WORK/wlgreeter-b" && cross_cmake "$SRCROOT/minix/commands/wlgreeter" \
+		-DCMAKE_CXX_FLAGS="$CXXDEF" \
+		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
 }
 
 build_boost() {

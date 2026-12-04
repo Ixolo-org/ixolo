@@ -32,7 +32,7 @@ SUBDIR=	at backup \
 	wlcoreprobe \
 	xkbprobe \
 	oomprobe cxxprobe sockprobe localeprobe \
-	wlcompd wlclient \
+	wlcompd wlclient wlgreetd \
 	writeisofs fetch \
 	zmodem pkgin_cd pkgin_all pkgin_sets \
 	worldstone updateboot update_asr update_bootcfg \

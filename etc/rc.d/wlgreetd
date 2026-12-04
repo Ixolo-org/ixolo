@@ -1,0 +1,41 @@
+#!/bin/sh
+#
+# MINIX: graphical login (/usr/sbin/wlgreetd).
+#
+# Opt-in: disabled by default (wlgreetd=NO in /etc/defaults/minix.rc.conf).
+# wlgreetd starts the wlcompd compositor itself, so do not also enable wlcompd
+# or fbcompd: all three want /dev/fb0 and the keyboard.  The serial console
+# keeps working regardless.  Needs a UEFI boot (GOP framebuffer) and the
+# desktop installed.
+#
+
+# PROVIDE: wlgreetd
+# REQUIRE: LOGIN
+# KEYWORD: shutdown
+
+$_rc_subr_loaded . /etc/rc.subr
+
+name="wlgreetd"
+rcvar=$name
+command="/usr/sbin/wlgreetd"
+pidfile="/var/run/wlgreetd.pid"
+start_cmd="wlgreetd_start"
+
+wlgreetd_start()
+{
+	if [ ! -x /usr/bin/wlgreeter ]; then
+		echo "wlgreetd: /usr/bin/wlgreeter is not installed (no desktop)."
+		return 1
+	fi
+	# The compositor needs /dev/fb0, which the framebuffer driver provides.
+	minix-service up /service/fb -dev /dev/fb0 >/dev/null 2>&1
+
+	echo "Starting wlgreetd."
+	# wlgreetd does not daemonize; run it in the background and record its
+	# pid so rc.subr can stop it.
+	/usr/sbin/wlgreetd </dev/null >/dev/null 2>&1 &
+	echo $! > $pidfile
+}
+
+load_rc_config $name
+run_rc_command "$1"

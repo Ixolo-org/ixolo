@@ -4207,6 +4207,7 @@
 ./usr/man/man8/vnconfig.8                               minix-man
 ./usr/man/man8/vndconfig.8                              minix-man
 ./usr/man/man8/wlcompd.8                                minix-man
+./usr/man/man8/wlgreetd.8                               minix-man
 ./usr/man/man8/zdump.8                                  minix-man
 ./usr/man/man8/zic.8                                    minix-man
 ./usr/man/man9                                          minix-man
