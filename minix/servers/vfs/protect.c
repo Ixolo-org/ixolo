@@ -417,10 +417,15 @@ int forbidden(struct fproc *rfp, struct vnode *vp, mode_t access_desired)
   }
 
   /* Check to see if someone is trying to write on a file system that is
-   * mounted read-only.
+   * mounted read-only.  Writing to a device, FIFO or socket that merely
+   * resides there does not modify the file system, so it is allowed, as in
+   * NetBSD's vn_writechk(): the boot CD's /dev/log and /dev/console are
+   * opened for writing from a read-only root.
    */
   if (r == OK)
-	if (access_desired & W_BIT)
+	if ((access_desired & W_BIT) && !S_ISCHR(vp->v_mode) &&
+	    !S_ISBLK(vp->v_mode) && !S_ISFIFO(vp->v_mode) &&
+	    !S_ISSOCK(vp->v_mode))
 		r = read_only(vp);
 
   return(r);
