@@ -110,8 +110,8 @@ typedef struct vir_region {
 /*
  * No code may run here: the PTEs get the NX bit.  Set for mappings made
  * without PROT_EXEC (anonymous and file mmap, the data, bss and stack an exec
- * sets up), and by mprotect() without PROT_EXEC.  Regions VM creates itself,
- * boot images and program text keep execute permission.
+ * sets up), and by mprotect() without PROT_EXEC.  Regions VM creates for itself
+ * and program text keep execute permission.
  */
 #define VR_NOEXEC	0x4000
 /*

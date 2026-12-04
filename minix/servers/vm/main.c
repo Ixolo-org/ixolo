@@ -18,6 +18,7 @@
 #include <minix/vfsif.h>
 
 #include <sys/exec.h>
+#include <sys/mman.h>
 
 #include <libexec.h>
 #include <ctype.h>
@@ -340,28 +341,32 @@ static int libexec_copy_physcopy(struct exec_info *execi,
 }
 
 static void boot_alloc(struct exec_info *execi, off_t vaddr,
-	size_t len, int flags)
+	size_t len, int flags, int protflags)
 {
 	struct vmproc *vmp = ((struct vm_exec_info *) execi->opaque)->vmp;
+	u32_t vrflags = VR_ANON | VR_WRITABLE | VR_UNINITIALIZED;
+
+	if(!(protflags & PROT_EXEC))
+		vrflags |= VR_NOEXEC;
 
 	if(!(map_page_region(vmp, vaddr, 0, len,
-		VR_ANON | VR_WRITABLE | VR_UNINITIALIZED, flags,
+		vrflags, flags,
 		&mem_type_anon))) {
 		panic("VM: exec: map_page_region for boot process failed");
 	}
 }
 
 static int libexec_alloc_vm_prealloc(struct exec_info *execi,
-	vir_bytes vaddr, size_t len)
+	vir_bytes vaddr, size_t len, int protflags)
 {
-	boot_alloc(execi, vaddr, len, MF_PREALLOC);
+	boot_alloc(execi, vaddr, len, MF_PREALLOC, protflags);
 	return OK;
 }
 
 static int libexec_alloc_vm_ondemand(struct exec_info *execi,
-	vir_bytes vaddr, size_t len)
+	vir_bytes vaddr, size_t len, int protflags)
 {
-	boot_alloc(execi, vaddr, len, 0);
+	boot_alloc(execi, vaddr, len, 0, protflags);
 	return OK;
 }
 
