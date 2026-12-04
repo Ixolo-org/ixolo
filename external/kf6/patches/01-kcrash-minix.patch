@@ -1,0 +1,78 @@
+KCrash 6.10.0 on MINIX: drop the Qt6::OpenGL and unconditional Qt6Test deps.
+
+KCrash records the GL_RENDERER string in crash metadata via QOpenGLContext,
+and hard-requires Qt6::OpenGL for it.  MINIX has no OpenGL and our qtbase is
+built without the Qt6::OpenGL module, so:
+  * find_package drops OpenGL; glRenderer() returns {} under __minix (the
+    crash report just omits --glrenderer); the QtOpenGL includes are guarded.
+  * KF6Crash no longer links Qt6::OpenGL.
+Also gate the otherwise-unconditional find_package(Qt6Test REQUIRED) on
+BUILD_TESTING -- our qtbase is built with FEATURE_testlib=OFF and we build no
+tests, and Qt6Test is only needed by KCrash's autotests.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -21,7 +21,7 @@
+ include(ECMDeprecationSettings)
+ 
+ set(REQUIRED_QT_VERSION 6.6.0)
+-find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Core Gui OpenGL)
++find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Core Gui)
+ 
+ if(UNIX AND NOT APPLE AND NOT ANDROID AND NOT HAIKU)
+     option(WITH_X11 "Build with X11 integration" ON)
+@@ -33,7 +33,9 @@
+     find_package(X11 REQUIRED)
+     set(HAVE_X11 TRUE)
+ endif()
+-find_package(Qt6Test ${REQUIRED_QT_VERSION} CONFIG REQUIRED)
++if(BUILD_TESTING)
++    find_package(Qt6Test ${REQUIRED_QT_VERSION} CONFIG REQUIRED)
++endif()
+ include(ECMGenerateExportHeader)
+ include(ECMSetupVersion)
+ include(ECMGenerateHeaders)
+--- a/src/kcrash.cpp
++++ b/src/kcrash.cpp
+@@ -46,8 +46,10 @@
+ #include <QGuiApplication>
+ #include <QLibraryInfo>
+ #include <QOffscreenSurface>
++#if !defined(__minix)
+ #include <QOpenGLContext>
+ #include <QOpenGLFunctions>
++#endif
+ #include <QStandardPaths>
+ #include <QThread>
+ 
+@@ -132,6 +134,11 @@
+ 
+ QString glRenderer()
+ {
++#if defined(__minix)
++    // MINIX has no OpenGL (no Qt6::OpenGL module), so GL_RENDERER is
++    // unavailable; the crash metadata simply omits it.
++    return {};
++#else
+     QOpenGLContext context;
+     QOffscreenSurface surface;
+     surface.create();
+@@ -148,6 +155,7 @@
+         context.doneCurrent();
+     });
+     return QString::fromUtf8(reinterpret_cast<const char *>(context.functions()->glGetString(GL_RENDERER)));
++#endif
+ }
+ 
+ QString bootId()
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -45,7 +45,7 @@
+ target_include_directories(KF6Crash INTERFACE "$<INSTALL_INTERFACE:${KDE_INSTALL_INCLUDEDIR_KF}/KCrash>")
+ 
+ target_link_libraries(KF6Crash PUBLIC Qt6::Core)
+-target_link_libraries(KF6Crash PRIVATE Qt6::Gui Qt6::OpenGL KF6::CoreAddons)
++target_link_libraries(KF6Crash PRIVATE Qt6::Gui KF6::CoreAddons)
+ 
+ if (HAIKU)
+        target_link_libraries(KF6Crash PRIVATE network)

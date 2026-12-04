@@ -5,7 +5,7 @@
 #define V2_NR_DZONES       7	/* # direct zone numbers in a V2 inode */
 #define V2_NR_TZONES      10	/* total # zone numbers in a V2 inode */
 
-#define NR_INODES       1024	/* # slots in "in core" inode table; kept equal
+#define NR_INODES       4096	/* # slots in "in core" inode table; kept equal
 				 * to NR_VNODES in vfs so that MFS can back every
 				 * vnode VFS may hold open at once.  With fewer
 				 * slots, get_inode() returns ENFILE once all are

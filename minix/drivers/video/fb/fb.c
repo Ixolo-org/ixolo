@@ -31,6 +31,8 @@ static ssize_t fb_write(devminor_t minor, u64_t pos, endpoint_t ep,
 	cp_grant_id_t gid, size_t size, int flags, cdev_id_t id);
 static int fb_ioctl(devminor_t minor, unsigned long request, endpoint_t ep,
 	cp_grant_id_t gid, int flags, endpoint_t user_ep, cdev_id_t id);
+static int fb_mmap(devminor_t minor, off_t pos, size_t len, int flags,
+	endpoint_t ep, phys_bytes *phys, int *cache);
 static void paint_bootlogo(int minor);
 static void paint_restartlogo(int minor);
 static void paint_centered(int minor, char *data, int width, int height);
@@ -47,7 +49,8 @@ static struct chardriver fb_tab =
 	.cdr_close	= fb_close,
 	.cdr_read	= fb_read,
 	.cdr_write	= fb_write,
-	.cdr_ioctl	= fb_ioctl
+	.cdr_ioctl	= fb_ioctl,
+	.cdr_mmap	= fb_mmap
 };
 
 /** Represents the /dev/fb device. */
@@ -144,6 +147,33 @@ fb_ioctl(devminor_t minor, unsigned long request, endpoint_t ep,
 	}
 
 	return ENOTTY;
+}
+
+/*
+ * Resolve an mmap() of /dev/fb0 to the framebuffer's physical memory, so a
+ * client (e.g. wlcompd) can draw into it directly instead of copying frames
+ * through write().  The framebuffer is mapped write-combining for fast CPU
+ * uploads.
+ */
+static int
+fb_mmap(devminor_t minor, off_t pos, size_t len, int flags, endpoint_t ep,
+	phys_bytes *phys, int *cache)
+{
+	phys_bytes base;
+	size_t size;
+	int r;
+
+	if ((r = arch_get_phys(minor, &base, &size)) != OK)
+		return r;
+
+	/* The mapping must stay within the framebuffer. */
+	if (pos < 0 || (u64_t) pos >= (u64_t) size ||
+	    len > size - (size_t) pos)
+		return EINVAL;
+
+	*phys = base + (phys_bytes) pos;
+	*cache = VM_MAP_PHYS_WC;
+	return OK;
 }
 
 static int

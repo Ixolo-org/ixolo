@@ -78,6 +78,10 @@ Boot **UEFI** (`-cpu host`, OVMF code+vars pflash) so the GOP framebuffer gives
 you `/dev/fb0`, log in, and:
 
     startlxqt        # brings up the fb driver, wlcompd, D-Bus and lxqt-session
+    startplasma      # the same, with KDE Plasma (plasmashell) instead of LXQt
+
+Or log in graphically: set `wlgreetd=YES` in `/etc/rc.conf` and the machine boots
+to a login screen that starts either desktop (see `wlgreetd(8)`).
 
 See `external/lxqt/README.md` for the session details and `external/qt6/README.md`
 for why everything is linked `-static`.

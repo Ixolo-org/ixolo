@@ -1,5 +1,5 @@
---- a/src/corelib/io/qstorageinfo_unix.cpp	2026-05-07 09:50:01.000000000 +0200
-+++ b/src/corelib/io/qstorageinfo_unix.cpp	2026-07-14 01:44:02.773523787 +0200
+--- a/src/corelib/io/qstorageinfo_unix.cpp
++++ b/src/corelib/io/qstorageinfo_unix.cpp
 @@ -37,7 +37,7 @@
  #endif
  
@@ -27,3 +27,13 @@
          bytesTotal = statfs_buf.f_blocks * statfs_buf.f_bsize;
          bytesFree = statfs_buf.f_bfree * statfs_buf.f_bsize;
          bytesAvailable = statfs_buf.f_bavail * statfs_buf.f_bsize;
+@@ -420,6 +420,9 @@
+ #if defined(Q_OS_ANDROID) || defined(Q_OS_BSD4) || defined(Q_OS_INTEGRITY) || defined(Q_OS_RTEMS)
+ #if defined(_STATFS_F_FLAGS)
+         readOnly = (statfs_buf.f_flags & ST_RDONLY) != 0;
++#elif defined(Q_OS_NETBSD) || defined(Q_OS_MINIX)
++        // statvfs, not statfs: the flags are in f_flag.
++        readOnly = (statfs_buf.f_flag & ST_RDONLY) != 0;
+ #endif
+ #else
+         readOnly = (statfs_buf.f_flag & ST_RDONLY) != 0;

@@ -48,6 +48,7 @@
 #include <minix/drivers.h>
 #include <minix/chardriver.h>
 #include <minix/ds.h>
+#include <minix/vm.h>
 
 static int running;
 
@@ -387,6 +388,33 @@ static int do_ioctl(const struct chardriver *cdp, message *m_ptr)
 }
 
 /*===========================================================================*
+ *				do_mmap					     *
+ *===========================================================================*/
+static int do_mmap(const struct chardriver *cdp, message *m_ptr,
+	phys_bytes *phys, int *cache)
+{
+/* Carry out a memory-map request: resolve a device offset to a physical base
+ * that VFS/VM can map into the caller. */
+  devminor_t minor;
+  off_t pos;
+  size_t len;
+  int flags;
+  endpoint_t endpt;
+
+  /* Default action if no mmap hook is in place. */
+  if (cdp->cdr_mmap == NULL)
+	return ENODEV;
+
+  minor = m_ptr->m_vfs_lchardriver_readwrite.minor;
+  pos = m_ptr->m_vfs_lchardriver_readwrite.pos;
+  len = m_ptr->m_vfs_lchardriver_readwrite.count;
+  flags = m_ptr->m_vfs_lchardriver_readwrite.flags;
+  endpt = m_ptr->m_vfs_lchardriver_readwrite.user;
+
+  return cdp->cdr_mmap(minor, pos, len, flags, endpt, phys, cache);
+}
+
+/*===========================================================================*
  *				do_cancel				     *
  *===========================================================================*/
 static int do_cancel(const struct chardriver *cdp, message *m_ptr)
@@ -522,6 +550,26 @@ void chardriver_process(const struct chardriver *cdp, message *m_ptr,
   case CDEV_IOCTL:	r = do_ioctl(cdp, m_ptr);		break;
   case CDEV_CANCEL:	r = do_cancel(cdp, m_ptr);		break;
   case CDEV_SELECT:	r = do_select(cdp, m_ptr);		break;
+  case CDEV_MMAP:
+  {
+	/* The mmap reply carries a physical base and caching mode, so it is
+	 * built and sent here rather than through chardriver_reply(). */
+	message reply_mess;
+	phys_bytes phys = 0;
+	int cache = VM_MAP_PHYS_DEFAULT;
+
+	r = do_mmap(cdp, m_ptr, &phys, &cache);
+
+	memset(&reply_mess, 0, sizeof(reply_mess));
+	reply_mess.m_type = CDEV_MMAP_REPLY;
+	reply_mess.m_lchardriver_vfs_mmap.status = r;
+	reply_mess.m_lchardriver_vfs_mmap.id =
+		m_ptr->m_vfs_lchardriver_readwrite.id;
+	reply_mess.m_lchardriver_vfs_mmap.phys = phys;
+	reply_mess.m_lchardriver_vfs_mmap.cache = cache;
+	send_reply(m_ptr->m_source, &reply_mess, ipc_status);
+	return;
+  }
   default:
 	if (cdp->cdr_other)
 		cdp->cdr_other(m_ptr, ipc_status);
@@ -592,6 +640,8 @@ int chardriver_get_minor(const message *m, devminor_t *minor)
 	case CDEV_READ:
 	case CDEV_WRITE:
 	case CDEV_IOCTL:
+	case CDEV_MMAP:
+	    /* CDEV_MMAP reuses the readwrite layout for its minor field. */
 	    *minor = m->m_vfs_lchardriver_readwrite.minor;
 	    return OK;
 	default:

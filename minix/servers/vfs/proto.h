@@ -35,6 +35,8 @@ int cdev_close(dev_t dev);
 int cdev_io(int op, dev_t dev, endpoint_t proc_e, vir_bytes buf, off_t pos,
 	unsigned long bytes, int flags);
 int cdev_select(dev_t dev, int ops);
+int cdev_mmap(dev_t dev, endpoint_t proc_e, off_t pos, size_t len, int flags,
+	phys_bytes *phys, int *cache);
 int cdev_cancel(dev_t dev, endpoint_t endpt, cp_grant_id_t grant);
 void cdev_reply(void);
 
@@ -83,6 +85,10 @@ int get_fd(struct fproc *rfp, int start, mode_t bits, int *k,
 	struct filp **fpt);
 struct filp *get_filp(int fild, tll_access_t locktype);
 struct filp *get_filp2(struct fproc *rfp, int fild, tll_access_t locktype);
+int vmfd_alloc(struct filp *f, int *handle);
+struct filp *vmfd_get(int handle);
+int vmfd_close(int handle);
+void vmfd_close_all(void);
 void lock_filp(struct filp *filp, tll_access_t locktype);
 void unlock_filp(struct filp *filp);
 struct filedesc;

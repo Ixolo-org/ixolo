@@ -85,3 +85,18 @@
  
      if (!readBytes) {
          readNotifier->setEnabled(false);
+--- a/qtermwidget-2.4.0/lib/qtermwidget.cpp
++++ b/qtermwidget-2.4.0/lib/qtermwidget.cpp
+@@ -37,6 +37,12 @@
+ #ifdef Q_OS_MACOS
+ // Qt does not support fontconfig on macOS, so we need to use a "real" font name.
+ #define DEFAULT_FONT_FAMILY                   "Menlo"
++#elif defined(__minix)
++// MINIX has no fontconfig either, so the generic "Monospace" never resolves and
++// Qt falls back to the proportional DejaVu Sans.  qterminal overrides the font
++// afterwards, but this transient default still trips the "variable-width font"
++// warning at construction.  Name the real monospace family shipped in minix-base.
++#define DEFAULT_FONT_FAMILY                   "DejaVu Sans Mono"
+ #else
+ #define DEFAULT_FONT_FAMILY                   "Monospace"
+ #endif

@@ -256,6 +256,8 @@ int pci_set_acl(struct rs_pci *rs_pci);
 int pci_del_acl(endpoint_t proc_ep);
 int pci_get_bar(int devind, int port, u32_t *base, u32_t *size, int
 	*ioflag);
+int pci_get_bar64(int devind, int port, u64_t *base, u64_t *size, int
+	*ioflag);
 
 /* Profiling. */
 int sys_sprof(int action, int size, int freq, int type, endpoint_t

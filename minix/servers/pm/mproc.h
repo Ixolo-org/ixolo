@@ -99,6 +99,11 @@ EXTERN struct mproc {
   char mp_exitstatus;		/* storage for status when process exits */
   char mp_sigstatus;		/* storage for signal # for killed procs */
   char mp_eventsub;		/* process event subscriber, or NO_EVENTSUB */
+  char mp_sndelay_pmcall;	/* the pending delay call (DELAY_CALL) was a call
+				 * to PM that PM has now received: on SIGSNDELAY
+				 * the process is known not to be in an
+				 * interruptible VFS call, so its signals can be
+				 * delivered without a VFS unpause round-trip */
   pid_t mp_pid;			/* process id */
   endpoint_t mp_endpoint;	/* kernel endpoint id */
   pid_t mp_procgrp;		/* pid of process group (used for signals) */

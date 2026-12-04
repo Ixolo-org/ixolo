@@ -5,6 +5,7 @@
 
 void do_map_bridge(message *m);
 void do_get_irq(message *m);
+void do_get_mcfg(message *m);
 
 void pci_scan_devices(void);
 

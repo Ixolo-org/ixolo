@@ -18,6 +18,14 @@ typedef u32_t pte_t;
 #define PTF_USER	I386_VM_USER
 #define PTF_GLOBAL	I386_VM_GLOBAL
 #define PTF_NOCACHE	(I386_VM_PWT | I386_VM_PCD)
+/*
+ * Write-combining.  Virtual flag translated by pt_writemap() into the leaf
+ * PTE's PAT selector bit (bit 7).  Note the kernel only programs the IA32_PAT
+ * WC slot on amd64, so on i386 a WC request currently resolves to whatever
+ * PAT entry 4 defaults to (write-back); it never corrupts mappings.
+ */
+#define PTF_WRITECOMBINE	0x400
+#define PTF_WRITECOMBINE_BIT	I386_VM_PS	/* bit 7 = PAT on a 4 KiB PTE */
 
 #define ARCH_VM_DIR_ENTRIES	I386_VM_DIR_ENTRIES
 #define ARCH_BIG_PAGE_SIZE	I386_BIG_PAGE_SIZE
@@ -35,7 +43,7 @@ typedef u32_t pte_t;
 /* For arch-specific PT routines to check if no bits outside
  * the regular flags are set.
  */
-#define PTF_ALLFLAGS   (PTF_READ|PTF_WRITE|PTF_PRESENT|PTF_USER|PTF_GLOBAL|PTF_NOCACHE)
+#define PTF_ALLFLAGS   (PTF_READ|PTF_WRITE|PTF_PRESENT|PTF_USER|PTF_GLOBAL|PTF_NOCACHE|PTF_WRITECOMBINE)
 
 #define PFERR_NOPAGE(e)	(!((e) & I386_VM_PFE_P))
 #define PFERR_PROT(e)	(((e) & I386_VM_PFE_P))

@@ -4,6 +4,7 @@
  */
 #include <sys/types.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <minix/fb.h>
 #include <sys/ioc_fb.h>
 #include <minix/input.h>
@@ -24,6 +25,8 @@ struct rect { int x, y, w, h; };
 
 struct fbgui {
 	int		fbfd;		/* /dev/fb0 */
+	char	       *fbmem;		/* mmap()ed framebuffer, or NULL */
+	size_t		fbmemsz;	/* size of the mmap()ed region */
 	int		w, h;		/* screen geometry (pixels) */
 	int		line;		/* framebuffer stride (bytes/row) */
 	int		stride;		/* back-buffer stride (bytes/row) */
@@ -65,6 +68,14 @@ fbgui_open(void)
 	g->line = fix.line_length;
 	g->stride = g->w * 4;
 
+	/* Try to map the framebuffer for zero-copy presents.  If the kernel
+	 * does not support mmap() of the device we fall back to write(). */
+	g->fbmemsz = (size_t)g->line * g->h;
+	g->fbmem = mmap(NULL, g->fbmemsz, PROT_READ | PROT_WRITE, MAP_SHARED,
+	    g->fbfd, 0);
+	if (g->fbmem == MAP_FAILED)
+		g->fbmem = NULL;
+
 	if ((g->back = malloc((size_t)g->stride * g->h)) == NULL)
 		goto fail;
 	memset(g->back, 0, (size_t)g->stride * g->h);
@@ -95,6 +106,8 @@ fbgui_close(fbgui_t *g)
 	}
 	if (g->back != NULL)
 		free(g->back);
+	if (g->fbmem != NULL)
+		munmap(g->fbmem, g->fbmemsz);
 	if (g->fbfd >= 0)
 		close(g->fbfd);
 	free(g);
@@ -312,10 +325,15 @@ present_rect(fbgui_t *g, int x, int y, int w, int h)
 		    (size_t)row * g->stride + (size_t)x * 4;
 		size_t n = (size_t)w * 4;
 
-		if (lseek(g->fbfd, off, SEEK_SET) < 0)
-			break;
-		if (write(g->fbfd, src, n) != (ssize_t)n)
-			break;
+		if (g->fbmem != NULL) {
+			/* Zero-copy: write straight into the mapped scanout. */
+			memcpy(g->fbmem + off, src, n);
+		} else {
+			if (lseek(g->fbfd, off, SEEK_SET) < 0)
+				break;
+			if (write(g->fbfd, src, n) != (ssize_t)n)
+				break;
+		}
 		bytes += (long)n;
 	}
 	return bytes;
@@ -375,11 +393,21 @@ fbgui_read_mouse(int fd, int *dx, int *dy, int *buttons)
 		else if (ev.page == INPUT_PAGE_GD && ev.code == INPUT_GD_Y)
 			*dy += ev.value;
 		else if (ev.page == INPUT_PAGE_BUTTON &&
-		    ev.code == INPUT_BUTTON_1) {
+		    ev.code >= INPUT_BUTTON_1 &&
+		    ev.code <= INPUT_BUTTON_1 + 2) {
+			/*
+			 * The PS/2 driver reports the three buttons as
+			 * INPUT_BUTTON_1 (left), +1 (right) and +2 (middle);
+			 * map them to bits 0, 1 and 2 of the bitmap.  The old
+			 * code looked only at button 1, so right and middle
+			 * clicks never reached clients (no context menus).
+			 */
+			int bit = 1 << (ev.code - INPUT_BUTTON_1);
+
 			if (ev.value)
-				*buttons |= 1;
+				*buttons |= bit;
 			else
-				*buttons &= ~1;
+				*buttons &= ~bit;
 		}
 		count++;
 	}

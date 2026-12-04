@@ -57,19 +57,19 @@ diff -urN -x '*.o' -x '*.a' -x '*_autogen' -x CMakeFiles -x '*.ninja' -x CMakeCa
  )
  
 +if (CMAKE_SYSTEM_NAME STREQUAL "Minix")
-+    # See minix_static_plugins.cpp: with a static Qt the plugins are archives that
-+    # have to be imported and linked explicitly.
-+    target_sources(${PROJECT} PRIVATE minix_static_plugins.cpp)
 +    # The one WM backend we build (wlroots) is linked in rather than dlopen'd.
 +    target_compile_definitions(${PROJECT} PRIVATE LXQT_PANEL_STATIC_WM_BACKEND)
 +    target_link_libraries(${PROJECT} wmbackend_wlroots)
++endif()
++# Static Qt only (MINIX_DESKTOP_LINK, minix-toolchain.cmake): plugins are archives
++# that must be imported (minix_static_plugins.cpp) and linked explicitly.
++if (CMAKE_SYSTEM_NAME STREQUAL "Minix" AND MINIX_DESKTOP_LINK STREQUAL "static")
++    target_sources(${PROJECT} PRIVATE minix_static_plugins.cpp)
 +    target_link_libraries(${PROJECT}
-+        Qt6::QWaylandIntegrationPlugin
-+        Qt6::QSvgIconPlugin Qt6::QSvgPlugin
++        Qt6::QWaylandIntegrationPlugin Qt6::QSvgIconPlugin Qt6::QSvgPlugin
 +        Qt6::QGifPlugin Qt6::QICOPlugin Qt6::QJpegPlugin
 +        ${CMAKE_SYSROOT}/usr/lib/liblayer-shell.a
-+        ${CMAKE_SYSROOT}/usr/lib/qt6/plugins/iconengines/libQt6XdgIconPlugin.a
-+    )
++        ${CMAKE_SYSROOT}/usr/lib/qt6/plugins/iconengines/libQt6XdgIconPlugin.a)
 +endif()
 +
  set_property(TARGET ${PROJECT} PROPERTY ENABLE_EXPORTS TRUE)
@@ -505,3 +505,13 @@ diff -urN -x '*.o' -x '*.a' -x '*_autogen' -x CMakeFiles -x '*.ninja' -x CMakeCa
      }
  }
  
+--- /tmp/pf/lxqt-panel-2.4.1/plugin-quicklaunch/quicklaunchaction.cpp	2026-05-29 12:35:42.000000000 +0200
++++ lxqt-panel-2.4.1/plugin-quicklaunch/quicklaunchaction.cpp	2026-12-01 20:30:00.000000000 +0200
+@@ -32,6 +32,7 @@
+ #include <QMessageBox>
+ #include <QProcess>
+ #include <QUrl>
++#include <QFileInfo>  // Qt 6.12.1 lean headers no longer pull it in transitively
+ #include <XdgDesktopFile>
+ #include <XdgIcon>
+ #include <XdgMimeType>

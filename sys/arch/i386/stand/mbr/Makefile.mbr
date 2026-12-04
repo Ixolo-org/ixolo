@@ -38,12 +38,12 @@ CPPFLAGS+=	-I. -I${.CURDIR}/../../lib -I${S}
 # clang wrapper), link statically at address 0 (the wrapper adds
 # --image-base=0x400000 and a PT_INTERP otherwise; MBR_LDFLAGS goes after
 # LDFLAGS so it wins), and use clang's integrated assembler, since there is
-# no GNU as behind -no-integrated-as.
+# no i586 GNU as behind -no-integrated-as in the amd64 toolchain.
 LDFLAGS+=	-static -Wl,-m,elf_i386
 MBR_LDFLAGS=	-Wl,--image-base=0
 AFLAGS+=	--target=i586-elf32-minix
 MBR_INTEGRATED_AS=	yes
-AFLAGS.gptmbr.S=	# gptmbr/Makefile sets -no-integrated-as before including us
+AFLAGS.gptmbr.S=	# keep integrated-as (gptmbr/Makefile no longer forces GNU as)
 .endif
 
 BUILDSYMLINKS+=	$S/arch/i386/include	machine \
@@ -56,8 +56,8 @@ CLEANFILES+=	${PROG}.tmp
 LOADADDR=	0x8800
 
 .if !defined(MBR_INTEGRATED_AS)
-AFLAGS.mbr.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.gpt.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
+AFLAGS.mbr.S= ${${ACTIVE_CC} == "clang":?:}
+AFLAGS.gpt.S= ${${ACTIVE_CC} == "clang":?:}
 .endif
 
 .if defined(__MINIX)

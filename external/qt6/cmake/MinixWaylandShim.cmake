@@ -20,12 +20,18 @@ if(NOT DEFINED MINIX_SYSROOT)
     endif()
 endif()
 
-# Prefer static libraries.  Our own toolchain file sets this, but a project that
-# goes through Qt's qt.toolchain.cmake (which chainloads ours) does not keep it,
-# so zlib/freetype/wayland get resolved to .so -- and then -static fails with
-# "attempted static link of dynamic object".  Everything Qt here must be static:
-# a dynamically linked Qt segfaults before main() in ld.elf_so's dynamic TLS.
-set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
+# Static model only: prefer static libraries.  Our own toolchain file sets this,
+# but a project that goes through Qt's qt.toolchain.cmake (which chainloads ours)
+# does not keep it, so zlib/freetype/wayland get resolved to .so -- and then
+# -static fails with "attempted static link of dynamic object".  The shared model
+# (MINIX_DESKTOP_LINK, see minix-toolchain.cmake) must keep the .so preference,
+# or a shared library ends up linking a non-PIC archive (libbz2.a, liblzma.a).
+if(NOT DEFINED MINIX_DESKTOP_LINK)
+    set(MINIX_DESKTOP_LINK "$ENV{MINIX_DESKTOP_LINK}")
+endif()
+if(MINIX_DESKTOP_LINK STREQUAL "static")
+    set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
+endif()
 
 list(APPEND CMAKE_MODULE_PATH
      "${MINIX_SYSROOT}/usr/lib/cmake/Qt6/3rdparty/extra-cmake-modules/find-modules")

@@ -1,0 +1,177 @@
+plasma-desktop 6.3.5 on MINIX: the Plasma desktop shell, Wayland-only subset.
+
+plasma-desktop provides the org.kde.plasma.desktop shell package that
+plasmashell loads, plus the desktop/panel containments, toolboxes, layout
+templates and the core applets.  That is what this port builds.
+
+Left out on MINIX (none of it is needed for the shell itself):
+- kcms/, kaccess, knetattach, solid-device-automounter, emojier: the system
+  settings modules and helpers.  They carry the X11/XCB, xkbregistry,
+  libwacom, Canberra and ICU (dateandtime) requirements, so those
+  find_package()s are skipped too.  No X11 here: Wayland over wlcompd.
+- find_package(KSMServerDBusInterface): required but unused; ksmserver itself
+  is not built on MINIX.
+- the xkeyboard-config XKBDIR check (only the keyboard KCM uses it), and the
+  keyboard-layout applet, which needs that KCM's private QML module.
+- X11-only includes and code paths (netwm.h, KWindowInfo, XWindowTasksModel)
+  in the task manager, pager and activity switcher: compiled out when the
+  X11 headers are absent.  libtaskmanager is built WITH_X11=OFF.
+
+--- a/applets/CMakeLists.txt
++++ b/applets/CMakeLists.txt
+@@ -17,4 +17,8 @@
+ add_subdirectory(minimizeall)
+ add_subdirectory(showdesktop)
+ add_subdirectory(kimpanel)
+-plasma_install_package(keyboardlayout org.kde.plasma.keyboardlayout)
++# MINIX: the keyboard-layout applet needs the keyboard KCM's private QML
++# module (left out with kcms/), and wlcompd has no layout switching.
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    plasma_install_package(keyboardlayout org.kde.plasma.keyboardlayout)
++endif()
+--- a/applets/pager/pagermodel.cpp
++++ b/applets/pager/pagermodel.cpp
+@@ -13,7 +13,10 @@
+ #include <virtualdesktopinfo.h>
+ #include <waylandtasksmodel.h>
+ #include <windowtasksmodel.h>
++#if __has_include(<xwindowtasksmodel.h>)
+ #include <xwindowtasksmodel.h>
++#endif
++#include <QMimeData> // upstream gets it via xwindowtasksmodel.h
+ 
+ #include <QDBusConnection>
+ #include <QDBusMessage>
+@@ -522,9 +525,12 @@
+ 
+     bool ok = false;
+     QList<QModelIndex> indices;
++#if __has_include(<xwindowtasksmodel.h>)
+     if (KWindowSystem::isPlatformX11()) {
+         indices = findWindows(TaskManager::XWindowTasksModel::winIdsFromMimeData(mimeData, &ok));
+-    } else if (KWindowSystem::isPlatformWayland()) {
++    } else
++#endif
++    if (KWindowSystem::isPlatformWayland()) {
+         indices = findWindows(TaskManager::WaylandTasksModel::winIdsFromMimeData(mimeData, &ok));
+     }
+     if (!ok) {
+--- a/applets/taskmanager/plugin/backend.h
++++ b/applets/taskmanager/plugin/backend.h
+@@ -11,7 +11,9 @@
+ #include <QObject>
+ #include <QRect>
+ 
++#if __has_include(<netwm.h>) // X11-only KWindowSystem header; unused here
+ #include <netwm.h>
++#endif
+ #include <qwindowdefs.h>
+ 
+ #include "kactivitymanagerd_plugins_settings.h"
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -178,7 +178,11 @@
+ find_package(KWinDBusInterface CONFIG REQUIRED)
+ find_package(ScreenSaverDBusInterface CONFIG REQUIRED)
+ find_package(KRunnerAppDBusInterface CONFIG REQUIRED)
+-find_package(KSMServerDBusInterface CONFIG REQUIRED)
++# Not referenced anywhere in plasma-desktop; on MINIX ksmserver (plasma-workspace,
++# X11/ICE session management) is not built, so the package does not exist.
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    find_package(KSMServerDBusInterface CONFIG REQUIRED)
++endif()
+ find_package(KF6ItemModels CONFIG REQUIRED)
+ find_package(KSysGuard CONFIG REQUIRED)
+ find_package(KF6KDED CONFIG REQUIRED)
+@@ -190,6 +194,9 @@
+     TYPE RECOMMENDED
+ )
+ 
++# MINIX: the X11/XCB/Canberra/ICU/xkbregistry requirements below only serve the
++# KCMs and kaccess, which are not built (see the subdirectory list).
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
+ find_package(X11)
+ set_package_properties(X11 PROPERTIES
+     DESCRIPTION "X11 libraries"
+@@ -244,6 +251,7 @@
+ pkg_check_modules(XORGLIBINPUT xorg-libinput IMPORTED_TARGET)
+ pkg_check_modules(XORGSERVER xorg-server IMPORTED_TARGET)
+ pkg_check_modules(XKBREGISTRY xkbregistry REQUIRED IMPORTED_TARGET)
++endif()
+ 
+ ecm_find_qmlmodule(org.kde.pipewire 0.1)
+ 
+@@ -309,14 +317,18 @@
+ add_subdirectory(containments)
+ add_subdirectory(toolboxes)
+ add_subdirectory(applets)
+-add_subdirectory(kcms)
+-add_subdirectory(knetattach)
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(kcms)
++    add_subdirectory(knetattach)
++endif()
+ if(KAccounts6_FOUND AND AccountsQt6_FOUND)
+     add_subdirectory(attica-kde)
+ endif()
+ add_subdirectory(imports/activitymanager/)
+-add_subdirectory(solid-device-automounter)
+-add_subdirectory(emojier)
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(solid-device-automounter)
++    add_subdirectory(emojier)
++endif()
+ if(X11_Xkb_FOUND AND XCB_XKB_FOUND)
+     add_subdirectory(kaccess)
+ endif()
+--- a/ConfigureChecks.cmake
++++ b/ConfigureChecks.cmake
+@@ -1,7 +1,16 @@
+ set(CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules ${CMAKE_MODULE_PATH} )
+ 
++# Upstream gets these modules transitively from the X11 find modules, which
++# are not run on MINIX.
++include(CheckFunctionExists)
++include(CheckIncludeFiles)
++# MINIX: XKBDIR (xkeyboard-config data) is only used by kcms/keyboard, not built.
++if (CMAKE_SYSTEM_NAME STREQUAL "Minix")
++else()
+ pkg_get_variable(XKBDIR xkeyboard-config xkb_base)
+-if (NOT XKBDIR)
++endif()
++if (CMAKE_SYSTEM_NAME STREQUAL "Minix")
++elseif (NOT XKBDIR)
+     message(FATAL_ERROR "Couldn't find xkb_base using pkg-config: is xkeyboard-config installed?")
+ elseif (CMAKE_CROSSCOMPILING)
+     if (NOT EXISTS "${CMAKE_SYSROOT}/${XKBDIR}")
+--- a/imports/activitymanager/switcherbackend.cpp
++++ b/imports/activitymanager/switcherbackend.cpp
+@@ -28,12 +28,16 @@
+ #include <KGlobalAccel>
+ #include <KIO/PreviewJob>
+ #include <KLocalizedString>
++#if __has_include(<KWindowInfo>) // X11-only KWindowSystem class
+ #include <KWindowInfo>
++#endif
+ #include <KWindowSystem>
+ #include <KX11Extras>
+ #include <waylandtasksmodel.h>
+ #include <windowtasksmodel.h>
++#if __has_include(<xwindowtasksmodel.h>)
+ #include <xwindowtasksmodel.h>
++#endif
+ 
+ static const char *s_action_name_next_activity = "next activity";
+ static const char *s_action_name_previous_activity = "previous activity";
+@@ -458,9 +462,11 @@
+ 
+ bool SwitcherBackend::dragContainsWindows(QMimeData *mimeData) const
+ {
++#if __has_include(<xwindowtasksmodel.h>)
+     if (KWindowSystem::isPlatformX11()) {
+         return TaskManager::XWindowTasksModel::winIdsFromMimeData(mimeData).count();
+     }
++#endif
+     if (KWindowSystem::isPlatformWayland()) {
+         return TaskManager::WaylandTasksModel::winIdsFromMimeData(mimeData).count();
+     }

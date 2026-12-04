@@ -103,6 +103,22 @@
 #define AMD_MSR_FMASK       0xC0000084  /* SYSCALL RFLAGS mask */
 #define AMD_MSR_KERNEL_GS_BASE  0xC0000102  /* swapgs target (kernel per-CPU base) */
 
+/* Page Attribute Table (IA32_PAT).  Eight 3-bit memory types, one per 8-bit
+ * field.  For a 4 KiB leaf PTE the entry index is (PAT<<2)|(PCD<<1)|PWT, where
+ * PAT is bit 7 of the PTE.  We keep the firmware default layout but repurpose
+ * the otherwise-unused entry 4 from WB to WC, so a PTE with the PAT bit set
+ * (and PCD=PWT=0) selects write-combining for VRAM/GTT apertures.  Entry 3
+ * (PCD|PWT) stays UC for MMIO registers. */
+#define IA32_MSR_PAT        0x277
+#define PAT_TYPE_UC         0x00        /* strong uncacheable */
+#define PAT_TYPE_WC         0x01        /* write-combining */
+#define PAT_TYPE_WT         0x04        /* write-through */
+#define PAT_TYPE_WP         0x05        /* write-protected */
+#define PAT_TYPE_WB         0x06        /* write-back */
+#define PAT_TYPE_UCMINUS    0x07        /* UC-, overridable by MTRR */
+#define IA32_PAT_VALUE_LO   0x00070406U /* PA3=UC  PA2=UC- PA1=WT PA0=WB */
+#define IA32_PAT_VALUE_HI   0x00070401U /* PA7=UC  PA6=UC- PA5=WT PA4=WC */
+
 /* CR4 bits needed for Long Mode */
 #define CR4_PAE             (1 << 5)   /* Physical Address Extension */
 #define CR4_PGE             (1 << 7)   /* Page Global Enable */

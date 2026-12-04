@@ -83,3 +83,42 @@ acpi_map_bridge(unsigned int pbnr, unsigned int dev, unsigned int sbnr)
 		printf("libacpi: acpi failed to map pci (%d) to pci (%d) bridge\n",
 								pbnr, sbnr);
 }
+
+/*===========================================================================*
+ *				ECAM / MCFG				     *
+ *===========================================================================*/
+/*
+ * Retrieve the ECAM allocation at the given index from the ACPI MCFG table.
+ * Returns the total number of allocations present (so the caller can iterate
+ * index 0..n-1), 0 if the firmware exposes no MCFG table, or a negative error.
+ * The out parameters are only valid when index < the returned count.
+ */
+int
+acpi_get_mcfg(unsigned index, u64_t *address, u32_t *segment,
+	u32_t *start_bus, u32_t *end_bus)
+{
+	int err;
+	message m;
+
+	if (acpi_ep == NONE) {
+		err = acpi_init();
+		if (OK != err)
+			return err;
+	}
+
+	((struct acpi_get_mcfg_req *)&m)->hdr.request = ACPI_REQ_GET_MCFG;
+	((struct acpi_get_mcfg_req *)&m)->index = index;
+
+	if ((err = ipc_sendrec(acpi_ep, &m)) != OK)
+		panic("libacpi: error %d while receiving from ACPI\n", err);
+
+	err = ((struct acpi_get_mcfg_resp *)&m)->nr_allocs;
+	if (err > 0 && index < (unsigned)err) {
+		*address = ((struct acpi_get_mcfg_resp *)&m)->address;
+		*segment = ((struct acpi_get_mcfg_resp *)&m)->segment;
+		*start_bus = ((struct acpi_get_mcfg_resp *)&m)->start_bus;
+		*end_bus = ((struct acpi_get_mcfg_resp *)&m)->end_bus;
+	}
+
+	return err;
+}

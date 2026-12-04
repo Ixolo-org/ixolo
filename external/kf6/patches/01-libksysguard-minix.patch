@@ -1,0 +1,226 @@
+libksysguard 6.3.5 on MINIX: drop NewStuff, MINIX process backend, keep only
+processcore + formatter.
+
+Plasma5Support (hence plasma-workspace, via KSysGuard::ProcessCore/Process/
+Processes) needs only processcore and the formatter it links.  The sensors,
+faces and systemstats subdirs are Linux-centric (read /proc and /sys, the same
+class as processcore's Linux process backend), SensorFaces needs KNewStuff, and
+all three carry static-build export targets (QML resources, a dbusinterface) not
+in the export set -- so skip them on MINIX.  A real MINIX sensor/system-stats
+backend is a roadmap item.
+
+(1) CMakeLists.txt: drop the unused REQUIRED KNewStuff component; guard the
+    sensors/faces/systemstats subdirs behind NOT Minix.
+(2) processcore/processes_local_p.cpp: route __minix (not __NetBSD__) to a new
+    backend, else it hits the empty generic #else and ProcessesLocal is undefined.
+(3) processcore/processes_minix_p.cpp (new): MINIX ProcessesLocal.  Enumeration
+    stubbed (empty list; real procfs/PM backend is a roadmap item); sendSignal/
+    setNiceness use real POSIX kill(2)/setpriority(2); memory/cores via sysconf.
+(3b) processcore/CMakeLists.txt: skip the plugins/ subdir (network, nvidia .so
+    MODULE plugins) on MINIX -- can't dlopen on a static app.
+(4) formatter/CMakeLists.txt: ecm_finalize_qml_module(Formatter EXPORT
+    libksysguardLibraryTargets) so Formatter's static QML resource object libs are
+    in the export set (as kirigami/libplasma do).
+--- a/CMakeLists.txt	2026-12-02 14:31:18.809859359 +0100
++++ b/CMakeLists.txt	2026-12-02 14:31:18.822156846 +0100
+@@ -34,7 +34,7 @@
+ 
+ find_package(Qt6 ${QT_MIN_VERSION} REQUIRED CONFIG COMPONENTS DBus Network Widgets Qml Quick)
+ 
+-find_package(KF6 ${KF6_MIN_VERSION} REQUIRED COMPONENTS CoreAddons Config I18n Auth Service Package NewStuff Solid)
++find_package(KF6 ${KF6_MIN_VERSION} REQUIRED COMPONENTS CoreAddons Config I18n Auth Service Package Solid)
+ 
+ find_package(ZLIB REQUIRED)
+ set_package_properties(ZLIB PROPERTIES DESCRIPTION "Support for gzip compressed files and data streams"
+@@ -96,9 +96,16 @@
+ 
+ add_subdirectory( formatter )
+ add_subdirectory( processcore )
+-add_subdirectory( sensors )
+-add_subdirectory( faces )
+-add_subdirectory( systemstats )
++# sensors / faces / systemstats skipped on MINIX: they read Linux /proc and /sys
++# (same class as processcore's Linux backend, stubbed), SensorFaces needs the
++# dropped KNewStuff, and their static QML/dbus export targets aren't in the export
++# set.  Plasma5Support only needs processcore (+ formatter).  A real MINIX sensor
++# backend is a roadmap item.
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory( sensors )
++    add_subdirectory( faces )
++    add_subdirectory( systemstats )
++endif()
+ 
+ if(BUILD_TESTING)
+     add_subdirectory( autotests )
+--- a/processcore/processes_local_p.cpp	2026-12-02 14:31:18.811309966 +0100
++++ b/processcore/processes_local_p.cpp	2026-12-02 14:31:18.822190328 +0100
+@@ -14,6 +14,8 @@
+ #include "processes_openbsd_p.cpp"
+ #elif defined __NetBSD__
+ #include "processes_netbsd_p.cpp"
++#elif defined __minix
++#include "processes_minix_p.cpp"
+ #elif defined __GNU__ || defined __APPLE__
+ #include "processes_gnu_p.cpp"
+ #else
+--- /dev/null
++++ b/processcore/processes_minix_p.cpp
+@@ -0,0 +1,132 @@
++/*
++    SPDX-FileCopyrightText: 2026 MINIX port
++
++    SPDX-License-Identifier: LGPL-2.0-or-later
++
++    MINIX process backend for KSysGuard::ProcessesLocal.
++
++    Process *enumeration* is not implemented yet: getAllPids()/getParentPid()/
++    updateProcessInfo() report nothing, so the process views are empty.  A real
++    backend (procfs- or PM/VFS-based) is tracked in docs/ROADMAP.md.  The actions
++    that map directly to POSIX syscalls MINIX already has -- sending a signal
++    (kill), and renicing (setpriority) -- are implemented for real, so "stop/kill
++    process" and "set priority" still work once a pid is known.
++*/
++
++#include "process.h"
++#include "processes_local_p.h"
++
++#include <QSet>
++
++#include <cerrno>
++#include <csignal>
++#include <sys/resource.h>
++#include <unistd.h>
++
++namespace KSysGuard
++{
++
++class ProcessesLocal::Private
++{
++};
++
++ProcessesLocal::ProcessesLocal()
++    : d(new ProcessesLocal::Private())
++{
++}
++
++ProcessesLocal::~ProcessesLocal()
++{
++    delete d;
++}
++
++QSet<long> ProcessesLocal::getAllPids()
++{
++    // TODO(minix): enumerate processes via procfs / PM.
++    return QSet<long>();
++}
++
++long ProcessesLocal::getParentPid(long pid)
++{
++    Q_UNUSED(pid);
++    return 0;
++}
++
++bool ProcessesLocal::updateProcessInfo(long pid, Process *process)
++{
++    Q_UNUSED(pid);
++    Q_UNUSED(process);
++    // TODO(minix): fill Process from procfs / PM.
++    return false;
++}
++
++Processes::Error ProcessesLocal::sendSignal(long pid, int sig)
++{
++    if (::kill(static_cast<pid_t>(pid), sig) == 0) {
++        return Processes::NoError;
++    }
++    switch (errno) {
++    case ESRCH:
++        return Processes::ProcessDoesNotExistOrZombie;
++    case EPERM:
++        return Processes::InsufficientPermissions;
++    case EINVAL:
++        return Processes::InvalidParameter;
++    default:
++        return Processes::Unknown;
++    }
++}
++
++Processes::Error ProcessesLocal::setNiceness(long pid, int priority)
++{
++    if (::setpriority(PRIO_PROCESS, static_cast<id_t>(pid), priority) == 0) {
++        return Processes::NoError;
++    }
++    switch (errno) {
++    case ESRCH:
++        return Processes::ProcessDoesNotExistOrZombie;
++    case EPERM:
++    case EACCES:
++        return Processes::InsufficientPermissions;
++    default:
++        return Processes::Unknown;
++    }
++}
++
++Processes::Error ProcessesLocal::setScheduler(long pid, int priorityClass, int priority)
++{
++    Q_UNUSED(pid);
++    Q_UNUSED(priorityClass);
++    Q_UNUSED(priority);
++    return Processes::NotSupported;
++}
++
++Processes::Error ProcessesLocal::setIoNiceness(long pid, int priorityClass, int priority)
++{
++    Q_UNUSED(pid);
++    Q_UNUSED(priorityClass);
++    Q_UNUSED(priority);
++    return Processes::NotSupported;
++}
++
++bool ProcessesLocal::supportsIoNiceness()
++{
++    return false;
++}
++
++long long ProcessesLocal::totalPhysicalMemory()
++{
++    const long pages = ::sysconf(_SC_PHYS_PAGES);
++    const long pagesize = ::sysconf(_SC_PAGESIZE);
++    if (pages > 0 && pagesize > 0) {
++        return static_cast<long long>(pages) * (pagesize / 1024); // KiB
++    }
++    return 0;
++}
++
++long long ProcessesLocal::totalSwapMemory()
++{
++    return 0;
++}
++
++} // namespace KSysGuard
+--- a/formatter/CMakeLists.txt	2026-12-02 14:31:18.812702124 +0100
++++ b/formatter/CMakeLists.txt	2026-12-02 14:31:18.822219713 +0100
+@@ -25,7 +25,7 @@
+ 
+ ecm_add_qml_module(Formatter URI "org.kde.ksysguard.formatter" VERSION 1.0 GENERATE_PLUGIN_SOURCE)
+ 
+-ecm_finalize_qml_module(Formatter)
++ecm_finalize_qml_module(Formatter EXPORT libksysguardLibraryTargets)
+ 
+ target_link_libraries(Formatter
+     PUBLIC
+--- a/processcore/CMakeLists.txt	2026-12-02 14:32:11.980152613 +0100
++++ b/processcore/CMakeLists.txt	2026-12-02 14:32:11.990146194 +0100
+@@ -61,7 +61,11 @@
+ install(TARGETS processcore EXPORT libksysguardLibraryTargets ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+ 
+ add_subdirectory(declarative)
+-add_subdirectory(plugins)
++# plugins/ (network, nvidia) are SHARED MODULE (.so) process-usage plugins a
++# static app can't dlopen (and they text-reloc against non-PIC static libs).
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(plugins)
++endif()
+ 
+ ########### install files ###############
+ 

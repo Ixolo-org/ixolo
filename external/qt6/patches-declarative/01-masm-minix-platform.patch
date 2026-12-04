@@ -1,0 +1,37 @@
+Recognise MINIX in the bundled JavaScriptCore WTF platform header.
+
+qtdeclarative vendors a copy of WebKit's WTF/masm (src/3rdparty/masm) for the V4
+JavaScript engine's regexp (yarr) and memory helpers.  Its wtf/Platform.h derives
+OS(UNIX) from a fixed list of known systems; MINIX is not on it, and the MINIX
+clang does not predefine unix/__unix/__unix__, so OS(UNIX) comes out false.  That
+leaves the OS(UNIX)-only definitions unbuilt -- e.g. wtf/PageBlock.cpp's
+systemPageSize() (sysconf(_SC_PAGESIZE)) -- and the engine fails to compile with
+"use of undeclared identifier 'systemPageSize'" and similar.
+
+MINIX 3 has a NetBSD-derived, POSIX userland (sysconf, mmap, &c.), so it belongs
+in the OS(UNIX) family.  Define OS(MINIX) from the tree-wide __minix predefine and
+add it to the OS(UNIX) disjunction.  This single recognition clears the whole masm
+porting cascade.
+
+--- a/src/3rdparty/masm/wtf/Platform.h
++++ b/src/3rdparty/masm/wtf/Platform.h
+@@ -412,6 +412,11 @@
+ #define WTF_OS_NETBSD 1
+ #endif
+
++/* OS(MINIX) - MINIX 3 (NetBSD-derived userland) */
++#if defined(__minix)
++#define WTF_OS_MINIX 1
++#endif
++
+ /* OS(OPENBSD) - OpenBSD */
+ #ifdef __OpenBSD__
+ #define WTF_OS_OPENBSD 1
+@@ -461,6 +466,7 @@
+     || OS(HURD)             \
+     || OS(INTEGRITY)        \
+     || OS(LINUX)            \
++    || OS(MINIX)            \
+     || OS(NETBSD)           \
+     || OS(OPENBSD)          \
+     || OS(QNX)              \

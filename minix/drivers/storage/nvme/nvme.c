@@ -75,9 +75,7 @@ static u32_t nvme_dstrd;			/* doorbell stride (in dwords) */
  * interrupt the handler scans every queue's completion queue.  Admin commands
  * during init are always polled (MSI-X is only enabled once init has finished). */
 static int nvme_use_irq;		/* I/O is interrupt-driven */
-static u8_t nvme_msix_cap;		/* MSI-X capability config offset */
-static volatile u8_t *nvme_msix_table;	/* mapped MSI-X table BAR */
-static u32_t nvme_msix_toff;		/* table offset within its BAR */
+static struct pci_msix nvme_msix;	/* MSI-X capability/table state */
 static int nvme_msix_hook;		/* kernel IRQ hook id (shared vector) */
 
 static struct nvme_queue admin_q;
@@ -157,109 +155,6 @@ static unsigned int sq_tail_dbl(u16_t qid)
 static unsigned int cq_head_dbl(u16_t qid)
 {
 	return NVME_REG_SQ0TDBL + (2 * qid + 1) * (4 << nvme_dstrd);
-}
-
-/*===========================================================================*
- *			MSI-X interrupt setup				     *
- *===========================================================================*/
-/* Walk the PCI capability list and return the config-space offset of the
- * capability with the given id, or 0 if absent. */
-static u8_t find_capability(int devind, u8_t cap_id)
-{
-	u16_t sr;
-	u8_t ptr;
-	int guard;
-
-	sr = pci_attr_r16(devind, PCI_SR);
-	if (!(sr & PSR_CAPPTR))
-		return 0;
-
-	ptr = pci_attr_r8(devind, PCI_CAPPTR) & PCI_CP_MASK;
-	for (guard = 0; ptr != 0 && guard < 48; guard++) {
-		if (pci_attr_r8(devind, ptr + CAP_TYPE) == cap_id)
-			return ptr;
-		ptr = pci_attr_r8(devind, ptr + CAP_NEXT) & PCI_CP_MASK;
-	}
-	return 0;
-}
-
-/*
- * Find the MSI-X capability and map its table BAR.  This only locates and maps
- * the table; the shared vector is allocated and programmed later by
- * nvme_msix_program().  The MSI-X Enable bit is set separately
- * (nvme_enable_msix), after init has finished polling the admin queue.  Returns
- * OK, or an error if MSI-X is unavailable (the caller then falls back to
- * timer-driven completion).
- */
-static int nvme_setup_msix(int devind)
-{
-	u8_t cap;
-	u32_t tbl, base, size;
-	int bir, r, ioflag;
-
-	cap = find_capability(devind, PCI_CAP_MSIX);
-	if (cap == 0)
-		return ENODEV;
-
-	/* Locate the MSI-X table: a (BAR index, offset) pair. */
-	tbl = pci_attr_r32(devind, cap + MSIX_TABLE_OFF);
-	bir = tbl & MSIX_TABLE_BIR_MASK;
-	nvme_msix_toff = tbl & MSIX_TABLE_OFF_MASK;
-
-	if ((r = pci_get_bar(devind, PCI_BAR + bir * 4, &base, &size,
-			&ioflag)) != OK) {
-		printf("nvme: cannot get MSI-X table BAR %d: %d\n", bir, r);
-		return r;
-	}
-	if (ioflag)
-		return EINVAL;
-
-	nvme_msix_table = vm_map_phys(SELF, (void *)(uintptr_t)base, size);
-	if (nvme_msix_table == MAP_FAILED) {
-		printf("nvme: cannot map MSI-X table BAR\n");
-		return ENOMEM;
-	}
-
-	nvme_msix_cap = cap;
-	return OK;
-}
-
-/*
- * Allocate the single shared MSI vector (notify-id 0) and program MSI-X table
- * entry 0 with the kernel's (address, data) pair.  All I/O queues raise this one
- * vector; the handler scans every queue.  Records the hook id for sys_irqenable.
- */
-static int nvme_msix_program(void)
-{
-	volatile u8_t *entry;
-	u32_t msi_addr, msi_data;
-	int hook_id, r;
-
-	hook_id = 0;	/* notify-id 0 */
-	if ((r = sys_irqsetpolicy_msi(IRQ_REENABLE, &hook_id, &msi_addr,
-			&msi_data)) != OK) {
-		printf("nvme: sys_irqsetpolicy_msi failed: %d\n", r);
-		return r;
-	}
-	nvme_msix_hook = hook_id;
-
-	entry = nvme_msix_table + nvme_msix_toff;	/* table entry 0 */
-	*(volatile u32_t *)(entry + MSIX_VEC_ADDR_LO) = msi_addr;
-	*(volatile u32_t *)(entry + MSIX_VEC_ADDR_HI) = 0;
-	*(volatile u32_t *)(entry + MSIX_VEC_DATA) = msi_data;
-	*(volatile u32_t *)(entry + MSIX_VEC_CTRL) = 0;	/* unmask */
-
-	return OK;
-}
-
-/* Set the MSI-X Enable bit (and clear the function mask) once init is done. */
-static void nvme_enable_msix(int devind)
-{
-	u16_t ctrl = pci_attr_r16(devind, nvme_msix_cap + MSIX_CTRL_OFF);
-
-	ctrl |= MSIX_CTRL_ENABLE;
-	ctrl &= ~MSIX_CTRL_FUNC_MASK;
-	pci_attr_w16(devind, nvme_msix_cap + MSIX_CTRL_OFF, ctrl);
 }
 
 /*===========================================================================*
@@ -587,7 +482,7 @@ static int nvme_create_io_queues(void)
 		cmd.prp1 = q->cq_phys;
 		cmd.cdw10 = ((u32_t)(q->size - 1) << 16) | q->qid;
 		cmd.cdw11 = NVME_Q_PC;
-		if (nvme_msix_cap != 0)
+		if (nvme_msix.cap != 0)
 			cmd.cdw11 |= NVME_CQ_IEN | (0 << NVME_CQ_IV_SHIFT);
 		if (nvme_submit_sync(&admin_q, &cmd, NULL) != OK) {
 			return EIO;
@@ -672,8 +567,7 @@ static int nvme_init(int devind)
 	 * completion.  Do not enable MSI-X yet: init polls the admin queue, so
 	 * interrupts are only switched on once that is done.  If the controller
 	 * has no MSI-X (or setup fails), fall back to polled completion. */
-	if (nvme_setup_msix(devind) != OK) {
-		nvme_msix_cap = 0;
+	if (pci_msix_init(devind, &nvme_msix) != OK) {
 		printf("nvme: MSI-X unavailable; using polled completion\n");
 	}
 
@@ -757,11 +651,12 @@ static int nvme_init(int devind)
 
 	/* All admin work is done: program the single shared MSI-X vector and
 	 * switch I/O completion to interrupts. */
-	if (nvme_msix_cap != 0) {
-		if ((r = nvme_msix_program()) != OK)
+	if (nvme_msix.cap != 0) {
+		nvme_msix_hook = 0;	/* notify-id 0, shared by all queues */
+		if ((r = pci_msix_program(&nvme_msix, 0, &nvme_msix_hook)) != OK)
 			return r;
 
-		nvme_enable_msix(devind);
+		pci_msix_enable(&nvme_msix);
 
 		if ((r = sys_irqenable(&nvme_msix_hook)) != OK) {
 			printf("nvme: cannot enable MSI-X IRQ: %d\n", r);

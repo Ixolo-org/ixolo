@@ -8,6 +8,12 @@
 void *
 vm_map_phys(endpoint_t who, void *phaddr, size_t len)
 {
+	return vm_map_phys_cached(who, phaddr, len, VM_MAP_PHYS_DEFAULT);
+}
+
+void *
+vm_map_phys_cached(endpoint_t who, void *phaddr, size_t len, int cache)
+{
 	message m;
 	int r;
 
@@ -15,6 +21,7 @@ vm_map_phys(endpoint_t who, void *phaddr, size_t len)
 	m.m_lsys_vm_map_phys.ep = who;
 	m.m_lsys_vm_map_phys.phaddr = (phys_bytes)phaddr;
 	m.m_lsys_vm_map_phys.len = len;
+	m.m_lsys_vm_map_phys.cache = cache;
 
 	r = _taskcall(VM_PROC_NR, VM_MAP_PHYS, &m);
 

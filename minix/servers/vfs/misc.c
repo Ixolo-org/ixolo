@@ -617,9 +617,8 @@ int sync_dev(dev_t dev)
 
 int dupvm(struct fproc *rfp, int pfd, int *vmfd, struct filp **newfilp)
 {
-	int result, procfd;
+	int result, handle;
 	struct filp *f = NULL;
-	struct fproc *vmf = fproc_addr(VM_PROC_NR);
 
 	*newfilp = NULL;
 
@@ -655,18 +654,17 @@ int dupvm(struct fproc *rfp, int pfd, int *vmfd, struct filp **newfilp)
 		return ENODEV;
 	}
 
-	/* get free FD in VM */
-	if((result=get_fd(vmf, 0, 0, &procfd, NULL)) != OK) {
+	/* Give VM a handle on the file (filedes.c), sharing this filp. */
+	if((result = vmfd_alloc(f, &handle)) != OK) {
 		unlock_filp(f);
-		printf("VFS dupvm: getfd failed\n");
+		printf("VFS dupvm: all %d VM handles in use\n", NR_VMFDS);
 		return result;
 	}
 
-	*vmfd = procfd;
+	*vmfd = handle;
 
 	f->filp_count++;
 	assert(f->filp_count > 0);
-	vmf->fp_fd->fd_filp[procfd] = f;
 
 	*newfilp = f;
 
@@ -723,6 +721,44 @@ int do_vm_call(void)
 				goto reqdone;
 			}
 
+			/* Character devices use a physical-mapping path that
+			 * dupvm() (regular files / block devices) does not
+			 * handle: ask the driver to resolve the offset to a
+			 * physical base and let VM map that range directly. */
+			{
+				struct filp *cf;
+
+				cf = get_filp2(rfp, req_fd, VNODE_READ);
+				if(cf != NULL && cf->filp_vno != NULL &&
+				    S_ISCHR(cf->filp_vno->v_mode)) {
+					dev_t sdev = cf->filp_vno->v_sdev;
+					int wr = !!(cf->filp_mode & W_BIT);
+					phys_bytes cphys;
+					int ccache;
+
+					/* Release the lock before the blocking
+					 * driver round-trip. */
+					unlock_filp(cf);
+					assert(sdev != NO_DEV);
+
+					result = cdev_mmap(sdev, ep, offset,
+						length, 0, &cphys, &ccache);
+					if(result != OK)
+						goto reqdone;
+
+					job_m_out.VMV_FLAGS = VMVF_CHARDEV |
+						(wr ? VMVF_WRITABLE : 0);
+					job_m_out.VMV_PHYS = cphys;
+					job_m_out.VMV_CACHE = ccache;
+					job_m_out.VMV_FD = -1; /* no VM descr. */
+					job_m_out.VMV_SIZE_PAGES = LONG_MAX;
+					result = OK;
+					break;
+				}
+				if(cf != NULL)
+					unlock_filp(cf);
+			}
+
 			if((result = dupvm(rfp, req_fd, &procfd, &f)) != OK) {
 #if 0   /* Noisy diagnostic for mmap() by ld.so */
 				printf("vfs: dupvm failed\n");
@@ -757,10 +793,10 @@ int do_vm_call(void)
 		}
 		case VMVFSREQ_FDCLOSE:
 		{
-			result = close_fd(fp, req_fd, FALSE /*may_suspend*/);
+			result = vmfd_close(req_fd);
 			if(result != OK) {
-				printf("VFS: VM fd close for fd %d, %d (%d)\n",
-					req_fd, fp->fp_endpoint, result);
+				printf("VFS: VM handle close for %d (%d)\n",
+					req_fd, result);
 			}
 			break;
 		}
@@ -777,7 +813,7 @@ int do_vm_call(void)
 			struct filp *vf;
 			off_t pos = (off_t) offset;
 
-			if ((vf = get_filp2(fp, req_fd, VNODE_NONE)) == NULL)
+			if ((vf = vmfd_get(req_fd)) == NULL)
 				result = err_code;
 			else if (!(vf->filp_mode & R_BIT))
 				result = EBADF;
@@ -795,7 +831,7 @@ int do_vm_call(void)
 			struct filp *vf;
 			struct vnode *vp;
 
-			if ((vf = get_filp2(fp, req_fd, VNODE_NONE)) == NULL) {
+			if ((vf = vmfd_get(req_fd)) == NULL) {
 				result = err_code;
 				break;
 			}
@@ -815,7 +851,7 @@ int do_vm_call(void)
 			/* msync(MS_SYNC): as fsync(2) on the file. */
 			struct filp *vf;
 
-			if ((vf = get_filp2(fp, req_fd, VNODE_NONE)) == NULL)
+			if ((vf = vmfd_get(req_fd)) == NULL)
 				result = err_code;
 			else
 				result = sync_dev(vf->filp_vno->v_dev);
@@ -890,6 +926,10 @@ pm_reboot(void)
 	}
 	if (rfp != fp) unlock_proc(rfp);
   }
+
+  /* VM's mapped-file handles are not in its descriptor table, so freeing VM
+   * above left them open; they would keep the file systems busy. */
+  vmfd_close_all();
 
   do_sync();
   unmount_all(0 /* Don't force */);

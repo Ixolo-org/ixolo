@@ -174,6 +174,99 @@ int get_fd(struct fproc *rfp, int start, mode_t bits, int *k, struct filp **fpt)
 
 
 /*===========================================================================*
+ *			VM's mapped-file handles			     *
+ *===========================================================================*/
+/* VM refers to a memory-mapped file through a handle it gets from VFS, and
+ * uses it to page the file in and out.  Elsewhere a mapping holds the file
+ * object itself; VM is a separate server, so it holds a handle instead.  It
+ * keeps one per distinct file mapped anywhere in the system (deduplicated by
+ * device and inode in VM's fdref.c).  These handles used to be descriptors in
+ * VM's own process table, which capped the files mapped system-wide at
+ * OPEN_MAX: a desktop session with a few hundred shared libraries, QML cache
+ * files and shared-memory buffers hit it ("VFS dupvm: getfd failed", EMFILE
+ * from mmap()).  They now live in this table of their own.
+ */
+static struct filp *vmfd_filp[NR_VMFDS];
+
+/*===========================================================================*
+ *				vmfd_alloc				     *
+ *===========================================================================*/
+int vmfd_alloc(struct filp *f, int *handle)
+{
+/* Install 'f', with a reference the caller already holds, in a free VM
+ * handle.  Return OK and the handle, or EMFILE if the table is full.
+ */
+  int i;
+
+  for (i = 0; i < NR_VMFDS; i++) {
+	if (vmfd_filp[i] == NULL) {
+		vmfd_filp[i] = f;
+		*handle = VMFD_BASE + i;
+		return(OK);
+	}
+  }
+
+  return(EMFILE);
+}
+
+/*===========================================================================*
+ *				vmfd_get				     *
+ *===========================================================================*/
+struct filp *vmfd_get(int handle)
+{
+/* Return the filp behind a VM handle (not locked), or NULL with err_code set
+ * if it is not one.  As get_filp2(): EIO for a file that has been revoked.
+ */
+  int i = handle - VMFD_BASE;
+
+  if (i < 0 || i >= NR_VMFDS || vmfd_filp[i] == NULL) {
+	err_code = EBADF;
+	return(NULL);
+  }
+  if (vmfd_filp[i]->filp_mode == FILP_CLOSED) {
+	err_code = EIO;
+	return(NULL);
+  }
+
+  return(vmfd_filp[i]);
+}
+
+/*===========================================================================*
+ *				vmfd_close				     *
+ *===========================================================================*/
+int vmfd_close(int handle)
+{
+/* Release a VM handle and its reference to the file, as close(2) would. */
+  struct filp *f;
+  int i = handle - VMFD_BASE;
+
+  if (i < 0 || i >= NR_VMFDS || (f = vmfd_filp[i]) == NULL)
+	return(EBADF);
+
+  /* Make all future lookups fail first, as close_fd() does. */
+  vmfd_filp[i] = NULL;
+
+  lock_filp(f, VNODE_OPCL);
+  return(close_filp(f, FALSE /*may_suspend*/));
+}
+
+/*===========================================================================*
+ *				vmfd_close_all				     *
+ *===========================================================================*/
+void vmfd_close_all(void)
+{
+/* Release every VM handle.  On reboot, before the file systems are unmounted:
+ * the mapped files would keep them busy.
+ */
+  int i;
+
+  for (i = 0; i < NR_VMFDS; i++) {
+	if (vmfd_filp[i] != NULL)
+		(void) vmfd_close(VMFD_BASE + i);
+  }
+}
+
+/*===========================================================================*
  *				get_filp				     *
  *===========================================================================*/
 struct filp *

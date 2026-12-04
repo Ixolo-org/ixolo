@@ -1,0 +1,20 @@
+kwallet 6.10.0 on MINIX: build only the client library.
+
+src/runtime/kwalletd (the wallet daemon) REQUIREs Qca-qt6 (Qt Cryptographic
+Architecture), which we do not build.  plasma-workspace links only the KF6Wallet
+client library (src/api), which talks to the daemon over D-Bus.  Skip src/runtime
+(daemon + kwallet-query) on MINIX -- the API links; there is no secure-storage
+backend at runtime until QCA (and a crypto backend) are ported.
+
+--- a/src/CMakeLists.txt	2026-12-02 15:27:53.299682945 +0100
++++ b/src/CMakeLists.txt	2026-12-02 15:27:53.299727549 +0100
+@@ -1,6 +1,8 @@
+ 
+ add_subdirectory(api)
+-add_subdirectory(runtime)
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(runtime)
++endif()
+ 
+ ecm_qt_install_logging_categories(
+     EXPORT KWALLET

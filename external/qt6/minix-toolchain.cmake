@@ -73,14 +73,37 @@ set(CMAKE_STRIP        "${MINIX_TOOLS}/x86_64-elf64-minix-strip")
 #   norelro         -> no PT_GNU_RELRO / RW split (one RW data segment)
 #   --no-rosegment  -> lld: do not give read-only data its own segment
 set(_MINIX_LINK "-fuse-ld=lld -L${MINIX_SYSROOT}/usr/lib -Wl,-z,noseparate-code -Wl,-z,norelro -Wl,--no-rosegment")
-# Executables MUST be linked -static.  MINIX links its programs statically, and a
-# dynamically linked Qt segfaults during startup before main() -- Qt leans on
-# thread_local, and dynamic TLS is the corner of ld.elf_so least exercised here
-# (see the CMAKE_FIND_LIBRARY_SUFFIXES note below).  Without -static the driver
-# still emits a PT_INTERP=/usr/libexec/ld.elf_so dynamic executable -- even though
-# every library resolves to a .a -- and the desktop crashes before main().
-# -static is EXE-only: a shared object (libdbus-1.so) cannot be linked static.
-set(CMAKE_EXE_LINKER_FLAGS_INIT    "-static ${_MINIX_LINK}")
+
+# Link model: MINIX_DESKTOP_LINK=shared (default) or static.
+#
+#   shared -- the desktop stack is built as shared libraries and dynamically
+#     linked executables, loaded by ld.elf_so.  Plugins (Qt platform/QML/image
+#     plugins, KF6/Plasma plugins) are .so files dlopen()ed at runtime, the way
+#     upstream intends.  Verified on amd64: dynamic TLS, dlopen of a .so whose
+#     load-time constructor touches thread_local, dynamic QtCore/QThreadStorage,
+#     dynamic QtGui over Wayland and dynamic QtQuick with dlopen()ed QML
+#     plugins all run.  (This works because the kernel saves and restores the
+#     WRFSBASE-set %fs base across context switches.)
+#   static -- the earlier model: everything static, executables -static.  It
+#     cannot host Plasma, whose ~40 runtime plugins have to be dlopen()ed, and
+#     it forces Qt D-Bus to be linked in.  Kept for bisecting.
+if(NOT DEFINED MINIX_DESKTOP_LINK)
+    if(DEFINED ENV{MINIX_DESKTOP_LINK})
+        set(MINIX_DESKTOP_LINK "$ENV{MINIX_DESKTOP_LINK}")
+    else()
+        set(MINIX_DESKTOP_LINK shared)
+    endif()
+endif()
+
+if(MINIX_DESKTOP_LINK STREQUAL "static")
+    # In the static model, executables must be linked -static: without it the
+    # driver still emits a PT_INTERP=/usr/libexec/ld.elf_so dynamic executable
+    # even when every library resolves to a .a.  -static is EXE-only, because a
+    # shared object (libdbus-1.so) cannot be linked static.
+    set(CMAKE_EXE_LINKER_FLAGS_INIT "-static ${_MINIX_LINK}")
+else()
+    set(CMAKE_EXE_LINKER_FLAGS_INIT "${_MINIX_LINK}")
+endif()
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "${_MINIX_LINK}")
 set(CMAKE_MODULE_LINKER_FLAGS_INIT "${_MINIX_LINK}")
 
@@ -111,10 +134,24 @@ set(CMAKE_CXX_FLAGS_INIT "${MINIX_DEFINES}")
 # disconnected (isConnected()==false, registerService() fails).  libdbus-1.a has
 # to be on the final link line of anything that pulls in Qt6DBus; as a static
 # archive it costs nothing when unreferenced.  Before -lpthread, which it needs.
-set(CMAKE_CXX_STANDARD_LIBRARIES
-    "${MINIX_EXTRA_STANDARD_LIBRARIES} -lffi -lc++ -lm -ldbus-1 -lpthread -lexecinfo -lelf")
-set(CMAKE_C_STANDARD_LIBRARIES
-    "${MINIX_EXTRA_STANDARD_LIBRARIES} -lffi -lm -lpthread -lexecinfo")
+#
+# In the shared model, none of this ordering matters: every library records its
+# own DT_NEEDED entries, so libdbus-1 and libffi are pulled in by whatever uses
+# them (QtDBus, libwayland-client).  -ldbus-1 also has to go, since it would
+# fail every try_compile that runs before dbus itself is built.  --as-needed
+# keeps the remaining defaults from becoming DT_NEEDED entries on objects that
+# never reference them.
+if(MINIX_DESKTOP_LINK STREQUAL "static")
+    set(CMAKE_CXX_STANDARD_LIBRARIES
+        "${MINIX_EXTRA_STANDARD_LIBRARIES} -lffi -lc++ -lm -ldbus-1 -lpthread -lexecinfo -lelf")
+    set(CMAKE_C_STANDARD_LIBRARIES
+        "${MINIX_EXTRA_STANDARD_LIBRARIES} -lffi -lm -lpthread -lexecinfo")
+else()
+    set(CMAKE_CXX_STANDARD_LIBRARIES
+        "-Wl,--as-needed ${MINIX_EXTRA_STANDARD_LIBRARIES} -lc++ -lm -lpthread -lexecinfo -lelf")
+    set(CMAKE_C_STANDARD_LIBRARIES
+        "-Wl,--as-needed ${MINIX_EXTRA_STANDARD_LIBRARIES} -lm -lpthread -lexecinfo")
+endif()
 
 # pkg-config must answer for the TARGET, not the build host: without this it
 # would happily report the host's wayland-client and Qt would link the wrong
@@ -124,12 +161,13 @@ set(ENV{PKG_CONFIG_SYSROOT_DIR} "${MINIX_SYSROOT}")
 set(ENV{PKG_CONFIG_PATH} "")
 
 # Look for headers and libraries in the sysroot, never on the build host.
-# Prefer static libraries.  MINIX links its programs statically, and a
-# dynamically linked Qt segfaults during startup before main() -- Qt leans on
-# thread_local, and dynamic TLS is the part of ld.elf_so least likely to be
-# exercised here.  Linking statically avoids dynamic TLS entirely (local-exec)
-# and matches how the rest of the system is built.
-set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
+# The static model finds only archives; the shared model prefers the .so and
+# falls back to an archive where the sysroot has nothing else.
+if(MINIX_DESKTOP_LINK STREQUAL "static")
+    set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
+else()
+    set(CMAKE_FIND_LIBRARY_SUFFIXES ".so" ".a")
+endif()
 
 set(CMAKE_FIND_ROOT_PATH "${MINIX_SYSROOT}")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
@@ -137,7 +175,16 @@ set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 
-# MINIX links statically by default and has no working shared-object story for
-# these libraries yet; a try_compile that links a shared lib would fail for
-# reasons unrelated to what is being tested.
+# try_compile builds a static library, so feature checks compile but do not
+# link.  This matches what the static stack was validated with.
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+
+# A side effect of the above: Qt and ECM probe whether the linker accepts
+# --no-undefined (or -undefined) with a try_compile, which then hands the
+# linker flag to `ar` ("ar: unknown option W").  The probe fails and Qt
+# configure aborts for shared builds.  lld supports --no-undefined, so record
+# the answer up front.
+if(NOT MINIX_DESKTOP_LINK STREQUAL "static")
+    set(HAVE_DASH_DASH_NO_UNDEFINED TRUE CACHE INTERNAL "lld supports --no-undefined")
+    set(HAVE_DASH_UNDEFINED_SYMBOLS FALSE CACHE INTERNAL "-undefined,error is Mach-O only")
+endif()

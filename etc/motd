@@ -1,6 +1,7 @@
 Welcome to Ixolo, a desktop system built on the MINIX 3 microkernel.
 
   startlxqt         start the graphical desktop (LXQt on Wayland)
+  startplasma       start the KDE Plasma desktop instead
   /etc/os-release   which Ixolo release this is
 
 Documentation:  https://www.ixolo.org

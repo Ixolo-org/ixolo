@@ -154,6 +154,10 @@
 #define BUSC_PCI_GET_BAR	(BUSC_RQ_BASE + 19)	/* Get Base Address
 							 * Register properties
 							 */
+#define BUSC_PCI_GET_BAR64	(BUSC_RQ_BASE + 20)	/* Get Base Address
+							 * Register properties,
+							 * 64-bit base/size
+							 */
 #define IOMMU_MAP		(BUSC_RQ_BASE + 32)	/* Ask IOMMU to map
 							 * a segment of memory
 							 */
@@ -774,10 +778,16 @@
 #	define VMV_FD			m10_l2
 #	define VMV_SIZE_PAGES		m10_l3
 #	define VMV_FLAGS		m10_ull1	/* FDLOOKUP: VMVF_* */
+#	define VMV_PHYS			m10_ull2	/* FDLOOKUP char dev:
+							 * physical base to map */
+#	define VMV_CACHE		m10_i5		/* FDLOOKUP char dev:
+							 * VM_MAP_PHYS_* mode */
 
 /* VMV_FLAGS bits in the reply to VMVFSREQ_FDLOOKUP. */
 #define VMVF_WRITABLE		0x01	/* the file is open for writing */
 #define VMVF_MAPWRITE		0x02	/* its file system takes REQ_MAPWRITE */
+#define VMVF_CHARDEV		0x04	/* char-device physical mapping: use
+					 * VMV_PHYS / VMV_CACHE, not DEV/INO */
 
 #define VM_REMAP		(VM_RQ_BASE+33)
 
@@ -1053,11 +1063,13 @@
 #define CDEV_IOCTL	(CDEV_RQ_BASE + 4)	/* I/O control operation */
 #define CDEV_CANCEL	(CDEV_RQ_BASE + 5)	/* cancel suspended request */
 #define CDEV_SELECT	(CDEV_RQ_BASE + 6)	/* test for ready operations */
+#define CDEV_MMAP	(CDEV_RQ_BASE + 7)	/* map device memory */
 
 /* Message types for character device responses. */
 #define CDEV_REPLY	(CDEV_RS_BASE + 0)	/* general reply code */
 #define CDEV_SEL1_REPLY	(CDEV_RS_BASE + 1)	/* immediate select reply */
 #define CDEV_SEL2_REPLY	(CDEV_RS_BASE + 2)	/* select notification reply */
+#define CDEV_MMAP_REPLY	(CDEV_RS_BASE + 3)	/* reply to a map request */
 
 /* Bits in 'CDEV_ACCESS' field of block device open requests. */
 #  define CDEV_R_BIT		0x01	/* open with read access */

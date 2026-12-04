@@ -152,6 +152,9 @@ int main(void)
 		case ACPI_REQ_MAP_BRIDGE:
 			do_map_bridge(&m);
 			break;
+		case ACPI_REQ_GET_MCFG:
+			do_get_mcfg(&m);
+			break;
 		default:
 			printf("ACPI: ignoring unsupported request %d "
 				"from %d\n",

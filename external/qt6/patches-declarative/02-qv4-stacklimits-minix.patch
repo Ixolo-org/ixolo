@@ -1,0 +1,60 @@
+Fix the V4 JavaScript engine's native stack-overflow guard on MINIX.
+
+The V4 engine computes the C stack's base and limit once (ExecutionEngine ctor ->
+setCppStackProperties -> stackProperties) and then refuses any JS call whose stack
+pointer falls outside [limit, base], throwing "RangeError: Maximum call stack size
+exceeded".  MINIX has no branch in qv4stacklimits.cpp, so it takes the generic
+pthread path, which asks pthread_attr_getstack() for the main thread's stack.  On
+MINIX (NetBSD-derived) that call returns the correct SIZE (8 MiB) but a NULL region
+base, so the engine derives a bogus base/limit and EVERY binding, signal handler
+and animation step throws immediately -- QML "renders" (the scene graph is
+independent) but nothing dynamic works: bindings don't evaluate, animations don't
+run.
+
+Add a MINIX branch.  A thread stack's logical top (its high address; the stack
+grows down on amd64) is aligned to the stack size, and the current frame is always
+within [top - size, top], so round __builtin_frame_address(0) up to the stack size
+to recover the true top without trusting the NULL base.  This works for the main
+thread and for worker threads alike, and needs only pthread_attr_get_np (which
+MINIX provides, declared in <pthread.h>) for the size.
+
+--- a/src/qml/memory/qv4stacklimits.cpp	2026-11-16 17:52:01.000000000 +0100
++++ b/src/qml/memory/qv4stacklimits.cpp	2026-12-01 20:59:31.891710666 +0100
+@@ -223,6 +223,37 @@
+                                  taskDescription.td_stackSize / 8);
+ }
+ 
++#elif defined(__minix)
++
++// MINIX (NetBSD-derived) reports the stack SIZE correctly through
++// pthread_attr_getstack(), but leaves the region base NULL for the main thread.
++// The generic path would then compute a bogus base/limit and every JS call would
++// throw "Maximum call stack size exceeded".  A thread stack's logical top (its
++// high address, since the stack grows down) is aligned to the stack size, so
++// recover it by rounding the current frame address up to that size -- the current
++// frame is always within [top - size, top], so this yields the true top whether
++// or not pthread reported a base, on the main thread and on worker threads alike.
++StackProperties stackProperties()
++{
++    static_assert(Q_STACK_GROWTH_DIRECTION < 0);
++
++    pthread_t thread = pthread_self();
++    pthread_attr_t sattr;
++    pthread_attr_init(&sattr);
++    pthread_attr_get_np(thread, &sattr);
++    void *base = nullptr;
++    size_t regionSize = 0;
++    pthread_attr_getstack(&sattr, &base, &regionSize);
++    pthread_attr_destroy(&sattr);
++
++    if (regionSize == 0 || (regionSize & (regionSize - 1)) != 0)
++        regionSize = PlatformStackSize; // need a power-of-two size to align to
++
++    const quintptr fp = reinterpret_cast<quintptr>(__builtin_frame_address(0));
++    void *top = reinterpret_cast<void *>((fp + regionSize - 1) & ~(quintptr(regionSize) - 1));
++    return createStackProperties(top, regionSize);
++}
++
+ #else
+ 
+ StackProperties stackPropertiesGeneric(qsizetype stackSize = 0)

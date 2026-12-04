@@ -1,0 +1,22 @@
+plasma-wayland-protocols
+========================
+
+Two protocol descriptions from KDE's plasma-wayland-protocols 1.16.0
+(https://download.kde.org/stable/plasma-wayland-protocols/), copied
+unmodified into dist/:
+
+  plasma-shell.xml              org_kde_plasma_shell: lets Plasma place
+                                its popups, notifications, tooltips and
+                                OSDs, and keep them off the task bar.
+  plasma-window-management.xml  org_kde_plasma_window_management: how
+                                Plasma's task manager sees other clients'
+                                windows.
+
+Both are LGPL-2.1-or-later (dist/LICENSES/LGPL-2.1-or-later.txt), which is
+why they live here rather than next to the BSD-licensed compositor that uses
+them.  wlcompd (minix/commands/wlcompd) runs wayland-scanner over them at
+build time; nothing else here is built or installed.
+
+To update, replace the files in dist/ with the ones from a newer release's
+src/protocols/ and check that the version you advertise in wlcompd.c is
+still implemented.

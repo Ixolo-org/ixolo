@@ -158,6 +158,7 @@
 ./etc/rc.d/syslogd                                      minix-base
 ./etc/rc.d/ttys                                         minix-base
 ./etc/rc.d/wlcompd                                      minix-base
+./etc/rc.d/wlgreetd                                     minix-base
 ./etc/rc.d/wscons                                       minix-base
 ./etc/rc.daemons.dist                                   minix-base      obsolete
 ./etc/rc.minix                                          minix-base
@@ -1063,7 +1064,8 @@
 ./usr/lib/liblzma.so.1                                  minix-base      obsolete
 ./usr/lib/liblzma.so.1.1                                minix-base      obsolete
 ./usr/lib/liblzma.so.2                                  minix-base
-./usr/lib/liblzma.so.2.0                                minix-base
+./usr/lib/liblzma.so.2.0                                minix-base      obsolete
+./usr/lib/liblzma.so.2.1                                minix-base
 ./usr/lib/libm.so                                       minix-base
 ./usr/lib/libm.so.0                                     minix-base
 ./usr/lib/libm.so.0.10                                  minix-base      obsolete
@@ -1365,6 +1367,7 @@
 ./usr/sbin/vipw                                         minix-base
 ./usr/sbin/vnconfig                                     minix-base
 ./usr/sbin/vndconfig                                    minix-base
+./usr/sbin/wlgreetd                                     minix-base
 ./usr/sbin/zdump                                        minix-base
 ./usr/sbin/zic                                          minix-base
 ./usr/service                                           minix-base

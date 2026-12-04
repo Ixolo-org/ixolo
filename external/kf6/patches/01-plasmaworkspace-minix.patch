@@ -1,0 +1,829 @@
+plasma-workspace 6.3.5 on MINIX: port to the static Wayland desktop.
+
+Reach the Plasma shell without the Linux-specific subsystems MINIX lacks.  Each
+hunk drops an unbuildable optional dependency (and skips the feature that needs
+it) or stubs a Linux kernel/daemon interface.  See docs/ROADMAP.md for the
+stubbed subsystems slated for real MINIX backends.
+
+
+Two applets are adapted rather than skipped:
+  * digital-clock: without ICU, timezonesi18n names a city after its time zone
+    ID ("America/New_York" -> "New York") instead of ICU's localized name.
+  * klipper (the clipboard applet's backend): its X11 code is behind HAVE_X11
+    apart from urlgrabber's WM_CLASS avoid-list, which needs netwm.h and
+    KWindowInfo; without them no window is avoided, as on Wayland upstream.
+
+The logout path is made to work without KWin and ksmserver:
+  * logout-greeter (the Log Out / Restart / Shut Down confirmation) is built;
+    on Wayland it is a layer-shell overlay, and its X11 code is under HAVE_X11.
+  * plasma-shutdown, finding no KWin on the bus, skips asking it to close the
+    windows, and ends the session by quitting plasmashell -- which is what the
+    MINIX session is (startplasma runs it).  wlgreetd or startplasma cleans up.
+  * Restart and Shut Down: with no logind, libkworkspace's session backend
+    is a MINIX one that asks wlgreetd (over /var/run/wlgreetd/control) to
+    restart or power off once the session has ended -- or, for a root session
+    started from a console, runs shutdown(8) itself.  plasma-shutdown sends
+    that request before it quits plasmashell, since ending the session ends
+    plasma-shutdown too.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -58,7 +58,7 @@
+ find_package(KF6 ${KF6_MIN_VERSION} REQUIRED COMPONENTS
+                     Archive Auth CoreAddons Crash DBusAddons Declarative GlobalAccel GuiAddons
+                     I18n IconThemes ItemModels KCMUtils KDED KIO NewStuff Notifications
+-                    NotifyConfig Package Parts Prison Runner StatusNotifierItem Svg TextEditor
++                    NotifyConfig Package Parts Prison Runner StatusNotifierItem Svg
+                     TextWidgets UnitConversion Wallet
+                     OPTIONAL_COMPONENTS DocTools)
+ find_package(Plasma5Support ${PROJECT_DEP_VERSION} REQUIRED)
+@@ -112,7 +112,7 @@
+                        PURPOSE "Needed for the File Search runner."
+                       )
+ 
+-pkg_check_modules(QALCULATE libqalculate>2.0 REQUIRED IMPORTED_TARGET)
++pkg_check_modules(QALCULATE libqalculate>2.0 IMPORTED_TARGET)
+ pkg_check_modules(DBus dbus-1 REQUIRED IMPORTED_TARGET)
+ 
+ find_package(KWinDBusInterface CONFIG REQUIRED)
+@@ -134,7 +134,7 @@
+ find_package(Canberra)
+ set_package_properties(Canberra PROPERTIES
+     PURPOSE "Needed to preview notification sounds"
+-    TYPE REQUIRED)
++    TYPE OPTIONAL)
+ 
+ find_package(Breeze ${PROJECT_DEP_VERSION} CONFIG)
+ set_package_properties(Breeze PROPERTIES
+@@ -168,6 +168,23 @@
+     set(WITH_X11 1)
+ endif()
+ 
++# MINIX: empty stand-in targets for the X11/XCB/ICU/Canberra/KSysGuard-sensor
++# libraries absent here, so subdirs that list them in target_link_libraries
++# (behind HAVE_X11/HAVE_ICU/HAVE_CANBERRA guards, or in features we later skip)
++# still configure.  They link nothing; unguarded users are skipped/guarded.
++foreach(_minix_stub
++    X11::X11 X11::Xext X11::Xcursor X11::Xfixes X11::Xtst X11::Xrender X11::Xft
++    X11::Xau X11::ICE X11::SM X11::Xi
++    XCB::XCB XCB::XFIXES XCB::DAMAGE XCB::COMPOSITE XCB::RANDR XCB::SHM XCB::UTIL
++    XCB::IMAGE XCB::AUX XCB::CURSOR XCB::KEYSYMS XCB::ICCCM XCB::EWMH
++    ICU::i18n ICU::uc ICU::data
++    Canberra::Canberra
++    KSysGuard::Sensors KSysGuard::SensorFaces KSysGuard::SystemStats)
++    if(NOT TARGET ${_minix_stub})
++        add_library(${_minix_stub} INTERFACE IMPORTED)
++    endif()
++endforeach()
++
+ if(WITH_X11)
+     find_package(X11)
+     set_package_properties(X11 PROPERTIES DESCRIPTION "X11 libraries"
+@@ -228,10 +245,10 @@
+     set(HAVE_APPSTREAMQT true)
+ endif()
+ 
+-find_package(UDev REQUIRED)
++find_package(UDev)
+ set_package_properties(UDev PROPERTIES
+     PURPOSE "Allows to play notification sounds when (un)plugging devices"
+-    TYPE REQUIRED
++    TYPE OPTIONAL
+ )
+ 
+ # Region & Language KCM
+@@ -327,7 +344,7 @@
+ find_package(ICU COMPONENTS i18n uc)
+ set_package_properties(ICU
+         PROPERTIES DESCRIPTION "Unicode and Globalization support for software applications"
+-        TYPE REQUIRED
++        TYPE OPTIONAL
+         PURPOSE "Better application groups in Kicker, timezone support"
+         )
+ if(ICU_FOUND)
+@@ -399,7 +416,10 @@
+ endif()
+ add_subdirectory(libkworkspace)
+ add_subdirectory(libdbusmenuqt)
+-add_subdirectory(appmenu)
++# appmenu: X11 global-menu exporter (xcb) -- skip on MINIX
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(appmenu)
++endif()
+ add_subdirectory(oom-notifier)
+ 
+ add_subdirectory(libtaskmanager)
+@@ -411,9 +431,17 @@
+ add_subdirectory(plasma-windowed)
+ add_subdirectory(shell)
+ add_subdirectory(freespacenotifier)
++# klipper (the clipboard applet's backend): its X11 code is behind HAVE_X11,
++# apart from urlgrabber.cpp's window-class check, guarded on MINIX below.
+ add_subdirectory(klipper)
+ add_subdirectory(krunner)
+-add_subdirectory(ksmserver)
++# ksmserver: X11/ICE (XSMP) session manager -- skip on MINIX (session mgmt is
++# a roadmap stub).  plasmashell runs standalone for first boot.
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(ksmserver)
++endif()
++# logout-greeter: the "Log out / Restart / Shut down" confirmation, built --
++# on Wayland it is a layer-shell overlay, and its X11 code is under HAVE_X11.
+ add_subdirectory(logout-greeter)
+ add_subdirectory(ksplash)
+ add_subdirectory(statusnotifierwatcher)
+@@ -437,7 +465,9 @@
+ add_subdirectory(phonon)
+ add_subdirectory(donationmessage)
+ 
+-add_subdirectory(interactiveconsole)
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(interactiveconsole)
++endif()
+ 
+ # This ensures pressing the eject button on a CD drive ejects the disc
+ # It listens to the Solid::OpticalDrive::ejectPressed signal that is only
+@@ -446,11 +476,17 @@
+ add_subdirectory(solidautoeject)
+ endif()
+ 
+-ecm_optional_add_subdirectory(xembed-sni-proxy)
++if (HAVE_X11)
++    ecm_optional_add_subdirectory(xembed-sni-proxy)
++endif()
+ 
+-ecm_optional_add_subdirectory(gmenu-dbusmenu-proxy)
++if (HAVE_X11)
++    ecm_optional_add_subdirectory(gmenu-dbusmenu-proxy)
++endif()
+ 
+-add_subdirectory(soliduiserver)
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(soliduiserver)
++endif()
+ 
+ if(KF6Holidays_FOUND)
+     add_subdirectory(plasmacalendarintegration)
+@@ -458,7 +494,9 @@
+ 
+ add_subdirectory(appiumtests)
+ 
+-add_subdirectory(devicenotifications)
++if (UDev_FOUND)
++    add_subdirectory(devicenotifications)
++endif()
+ 
+ ki18n_install(po)
+ 
+--- a/applets/CMakeLists.txt
++++ b/applets/CMakeLists.txt
+@@ -6,9 +6,14 @@
+ plasma_install_package(manage-inputmethod org.kde.plasma.manage-inputmethod)
+ 
+ add_subdirectory(appmenu)
+-add_subdirectory(systemmonitor)
++# systemmonitor applet needs KSysGuard sensor faces (stubbed) -- skip on MINIX
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(systemmonitor)
++endif()
+ add_subdirectory(calendar)
+ add_subdirectory(devicenotifier)
++# digital-clock: without ICU, timezonesi18n names a city after its zone ID
++# (see timezonesi18n.cpp); the ICU::* link targets are the empty stand-ins.
+ add_subdirectory(digital-clock)
+ add_subdirectory(keyboardindicator)
+ add_subdirectory(kicker)
+--- a/applets/digital-clock/plugin/timezonesi18n.cpp
++++ b/applets/digital-clock/plugin/timezonesi18n.cpp
+@@ -9,7 +9,9 @@
+ #include <KCountry>
+ #include <KLocalizedString>
+ 
++#if TIMEZONESI18N_HAVE_ICU
+ #include <unicode/localebuilder.h>
++#endif
+ 
+ #include "timezonesi18n_generated.h"
+ 
+@@ -48,6 +50,11 @@
+         init();
+     }
+ 
++#if !TIMEZONESI18N_HAVE_ICU
++    // "America/Argentina/Buenos_Aires" -> "Buenos Aires".
++    QString city = timezoneId.section(QLatin1Char('/'), -1);
++    return city.isEmpty() ? timezoneId : city.replace(QLatin1Char('_'), QLatin1Char(' '));
++#else
+     if (!m_tzNames) {
+         return timezoneId;
+     }
+@@ -56,18 +63,21 @@
+     const auto &cityName = m_tzNames->getExemplarLocationName(icu::UnicodeString::fromUTF8(icu::StringPiece(timezoneId.toStdString())), result);
+ 
+     return cityName.isBogus() ? timezoneId : QStringView(cityName.getBuffer(), cityName.length()).toString();
++#endif
+ }
+ 
+ void TimeZonesI18n::init()
+ {
+     m_i18nContinents = TimeZonesI18nData::timezoneContinentToL10nMap();
+ 
++#if TIMEZONESI18N_HAVE_ICU
+     const auto locale = icu::Locale(QLocale::system().name().toLatin1().constData());
+     UErrorCode error = U_ZERO_ERROR;
+     m_tzNames.reset(icu::TimeZoneNames::createInstance(locale, error));
+     if (!U_SUCCESS(error)) {
+         qWarning() << "failed to create timezone names:" << u_errorName(error);
+     }
++#endif
+ 
+     m_isInitialized = true;
+ }
+--- a/applets/digital-clock/plugin/timezonesi18n.h
++++ b/applets/digital-clock/plugin/timezonesi18n.h
+@@ -11,7 +11,13 @@
+ #include <QObject>
+ #include <QQmlEngine>
+ 
++// MINIX: no ICU.  Without it, a city's name comes from its time zone ID.
++#if __has_include(<unicode/tznames.h>)
+ #include <unicode/tznames.h>
++#define TIMEZONESI18N_HAVE_ICU 1
++#else
++#define TIMEZONESI18N_HAVE_ICU 0
++#endif
+ 
+ class TimeZonesI18n : public QObject
+ {
+@@ -29,6 +35,8 @@
+     void init();
+ 
+     QHash<QString, QString> m_i18nContinents;
++#if TIMEZONESI18N_HAVE_ICU
+     QScopedPointer<icu::TimeZoneNames> m_tzNames;
++#endif
+     bool m_isInitialized;
+ };
+--- a/kcms/icons/iconsmodel.cpp
++++ b/kcms/icons/iconsmodel.cpp
+@@ -16,6 +16,7 @@
+ #include <QFileIconProvider>
+ 
+ #include <KIconTheme>
++#include <QFileInfo>
+ 
+ #include "iconssettings.h"
+ 
+--- a/kcms/lookandfeel/CMakeLists.txt
++++ b/kcms/lookandfeel/CMakeLists.txt
+@@ -55,6 +55,9 @@
+    target_link_libraries(lookandfeelmanager X11::Xcursor X11::Xfixes Qt::GuiPrivate)
+ endif()
+ 
++# kcm.cpp (the KCM) is X11-bound (unguarded X11/Xlib.h); skip the KCM on MINIX,
++# keep lookandfeelmanager (startkde links it).
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
+ add_library(kcm_lookandfeel_objects OBJECT kcm.cpp)
+ target_link_libraries(kcm_lookandfeel_objects
+     lookandfeelmanager
+@@ -88,3 +91,4 @@
+                   COMMAND ${CMAKE_COMMAND} -E create_symlink ${KDE_INSTALL_FULL_BINDIR}/plasma-apply-lookandfeel ${CMAKE_CURRENT_BINARY_DIR}/lookandfeeltool)
+ install( FILES ${CMAKE_CURRENT_BINARY_DIR}/lookandfeeltool DESTINATION ${KDE_INSTALL_FULL_BINDIR}/ )
+ install( TARGETS plasma-apply-lookandfeel ${KDE_INSTALL_TARGETS_DEFAULT_ARGS} )
++endif()
+--- a/klipper/urlgrabber.cpp
++++ b/klipper/urlgrabber.cpp
+@@ -5,7 +5,13 @@
+ */
+ #include "urlgrabber.h"
+ 
++// MINIX: no X11 window properties (netwm.h, KWindowInfo); see isAvoidedWindow().
++#if __has_include(<netwm.h>)
+ #include <netwm.h>
++#define URLGRABBER_HAVE_NETWM 1
++#else
++#define URLGRABBER_HAVE_NETWM 0
++#endif
+ 
+ #include "klipper_debug.h"
+ #include <QFile>
+@@ -22,7 +28,9 @@
+ #include <KNotificationJobUiDelegate>
+ #include <KService>
+ #include <KStringHandler>
++#if URLGRABBER_HAVE_NETWM
+ #include <KWindowInfo>
++#endif
+ #include <KX11Extras>
+ 
+ #include "clipcommandprocess.h"
+@@ -306,12 +314,18 @@
+ // find out whether the active window's WM_CLASS is in our avoid-list
+ bool URLGrabber::isAvoidedWindow() const
+ {
++#if URLGRABBER_HAVE_NETWM
+     const WId active = KX11Extras::activeWindow();
+     if (!active) {
+         return false;
+     }
+     KWindowInfo info(active, NET::Properties(), NET::WM2WindowClass);
+     return m_myAvoidWindows.contains(QString::fromLatin1(info.windowClassName()));
++#else
++    // Wayland exposes no other client's window class, as on X11 without an
++    // active window.
++    return false;
++#endif
+ }
+ 
+ void URLGrabber::slotKillPopupMenu()
+--- a/libcolorcorrect/CMakeLists.txt
++++ b/libcolorcorrect/CMakeLists.txt
+@@ -29,7 +29,7 @@
+                       EXPORT_NAME LibColorCorrect)
+ 
+ ecm_add_qml_module(colorcorrect URI org.kde.colorcorrect GENERATE_PLUGIN_SOURCE)
+-ecm_finalize_qml_module(colorcorrect)
++ecm_finalize_qml_module(colorcorrect EXPORT libcolorcorrectLibraryTargets)
+ 
+ install(TARGETS colorcorrect EXPORT libcolorcorrectLibraryTargets ${KDE_INSTALL_TARGETS_DEFAULT_ARGS} )
+ 
+--- a/libkmpris/playercontainer.cpp
++++ b/libkmpris/playercontainer.cpp
+@@ -666,7 +666,7 @@
+         return;
+     }
+ 
+-    if (m_position != 0.0 && (m_playbackStatus == PlaybackStatus::Stopped || (!oldTrackId.isEmpty() && m_trackId.value() != oldTrackId))) {
++    if (m_position.value() != 0.0 && (m_playbackStatus == PlaybackStatus::Stopped || (!oldTrackId.isEmpty() && m_trackId.value() != oldTrackId))) {
+         // assume the position has reset to 0, since this is really the
+         // only sensible value for a stopped track
+         updatePosition();
+--- a/libkworkspace/outputorderwatcher.cpp
++++ b/libkworkspace/outputorderwatcher.cpp
+@@ -134,6 +134,7 @@
+     return m_outputOrder;
+ }
+ 
++#if HAVE_X11
+ X11OutputOrderWatcher::X11OutputOrderWatcher(QObject *parent)
+     : OutputOrderWatcher(parent)
+     , m_x11Interface(qGuiApp->nativeInterface<QNativeInterface::QX11Application>())
+@@ -318,6 +319,7 @@
+         free(error);
+     }
+ }
++#endif // HAVE_X11
+ 
+ WaylandOutputOrderWatcher::WaylandOutputOrderWatcher(QObject *parent)
+     : OutputOrderWatcher(parent)
+--- a/libkworkspace/sessionmanagementbackend.cpp
++++ b/libkworkspace/sessionmanagementbackend.cpp
+@@ -19,6 +19,115 @@
+ 
+ #include "login1_manager_interface.h"
+ 
++#ifdef __minix
++#include <QProcess>
++
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++/*
++ * MINIX has no logind.  Restart and power-off go to wlgreetd, the graphical
++ * login, over its control socket; it carries them out once the session has
++ * ended.  A root session started from a console (startplasma) runs
++ * shutdown(8) itself.  Suspend and hibernate are not available.
++ */
++class MinixSessionBackend : public SessionBackend
++{
++public:
++    static bool exists()
++    {
++        return haveControl() || getuid() == 0;
++    }
++
++    SessionManagement::State state() const override
++    {
++        return SessionManagement::State::Ready;
++    }
++    void shutdown() override
++    {
++        request("poweroff");
++    }
++    void reboot() override
++    {
++        request("reboot");
++    }
++    void suspend() override
++    {
++    }
++    void hybridSuspend() override
++    {
++    }
++    void hibernate() override
++    {
++    }
++    void suspendThenHibernate() override
++    {
++    }
++    bool canShutdown() const override
++    {
++        return true;
++    }
++    bool canReboot() const override
++    {
++        return true;
++    }
++    bool canSuspend() const override
++    {
++        return false;
++    }
++    bool canHybridSuspend() const override
++    {
++        return false;
++    }
++    bool canHibernate() const override
++    {
++        return false;
++    }
++    bool canSuspendThenHibernate() const override
++    {
++        return false;
++    }
++
++private:
++    static constexpr const char *s_control = "/var/run/wlgreetd/control";
++
++    /* wlgreetd hands the socket to whoever's session it is. */
++    static bool haveControl()
++    {
++        return access(s_control, R_OK | W_OK) == 0;
++    }
++
++    static void request(const char *what)
++    {
++        if (haveControl()) {
++            const int fd = socket(AF_UNIX, SOCK_STREAM, 0);
++            struct sockaddr_un sun = {};
++            sun.sun_family = AF_UNIX;
++            strlcpy(sun.sun_path, s_control, sizeof(sun.sun_path));
++            if (fd != -1 && ::connect(fd, reinterpret_cast<struct sockaddr *>(&sun), sizeof(sun)) == 0) {
++                char line[16], answer[64] = {};
++                const int len = snprintf(line, sizeof(line), "%s\n", what);
++                if (write(fd, line, len) == len && read(fd, answer, sizeof(answer) - 1) > 0 && strncmp(answer, "ok", 2) == 0) {
++                    close(fd);
++                    return;
++                }
++                qWarning() << "wlgreetd refused" << what << answer;
++            } else {
++                qWarning() << "cannot reach wlgreetd for" << what;
++            }
++            if (fd != -1) {
++                close(fd);
++            }
++        }
++        if (getuid() == 0) {
++            const bool reboot = strcmp(what, "reboot") == 0;
++            QProcess::startDetached(QStringLiteral("/sbin/shutdown"), {reboot ? QStringLiteral("-r") : QStringLiteral("-p"), QStringLiteral("now")});
++        }
++    }
++};
++#endif
++
+ static SessionBackend *s_backend = nullptr;
+ 
+ SessionBackend *SessionBackend::self()
+@@ -34,6 +143,10 @@
+         s_backend = new TestSessionBackend();
+     } else if (LogindSessionBackend::exists()) {
+         s_backend = new LogindSessionBackend();
++#ifdef __minix
++    } else if (MinixSessionBackend::exists()) {
++        s_backend = new MinixSessionBackend();
++#endif
+     } else {
+         s_backend = new DummySessionBackend();
+     }
+--- a/libnotificationmanager/CMakeLists.txt
++++ b/libnotificationmanager/CMakeLists.txt
+@@ -97,7 +97,7 @@
+                       EXPORT_NAME LibNotificationManager)
+ 
+ ecm_add_qml_module(notificationmanager URI org.kde.notificationmanager GENERATE_PLUGIN_SOURCE)
+-ecm_finalize_qml_module(notificationmanager)
++ecm_finalize_qml_module(notificationmanager EXPORT notificationmanagerLibraryTargets)
+ 
+ install(TARGETS notificationmanager EXPORT notificationmanagerLibraryTargets ${KDE_INSTALL_TARGETS_DEFAULT_ARGS} )
+ 
+--- a/libnotificationmanager/server.cpp
++++ b/libnotificationmanager/server.cpp
+@@ -13,7 +13,9 @@
+ 
+ #include "debug.h"
+ 
++#if __has_include(<KStartupInfo>)
+ #include <KStartupInfo>
++#endif
+ #include <KWaylandExtras>
+ #include <KWindowSystem>
+ #include <QDebug>
+@@ -95,10 +97,14 @@
+                         });
+         KWaylandExtras::requestXdgActivationToken(window, launchedSerial, xdgActivationAppId);
+     } else {
++#if __has_include(<KStartupInfo>)
+         KStartupInfoId startupId;
+         startupId.initId();
+ 
+         Q_EMIT d->ActivationToken(notificationId, QString::fromUtf8(startupId.id()));
++#else
++        Q_EMIT d->ActivationToken(notificationId, QString());
++#endif
+ 
+         Q_EMIT d->ActionInvoked(notificationId, actionName);
+         if (behavior & Notifications::Close) {
+--- a/libtaskmanager/CMakeLists.txt
++++ b/libtaskmanager/CMakeLists.txt
+@@ -131,7 +131,7 @@
+     )
+ endif()
+ 
+-ecm_finalize_qml_module(taskmanager)
++ecm_finalize_qml_module(taskmanager EXPORT libtaskmanagerLibraryTargets)
+ 
+ write_basic_config_version_file(${CMAKE_CURRENT_BINARY_DIR}/LibTaskManagerConfigVersion.cmake VERSION "${PROJECT_VERSION}" COMPATIBILITY AnyNewerVersion)
+ 
+--- a/libtaskmanager/virtualdesktopinfo.cpp
++++ b/libtaskmanager/virtualdesktopinfo.cpp
+@@ -26,6 +26,7 @@
+ #include <netwm.h>
+ #endif // HAVE_X11
+ 
++#if HAVE_X11
+ namespace X11Info
+ {
+ [[nodiscard]] inline auto connection()
+@@ -33,6 +34,7 @@
+     return qGuiApp->nativeInterface<QNativeInterface::QX11Application>()->connection();
+ }
+ }
++#endif
+ 
+ namespace TaskManager
+ {
+--- a/logout-greeter/shutdowndlg.cpp
++++ b/logout-greeter/shutdowndlg.cpp
+@@ -20,7 +20,10 @@
+ #include <QQuickView>
+ #include <QTimer>
+ #include <limits>
++#include "config-X11.h"
++#if HAVE_X11
+ #include <private/qtx11extras_p.h>
++#endif
+ 
+ #ifdef PACKAGEKIT_OFFLINE_UPDATES
+ #include <PackageKit/Daemon>
+@@ -31,15 +34,21 @@
+ #include <KUser>
+ #include <KWindowEffects>
+ #include <KWindowSystem>
++#if HAVE_X11
+ #include <KX11Extras>
++#endif
+ #include <LayerShellQt/Window>
+ 
+ #include <cstdio>
++#if HAVE_X11
+ #include <netwm.h>
++#endif
+ 
++#if HAVE_X11
+ #include <X11/Xatom.h>
+ #include <X11/Xutil.h>
+ #include <fixx11h.h>
++#endif
+ 
+ #include <debug.h>
+ 
+@@ -90,6 +99,7 @@
+ 
+     // Qt doesn't set this on unmanaged windows
+     // FIXME: or does it?
++#if HAVE_X11
+     if (KWindowSystem::isPlatformX11()) {
+         constexpr auto role = std::string_view("logoutdialog");
+         constexpr std::size_t roleLength = role.length();
+@@ -109,6 +119,7 @@
+         XSetClassHint(QX11Info::display(), winId(), &classHint);
+         KX11Extras::setState(winId(), NET::SkipTaskbar | NET::SkipPager | NET::SkipSwitcher);
+     }
++#endif
+ 
+     // QQuickView *windowContainer = QQuickView::createWindowContainer(m_view, this);
+     // windowContainer->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+@@ -244,12 +255,14 @@
+ {
+     QuickViewSharedEngine::resizeEvent(e);
+ 
++#if HAVE_X11
+     if (KX11Extras::compositingActive()) {
+         // TODO: reenable window mask when we are without composite?
+         //        clearMask();
+     } else {
+         //        setMask(m_view->mask());
+     }
++#endif
+ }
+ 
+ void KSMShutdownDlg::slotLogout()
+--- a/lookandfeel/CMakeLists.txt
++++ b/lookandfeel/CMakeLists.txt
+@@ -20,7 +20,7 @@
+ target_sources(components PRIVATE components/componentsplugin.cpp)
+ ecm_finalize_qml_module(components DESTINATION ${KDE_INSTALL_QMLDIR})
+ 
+-qt_add_shaders(components LNFSHADERS
++qt6_add_shaders(components LNFSHADERS
+     PRECOMPILE
+     BATCHABLE
+     OPTIMIZED
+--- a/shell/desktopview.cpp
++++ b/shell/desktopview.cpp
+@@ -17,12 +17,16 @@
+ #include <QQmlEngine>
+ #include <QQuickItem>
+ #include <QScreen>
++#if QT_CONFIG(opengl)
+ #include <qopenglshaderprogram.h>
++#endif
+ 
+ #include <PlasmaQuick/AppletQuickItem>
+ 
+ #include <KAuthorized>
++#if HAVE_X11
+ #include <KStartupInfo>
++#endif
+ #include <KX11Extras>
+ #include <klocalizedstring.h>
+ #include <kwindowsystem.h>
+@@ -451,10 +455,12 @@
+             m_configView->deleteLater();
+         } else {
+             m_configView->show();
++#if HAVE_X11
+             auto window = qobject_cast<QWindow *>(m_configView);
+             if (window && qGuiApp->nativeInterface<QNativeInterface::QX11Application>()) {
+                 KStartupInfo::setNewStartupId(window, qgetenv("DESKTOP_STARTUP_ID"));
+             }
++#endif
+             m_configView->requestActivate();
+             return;
+         }
+@@ -494,10 +500,12 @@
+         m_configView->deleteLater();
+     });
+ 
++#if HAVE_X11
+     auto window = qobject_cast<QWindow *>(m_configView);
+     if (window && qGuiApp->nativeInterface<QNativeInterface::QX11Application>()) {
+         KStartupInfo::setNewStartupId(window, qgetenv("DESKTOP_STARTUP_ID"));
+     }
++#endif
+     m_configView->requestActivate();
+ }
+ 
+--- a/shell/panelconfigview.cpp
++++ b/shell/panelconfigview.cpp
+@@ -105,8 +105,10 @@
+     }
+ 
+     if (KWindowSystem::isPlatformX11()) {
++#if HAVE_X11
+         KX11Extras::setType(winId(), NET::Dock);
+         KX11Extras::setState(winId(), NET::KeepAbove);
++#endif
+         switch (m_containment->location()) {
+         case Plasma::Types::TopEdge:
+             setPosition(available.topLeft() + screen()->geometry().topLeft());
+--- a/shell/panelview.cpp
++++ b/shell/panelview.cpp
+@@ -21,8 +21,10 @@
+ #include <QDebug>
+ #include <QGuiApplication>
+ #include <QOffscreenSurface>
++#if QT_CONFIG(opengl)
+ #include <QOpenGLContext>
+ #include <QOpenGLFunctions>
++#endif
+ #include <QQmlContext>
+ #include <QQmlEngine>
+ #include <QRegularExpression>
+@@ -140,6 +142,7 @@
+ 
+ static bool vendorIsNVidia()
+ {
++#if QT_CONFIG(opengl)
+     QOffscreenSurface surface;
+     surface.create();
+     QOpenGLContext context;
+@@ -149,6 +152,7 @@
+         const QString vendor = QString::fromLocal8Bit(reinterpret_cast<const char *>(funcs.glGetString(GL_VENDOR)));
+         return vendor.contains(u"NVIDIA", Qt::CaseInsensitive);
+     }
++#endif
+     return false;
+ }
+ 
+--- a/shell/shellcorona.cpp
++++ b/shell/shellcorona.cpp
+@@ -1363,7 +1363,9 @@
+ 
+ void ShellCorona::clearPreviousWindow()
+ {
++#if HAVE_X11
+     m_previousWId = 0;
++#endif
+     m_previousPlasmaWindow = nullptr;
+ }
+ 
+--- a/startkde/CMakeLists.txt
++++ b/startkde/CMakeLists.txt
+@@ -26,13 +26,18 @@
+     lookandfeelmanager
+ )
+ 
++# startplasma-x11 + kcheckrunning are X11-only (no X on MINIX) -- Wayland only.
++if (HAVE_X11)
+ add_executable(startplasma-x11 ${START_PLASMA_COMMON_SRCS} startplasma-x11.cpp kcheckrunning/kcheckrunning.cpp)
++endif()
+ add_executable(startplasma-wayland ${START_PLASMA_COMMON_SRCS} startplasma-wayland.cpp)
+ 
++if (HAVE_X11)
+ target_link_libraries(startplasma-x11 PRIVATE
+     startplasma
+     X11::X11 # for kcheckrunning
+ )
++endif()
+ 
+ target_link_libraries(startplasma-wayland PRIVATE
+     startplasma
+@@ -51,7 +56,9 @@
+ 
+ configure_file(config-startplasma.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config-startplasma.h)
+ 
++if (HAVE_X11)
+ install(TARGETS startplasma-x11 ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
++endif()
+ install(TARGETS startplasma-wayland ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+ install(PROGRAMS plasma-sourceenv.sh DESTINATION ${KDE_INSTALL_LIBEXECDIR})
+ install(PROGRAMS plasma-dbus-run-session-if-needed DESTINATION ${KDE_INSTALL_LIBEXECDIR})
+--- a/startkde/plasma-shutdown/shutdown.cpp
++++ b/startkde/plasma-shutdown/shutdown.cpp
+@@ -92,6 +92,16 @@
+         }
+     }
+ 
++#ifdef __minix
++    // No KWin on MINIX: wlcompd is the compositor, and there is nobody to ask
++    // to close the windows.  Carry on; ending the session (below) takes them
++    // with it.
++    if (!QDBusConnection::sessionBus().interface()->isServiceRegistered(QStringLiteral("org.kde.KWin"))) {
++        logoutComplete();
++        return;
++    }
++#endif
++
+     OrgKdeKWinSessionInterface kwinInterface(QStringLiteral("org.kde.KWin"), QStringLiteral("/Session"), QDBusConnection::sessionBus());
+     kwinInterface.setTimeout(INT32_MAX);
+     auto reply = kwinInterface.closeWaylandWindows();
+@@ -167,6 +177,28 @@
+         reply.waitForFinished();
+     }
+ 
++#ifdef __minix
++    // On MINIX the session is plasmashell (startplasma runs it), and the
++    // session ends when it exits; whoever started it -- wlgreetd or
++    // startplasma -- then cleans up, which takes this process with it.  So
++    // ask for the restart or power-off first: wlgreetd carries it out once
++    // the session is over.
++    if (m_shutdownType == KWorkSpace::ShutdownTypeHalt) {
++        SessionBackend::self()->shutdown();
++    } else if (m_shutdownType == KWorkSpace::ShutdownTypeReboot) {
++        SessionBackend::self()->reboot();
++    }
++    {
++        auto msg = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"),
++                                                  QStringLiteral("/MainApplication"),
++                                                  QStringLiteral("org.qtproject.Qt.QCoreApplication"),
++                                                  QStringLiteral("quit"));
++        QDBusConnection::sessionBus().call(msg);
++    }
++    qApp->quit();
++    return;
++#endif
++
+     if (m_shutdownType == KWorkSpace::ShutdownTypeHalt) {
+         SessionBackend::self()->shutdown();
+     } else if (m_shutdownType == KWorkSpace::ShutdownTypeReboot) {

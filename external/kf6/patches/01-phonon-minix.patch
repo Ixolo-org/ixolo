@@ -1,0 +1,35 @@
+Phonon 4.12.0 on MINIX: guard OpenGLWidgets alias + static main lib.
+
+CMakeLists.txt unconditionally does add_library(Qt::OpenGLWidgets ALIAS
+Qt6::OpenGLWidgets) -- a workaround for the Qt Designer plugin (QTBUG-114706).
+Our qtbase is built without OpenGL, so Qt6::OpenGLWidgets doesn't exist and the
+ALIAS aborts.  Guard it on the target existing; the Designer plugin (its only
+consumer) is disabled anyway.
+
+phonon/CMakeLists.txt: drop the hardcoded SHARED from the phonon4qt6 library so it
+builds static (text-relocs otherwise on the static toolchain).  The experimental
+library is disabled at the build (PHONON_BUILD_EXPERIMENTAL=OFF).
+--- a/CMakeLists.txt	2026-12-02 14:54:16.000860096 +0100
++++ b/CMakeLists.txt	2026-12-02 14:54:16.009914597 +0100
+@@ -132,7 +132,9 @@
+         # Qt6Designer links to OpenGLWidgets but doesnt find it
+         find_package(Qt6OpenGLWidgets ${REQUIRED_QT_VERSION})
+         # https://bugreports.qt.io/browse/QTBUG-114706
+-        add_library(Qt::OpenGLWidgets ALIAS Qt6::OpenGLWidgets)
++        if(TARGET Qt6::OpenGLWidgets)
++            add_library(Qt::OpenGLWidgets ALIAS Qt6::OpenGLWidgets)
++        endif()
+     endif()
+ 
+     set(BUILDSYSTEM_INSTALL_DIR ${CMAKE_INSTALL_FULL_DATAROOTDIR}/${PHONON_LIB_SONAME}/buildsystem/)
+--- a/phonon/CMakeLists.txt	2026-12-02 14:55:06.447533363 +0100
++++ b/phonon/CMakeLists.txt	2026-12-02 14:55:06.457365010 +0100
+@@ -84,7 +84,7 @@
+     list(APPEND optional_link_libraries ${GOBJECT_LIBRARIES} ${PULSEAUDIO_LIBRARY} ${PULSEAUDIO_MAINLOOP_LIBRARY})
+ endif()
+ 
+-add_library(${PHONON_LIB_SONAME} SHARED ${phonon_LIB_SRCS})
++add_library(${PHONON_LIB_SONAME} ${phonon_LIB_SRCS}) # SHARED dropped: static on MINIX
+ add_library(Phonon::${PHONON_LIB_SONAME} ALIAS ${PHONON_LIB_SONAME})
+ 
+ target_link_libraries(${PHONON_LIB_SONAME}

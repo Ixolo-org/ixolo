@@ -1,0 +1,90 @@
+libkscreen 6.3.5 on MINIX: drop Qt6Test, skip .so backends/tools, X11-guard.
+
+CMakeLists.txt: Qt6::Test is in the top-level REQUIRED components but only the
+autotests use it (qtbase has FEATURE_testlib=OFF, we build BUILD_TESTING=OFF) --
+drop it.  Skip the backends/ subdir: kwayland/qscreen/xrandr/fake are SHARED
+MODULE (.so) output backends a static app can't dlopen.
+
+src/CMakeLists.txt: on MINIX keep only the KF6Screen library -- skip
+backendlauncher (loads the skipped .so backends), doctor (kscreen-doctor CLI) and
+libdpms.  doctor and libdpms pull KF6::ScreenDpms, a hardcoded-SHARED lib linking
+XCB::XCB (X11, absent).  plasma-workspace links only KF6::Screen; output
+management is backend-less at runtime on MINIX (stubbed desktop surface).
+
+src/CMakeLists.txt also drops the hardcoded SHARED from add_library(KF6Screen) so
+it builds static (text-relocs otherwise, like PlasmaQuick).
+
+src/backendmanager.cpp: guard the unconditional <QtGui/private/qtx11extras_p.h>
+include and the QX11Info::isPlatformX11() backend-pick branch under !__minix (our
+Qt has no X11, so that header is absent); the wayland/QScreen branches remain.
+--- a/CMakeLists.txt	2026-12-02 14:40:27.173521506 +0100
++++ b/CMakeLists.txt	2026-12-02 14:40:27.183825938 +0100
+@@ -29,7 +29,7 @@
+ include(KDEGitCommitHooks)
+ include(ECMDeprecationSettings)
+ 
+-find_package(Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED Core DBus Gui Test WaylandClient)
++find_package(Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED Core DBus Gui WaylandClient)
+ find_package(WaylandScanner)
+ 
+ 
+@@ -69,7 +69,9 @@
+ )
+ 
+ add_subdirectory(src)
+-add_subdirectory(backends)
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(backends)
++endif()
+ if(BUILD_TESTING)
+    add_subdirectory(autotests)
+    add_subdirectory(tests)
+--- a/src/CMakeLists.txt	2026-12-02 14:40:27.175063063 +0100
++++ b/src/CMakeLists.txt	2026-12-02 14:42:08.074787456 +0100
+@@ -1,6 +1,8 @@
+-add_subdirectory(backendlauncher)
+-add_subdirectory(doctor)
+-add_subdirectory(libdpms)
++if (NOT CMAKE_SYSTEM_NAME STREQUAL "Minix")
++    add_subdirectory(backendlauncher)
++    add_subdirectory(doctor)
++    add_subdirectory(libdpms)
++endif()
+ set(libkscreen_SRCS
+     abstractbackend.cpp abstractbackend.h
+     backendmanager.cpp
+@@ -36,7 +38,7 @@
+ )
+ 
+ 
+-add_library(KF6Screen SHARED ${libkscreen_SRCS})
++add_library(KF6Screen ${libkscreen_SRCS}) # SHARED dropped: static on MINIX
+ generate_export_header(KF6Screen BASE_NAME KScreen)
+ 
+ ecm_create_qm_loader(KF6Screen libkscreen6_qt)
+--- a/src/backendmanager.cpp	2026-12-02 14:41:29.494474935 +0100
++++ b/src/backendmanager.cpp	2026-12-02 14:41:29.503350181 +0100
+@@ -24,7 +24,9 @@
+ #include <QGuiApplication>
+ #include <QStandardPaths>
+ #include <QThread>
++#if !defined(__minix)
+ #include <QtGui/private/qtx11extras_p.h>
++#endif
+ 
+ #include <memory>
+ 
+@@ -132,9 +134,12 @@
+     } else if (!env_kscreen_backend.isEmpty()) {
+         backendFilter = env_kscreen_backend;
+     } else {
++#if !defined(__minix)
+         if (QX11Info::isPlatformX11()) {
+             backendFilter = QStringLiteral("XRandR");
+-        } else if (QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
++        } else
++#endif
++        if (QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
+             backendFilter = QStringLiteral("KWayland");
+         } else {
+             backendFilter = QStringLiteral("QScreen");

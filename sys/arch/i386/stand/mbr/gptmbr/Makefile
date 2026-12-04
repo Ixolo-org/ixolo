@@ -3,7 +3,7 @@
 PROG=		gptmbr.bin
 SRCS=		gptmbr.S
 
-AFLAGS.gptmbr.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
+AFLAGS.gptmbr.S= ${${ACTIVE_CC} == "clang":?:}
 
 .include <../Makefile.mbr>
 
