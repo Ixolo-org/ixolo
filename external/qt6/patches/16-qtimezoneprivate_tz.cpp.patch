@@ -1,0 +1,31 @@
+MINIX: accept TZif files with a "big bang" transition in QTimeZone.
+
+MINIX's /usr/share/zoneinfo is compiled by its own zic (lib/libc/time), an
+older tzcode that starts each zone with a transition at the "big bang",
+-2**59 seconds.  Qt converts every transition to milliseconds and, on
+overflow, discards the whole zone, POSIX rule included.  So every zone read from a file was invalid (only UTC
+and bare POSIX rules worked), and Plasma's clock showed "Time zone is not
+set".  Current zic writes it only with -b fat; the "slim" files Linux
+distributions ship do not have it.
+
+A transition that early predates anything a QDateTime can hold, where the
+zone's initial rule applies anyway, so it is skipped.
+
+--- a/src/corelib/time/qtimezoneprivate_tz.cpp
++++ b/src/corelib/time/qtimezoneprivate_tz.cpp
+@@ -962,6 +962,15 @@
+         QTzTransitionRule rule;
+         const QTzType tz_type = typeList.at(tz_tran.tz_typeind);
+ 
++        // MINIX: older zic (and current zic -b fat) starts each zone with a
++        // transition at the "big bang", -2**59 s, which is out of range in
++        // milliseconds.  Such a transition predates anything a QDateTime can
++        // represent, where the zone's initial rule applies anyway, so skip it
++        // rather than discard the whole zone below.
++        qint64 atMSecs;
++        if (tz_tran.tz_time < 0 && qMulOverflow<1000>(tz_tran.tz_time, &atMSecs))
++            continue;
++
+         // Calculate the associated Rule
+         if (!tz_type.tz_isdst) {
+             utcOffset = tz_type.tz_gmtoff;
