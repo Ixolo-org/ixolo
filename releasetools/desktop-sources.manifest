@@ -110,3 +110,5 @@ boost               1.86.0    https://archives.boost.io/release/1.86.0/source/bo
 kactivitymanagerd   6.3.5     https://download.kde.org/stable/plasma/6.3.5/kactivitymanagerd-6.3.5.tar.xz                     154477e756bfedaa94159c886c0d6dd63bc709c1f3bcc8acc4984c88f7c33fd5
 breeze-icons        6.10.0    https://download.kde.org/stable/frameworks/6.10/breeze-icons-6.10.0.tar.xz                        fe458eb957be655ea801d41f1dd3c4cfa829e7ba6040b38d69d09f6b69c31e2a
 breeze              6.3.5     https://download.kde.org/stable/plasma/6.3.5/breeze-6.3.5.tar.xz                                 5803d8e3d4edf7de26e2df21ec28662b611a0bca505c39b991c7763dba6026ab
+kquickcharts        6.10.0    https://download.kde.org/stable/frameworks/6.10/kquickcharts-6.10.0.tar.xz                        a2036f7b1ee7abb9c278c7822fc18723d661d856da9dbf9f006ceebed731598f
+kirigami-addons     1.9.0     https://download.kde.org/stable/kirigami-addons/kirigami-addons-1.9.0.tar.xz                      21314a91f26b1c962def3fd7ff2e762d3358b075f63f4d7e0144fb2c63b7ebc7

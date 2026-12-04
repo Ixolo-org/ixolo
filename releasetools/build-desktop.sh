@@ -74,7 +74,7 @@ dbusstubs
 layer-shell-qt
 plasmaworkspace
 plasmadesktop
-boost kactivitymanagerd breeze-icons breeze
+boost kactivitymanagerd breeze-icons breeze kquickcharts kirigami-addons
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
 "
@@ -1315,6 +1315,23 @@ build_breeze-icons() {
 		-DWITH_ICON_GENERATION=OFF -DBINARY_ICONS_RESOURCE=OFF
 	ninja -C "$WORK/breeze-icons-b" -j"$JOBS"
 	DESTDIR="$DESTDIR" ninja -C "$WORK/breeze-icons-b" install
+}
+
+build_kquickcharts() {
+	# KF6 QML charts (org.kde.quickcharts); the notifications applet imports it.
+	# Its charts are drawn by custom scene-graph shaders, which Qt Quick's
+	# software renderer (the only one without OpenGL) does not run: the module
+	# loads and the applets that use it work, but a chart itself stays empty.
+	kf6_component_build kquickcharts
+}
+
+build_kirigami-addons() {
+	# Extra Kirigami components (org.kde.kirigamiaddons.*); the application
+	# launcher (Kickoff) imports them.  1.9.0 is the last release that accepts
+	# KF 6.10 (1.10 requires KF 6.16).  It still includes ECMGenerateQDoc from
+	# ECM 6.11, so external/kf6/cmake-compat supplies a no-op one (see there).
+	kf6_component_build kirigami-addons \
+		-DCMAKE_MODULE_PATH="$EXT/kf6/cmake-compat"
 }
 
 build_breeze() {
