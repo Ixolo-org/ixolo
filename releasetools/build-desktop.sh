@@ -73,7 +73,7 @@ kparts knewstuff
 dbusstubs
 layer-shell-qt
 plasmaworkspace
-plasmadesktop
+plasmadesktop startplasma
 boost kactivitymanagerd hicolor-icon-theme breeze-icons breeze kquickcharts kirigami-addons
 lxqt-build-tools libqtxdg liblxqt lxqt-globalkeys lxqt-menu-data qtxdg-tools xdg-user-dirs
 lxqt-panel lxqt-session qtermwidget qterminal lxqt-about lxqt-config
@@ -1276,6 +1276,17 @@ build_plasmadesktop() {
 		-DBUILD_KCM_TOUCHPAD_KWIN_WAYLAND=OFF -DBUILD_KCM_TOUCHPAD_X11=OFF \
 		-DBUILD_DOC=OFF \
 		&& ninja -j"$JOBS" && DESTDIR="$DESTDIR" ninja install )
+}
+
+build_startplasma() {
+	# The MINIX Plasma session script (external/kf6/startplasma): sets up the
+	# runtime dir, D-Bus, wlcompd and Plasma's environment, then runs
+	# plasmashell.  In-tree, so no manifest row; a CMake project only so its
+	# files reach install_manifest.txt.
+	rm -rf "$WORK/startplasma-b"; mkdir -p "$WORK/startplasma-b"
+	( cd "$WORK/startplasma-b" && cmake "$EXT/kf6/startplasma" -GNinja \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		&& DESTDIR="$DESTDIR" ninja install )
 }
 
 build_boost() {

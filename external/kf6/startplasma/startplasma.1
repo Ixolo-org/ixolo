@@ -1,0 +1,48 @@
+.Dd December 4, 2026
+.Dt STARTPLASMA 1
+.Os
+.Sh NAME
+.Nm startplasma
+.Nd start the KDE Plasma desktop
+.Sh SYNOPSIS
+.Nm
+.Sh DESCRIPTION
+.Nm
+starts a KDE Plasma session from a text-console login.
+It creates the runtime directory, starts a D-Bus session bus and the
+.Xr wlcompd 8
+compositor if they are not already running, sets the environment Plasma
+expects, and runs
+.Nm plasmashell .
+It returns when
+.Nm plasmashell
+exits; the compositor keeps running.
+.Pp
+A UEFI boot is needed, so that the framebuffer driver provides
+.Pa /dev/fb0 .
+.Sh ENVIRONMENT
+.Bl -tag -width XDG_RUNTIME_DIR
+.It Ev XDG_RUNTIME_DIR
+Where the D-Bus and Wayland sockets and the logs go.
+Defaults to
+.Pa /tmp/runtime- Ns Ar uid ,
+created with mode 0700.
+.It Ev LANG
+Defaults to
+.Li en_US.UTF-8
+if unset.
+.It Ev DBUS_SESSION_BUS_ADDRESS , WAYLAND_DISPLAY
+If set, the existing bus or compositor is used instead of starting one.
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa $XDG_RUNTIME_DIR/plasmashell.log
+Output of the Plasma shell and the programs it starts.
+.It Pa $XDG_RUNTIME_DIR/wlcompd.log
+Output of the compositor, when
+.Nm
+started it.
+.El
+.Sh SEE ALSO
+.Xr startlxqt 1 ,
+.Xr wlcompd 8
