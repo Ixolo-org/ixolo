@@ -366,7 +366,10 @@ static int libexec_alloc_vm_prealloc(struct exec_info *execi,
 static int libexec_alloc_vm_ondemand(struct exec_info *execi,
 	vir_bytes vaddr, size_t len, int protflags)
 {
-	boot_alloc(execi, vaddr, len, 0, protflags);
+	/* Demand-zero bss tail and stack: never executable (see
+	 * libexec_alloc_mmap_ondemand). */
+	(void)protflags;
+	boot_alloc(execi, vaddr, len, 0, 0);
 	return OK;
 }
 

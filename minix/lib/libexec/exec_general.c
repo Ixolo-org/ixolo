@@ -49,14 +49,16 @@ int libexec_alloc_mmap_prealloc_cleared(struct exec_info *execi, vir_bytes vaddr
 }
 
 /* Demand-zero memory: the bss past a segment's file data, and the stack.
- * Honour PROT_EXEC from protflags so non-executable segments stay NX. */
+ * No code runs there, so it is always mapped without execute permission
+ * (NX), even when it extends an executable segment; protflags is taken only
+ * so all allocators share the libexec_allocfunc_t signature. */
 int libexec_alloc_mmap_ondemand(struct exec_info *execi, vir_bytes vaddr,
 	size_t len, int protflags)
 {
-	int prot = PROT_READ | PROT_WRITE |
-	    ((protflags & PROT_EXEC) ? PROT_EXEC : 0);
+	(void)protflags;
 
-	if(minix_mmap_for(execi->proc_e, (void *) vaddr, len, prot,
+	if(minix_mmap_for(execi->proc_e, (void *) vaddr, len,
+		PROT_READ|PROT_WRITE,
 		MAP_ANON|MAP_FIXED, -1, 0) == MAP_FAILED) {
 		return ENOMEM;
 	}
