@@ -25,6 +25,14 @@ RAMDISK_DEVICES="
 	c1d2 c1d2p0 c1d2p0s0 c1d3 c1d3p0 c1d3p0s0
 	c1d4 c1d4p0 c1d4p0s0 c1d5 c1d5p0 c1d5p0s0
 	c1d6 c1d6p0 c1d6p0s0 c1d7 c1d7p0 c1d7p0s0
+	c2d0 c2d0p0 c2d0p0s0 c2d1 c2d1p0 c2d1p0s0
+	c2d2 c2d2p0 c2d2p0s0 c2d3 c2d3p0 c2d3p0s0
+	c2d4 c2d4p0 c2d4p0s0 c2d5 c2d5p0 c2d5p0s0
+	c2d6 c2d6p0 c2d6p0s0 c2d7 c2d7p0 c2d7p0s0
+	c3d0 c3d0p0 c3d0p0s0 c3d1 c3d1p0 c3d1p0s0
+	c3d2 c3d2p0 c3d2p0s0 c3d3 c3d3p0 c3d3p0s0
+	c3d4 c3d4p0 c3d4p0s0 c3d5 c3d5p0 c3d5p0s0
+	c3d6 c3d6p0 c3d6p0s0 c3d7 c3d7p0 c3d7p0s0
 	fd0 fd1 fd0p0 fd1p0
 	pci
 	ttyc1 ttyc2 ttyc3 tty00 tty01 tty02 tty03

@@ -311,6 +311,18 @@ done	# while step3 != ok
 root=${primary}s0
 home=${primary}s1
 usr=${primary}s2
+
+# What the installed system will call these.  A disk keeps its name, except
+# that the install CD puts NVMe on c2 and virtio-blk on c3 (see the ramdisk
+# rc), while a system booting from such a disk brings that controller up as
+# c0.  fstab and boot.cfg must carry the names the system will boot with.
+case "$primary" in
+c[23]d*)	bootprimary="c0${primary#c?}" ;;
+*)		bootprimary="$primary" ;;
+esac
+bootroot=${bootprimary}s0
+boothome=${bootprimary}s1
+bootusr=${bootprimary}s2
 umount /dev/$home 2>/dev/null && echo "Unmounted $home for you."
 umount /dev/$usr 2>/dev/null && echo "Unmounted $usr for you."
 umount /dev/$root 2>/dev/null && echo "Unmounted $root for you."
@@ -491,6 +503,10 @@ The following subpartitions are now being created on /dev/$primary:
     /home subpartition:	/dev/$home	$homemb
     /usr subpartition:	/dev/$usr	rest of $primary
 "
+if [ "$bootprimary" != "$primary" ]
+then	echo "Once Ixolo boots from this disk, it will be /dev/$bootprimary."
+	echo ""
+fi
 					# Secondary master bootstrap.
 # New boot doesn't require mbr on pN (bootxx will be there)
 # When necessarily mbr is installed on dN by partition.
@@ -514,7 +530,7 @@ mkfs.$FSTYPE -B $blocksizebytes /dev/$usr || exit
 
 if [ "$nohome" = 0 ]
 then
-	fshome="/dev/$home	/home	$FSTYPE	rw			0	2"
+	fshome="/dev/$boothome	/home	$FSTYPE	rw			0	2"
 else	fshome=""
 fi
 
@@ -562,8 +578,8 @@ fi
 
 # CD remnants that aren't for the installed system
 rm /mnt/etc/issue /mnt/CD /mnt/.* 2>/dev/null
-echo >/mnt/etc/fstab "/dev/$root	/		mfs	rw			0	1
-/dev/$usr	/usr		$FSTYPE	rw			0	2
+echo >/mnt/etc/fstab "/dev/$bootroot	/		mfs	rw			0	1
+/dev/$bootusr	/usr		$FSTYPE	rw			0	2
 $fshome
 none		/sys		devman	rw,rslabel=devman	0	0
 none		/dev/pts	ptyfs	rw,rslabel=ptyfs	0	0"
@@ -584,7 +600,9 @@ fi
 if [ ! -e /mnt/boot/minix_latest ]
 then	ln -sf minix_default /mnt/boot/minix_latest
 fi
-chroot /mnt update_bootcfg
+# Run in the chroot, update_bootcfg would take the root device from the
+# mounted /mnt, i.e. its name on the install CD; give it the boot-time name.
+UPDATE_BOOTCFG_ROOT=/dev/$bootroot chroot /mnt update_bootcfg
 
 bios="`echo $primary | sed -e 's/d./dX/g' -e 's/c.//g'`"
 

@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
 
-ROOT=`printroot -r`
+# setup(8) runs us chrooted into the new system, whose root device has another
+# name once it boots (see setup); it passes that name in UPDATE_BOOTCFG_ROOT.
+ROOT=${UPDATE_BOOTCFG_ROOT:-`printroot -r`}
 DEFAULTCFG=/etc/boot.cfg.default
 LOCALCFG=/etc/boot.cfg.local
 TMP=/boot.cfg.temp
