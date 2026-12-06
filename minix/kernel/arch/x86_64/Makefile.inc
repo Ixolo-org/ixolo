@@ -109,6 +109,11 @@ SRCS+=	mpx.S klib.S protect.c pg_utils.c \
 # Compile libtimers, libsys and libminc helpers directly into the kernel with
 # -mcmodel=kernel -mno-red-zone -mno-sse (via CFLAGS above) so Ring 0 never
 # pulls userland -fPIE / SSE-enabled objects from -ltimers, -lsys or -lminc.
+# The x86_64 kernel is not linked against those archives at all (see
+# ../../Makefile and minix.service.mk): a helper missing here is a link
+# error, not a silent pull of userland code.  Userland is built with SSE and
+# a red zone; the kernel switches FPU state lazily (CR0.TS), so one SSE
+# instruction in Ring 0 clobbers another process's XMM registers.
 SRCS+=	assert.c stacktrace.c cpuavg.c
 .PATH:	${NETBSDSRCDIR}/minix/lib/libsys
 CPPFLAGS.cpuavg.c+=		-I${NETBSDSRCDIR}/minix/lib/libsys
@@ -142,12 +147,22 @@ strncpy.o:	${NETBSDSRCDIR}/common/lib/libc/string/strncpy.c
 strlcpy.o:	${NETBSDSRCDIR}/common/lib/libc/string/strlcpy.c
 strlcat.o:	${NETBSDSRCDIR}/common/lib/libc/string/strlcat.c
 
-KERNEL_LIB_OBJS= \
-	atoi.o strcmp.o strcpy.o strlen.o strncmp.o \
-	memcpy.o memmove.o memset.o memcmp.o strcat.o \
-	strncpy.o strlcpy.o strlcat.o \
-	udivdi3.o umoddi3.o qdivrem.o \
-	get_randomness.o read_tsc_64.o
+KERNEL_LIB_SRCS= \
+	atoi.c strcmp.S strcpy.S strlen.S strncmp.c \
+	memcpy.S memmove.S memset.S memcmp.S strcat.S \
+	strncpy.c strlcpy.c strlcat.c \
+	udivdi3.c umoddi3.c qdivrem.c \
+	get_randomness.c read_tsc_64.c
+KERNEL_LIB_OBJS= ${KERNEL_LIB_SRCS:R:S/$/.o/}
+
+# These objects come from the explicit rules above, not from SRCS, so
+# bsd.dep.mk makes no .d for them.  Have the compiler write one (-MD) and read
+# it back, so a header change still rebuilds them under MKUPDATE.
+.for s in ${KERNEL_LIB_SRCS}
+CPPFLAGS.${s}+=	-MD
+.sinclude "${.OBJDIR}/${s:R}.d"
+.endfor
+CLEANFILES+=	${KERNEL_LIB_SRCS:R:S/$/.d/}
 
 SRCS+=	exception.c i8259.c oxpcie.c \
 	do_iopenable.c do_readbios.c do_sdevio.c \

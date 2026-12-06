@@ -42,6 +42,9 @@ LDADD+= ${COVLDADD}
 # 1. No default libs
 LDADD:= -nodefaultlibs ${LDADD}
 
+# The x86_64 kernel links no userland archive: those are built with SSE and
+# a red zone, both unsafe in Ring 0 (see minix/kernel/arch/x86_64/Makefile.inc).
+.if ${PROG:U} != "kernel" || ${MACHINE_ARCH} != "x86_64"
 # 2. Services system library
 LDADD+= -lsys
 DPADD+= ${LIBSYS}
@@ -51,6 +54,7 @@ DPADD+= ${LIBSYS}
 LDADD+= -lminc
 DPADD+= ${LIBMINC}
 .endif # empty(${LDADD:M-lc})
+.endif # !x86_64 kernel
 
 .if ${PROG:U} != "kernel"
 .if ${HAVE_LIBGCC_EH:Uyes} == "yes"
