@@ -72,20 +72,18 @@ LDADD.test177=	-lpthread
 LDADD.test178=	-lpthread
 LDSTATIC.test178= -static	# static with libpthread: see the test
 LDADD.test180=	-lpthread
-# A static PIE: position-independent code, linked -static -pie with no
-# interpreter, against libc's position-independent archive only (libc.a is
-# not position-independent).  With no loader, undefined weak symbols (in
-# crtbegin) must resolve to 0 at link time, and the program may have no
-# relocations but relative ones (crt0 applies those).
-# Override <bsd.sys.mk>'s -Wl,-z,norelro so test181 carries a PT_GNU_RELRO
-# segment and exercises static-PIE RELRO enforcement.
-COPTS.test181.c+=	-fPIE
+# Static PIE: linked -static at image base 0 with no interpreter.
+# Under MKPIE != "no", <bsd.prog.mk> supplies the world's STATIC_PIE_*
+# compile/link flags (and libc.a is already -fPIE).  When MKPIE == "no",
+# pass STATIC_PIE_* explicitly and link against libc_pic.a.
 LDSTATIC.test181=	-static
-LDFLAGS.test181=	-nodefaultlibs -Wl,-pie -Wl,--no-dynamic-linker \
-			-Wl,--image-base=0 -Wl,-z,text \
-			-Wl,-z,nodynamic-undefined-weak -Wl,-z,relro
+LDFLAGS.test181=	-Wl,--image-base=0
+.if ${MKPIE:Uno} == "no"
+COPTS.test181.c+=	${STATIC_PIE_CFLAGS}
+LDFLAGS.test181+=	-nodefaultlibs ${STATIC_PIE_LDFLAGS}
 LDADD.test181=		-lc_pic
 DPADD.test181+=		${LIBC_PIC}
+.endif
 LDADD.test165=	-lpthread
 LDADD.test169=	-lpthread
 LDSTATIC.test141= -static	# AT_SUN_EXECNAME of a static executable

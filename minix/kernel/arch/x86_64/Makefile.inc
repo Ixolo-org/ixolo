@@ -106,10 +106,20 @@ SRCS+=	mpx.S klib.S protect.c pg_utils.c \
 	arch_clock.c arch_do_vmctl.c arch_system.c arch_reset.c \
 	direct_tty_utils.c memory.c kernel_stacks.S
 
-# Compile libsys helpers directly into the kernel with -mcmodel=kernel to
-# avoid R_X86_64_32 relocation truncation errors from the pre-built libsys.a.
-SRCS+=	assert.c stacktrace.c
+# Compile libtimers, libsys and libminc helpers directly into the kernel with
+# -mcmodel=kernel -mno-red-zone -mno-sse (via CFLAGS above) so Ring 0 never
+# pulls userland -fPIE / SSE-enabled objects from -ltimers, -lsys or -lminc.
+# The x86_64 kernel is not linked against those archives at all (see
+# ../../Makefile and minix.service.mk): a helper missing here is a link
+# error, not a silent pull of userland code.  Userland is built with SSE and
+# a red zone; the kernel switches FPU state lazily (CR0.TS), so one SSE
+# instruction in Ring 0 clobbers another process's XMM registers.
+SRCS+=	assert.c stacktrace.c cpuavg.c
 .PATH:	${NETBSDSRCDIR}/minix/lib/libsys
+CPPFLAGS.cpuavg.c+=		-I${NETBSDSRCDIR}/minix/lib/libsys
+
+SRCS+=	tmrs_set.c tmrs_clr.c tmrs_exp.c
+.PATH:	${NETBSDSRCDIR}/minix/lib/libtimers
 
 # Compile exec_elf.c directly into the kernel with -mcmodel=kernel.
 # exec_general.c is NOT included because its mmap/IPC helpers drag in
@@ -122,16 +132,44 @@ CPPFLAGS.exec_elf.c+=		-I${NETBSDSRCDIR}/minix/lib/libexec
 
 # Compile the libsa printf/subr_prf and _cpufeature in the paged kernel
 # namespace so the linker doesn't fall back to libminc.a (no -mcmodel=kernel).
-SRCS+=	printf.c subr_prf.c _cpufeature.c
+SRCS+=	printf.c subr_prf.c _cpufeature.c _cpuid.S get_bp.S read_tsc.S
 .PATH:	${NETBSDSRCDIR}/sys/lib/libsa
 .PATH:	${NETBSDSRCDIR}/minix/lib/libc/arch/${MACHINE_ARCH}
+
+# Remaining helper objects from directories that cannot be added to .PATH
+# safely because of conflicting filenames.  atoi.o and the basic string/quad
+# objects already have source rules above for the unpaged build.
+get_randomness.o: ${NETBSDSRCDIR}/minix/lib/libsys/arch/i386/get_randomness.c
+read_tsc_64.o:	${NETBSDSRCDIR}/minix/lib/libc/gen/read_tsc_64.c
+memcmp.o:	${NETBSDSRCDIR}/common/lib/libc/arch/x86_64/string/memcmp.S
+strcat.o:	${NETBSDSRCDIR}/common/lib/libc/arch/x86_64/string/strcat.S
+strncpy.o:	${NETBSDSRCDIR}/common/lib/libc/string/strncpy.c
+strlcpy.o:	${NETBSDSRCDIR}/common/lib/libc/string/strlcpy.c
+strlcat.o:	${NETBSDSRCDIR}/common/lib/libc/string/strlcat.c
+
+KERNEL_LIB_SRCS= \
+	atoi.c strcmp.S strcpy.S strlen.S strncmp.c \
+	memcpy.S memmove.S memset.S memcmp.S strcat.S \
+	strncpy.c strlcpy.c strlcat.c \
+	udivdi3.c umoddi3.c qdivrem.c \
+	get_randomness.c read_tsc_64.c
+KERNEL_LIB_OBJS= ${KERNEL_LIB_SRCS:R:S/$/.o/}
+
+# These objects come from the explicit rules above, not from SRCS, so
+# bsd.dep.mk makes no .d for them.  Have the compiler write one (-MD) and read
+# it back, so a header change still rebuilds them under MKUPDATE.
+.for s in ${KERNEL_LIB_SRCS}
+CPPFLAGS.${s}+=	-MD
+.sinclude "${.OBJDIR}/${s:R}.d"
+.endfor
+CLEANFILES+=	${KERNEL_LIB_SRCS:R:S/$/.d/}
 
 SRCS+=	exception.c i8259.c oxpcie.c \
 	do_iopenable.c do_readbios.c do_sdevio.c \
 	usermapped_data_arch.c usermapped_glo_ipc.S \
 	io_inb.S io_inl.S io_intr.S io_inw.S io_outb.S io_outl.S io_outw.S
 
-OBJS.kernel+=	${UNPAGED_OBJS}
+OBJS.kernel+=	${UNPAGED_OBJS} ${KERNEL_LIB_OBJS}
 
 .if ${USE_ACPI} != "no"
 SRCS+= acpi.c

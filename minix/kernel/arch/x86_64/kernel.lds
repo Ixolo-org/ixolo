@@ -117,6 +117,13 @@ SECTIONS
         *(.data .data.*)
     } :kernel
 
+    /* Guard against any non-relaxable GOT entries creeping into Ring 0. */
+    .got ALIGN(8) : AT(ADDR(.got) - _kern_offset)
+    {
+        *(.got .got.plt)
+    } :kernel
+    ASSERT(SIZEOF(.got) == 0, "unexpected non-empty .got in kernel")
+
     /* BSS (zero-initialised). */
     . = ALIGN(4096);
     .bss ALIGN(4096) : AT(ADDR(.bss) - _kern_offset)

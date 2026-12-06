@@ -1229,7 +1229,7 @@ dependall:	.NOTMAIN realdepend .MAKE
 #
 .for var in \
 	NOCRYPTO NODOC NOHTML NOINFO NOLINKLIB NOLINT NOMAN NONLS NOOBJ NOPIC \
-	NOPICINSTALL NOPROFILE NOSHARE NOSTATICLIB
+	NOPICINSTALL NOPIE NOPROFILE NOSHARE NOSTATICLIB
 .if defined(${var})
 MK${var:S/^NO//}:=	no
 .endif
@@ -1379,7 +1379,12 @@ _MKVARS.no= \
 
 #MINIX-specific vars
 _MKVARS.no+= \
-	MKIMAGEONLY MKSMALL MKBITCODE MKMAGIC MKPAE MKASR MKSRC
+	MKIMAGEONLY MKSMALL MKBITCODE MKMAGIC MKPAE MKASR MKSRC MKPIE \
+	MKPIE_SERVICES
+
+# Static programs are static PIEs on amd64: VFS loads them at a random
+# base and crt0 relocates them (see bsd.sys.mk, STATIC_PIE_*).
+MKPIE.x86_64?=	yes
 .if !empty(MACHINE_ARCH:Mearm*)
 _MKVARS.no+= \
 	MKWATCHDOG MKPAE MKACPI MKAPIC MKDEBUGREG MKINSTALLBOOT MKPCI
@@ -1493,6 +1498,18 @@ MKMAGIC:=	yes
 # MINIX: MKMAGIC implies MKBITCODE
 .if ${MKMAGIC} == "yes"
 MKBITCODE:=	yes
+.endif
+
+# MINIX: static PIE loader and crt0 self-relocation are amd64-only;
+# MKPIE_SERVICES requires MKPIE (libraries compiled -fPIE).
+.if defined(__MINIX)
+.if ${MACHINE_ARCH} != "x86_64"
+MKPIE:=		no
+MKPIE_SERVICES:=no
+.endif
+.if ${MKPIE} == "no"
+MKPIE_SERVICES:=no
+.endif
 .endif
 
 .if !empty(MACHINE_ARCH:Mearm*)

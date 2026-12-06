@@ -544,8 +544,10 @@ int libexec_clear_memset(struct exec_info *execi, vir_bytes vaddr, size_t len)
     return OK;
 }
 
-static int libexec_pg_alloc(struct exec_info *execi, vir_bytes vaddr, size_t len)
+static int libexec_pg_alloc(struct exec_info *execi, vir_bytes vaddr, size_t len,
+    int protflags)
 {
+    (void)protflags;
     BOOT_VERBOSE(printf("PGAL: vaddr=0x%lx len=%zu (will pg_map+memset)\n",
         (unsigned long)vaddr, len));
     pg_map(PG_ALLOCATEME, vaddr, vaddr + len, &kinfo);

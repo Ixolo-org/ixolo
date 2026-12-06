@@ -1,6 +1,7 @@
 # Makefile for kernel
 CONFIG_SMP=	yes
 CONFIG_MAX_CPUS= 32
+NOPIE=		yes	# linked at a fixed address with its own script
 .include <bsd.own.mk>
 
 PROG=		kernel
@@ -17,7 +18,11 @@ DBG=-O0
 SRCS+=	clock.c cpulocals.c interrupt.c main.c proc.c system.c \
 	table.c utility.c usermapped_data.c
 
-LDADD+=	-ltimers -lsys -lexec 
+# The x86_64 kernel compiles every helper it needs itself, with Ring 0
+# flags (arch/x86_64/Makefile.inc); it must not link userland archives.
+.if ${MACHINE_ARCH} != "x86_64"
+LDADD+=	-ltimers -lsys -lexec
+.endif
 
 LINKERSCRIPT= ${.CURDIR}/arch/${MACHINE_ARCH}/kernel.lds
 

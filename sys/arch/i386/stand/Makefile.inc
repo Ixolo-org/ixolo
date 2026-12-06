@@ -2,6 +2,8 @@
 
 .include <bsd.own.mk>
 
+NOPIE=	yes	# boot code is linked at fixed addresses
+
 BINDIR=	/usr/mdec
 
 OPT_SIZE.gcc=	-Os -ffreestanding -fomit-frame-pointer -fno-unwind-tables \

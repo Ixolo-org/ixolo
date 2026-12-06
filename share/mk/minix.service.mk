@@ -1,6 +1,16 @@
 # MINIX-specific servers/drivers options
 .include <bsd.own.mk>
 
+# Services and drivers are static PIEs only with MKPIE_SERVICES=yes.  RS,
+# VM and (for VM) the kernel load a PIE service at the fixed base
+# LIBEXEC_PIE_BASE_LOW, never a random one: SEF live update and stateful
+# restart need the old and new instance at the same addresses.  So a PIE
+# service gains no randomization yet; the option tests those load paths
+# and prepares for it.  The kernel includes this file but sets NOPIE itself.
+.if ${MKPIE_SERVICES:Uno} == "no"
+NOPIE=	yes
+.endif
+
 # No stack protector for system services yet: libminc's guard is never
 # seeded, and its __stack_chk_fail is not fit for a service.
 USE_SSP=	no
@@ -32,6 +42,9 @@ LDADD+= ${COVLDADD}
 # 1. No default libs
 LDADD:= -nodefaultlibs ${LDADD}
 
+# The x86_64 kernel links no userland archive: those are built with SSE and
+# a red zone, both unsafe in Ring 0 (see minix/kernel/arch/x86_64/Makefile.inc).
+.if ${PROG:U} != "kernel" || ${MACHINE_ARCH} != "x86_64"
 # 2. Services system library
 LDADD+= -lsys
 DPADD+= ${LIBSYS}
@@ -41,6 +54,7 @@ DPADD+= ${LIBSYS}
 LDADD+= -lminc
 DPADD+= ${LIBMINC}
 .endif # empty(${LDADD:M-lc})
+.endif # !x86_64 kernel
 
 .if ${PROG:U} != "kernel"
 .if ${HAVE_LIBGCC_EH:Uyes} == "yes"
@@ -108,3 +122,10 @@ BINDIR.${_P}-${_N}= ${ASRDIR}
 .endif # ${USE_BITCODE:Uno} == "yes" && ${USE_MAGIC:Uno} == "yes"
 
 .include <bsd.prog.mk>
+
+.if ${MKPIE_SERVICES:Uno} != "no"
+# SEF identity state transfer (sef_cb_init_identity_state_transfer) copies
+# [&_etext .. _brksize) across stateful restarts and self-updates, assuming
+# contiguous writable data after _etext with no read-only RELRO hole.
+STATIC_PIE_LDFLAGS+=	-Wl,-z,norelro -Wl,-z,noseparate-code -Wl,--no-rosegment
+.endif

@@ -69,6 +69,7 @@ SRCS+= biosmca.S biosmemps2.S
 .endif
 
 .include <bsd.own.mk>
+NOPIE=	yes	# boot code: linked at fixed addresses, never a PIE
 .undef DESTDIR
 .include <bsd.lib.mk>
 

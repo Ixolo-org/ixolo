@@ -29,7 +29,7 @@ PROGS_CXX+=	${TESTS_CXX}
 BINDIR.${_T}=	${TESTSDIR}
 LDADD.${_T}+=	-latf-c++ -latf-c
 DPADD.${_T}+=	${LIBATF_CXX} ${LIBATF_C}
-.if defined(__MINIX)
+.if defined(__MINIX) && ${MKPIC} != "no"
 LDSTATIC.${_T}=	-dynamic
 .endif
 MAN.${_T}?=	# empty

@@ -1,6 +1,7 @@
 #	$NetBSD: Makefile.booters,v 1.90 2015/03/08 19:47:17 martin Exp $
 
 .include <bsd.own.mk>
+NOPIE=	yes	# boot code: linked at fixed addresses, never a PIE
 
 STRIPFLAG=
 BINMODE=444

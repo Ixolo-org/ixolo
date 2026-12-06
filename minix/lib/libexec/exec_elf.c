@@ -429,11 +429,12 @@ int libexec_load_elf(struct exec_info *execi)
 #endif
 
 			if(seg_membytes > (vir_bytes)fbytes) {
-				int rem_mem = seg_membytes - (vir_bytes)fbytes;;
+				size_t rem_mem = seg_membytes - (vir_bytes)fbytes;
 				vir_bytes remstart = vaddr + (vir_bytes)fbytes;
 				if(execi->allocmem_ondemand(execi,
-					remstart, rem_mem) != OK) {
+					remstart, rem_mem, mmap_prot) != OK) {
 					printf("libexec: mmap extra mem failed\n");
+					if(execi->clearproc) execi->clearproc(execi);
 					return ENOMEM;
 				}
 #if ELF_DEBUG
@@ -444,7 +445,8 @@ int libexec_load_elf(struct exec_info *execi)
 			}
 		} else {
 			/* make us some memory */
-			if(execi->allocmem_prealloc_junk(execi, vaddr, seg_membytes) != OK) {
+			if(execi->allocmem_prealloc_junk(execi, vaddr,
+			    seg_membytes, mmap_prot) != OK) {
 				if(execi->clearproc) execi->clearproc(execi);
 				return ENOMEM;
 			}
@@ -482,7 +484,8 @@ int libexec_load_elf(struct exec_info *execi)
 	}
 
 	/* Make it a stack */
-	if(execi->allocmem_ondemand(execi, stacklow, execi->stack_size) != OK) {
+	if(execi->allocmem_ondemand(execi, stacklow, execi->stack_size,
+	    PROT_READ | PROT_WRITE) != OK) {
 		if(execi->clearproc) execi->clearproc(execi);
 		return ENOMEM;
 	}

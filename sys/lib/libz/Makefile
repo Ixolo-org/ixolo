@@ -2,6 +2,7 @@
 
 LIB=	z
 LIBISPRIVATE=	yes
+NOPIE=	yes	# standalone library: never a PIE
 
 ZDISTDIR:=${.PARSEDIR}/../../../common/dist/zlib
 

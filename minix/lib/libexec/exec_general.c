@@ -20,10 +20,13 @@
 #include <machine/elf.h>
 #include <machine/vmparam.h>
 
-int libexec_alloc_mmap_prealloc_junk(struct exec_info *execi, vir_bytes vaddr, size_t len)
+int libexec_alloc_mmap_prealloc_junk(struct exec_info *execi, vir_bytes vaddr,
+	size_t len, int protflags)
 {
-	if(minix_mmap_for(execi->proc_e, (void *) vaddr, len,
-		PROT_READ|PROT_WRITE|PROT_EXEC,
+	int prot = PROT_READ | PROT_WRITE |
+	    ((protflags & PROT_EXEC) ? PROT_EXEC : 0);
+
+	if(minix_mmap_for(execi->proc_e, (void *) vaddr, len, prot,
 		MAP_ANON|MAP_PREALLOC|MAP_UNINITIALIZED|MAP_FIXED, -1, 0) == MAP_FAILED) {
 		return ENOMEM;
 	}
@@ -31,10 +34,13 @@ int libexec_alloc_mmap_prealloc_junk(struct exec_info *execi, vir_bytes vaddr, s
 	return OK;
 }
 
-int libexec_alloc_mmap_prealloc_cleared(struct exec_info *execi, vir_bytes vaddr, size_t len)
+int libexec_alloc_mmap_prealloc_cleared(struct exec_info *execi, vir_bytes vaddr,
+	size_t len, int protflags)
 {
-	if(minix_mmap_for(execi->proc_e, (void *) vaddr, len,
-		PROT_READ|PROT_WRITE|PROT_EXEC,
+	int prot = PROT_READ | PROT_WRITE |
+	    ((protflags & PROT_EXEC) ? PROT_EXEC : 0);
+
+	if(minix_mmap_for(execi->proc_e, (void *) vaddr, len, prot,
 		MAP_ANON|MAP_PREALLOC|MAP_FIXED, -1, 0) == MAP_FAILED) {
 		return ENOMEM;
 	}
@@ -43,9 +49,14 @@ int libexec_alloc_mmap_prealloc_cleared(struct exec_info *execi, vir_bytes vaddr
 }
 
 /* Demand-zero memory: the bss past a segment's file data, and the stack.
- * No code runs there, so it is mapped without execute permission (NX). */
-int libexec_alloc_mmap_ondemand(struct exec_info *execi, vir_bytes vaddr, size_t len)
+ * No code runs there, so it is always mapped without execute permission
+ * (NX), even when it extends an executable segment; protflags is taken only
+ * so all allocators share the libexec_allocfunc_t signature. */
+int libexec_alloc_mmap_ondemand(struct exec_info *execi, vir_bytes vaddr,
+	size_t len, int protflags)
 {
+	(void)protflags;
+
 	if(minix_mmap_for(execi->proc_e, (void *) vaddr, len,
 		PROT_READ|PROT_WRITE,
 		MAP_ANON|MAP_FIXED, -1, 0) == MAP_FAILED) {
