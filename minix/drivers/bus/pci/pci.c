@@ -10,6 +10,7 @@ Created:	Jan 2000 by Philip Homburg <philip@cs.vu.nl>
 #include <minix/driver.h>
 #include <minix/param.h>
 #include <minix/rs.h>
+#include <minix/vm.h>
 
 #include <machine/pci.h>
 #include <machine/pci_amd.h>
@@ -421,6 +422,26 @@ init_pci_ecam(void)
 			&start_bus, &end_bus) <= 0)
 			break;
 
+		/* Only segment 0 is reachable by the rest of this driver. */
+		if (segment != 0)
+			continue;
+		if (end_bus < start_bus || end_bus > 255)
+		{
+			printf("PCI: ECAM: bad bus range %u-%u, ignored\n",
+				start_bus, end_bus);
+			continue;
+		}
+
+		/* MCFG gives the base of bus 0's config space even when the
+		 * allocation starts at a later bus: bus N is at base + N MiB.
+		 * Map only the buses the allocation covers. */
+		address += (u64_t)start_bus * PCI_ECAM_BUS_SIZE;
+		if (address % PCI_ECAM_BUS_SIZE != 0)
+		{
+			printf("PCI: ECAM: misaligned base 0x%llx, ignored\n",
+				(unsigned long long)address);
+			continue;
+		}
 		len= (size_t)(end_bus - start_bus + 1) * PCI_ECAM_BUS_SIZE;
 
 		/* Allow ourselves to map this physical range, then map it. */
@@ -433,7 +454,9 @@ init_pci_ecam(void)
 			continue;
 		}
 
-		vaddr= vm_map_phys(SELF, (void *)(phys_bytes)address, len);
+		/* Config space has side effects: never cache it. */
+		vaddr= vm_map_phys_cached(SELF, (void *)(phys_bytes)address,
+			len, VM_MAP_PHYS_UC);
 		if (vaddr == MAP_FAILED || vaddr == NULL)
 		{
 			printf("PCI: ECAM: cannot map seg %u bus %u-%u at "

@@ -7,6 +7,7 @@ Shared MSI-X setup helpers for user-space PCI drivers.  See
 
 #include <minix/syslib.h>
 #include <minix/sysutil.h>
+#include <minix/vm.h>
 #include <minix/pci_msix.h>
 
 #include <machine/pci.h>
@@ -65,16 +66,26 @@ int pci_msix_init(int devind, struct pci_msix *mx)
 	if (ioflag)
 		return EINVAL;
 
-	mx->table = vm_map_phys(SELF, (void *)(uintptr_t)base, size);
+	/* The whole table has to lie inside the BAR, or programming its last
+	 * vectors would write past the mapping. */
+	mx->table_size = (ctrl & MSIX_CTRL_TSIZE_MASK) + 1;
+	mx->table_off = tbl & MSIX_TABLE_OFF_MASK;
+	if (mx->table_off > size || (size_t)mx->table_size * MSIX_VEC_SIZE >
+	    size - mx->table_off) {
+		memset(mx, 0, sizeof(*mx));
+		return EINVAL;
+	}
+
+	/* Device registers: uncached, whatever the MTRRs say. */
+	mx->table = vm_map_phys_cached(SELF, (void *)(uintptr_t)base, size,
+	    VM_MAP_PHYS_UC);
 	if (mx->table == MAP_FAILED) {
-		mx->table = NULL;
+		memset(mx, 0, sizeof(*mx));
 		return ENOMEM;
 	}
 
 	mx->devind = devind;
 	mx->cap = cap;
-	mx->table_size = (ctrl & MSIX_CTRL_TSIZE_MASK) + 1;
-	mx->table_off = tbl & MSIX_TABLE_OFF_MASK;
 	return OK;
 }
 

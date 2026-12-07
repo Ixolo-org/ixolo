@@ -114,7 +114,13 @@ void do_get_mcfg(message *m)
 		return;
 	}
 
-	/* The allocation subtables follow the fixed MCFG header. */
+	/* The allocation subtables follow the fixed MCFG header.  A table too
+	 * short to hold even that header has none (and must not make the
+	 * unsigned subtraction wrap). */
+	if (mcfg->Header.Length < sizeof(ACPI_TABLE_MCFG)) {
+		resp->nr_allocs = 0;
+		return;
+	}
 	bytes = mcfg->Header.Length - sizeof(ACPI_TABLE_MCFG);
 	nr_allocs = bytes / sizeof(ACPI_MCFG_ALLOCATION);
 	resp->nr_allocs = nr_allocs;
