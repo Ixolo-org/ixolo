@@ -735,6 +735,7 @@ int do_vm_call(void)
 					int wr = !!(cf->filp_mode & W_BIT);
 					phys_bytes cphys;
 					int ccache;
+					endpoint_t cdrv;
 
 					/* Every mapping can be read, so the
 					 * descriptor must allow reading, as
@@ -751,7 +752,7 @@ int do_vm_call(void)
 					assert(sdev != NO_DEV);
 
 					result = cdev_mmap(sdev, ep, offset,
-						length, 0, &cphys, &ccache);
+						length, 0, &cphys, &ccache, &cdrv);
 					if(result != OK)
 						goto reqdone;
 
@@ -759,6 +760,7 @@ int do_vm_call(void)
 						(wr ? VMVF_WRITABLE : 0);
 					job_m_out.VMV_PHYS = cphys;
 					job_m_out.VMV_CACHE = ccache;
+					job_m_out.VMV_DRVEP = cdrv;
 					job_m_out.VMV_FD = -1; /* no VM descr. */
 					job_m_out.VMV_SIZE_PAGES = LONG_MAX;
 					result = OK;

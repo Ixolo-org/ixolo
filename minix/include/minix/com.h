@@ -779,6 +779,11 @@
 							 * physical base to map */
 #	define VMV_CACHE		m10_i5		/* FDLOOKUP char dev:
 							 * VM_MAP_PHYS_* mode */
+#	define VMV_DRVEP		m10_i4		/* FDLOOKUP char dev:
+							 * the driver, whose
+							 * memory privileges
+							 * must cover PHYS
+							 * (shares VMV_DEV) */
 
 /* VMV_FLAGS bits in the reply to VMVFSREQ_FDLOOKUP. */
 #define VMVF_WRITABLE		0x01	/* the file is open for writing */

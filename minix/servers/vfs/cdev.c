@@ -392,7 +392,7 @@ cdev_io(int op, dev_t dev, endpoint_t proc_e, vir_bytes buf, off_t pos,
  */
 int
 cdev_mmap(dev_t dev, endpoint_t proc_e, off_t pos, size_t len, int flags,
-	phys_bytes *phys, int *cache)
+	phys_bytes *phys, int *cache, endpoint_t *drv_e)
 {
 	devmajor_t major_dev;
 	devminor_t minor_dev;
@@ -434,6 +434,7 @@ cdev_mmap(dev_t dev, endpoint_t proc_e, off_t pos, size_t len, int flags,
 
 	*phys = dev_mess.m_lchardriver_vfs_mmap.phys;
 	*cache = dev_mess.m_lchardriver_vfs_mmap.cache;
+	*drv_e = dp->dmap_driver;	/* VM checks its memory privileges */
 	return OK;
 }
 
