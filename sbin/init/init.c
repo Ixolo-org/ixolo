@@ -83,6 +83,10 @@ __RCSID("$NetBSD: init.c,v 1.106 2015/06/16 23:18:55 christos Exp $");
 
 #include "pathnames.h"
 
+#ifdef __minix
+#include <sys/svrctl.h>
+#endif
+
 #define XSTR(x) #x
 #define STR(x) XSTR(x)
 
@@ -184,6 +188,11 @@ static int setupargv(session_t *, struct ttyent *);
 static pid_t start_getty(session_t *);
 static void free_session(session_t *);
 static session_t *new_session(session_t *, int, struct ttyent *);
+static int ttyent_wanted(const struct ttyent *);
+#ifdef __minix
+static void check_console_alias(void);
+static int console_aliased;
+#endif
 static session_t *sessions;
 static void setsecuritylevel(int);
 static int getsecuritylevel(void);
@@ -1136,6 +1145,65 @@ free_session(session_t *sp)
 	free(sp);
 }
 
+#ifdef __minix
+/*
+ * The "console" boot parameter (e.g. console=tty00) makes the tty driver
+ * route /dev/console to another line.  If that line also has an enabled
+ * entry of its own in ttys, the "console" entry and that entry are the
+ * same physical line, and running a getty on each makes them fight over
+ * it: logins are lost and the gettys keep respawning.  Detect that case so
+ * that only the line's own entry, which carries the right terminal type,
+ * gets a getty.
+ */
+static void
+check_console_alias(void)
+{
+	struct sysgetenv sysgetenv;
+	struct ttyent *typ;
+	char val[32];
+
+	console_aliased = 0;
+
+	(void)memset(val, 0, sizeof(val));
+	sysgetenv.key = __UNCONST("console");
+	sysgetenv.keylen = sizeof("console");
+	sysgetenv.val = val;
+	sysgetenv.vallen = sizeof(val) - 1;
+	if (svrctl(PMGETPARAM, &sysgetenv) == -1)
+		return;
+	if (val[0] == '\0' || strcmp(val, "console") == 0)
+		return;
+
+	if (do_setttyent() == 0)
+		return;
+	while ((typ = getttyent()) != NULL) {
+		if (typ->ty_name != NULL && strcmp(typ->ty_name, val) == 0) {
+			console_aliased = (typ->ty_status & TTY_ON) != 0 &&
+			    typ->ty_getty != NULL;
+			break;
+		}
+	}
+	(void)endttyent();
+}
+#endif /* __minix */
+
+/*
+ * Should this ttys entry have a getty running on it?
+ */
+static int
+ttyent_wanted(const struct ttyent *typ)
+{
+
+	if ((typ->ty_status & TTY_ON) == 0 || typ->ty_name == NULL ||
+	    typ->ty_getty == NULL)
+		return 0;
+#ifdef __minix
+	if (console_aliased && strcmp(typ->ty_name, "console") == 0)
+		return 0;
+#endif
+	return 1;
+}
+
 /*
  * Allocate a new session descriptor.
  */
@@ -1144,8 +1212,7 @@ new_session(session_t *sprev, int session_index, struct ttyent *typ)
 {
 	session_t *sp;
 
-	if ((typ->ty_status & TTY_ON) == 0 || typ->ty_name == NULL ||
-	    typ->ty_getty == NULL)
+	if (!ttyent_wanted(typ))
 		return NULL;
 
 	sp = malloc(sizeof (session_t));
@@ -1270,6 +1337,9 @@ read_ttys(void)
 			return (state_func_t)single_user;
 	}
 
+#ifdef __minix
+	check_console_alias();
+#endif
 	(void)do_setttyent();
 
 	/*
@@ -1577,6 +1647,9 @@ clean_ttys(void)
 	for (sp = sessions; sp; sp = sp->se_next)
 		sp->se_flags &= ~SE_PRESENT;
 
+#ifdef __minix
+	check_console_alias();
+#endif
 	(void)do_setttyent();
 
 	devlen = sizeof(_PATH_DEV) - 1;
@@ -1595,8 +1668,7 @@ clean_ttys(void)
 				    session_index);
 				sp->se_index = session_index;
 			}
-			if ((typ->ty_status & TTY_ON) == 0 ||
-			    typ->ty_getty == 0) {
+			if (!ttyent_wanted(typ)) {
 				sp->se_flags |= SE_SHUTDOWN;
 				if (sp->se_process != 0)
 					(void)kill(sp->se_process, SIGHUP);
