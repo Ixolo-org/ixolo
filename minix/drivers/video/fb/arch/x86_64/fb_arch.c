@@ -37,6 +37,7 @@
 
 /* globals */
 static vir_bytes fb_vir;
+static phys_bytes fb_phys;
 static size_t fb_size;
 static int initialized = 0;
 
@@ -57,6 +58,16 @@ arch_get_device(int minor, struct device *dev)
 	if (minor != 0) return ENXIO;
 	dev->dv_base = fb_vir;
 	dev->dv_size = fb_size;
+	return OK;
+}
+
+int
+arch_get_phys(int minor, phys_bytes *phys, size_t *size)
+{
+	if (!initialized) return ENXIO;
+	if (minor != 0) return ENXIO;
+	*phys = fb_phys;
+	*size = fb_size;
 	return OK;
 }
 
@@ -110,7 +121,6 @@ arch_fb_init(int minor, struct edid_info *UNUSED(info))
 {
 	struct minix_kerninfo *ki;
 	struct minix_mem_range mr;
-	phys_bytes fb_phys;
 
 	if (minor != 0) return ENXIO;	/* We support only one minor */
 
@@ -139,7 +149,10 @@ arch_fb_init(int minor, struct edid_info *UNUSED(info))
 		return ENXIO;
 	}
 
-	fb_vir = (vir_bytes) vm_map_phys(SELF, (void *) fb_phys, fb_size);
+	/* Write-combining: a framebuffer is written in long runs and never
+	 * read back, which uncached (or MTRR-dependent) mappings make slow. */
+	fb_vir = (vir_bytes) vm_map_phys_cached(SELF, (void *) fb_phys,
+	    fb_size, VM_MAP_PHYS_WC);
 	if (fb_vir == (vir_bytes) MAP_FAILED) {
 		log_warn(&log, "unable to map framebuffer\n");
 		return ENXIO;

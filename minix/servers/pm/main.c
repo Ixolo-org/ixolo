@@ -99,6 +99,18 @@ main(void)
 #endif
 
 			result = (*call_vec[call_index])();
+
+			/* If this call came from a process for which signal
+			 * delivery is being delayed (DELAY_CALL), then this was
+			 * that delayed call: the process was sending to PM, not
+			 * to VFS, so once PM processes the upcoming SIGSNDELAY it
+			 * need not ask VFS to unpause the process.  Record that
+			 * here; the flag is set after the call body so a fork(2)
+			 * delay call does not copy it into the new child.
+			 */
+			if ((mp->mp_flags & (IN_USE | EXITING | DELAY_CALL)) ==
+			    (IN_USE | DELAY_CALL))
+				mp->mp_sndelay_pmcall = TRUE;
 		} else
 			result = ENOSYS;
 	} else

@@ -1,0 +1,34 @@
+KSvg 6.10.0 on MINIX: declare PRIVATE deps for static consumers.
+
+KF6Svg links KF6 Archive/Config/ColorScheme/CoreAddons/GuiAddons and Qt6::Svg
+PRIVATE.  In a static build PRIVATE link libraries propagate into KF6::Svg's link
+interface, so a static consumer (libplasma, and anything using Plasma::Theme) must
+be able to resolve those targets -- and they must exist BEFORE KF6SvgTargets.cmake
+is included, since it references them.  The upstream config only
+find_dependency's Qt6Gui, so find_package(KF6Svg) aborts with "KF6::Svg ... link
+interface contains KF6::ConfigCore but the target was not found".  Add the PRIVATE
+deps under the static-consumer guard, ahead of the targets include.
+--- a/KF6SvgConfig.cmake.in	2026-12-02 13:03:59.659318951 +0100
++++ b/KF6SvgConfig.cmake.in	2026-12-02 13:03:59.668029950 +0100
+@@ -2,6 +2,21 @@
+ 
+ # Any changes in this ".cmake" file will be overwritten by CMake, the source is the ".cmake.in" file.
+ 
++# KF6Svg links KF6 Archive/Config/ColorScheme/CoreAddons/GuiAddons + Qt6::Svg
++# PRIVATE; in a static build these propagate into KF6::Svg's link interface, so a
++# static consumer must resolve them -- and they must exist BEFORE the Targets file
++# is included below.  Upstream only find_dependency's Qt6Gui.
++include(CMakeFindDependencyMacro)
++find_dependency(Qt6Gui "@REQUIRED_QT_VERSION@")
++if (NOT @BUILD_SHARED_LIBS@)
++    find_dependency(KF6Archive "@KF_DEP_VERSION@")
++    find_dependency(KF6Config "@KF_DEP_VERSION@")
++    find_dependency(KF6ColorScheme "@KF_DEP_VERSION@")
++    find_dependency(KF6CoreAddons "@KF_DEP_VERSION@")
++    find_dependency(KF6GuiAddons "@KF_DEP_VERSION@")
++    find_dependency(Qt6Svg "@REQUIRED_QT_VERSION@")
++endif()
++
+ include("${CMAKE_CURRENT_LIST_DIR}/KF6SvgTargets.cmake")
+ @PACKAGE_INCLUDE_QCHTARGETS@
+ 

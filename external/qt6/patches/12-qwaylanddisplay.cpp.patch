@@ -8,27 +8,7 @@
  
  #include <tuple> // for std::tie
  
-@@ -142,8 +143,17 @@
-         if (m_pipefd[1] != -1 && write(m_pipefd[1], "\0", 1) == -1)
-             qWarning("Failed to write to the pipe: %s.", strerror(errno));
- 
--        m_quitting.storeRelaxed(true);
--        m_cond.wakeOne();
-+        // Set the flag and wake the reader with m_mutex held.  Without the lock
-+        // this races with waitForReading()'s check-then-wait: if wakeOne() lands
-+        // between the while() test and m_cond.wait(), the wakeup is lost and
-+        // wait() (the join below) hangs forever.  That is harmless in the normal
-+        // teardown path but deadlocks when stop() is called from the fork()
-+        // quiesce handler.
-+        {
-+            QMutexLocker l(&m_mutex);
-+            m_quitting.storeRelaxed(true);
-+            m_cond.wakeOne();
-+        }
- 
-         wait();
-     }
-@@ -531,6 +541,64 @@
+@@ -559,6 +560,64 @@
  // We have to wait until we have an eventDispatcher before creating the eventThread,
  // otherwise forceRoundTrip() may block inside _events_read() because eventThread is
  // polling.
@@ -93,7 +73,7 @@
  void QWaylandDisplay::initEventThread()
  {
      m_eventThread.reset(
-@@ -546,6 +614,14 @@
+@@ -574,6 +633,14 @@
      m_frameEventQueueThread.reset(
              new EventThread(mDisplay, m_frameEventQueue, EventThread::SelfDispatch));
      m_frameEventQueueThread->start();

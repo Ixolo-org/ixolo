@@ -23,6 +23,7 @@
 
 #include <errno.h>
 #include <assert.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdio.h>
 #include <fcntl.h>
@@ -38,6 +39,9 @@
  * code without PROT_EXEC (NX), and no access at all for PROT_NONE -- the
  * same rules as mprotect() (map_protect_range()).
  */
+static int map_perm_check(endpoint_t caller, endpoint_t target,
+	phys_bytes physaddr, phys_bytes len);
+
 static u32_t prot_vrflags(int prot)
 {
 	u32_t vrflags = 0;
@@ -219,6 +223,62 @@ int do_vfs_mmap(message *m)
 		0, 0);
 }
 
+/*
+ * Map a character driver's physical memory range into a process, with the
+ * caching mode the driver asked for.  Used for mmap() of a character-special
+ * file, once VFS has resolved the device offset to a physical base.
+ */
+/* Is 'cache' one of the VM_MAP_PHYS_* modes phys_setcache() knows? */
+static int valid_cache_mode(int cache)
+{
+	return cache == VM_MAP_PHYS_DEFAULT || cache == VM_MAP_PHYS_UC ||
+		cache == VM_MAP_PHYS_WC;
+}
+
+static int mmap_cdev(struct vmproc *vmp, endpoint_t drv_ep, phys_bytes phys,
+	int cache, vir_bytes addr, vir_bytes len, int flags, int prot,
+	vir_bytes *retaddr)
+{
+	struct vir_region *vr;
+	u32_t vrflags = VR_DIRECT | prot_vrflags(prot);
+	vir_bytes page_offset;
+
+	if(!valid_cache_mode(cache))
+		return EINVAL;
+
+	/* The driver answered with a physical range: it may hand out only
+	 * memory it has been granted itself (ultimately by PCI), exactly as
+	 * for its own vm_map_phys().  Otherwise a driver could map any RAM,
+	 * the kernel's included, into an unprivileged process.
+	 */
+	if(len == 0)
+		return EINVAL;
+	if(map_perm_check(drv_ep, drv_ep, phys, len) != OK) {
+		printf("VM: driver %d may not map 0x%lx (len 0x%lx) for %d\n",
+			drv_ep, (unsigned long) phys, (unsigned long) len,
+			vmp->vm_endpoint);
+		return EPERM;
+	}
+
+	/* Page-align the physical base; carry the slack in the returned
+	 * address so the caller still sees the exact requested offset. */
+	page_offset = phys % VM_PAGE_SIZE;
+	if(len > (vir_bytes) -1 - page_offset - (VM_PAGE_SIZE - 1))
+		return EINVAL;
+	phys -= page_offset;
+	len = roundup(len + page_offset, VM_PAGE_SIZE);
+
+	if(!(vr = mmap_region(vmp, addr, flags, len, vrflags,
+		&mem_type_directphys, 0)))
+		return ENOMEM;
+
+	phys_setphys(vr, phys);
+	phys_setcache(vr, cache);
+
+	*retaddr = vr->vaddr + page_offset;
+	return OK;
+}
+
 static void mmap_file_cont(struct vmproc *vmp, message *replymsg, void *cbarg,
 	void *origmsg_v)
 {
@@ -245,6 +305,28 @@ static void mmap_file_cont(struct vmproc *vmp, message *replymsg, void *cbarg,
 	} else if(shared && writable &&
 	    !(replymsg->VMV_FLAGS & VMVF_WRITABLE)) {
 		result = EACCES;		/* POSIX */
+	} else if(replymsg->VMV_FLAGS & VMVF_CHARDEV) {
+		/* Character device: map the driver-provided physical range
+		 * directly, with the requested caching mode.  The mapping is
+		 * of the device itself, so it cannot be copy-on-write: only
+		 * shared mappings, and writing needs a descriptor open for
+		 * writing.
+		 * The driver checked the range against a 32-bit length (the
+		 * VFS request carries no more), so refuse anything longer
+		 * rather than map past what it vouched for.
+		 */
+		if(!shared)
+			result = ENODEV;	/* no copy-on-write of a device */
+		else if(writable && !(replymsg->VMV_FLAGS & VMVF_WRITABLE))
+			result = EACCES;
+		else if((u64_t) origmsg->m_mmap.len > UINT32_MAX)
+			result = EINVAL;
+		else
+			result = mmap_cdev(vmp, replymsg->VMV_DRVEP,
+				replymsg->VMV_PHYS, replymsg->VMV_CACHE,
+				(vir_bytes) origmsg->m_mmap.addr,
+				origmsg->m_mmap.len, origmsg->m_mmap.flags,
+				origmsg->m_mmap.prot, &v);
 	} else if(shared && writable && !maywrite) {
 		result = ENODEV;		/* file system cannot */
 	} else {
@@ -260,8 +342,10 @@ static void mmap_file_cont(struct vmproc *vmp, message *replymsg, void *cbarg,
 			1, shared, maywrite);
 	}
 
-	/* On failure, VM's copy of the descriptor is no longer needed. */
-	if(result != OK && replymsg->VMV_RESULT == OK && vmp != NULL &&
+	/* On failure, VM's copy of the descriptor is no longer needed.  The
+	 * character-device path keeps no descriptor (VMV_FD == -1). */
+	if(result != OK && replymsg->VMV_RESULT == OK && replymsg->VMV_FD != -1 &&
+	    vmp != NULL &&
 	    vfs_request(VMVFSREQ_FDCLOSE, replymsg->VMV_FD, vmp, 0, 0, NULL,
 	    NULL, NULL, 0) != OK)
 		printf("VM: mmap_file_cont: could not close fd\n");
@@ -359,7 +443,8 @@ int do_mmap(message *m)
 		/* File mapping might be disabled */
 		if(!enable_filemap) return ENXIO;
 
-		if(vfs_request(VMVFSREQ_FDLOOKUP, m->m_mmap.fd, vmp, 0, 0,
+		if(vfs_request(VMVFSREQ_FDLOOKUP, m->m_mmap.fd, vmp,
+			m->m_mmap.offset, m->m_mmap.len,
 			mmap_file_cont, NULL, m, sizeof(*m)) != OK) {
 			printf("VM: vfs_request for mmap failed\n");
 			return ENXIO;
@@ -418,6 +503,7 @@ int do_map_phys(message *m)
 	len = m->m_lsys_vm_map_phys.len;
 
 	if (len <= 0) return EINVAL;
+	if (!valid_cache_mode(m->m_lsys_vm_map_phys.cache)) return EINVAL;
 
 	if(target == SELF)
 		target = m->m_source;
@@ -451,6 +537,7 @@ int do_map_phys(message *m)
 	}
 
 	phys_setphys(vr, startaddr);
+	phys_setcache(vr, m->m_lsys_vm_map_phys.cache);
 
 	m->m_lsys_vm_map_phys.reply = (void *) (vr->vaddr + offset);
 

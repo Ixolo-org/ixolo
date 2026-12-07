@@ -84,9 +84,10 @@ _ASSERT_MSG_SIZE(mess_9);
 
 typedef struct {
 	u64_t m10ull1;
-	int m10i1, m10i2, m10i3, m10i4;
+	u64_t m10ull2;
+	int m10i1, m10i2, m10i3, m10i4, m10i5;
 	long m10l1, m10l2, m10l3;
-	uint8_t padding[20];
+	uint8_t padding[8];
 } mess_10;
 _ASSERT_MSG_SIZE(mess_10);
 
@@ -1298,6 +1299,16 @@ _ASSERT_MSG_SIZE(mess_lchardriver_vfs_reply);
 
 typedef struct {
 	int status;
+	uint32_t id;		/* should be cdev_id_t */
+	phys_bytes phys;	/* physical base of the mapping */
+	int cache;		/* VM_MAP_PHYS_* caching mode */
+
+	uint8_t padding[36];
+} mess_lchardriver_vfs_mmap;
+_ASSERT_MSG_SIZE(mess_lchardriver_vfs_mmap);
+
+typedef struct {
+	int status;
 	int32_t minor;
 
 	uint8_t padding[48];
@@ -1860,7 +1871,8 @@ typedef struct {
 	phys_bytes	phaddr;
 	size_t		len;
 	void		*reply;
-	uint8_t		padding[40];
+	int		cache;		/* VM_MAP_PHYS_* caching mode */
+	uint8_t		padding[36];
 } mess_lsys_vm_map_phys;
 _ASSERT_MSG_SIZE(mess_lsys_vm_map_phys);
 
@@ -2081,6 +2093,15 @@ typedef struct {
 	uint8_t padding[44];
 } mess_pci_lsys_busc_get_bar;
 _ASSERT_MSG_SIZE(mess_pci_lsys_busc_get_bar);
+
+typedef struct {
+	uint64_t base;
+	uint64_t size;
+	uint32_t flags;
+
+	uint8_t padding[36];
+} mess_pci_lsys_busc_get_bar64;
+_ASSERT_MSG_SIZE(mess_pci_lsys_busc_get_bar64);
 
 typedef struct {
 	uid_t egid;
@@ -3033,6 +3054,7 @@ typedef struct noxfer_message {
 		mess_lc_vm_getphys	m_lc_vm_getphys;
 		mess_lc_vm_shm_unmap	m_lc_vm_shm_unmap;
 		mess_lchardriver_vfs_reply m_lchardriver_vfs_reply;
+		mess_lchardriver_vfs_mmap m_lchardriver_vfs_mmap;
 		mess_lchardriver_vfs_sel1 m_lchardriver_vfs_sel1;
 		mess_lchardriver_vfs_sel2 m_lchardriver_vfs_sel2;
 		mess_lexec_pm_exec_new	m_lexec_pm_exec_new;
@@ -3121,6 +3143,7 @@ typedef struct noxfer_message {
 		mess_netdrv_net_dl_task m_netdrv_net_dl_task;
 		mess_notify		m_notify;
 		mess_pci_lsys_busc_get_bar m_pci_lsys_busc_get_bar;
+		mess_pci_lsys_busc_get_bar64 m_pci_lsys_busc_get_bar64;
 		mess_pm_lc_getgid	m_pm_lc_getgid;
 		mess_pm_lc_getpid	m_pm_lc_getpid;
 		mess_pm_lc_getuid	m_pm_lc_getuid;
@@ -3277,10 +3300,12 @@ typedef int _ASSERT_message[/* CONSTCOND */sizeof(message) == 64 ? 1 : -1];
 #define m10_i2 m_m10.m10i2
 #define m10_i3 m_m10.m10i3
 #define m10_i4 m_m10.m10i4
+#define m10_i5 m_m10.m10i5
 #define m10_l1 m_m10.m10l1
 #define m10_l2 m_m10.m10l2
 #define m10_l3 m_m10.m10l3
 #define m10_ull1 m_m10.m10ull1
+#define m10_ull2 m_m10.m10ull2
 
 
 /*==========================================================================* 

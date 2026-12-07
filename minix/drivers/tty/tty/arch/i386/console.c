@@ -1115,8 +1115,10 @@ tty_t *tp;
 		wrap = 0;
 		softscroll = 1;		/* no origin register -> software scroll */
 
-		fb_mem = vm_map_phys(SELF, (void *)ki->kinfo->fb_addr,
-		    (size_t)fb_pitch_b * fb_height_px);
+		/* Write-combining: the text is kept in console_memory and
+		 * only ever written out to the framebuffer. */
+		fb_mem = vm_map_phys_cached(SELF, (void *)ki->kinfo->fb_addr,
+		    (size_t)fb_pitch_b * fb_height_px, VM_MAP_PHYS_WC);
 		if (fb_mem == MAP_FAILED)
 			panic("Console couldn't map framebuffer");
 

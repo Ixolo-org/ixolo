@@ -383,6 +383,94 @@ cdev_io(int op, dev_t dev, endpoint_t proc_e, vir_bytes buf, off_t pos,
 }
 
 /*
+ * Ask a character driver to resolve a device offset to a physical base that
+ * can be memory-mapped.  Called (from do_vm_call, on behalf of VM) when a
+ * process mmap()s a character-special file.  Unlike cdev_io(), this is a
+ * bounded query, so it uses the synchronous drv_sendrec() path rather than
+ * suspending a user process.  On success returns OK and fills *phys and
+ * *cache (a VM_MAP_PHYS_* mode).
+ */
+int
+cdev_mmap(dev_t dev, endpoint_t proc_e, off_t pos, size_t len, int flags,
+	phys_bytes *phys, int *cache, endpoint_t *drv_e)
+{
+	devmajor_t major_dev;
+	devminor_t minor_dev;
+	struct dmap *dp;
+	message dev_mess;
+	int r;
+
+	/* Resolve the driver straight from the device number.  We deliberately
+	 * avoid cdev_get(), which would remap /dev/tty relative to the current
+	 * (VM) caller; mmap() of a controlling tty is meaningless anyway. */
+	major_dev = major(dev);
+	if (major_dev < 0 || major_dev >= NR_DEVICES)
+		return ENXIO;
+	if (major_dev == CTTY_MAJOR)
+		return ENODEV;
+	dp = &dmap[major_dev];
+	if (dp->dmap_driver == NONE)
+		return ENXIO;
+	minor_dev = minor(dev);
+
+	memset(&dev_mess, 0, sizeof(dev_mess));
+	dev_mess.m_type = CDEV_MMAP;
+	dev_mess.m_vfs_lchardriver_readwrite.minor = minor_dev;
+	dev_mess.m_vfs_lchardriver_readwrite.pos = pos;
+	dev_mess.m_vfs_lchardriver_readwrite.count = len;
+	dev_mess.m_vfs_lchardriver_readwrite.flags = flags;
+	dev_mess.m_vfs_lchardriver_readwrite.user = proc_e;
+	dev_mess.m_vfs_lchardriver_readwrite.id = proc_e;
+
+	/* Synchronously exchange with the driver (yields this worker thread). */
+	if ((r = drv_sendrec(dp->dmap_driver, &dev_mess)) != OK)
+		return r;
+
+	if (dev_mess.m_type != CDEV_MMAP_REPLY)
+		return EIO;
+
+	if ((r = dev_mess.m_lchardriver_vfs_mmap.status) != OK)
+		return r;
+
+	*phys = dev_mess.m_lchardriver_vfs_mmap.phys;
+	*cache = dev_mess.m_lchardriver_vfs_mmap.cache;
+	*drv_e = dp->dmap_driver;	/* VM checks its memory privileges */
+	return OK;
+}
+
+/*
+ * A character driver has replied to a synchronous (drv_sendrec) mmap request.
+ * Route the reply to the worker thread blocked in drv_sendrec(), mirroring
+ * bdev_reply() for block drivers.
+ */
+static void
+cdev_mmap_reply(void)
+{
+	struct worker_thread *wp;
+	struct dmap *dp;
+
+	if ((dp = get_dmap_by_endpt(who_e)) == NULL) {
+		printf("VFS: ignoring mmap reply from unknown driver %d\n",
+		    who_e);
+		return;
+	}
+	if (dp->dmap_servicing == INVALID_THREAD) {
+		printf("VFS: ignoring spurious mmap reply from %d\n", who_e);
+		return;
+	}
+	wp = worker_get(dp->dmap_servicing);
+	if (wp == NULL || wp->w_task != who_e || wp->w_drv_sendrec == NULL) {
+		printf("VFS: no worker thread waiting for mmap reply from %d\n",
+		    who_e);
+		return;
+	}
+
+	*wp->w_drv_sendrec = m_in;
+	wp->w_drv_sendrec = NULL;
+	worker_signal(wp);
+}
+
+/*
  * Initiate a select call on a device.  Return OK iff the request was sent.
  * This function explicitly bypasses cdev_get() since it must not do CTTY
  * mapping, because a) the caller already has done that, b) "fp" may be wrong.
@@ -541,6 +629,9 @@ cdev_reply(void)
 		select_cdev_reply2(m_in.m_source,
 		    m_in.m_lchardriver_vfs_sel2.minor,
 		    m_in.m_lchardriver_vfs_sel2.status);
+		break;
+	case CDEV_MMAP_REPLY:
+		cdev_mmap_reply();
 		break;
 	default:
 		printf("VFS: char driver %u sent unknown reply %x\n",

@@ -1,0 +1,16 @@
+--- a/src/gui/platform/unix/qxdgdesktopportalfiletransfer.cpp
++++ b/src/gui/platform/unix/qxdgdesktopportalfiletransfer.cpp
+@@ -17,6 +17,13 @@
+ #include <unistd.h>
+ #include <fcntl.h>
+ 
++// MINIX (like other non-Linux systems) has no O_PATH.  This file is only the
++// xdg-desktop-portal file-transfer helper, unused without a portal; O_RDONLY
++// (0) is enough to open the file for the descriptor it passes over D-Bus.
++#ifndef O_PATH
++#define O_PATH 0
++#endif
++
+ QT_BEGIN_NAMESPACE
+ 
+ using namespace Qt::StringLiterals;

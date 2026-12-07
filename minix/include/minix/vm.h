@@ -13,7 +13,18 @@ int vm_willexit(endpoint_t ep);
 int vm_adddma(endpoint_t proc_e, phys_bytes start, phys_bytes size);
 int vm_deldma(endpoint_t proc_e, phys_bytes start, phys_bytes size);
 int vm_getdma(endpoint_t *procp, phys_bytes *basep, phys_bytes *sizep);
+/* Caching mode for vm_map_phys_cached().  VM_MAP_PHYS_DEFAULT preserves the
+ * architecture's historical behaviour for device mappings (write-back on x86,
+ * device memory on ARM); UC is strong-uncacheable for MMIO registers; WC is
+ * write-combining for VRAM/GTT apertures (x86: requires the IA32_PAT WC slot).
+ */
+#define VM_MAP_PHYS_DEFAULT	0x0
+#define VM_MAP_PHYS_UC		0x1
+#define VM_MAP_PHYS_WC		0x2
+
 void *vm_map_phys(endpoint_t who, void *physaddr, size_t len);
+void *vm_map_phys_cached(endpoint_t who, void *physaddr, size_t len,
+	int cache);
 int vm_unmap_phys(endpoint_t who, void *vaddr, size_t len);
 
 int vm_set_priv(endpoint_t ep, void *buf, int sys_proc);

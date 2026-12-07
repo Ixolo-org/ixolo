@@ -1,0 +1,22 @@
+knewstuff 6.10.0 on MINIX: export knscore_jobs_static (static build).
+
+KF6NewStuffCore links the internal STATIC helper knscore_jobs_static PRIVATE.
+In a static build (BUILD_SHARED_LIBS=OFF) that dependency propagates into the
+install interface, so cmake refuses the export: the helper is "not in any export
+set".  Install it into KF6NewStuffCoreTargets when static.
+
+--- a/src/core/CMakeLists.txt	2026-12-02 15:30:26.108133993 +0100
++++ b/src/core/CMakeLists.txt	2026-12-02 15:30:26.108182294 +0100
+@@ -152,6 +152,12 @@
+ 
+ install(TARGETS KF6NewStuffCore EXPORT KF6NewStuffCoreTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
+ 
++# Static build: the PRIVATE knscore_jobs_static helper leaks into the install
++# interface and must be part of the export set.
++if (NOT BUILD_SHARED_LIBS)
++    install(TARGETS knscore_jobs_static EXPORT KF6NewStuffCoreTargets)
++endif()
++
+ install(
+     FILES
+         ${KNewStuffCore_CamelCase_HEADERS}

@@ -53,7 +53,10 @@ typedef struct vir_region {
 	int		id;     /* unique id */
 
 	union {
-		phys_bytes phys;	/* VR_DIRECT */
+		struct {		/* VR_DIRECT */
+			phys_bytes phys;
+			int cache;	/* VM_MAP_PHYS_* caching mode */
+		} direct;
 		struct {
 			endpoint_t ep;
 			vir_bytes vaddr;

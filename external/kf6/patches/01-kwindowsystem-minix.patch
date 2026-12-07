@@ -1,0 +1,35 @@
+kwindowsystem 6.10.0 on MINIX: no-op KX11Extras/KWaylandExtras stubs.
+
+KX11Extras (X11 backend) and KWaylandExtras (wayland backend) are absent because
+we build neither backend, but plasma-workspace references both -- KX11Extras
+always behind an isPlatformX11() check (false on Wayland, so dead), KWaylandExtras
+for xdg-activation.  build_kwindowsystem overwrites src/kx11extras.{h,cpp} and
+adds src/kwaylandextras.{h,cpp} with standalone no-op stubs (public API only);
+this hunk compiles them into libKF6WindowSystem and installs their headers when
+the respective backend is off.
+
+--- a/src/CMakeLists.txt	2026-12-02 16:35:02.734582422 +0100
++++ b/src/CMakeLists.txt	2026-12-02 16:35:02.734635241 +0100
+@@ -127,6 +127,22 @@
+     )
+ endif()
+ 
++if (NOT KWINDOWSYSTEM_X11)
++    # MINIX: no-op KX11Extras stub (src/kx11extras.{h,cpp} provided by the build).
++    target_sources(KF6WindowSystem PRIVATE kx11extras.cpp)
++    ecm_generate_headers(KWindowSystem_HEADERS
++        HEADER_NAMES KX11Extras
++        REQUIRED_HEADERS KWindowSystem_HEADERS)
++endif()
++
++if (NOT KWINDOWSYSTEM_WAYLAND)
++    # MINIX: no-op KWaylandExtras stub (src/kwaylandextras.{h,cpp} from the build).
++    target_sources(KF6WindowSystem PRIVATE kwaylandextras.cpp)
++    ecm_generate_headers(KWindowSystem_HEADERS
++        HEADER_NAMES KWaylandExtras
++        REQUIRED_HEADERS KWindowSystem_HEADERS)
++endif()
++
+ install(TARGETS KF6WindowSystem EXPORT KF6WindowSystemTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
+ 
+ install(FILES

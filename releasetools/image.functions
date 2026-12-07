@@ -251,6 +251,14 @@ END_FSTAB
 # the same pattern the ASR_HACK uses -- because they are not in the packed sets.
 # This runs BEFORE create_input_spec so the extra.* glob picks the spec up.
 #
+# Encode a path for an mtree spec line (vis(3) octal escapes): the spec is
+# whitespace-separated, so a name with a space ("Artist Konqi.png", Plasma's
+# avatars) otherwise ends the path early and nbmtree fails on "Konqi.png".
+mtree_vis()
+{
+	printf '%s' "$1" | sed -e 's/\\/\\134/g' -e 's/ /\\040/g' -e 's/\t/\\011/g' -e 's/#/\\043/g'
+}
+
 workdir_add_desktop()
 {
 	local il="${DESKTOP_INSTALL_LIST:-${DESTDIR%/*}/desktop-build/install.list}"
@@ -266,7 +274,7 @@ workdir_add_desktop()
 		| sort -u | while read -r d; do
 		if [ ! -d "${ROOT_DIR}/${d}" ]; then
 			mkdir -p "${ROOT_DIR}/${d}"
-			echo "./${d} type=dir uid=0 gid=0 mode=0755" >> ${WORK_DIR}/extra.desktop
+			echo "./$(mtree_vis "${d}") type=dir uid=0 gid=0 mode=0755" >> ${WORK_DIR}/extra.desktop
 		fi
 	done
 	while read -r f; do
@@ -280,9 +288,9 @@ workdir_add_desktop()
 		# entry and relying on the set* one silently truncates the file to the base
 		# copy's size.)
 		if [ -L "${DESTDIR}/${f}" ]; then
-			echo "./${f} type=link uid=0 gid=0 mode=0755 link=$(readlink "${DESTDIR}/${f}")" >> ${WORK_DIR}/extra.desktop
+			echo "./$(mtree_vis "${f}") type=link uid=0 gid=0 mode=0755 link=$(mtree_vis "$(readlink "${DESTDIR}/${f}")")" >> ${WORK_DIR}/extra.desktop
 		else
-			echo "./${f} type=file uid=0 gid=0 mode=0$(stat -c '%a' "${DESTDIR}/${f}") size=$(wc -c < "${ROOT_DIR}/${f}")" >> ${WORK_DIR}/extra.desktop
+			echo "./$(mtree_vis "${f}") type=file uid=0 gid=0 mode=0$(stat -c '%a' "${DESTDIR}/${f}") size=$(wc -c < "${ROOT_DIR}/${f}")" >> ${WORK_DIR}/extra.desktop
 		fi
 	done < "${il}"
 }

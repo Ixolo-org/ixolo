@@ -1,6 +1,6 @@
 # Qt 6 on MINIX
 
-Qt 6.11.1 (qtbase) cross-compiled for MINIX/amd64, rendering with its raster
+Qt 6.12.1 (qtbase) cross-compiled for MINIX/amd64, rendering with its raster
 engine into `wl_shm` buffers on `wlcompd`.  No GPU is involved anywhere -- which
 is the point, since MINIX has no DRM, no Mesa and no EGL.  That is also why
 KWin/Plasma, and every wlroots compositor (Sway, Wayfire, river, Cage), cannot
@@ -18,10 +18,10 @@ files, and the mkspec -- and the recipe below fetches the rest.
 
 ## Build
 
-    QT=6.11.1                       # must match the HOST Qt exactly: the cross
+    QT=6.12.1                       # must match the HOST Qt exactly: the cross
                                     # build needs host moc/rcc/uic of the same
                                     # version (QT_HOST_PATH below)
-    curl -LO https://download.qt.io/official_releases/qt/6.11/$QT/submodules/qtbase-everywhere-src-$QT.tar.xz
+    curl -LO https://download.qt.io/official_releases/qt/6.12/$QT/submodules/qtbase-everywhere-src-$QT.tar.xz
     tar xJf qtbase-everywhere-src-$QT.tar.xz && cd qtbase-everywhere-src-$QT
     for p in <this dir>/patches/*.patch; do patch -p1 < "$p"; done
     cp -r <this dir>/mkspecs/minix-clang mkspecs/
@@ -38,7 +38,8 @@ files, and the mkspec -- and the recipe below fetches the rest.
       -DINPUT_harfbuzz=qt -DINPUT_pcre=qt -DINPUT_libpng=qt -DINPUT_libjpeg=qt \
       -DINPUT_zlib=system -DINPUT_freetype=system \
       -DFEATURE_libudev=OFF -DFEATURE_evdev=OFF -DFEATURE_libinput=OFF \
-      -DFEATURE_sql=OFF -DFEATURE_testlib=OFF -DFEATURE_network=OFF \
+      -DFEATURE_sql=OFF -DFEATURE_testlib=OFF \
+      -DFEATURE_network=ON -DFEATURE_ssl=OFF -DFEATURE_openssl=OFF \
       -DFEATURE_printsupport=OFF \
       -DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
     ninja -C build-minix && ninja -C build-minix install
@@ -47,6 +48,13 @@ Qt bundles pcre2, harfbuzz, libpng, libjpeg and md4c, so none of those need
 porting.  fontconfig is optional (Qt falls back to a FreeType font database).
 libinput and udev are not needed at all: a Qt *client* never touches them --
 wlcompd owns the input devices.
+
+QtNetwork (`-DFEATURE_network=ON`) is built because KIO -- a hard dependency of
+plasma-workspace -- requires it.  MINIX has BSD sockets, `getaddrinfo` and the
+`res_*` resolver in libc, so the module's core builds.  TLS stays off for now
+(`-DFEATURE_ssl=OFF -DFEATURE_openssl=OFF`); nothing on the shell path needs it
+to build.  MINIX does ship static `libssl.a`/`libcrypto.a` (OpenSSL 3), so a
+later step can switch `FEATURE_openssl_linked` on to get `QSslSocket`/https.
 
 ## Two things that are not optional
 

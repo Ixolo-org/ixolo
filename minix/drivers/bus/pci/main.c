@@ -502,6 +502,32 @@ do_get_bar(message *mp)
 }
 
 static void
+do_get_bar64(message *mp)
+{
+	int r, devind, port, ioflag;
+	u64_t base, size;
+
+	devind= mp->m_lsys_pci_busc_get_bar.devind;
+	port= mp->m_lsys_pci_busc_get_bar.port;
+
+	mp->m_type= _pci_get_bar64(devind, port, &base, &size, &ioflag);
+
+	if (mp->m_type == OK)
+	{
+		mp->m_pci_lsys_busc_get_bar64.base= base;
+		mp->m_pci_lsys_busc_get_bar64.size= size;
+		mp->m_pci_lsys_busc_get_bar64.flags= ioflag;
+	}
+
+	r= ipc_send(mp->m_source, mp);
+	if (r != 0)
+	{
+		printf("do_get_bar64: unable to send to %d: %d\n",
+			mp->m_source, r);
+	}
+}
+
+static void
 do_rescan_bus(message *mp)
 {
 	int r, busnr;
@@ -689,6 +715,7 @@ pci_other(message *m, int ipc_status)
 	case BUSC_PCI_SET_ACL: do_set_acl(m); break;
 	case BUSC_PCI_DEL_ACL: do_del_acl(m); break;
 	case BUSC_PCI_GET_BAR: do_get_bar(m); break;
+	case BUSC_PCI_GET_BAR64: do_get_bar64(m); break;
 	default:
 		printf("PCI: unhandled message from %d, type %d\n",
 			m->m_source, m->m_type);

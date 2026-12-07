@@ -1,0 +1,21 @@
+Breeze 6.3.5 on MINIX: alias Qt::OpenGL only when Qt6::OpenGL exists.
+
+Breeze works around QTBUG-114706 by aliasing several Qt6 targets to their
+Qt:: names.  Our qtbase is built without the OpenGL module, so the
+unconditional Qt::OpenGL alias stops configuration ("target Qt6::OpenGL
+does not already exist").  Nothing Breeze builds here links it.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -155,7 +155,10 @@
+     # https://bugreports.qt.io/browse/QTBUG-114706
+     add_library(Qt::Core ALIAS Qt6::Core)
+     add_library(Qt::Gui ALIAS Qt6::Gui)
+-    add_library(Qt::OpenGL ALIAS Qt6::OpenGL)
++    # MINIX: this Qt has no OpenGL module.
++    if(TARGET Qt6::OpenGL)
++        add_library(Qt::OpenGL ALIAS Qt6::OpenGL)
++    endif()
+     add_library(Qt::Network ALIAS Qt6::Network)
+     if(Qt6_VERSION_MINOR GREATER 6)
+         add_library(Qt::PlatformModuleInternal ALIAS Qt6::PlatformModuleInternal)

@@ -1,148 +1,91 @@
-# Running Wayland on MINIX — feasibility and roadmap
+# Wayland on MINIX — status
 
-Now that MINIX has a working userland graphics stack (the `/dev/fb0` fb
-driver, pixman + FreeType, and the `fbcompd` compositor — see
-`docs/examples/compositor/`), this note assesses what it would take to run
-**Wayland**, and records what was verified on the tree and on a running
-system.
+Wayland is **ported and running** on MINIX (amd64). A client talks
+`wl_shm` / `xdg_shell` to the `wlcompd` compositor, which composites with
+pixman and presents through the `/dev/fb0` fb driver; **Qt 6.11.1 renders
+into it**. This note records what shipped and how the one hard prerequisite
+(fd-backed shared memory) was verified. Open polish items live in
+`docs/ROADMAP.md` under **"Desktop (wlcompd, fbcompd)"**, not here.
 
-## TL;DR
+## What's in the tree
 
-Feasible, but **one hard kernel/VM prerequisite must land first**: an
-fd-backed, writable, cross-process shared-memory object (POSIX `shm_open`
-or a `memfd`). Without it, `wl_shm` — how every Wayland client hands pixels
-to the compositor — cannot work. Everything else Wayland strictly requires
-is already present; the rest (libffi, xkbcommon, meson) is ordinary porting.
+All built from reachover BSD Makefiles under `external/mit/`, installed into
+`minix-base` (shared libs) / `minix-comp` (static), wired in
+`external/mit/Makefile` as `pixman freetype libffi .WAIT libxkbcommon
+wayland`:
 
-## The two make-or-break primitives — verified on-target
-
-A small probe (`shm_open`-style test, run under QEMU+OVMF) checked the two
-things Wayland cannot live without:
-
-| primitive | result | evidence |
+| component | version | role |
 |---|---|---|
-| **fd-passing** over AF_UNIX (`SCM_RIGHTS`) | **WORKS** | probe: `FD-PASS: SCM_RIGHTS -> OK`; libc `sendmsg`/`recvmsg` implement ancillary data via the UDS server (`minix/lib/libc/sys/sendmsg.c`, `recvmsg.c`); covered by `minix/tests/test90.c` |
-| **fd-backed writable shared memory** (`wl_shm`) | **MISSING** | probe: `WL-SHM: writable MAP_SHARED(file) -> FAIL (ENXIO)` |
+| pixman | 0.46.4 | software compositing |
+| libffi | 3.4.6 | libwayland's generated marshalling (`ffi_call`) |
+| libwayland | 1.22.0 | `libwayland-server` / `-client` / `-cursor` |
+| libxkbcommon | 1.7.0 | keymap handling (+ a shipped US keymap) |
+| Qt | 6.11.1 | runs as a Wayland client, rendering into `wlcompd` |
 
-### Why shared memory is the blocker
+Commands: `wlcompd` (the compositor), `wlclient` (a demo client), `fbcompd`
+(the older direct-to-fb compositor), and the probes `wlprobe` /
+`wlcoreprobe`. `wlcompd` implements `wl_compositor`/`wl_surface`,
+`xdg_shell` (toplevels, popups, subsurfaces, client cursors), server-side
+decorations, `wlr-layer-shell` (panels/docks/wallpapers),
+`wlr-foreign-toplevel-management` (a taskbar) and `ext-workspace-v1`
+(virtual desktops with a pager).
 
-Wayland's `wl_shm` has a client create a pool from an mmap-able fd
-(`memfd_create` or `shm_open`), `mmap(MAP_SHARED, PROT_WRITE)` it, pass the
-fd to the compositor over the socket, and both sides map the same pages.
-On MINIX today:
+## The make-or-break prerequisite — fd-backed shared memory (verified)
 
-- **`shm_open` is not implemented** — the prototype exists in
-  `sys/sys/mman.h` but no library defines the symbol and there is no
-  backing source. `memfd_create` is absent too.
-- **Writable `MAP_SHARED` of a regular file is refused.** The VM rejects it
-  explicitly:
-  ```c
-  /* minix/servers/vm/mmap.c */
-  /* For files, we only can't accept writable MAP_SHARED mappings. */
-  if ((m->m_mmap.flags & MAP_SHARED) && (m->m_mmap.prot & PROT_WRITE))
-          return ENXIO;
-  ```
-- **SysV shm works** (`shmget`/`shmat`; this is what `fbcompd` uses) but is
-  keyed by an integer id, not an fd, so it cannot be passed via `SCM_RIGHTS`
-  and is not what the `wl_shm` protocol expects.
+`wl_shm` is the reason POSIX shared memory had to exist first: a client
+`shm_open`s a pool, `mmap(MAP_SHARED, PROT_WRITE)`s it, draws, and passes
+**only the fd** to the compositor over `SCM_RIGHTS`; the compositor maps that
+same fd and must see the client's pixels (shared pages, not copy-on-write).
 
-The good news: the VM already supports **writable `MAP_SHARED` for
-anonymous regions** (`mmap.c`: `VR_WRITABLE | VR_ANON`). So the building
-block — shared, writable pages — exists. What is missing is a *named,
-fd-backed* handle to such a region that an unrelated process can be handed.
-Implementing `shm_open`/`memfd` on top of the existing anon-shared machinery
-is therefore the concrete first prerequisite, not a from-scratch effort.
+Run live on amd64, `/usr/bin/wlprobe` (source `minix/commands/wlprobe/`)
+reports **`wlprobe: ALL PASS`** for the whole chain:
 
-## What else Wayland needs — inventory
+| check | result |
+|---|---|
+| `shm_open(O_CREAT\|O_EXCL)`, `ftruncate`, `fstat` size | OK |
+| `wl_shm: mmap(MAP_SHARED, PROT_WRITE)` + write through it | OK |
+| `SCM_RIGHTS`: pass the shm fd to a separate process | OK |
+| peer `mmap`s the **received** fd independently | OK |
+| peer sees the parent's write (**shared, not COW**) | OK |
+| parent sees the peer's write (**bidirectional**) | OK |
+| `wl_shm_pool_resize` (ftruncate-grow + re-`mmap`, data kept) | OK |
+| `os_create_anonymous_file` (unlink immediately, keep the fd) | OK |
 
-Already present (no work):
+fd-passing itself (`SCM_RIGHTS`) is libc `sendmsg`/`recvmsg` ancillary data
+via the UDS server; `minix/tests/test90.c` covers it, and `test150b` covers
+the shared-write mmap via a forked child.
 
-- AF_UNIX sockets + `SCM_RIGHTS` ancillary data (see above).
-- `kqueue` (`sys/sys/event.h`) — libwayland's event loop uses epoll on
-  Linux but also runs on poll/kqueue.
-- An input source: the MINIX input server (`/dev/kbdmux`, `/dev/mousemux`,
-  raw USB-HID `struct input_event`). Wayland normally uses libinput+evdev,
-  which do **not** apply here; a compositor reads these devices directly, as
-  `fbcompd` already does. Not a blocker — just a custom input backend.
-- A software rendering path: pixman + FreeType + `libfbgui` → `/dev/fb0`.
+### How shared memory works
 
-Missing but portable (not blockers):
+`shm_open` is a thin libc wrapper over the filesystem, not a bespoke kernel
+object — the holder-service + `vm_remap` design once feared was unnecessary:
 
-- **libffi** — libwayland's generated marshalling needs it. Not in tree;
-  portable from NetBSD pkgsrc.
-- **xkbcommon** — keymap handling. Portable, or hardcode a US keymap for a
-  PoC (as `fbcompd` does).
-- **meson/ninja** — Wayland/Weston's build system. Bootstrap from pkgsrc, or
-  write reachover BSD Makefiles for libwayland (it is a small library).
+- **`shm_open`/`shm_unlink`** (`minix/lib/libc/sys/shm_open.c`) open/unlink a
+  file under **`/var/shm`**, a `tmpfs` mounted at boot (`etc/rc.minix:168`),
+  with `O_CLOEXEC | O_NOFOLLOW`; `/var/shm` is sticky so unlink permissions
+  match POSIX shm.
+- **Writable `MAP_SHARED` of a file is supported** when the backing FS opts
+  in. `tmpfs` advertises `RES_HASMAPWRITE` and implements the map-write hook
+  (`FSC_MAPWRITE`); the old blanket `if (MAP_SHARED && PROT_WRITE) return
+  ENXIO;` in VM's `mmap.c` is gone (`mmap_file_cont` honours `VMVF_MAPWRITE`).
+- **Writes land on the shared page, not a private COW copy.** VM's
+  `mappedfile_writable()` (`minix/servers/vm/mem_file.c:264`) returns true for
+  `VR_SHARED && PBF_MAPWRITE`, so a store updates the one shared physical page
+  (`REQ_MAPWRITE` / `VMVFSREQ_FDMAPWRITE`) instead of faulting private.
 
-Not available, worked around by design:
+## Architecture
 
-- **No GPU / Mesa / DRM-KMS** → software rendering only (pixman). Fine for a
-  compositor; rules out Weston's GL renderer and its drm backend.
-- **No epoll, no libinput/evdev, no Weston fbdev backend** → use kqueue/poll,
-  the MINIX input server, and a custom `/dev/fb0` backend respectively.
+`wlcompd` is a lightweight compositor on `libwayland-server` (not a Weston
+port): pixman + FreeType + `libfbgui` for output to `/dev/fb0`, and the MINIX
+input server (`/dev/kbdmux`, `/dev/mousemux`, raw USB-HID `struct
+input_event`) for input — no libinput/evdev, no DRM-KMS, software rendering
+only. That was the right call: it avoided Weston's fbdev backend, a GL
+renderer and full meson while still running real clients including Qt.
 
-## Recommended path
+## Open items
 
-**A lightweight custom Wayland compositor on `libwayland-server`**, reusing
-the `fbcompd` architecture (pixman/FreeType/`libfbgui` for output, the MINIX
-input server for input), rather than porting Weston (which additionally
-needs a resurrected fbdev backend, xkbcommon, and full meson). The
-compositor teaches an `fbcompd`-derived server the Wayland wire protocol for
-`wl_compositor` / `wl_shm` / `wl_surface` / `xdg_shell` / `wl_seat`.
-
-## shm_open design — how deep the blocker really is
-
-A closer look shows `shm_open` is **not a libc addition; it is a core
-VM/VFS feature**, because the file-mmap path cannot share writable pages:
-
-- `minix/servers/vm/mem_file.c`: `mappedfile_writable()` returns *"never
-  writable"*, and a write to a file-backed page triggers **copy-on-write
-  into private anonymous memory** (`mappedfile_pagefault`). So even if the
-  `MAP_SHARED && PROT_WRITE` rejection in `mmap.c` were removed, two
-  processes mapping the same file would get **private** copies — no sharing.
-- The **only** mechanism that shares writable pages across unrelated
-  processes is `vm_remap` / `mem_shared` — precisely what SysV `shmat` uses:
-  the `ipc` server holds a `MAP_ANON` region and `vm_remap`s those physical
-  pages into each attacher (`minix/servers/ipc/shm.c`,
-  `minix/servers/vm/mmap.c:do_remap`).
-- There is no chardriver mmap shortcut (`/dev/fb0` is written with
-  `write()`/`lseek()`, not mmapped), and `libvtreefs` exposes no mmap/peek
-  hook.
-
-So a working `shm_open` needs three cooperating pieces:
-
-1. **A holder + fd source.** A small service holds one `MAP_ANON` region per
-   shm object (as `ipc/shm.c` already does) and mints a real fd for it —
-   either a new `shmfs`, or reusing the anonymous-inode path VFS already has
-   (`req_newnode(PFS_PROC_NR, ...)`, used by `pipe()`/`socketpair()`).
-2. **mmap routing.** `mmap(shm_fd)` must reach `vm_remap` of the holder's
-   region, not the COW `mappedfile` path. Cleanest: VM's `do_mmap`, when the
-   `FDLOOKUP` resolves to the shm object's device, asks the holder to remap
-   its region into the caller (a localized VM/VFS change) rather than a
-   generic libc mmap shim.
-3. **libc + plumbing** — `shm_open`/`shm_unlink`, message protocol, service
-   config, `/dev/shm`, set lists.
-
-This is genuinely core-kernel work (a service + VM/VFS routing), tested by
-rebuilding the boot image each iteration. It is tractable and reuses the
-proven `vm_remap`, but it is much larger and higher-risk than "add a libc
-function".
-
-## Prerequisite roadmap (ordered)
-
-1. **Shared memory (the blocker).** Implement `shm_open` per the design
-   above: a holder service + fd source + `mmap`→`vm_remap` routing, reusing
-   the SysV-shm `vm_remap` mechanism. Validate with the fd-pass +
-   cross-process shared-write probe (`wlprobe`).
-2. **libffi** — port/build for MINIX.
-3. **libwayland** — build `libwayland-server`/`-client` (poll or kqueue
-   event loop); reachover Makefile or bootstrapped meson.
-4. **Keymap** — xkbcommon, or a minimal keymap to start.
-5. **Compositor** — extend an `fbcompd`-style server to speak Wayland:
-   `wl_shm` over the new shm fds, `wl_surface` commit → pixman composite →
-   `/dev/fb0`, `wl_seat`/`wl_keyboard`/`wl_pointer` from `/dev/kbdmux` and
-   `/dev/mousemux`.
-
-**First concrete step:** implement and verify `shm_open`. Until that lands,
-Wayland is blocked; after it, the remaining work is well-trodden porting.
+The port is done; what remains is desktop polish and a few input bugs —
+clipboard/DnD, maximize/minimize/fullscreen, panel exclusive zones, the
+mouse Y-direction disagreement between `wlcompd` and `fbcompd`, buttons
+beyond the left one, and robustness fixes in `fbcompd`. These are tracked in
+**`docs/ROADMAP.md` → "Desktop (wlcompd, fbcompd)"**.

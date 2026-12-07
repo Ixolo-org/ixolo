@@ -97,6 +97,7 @@ void idt_init(void);
 void idt_reload(void);
 void ap_set_kernel_gs_base(unsigned cpu);
 void ap_setup_syscall_msrs(void);
+void pat_init(void);
 void int_gate_idt(unsigned vec_nr, vir_bytes offset, unsigned dpl_type);
 
 extern struct desctableptr_s gdt_desc;

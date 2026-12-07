@@ -239,26 +239,28 @@ int do_chown(void)
 	dup_vnode(vp);
   }
 
-  r = read_only(vp);
-  if (r == OK) {
-	/* FS is R/W. Whether call is allowed depends on ownership, etc. */
-	/* The super user can do anything, so check permissions only if we're
-	   a regular user. */
-	if (uid == (uid_t)-1 && gid == (gid_t)-1) {
-		/* Nothing to change: anybody may (POSIX, the BSDs). */
-	} else if (fp->fp_effuid != SU_UID) {
-		/* Regular users can only change groups of their own files,
-		 * to their effective group or one of their supplementary
-		 * groups; -1 leaves an id as it is (POSIX).
-		 */
-		if (vp->v_uid != fp->fp_effuid) r = EPERM;
-		if (uid != (uid_t)-1 && uid != vp->v_uid)
-			r = EPERM;			/* no giving away */
-		if (gid != (gid_t)-1 && gid != fp->fp_effgid &&
-		    in_group(fp, gid) != OK)
-			r = EPERM;
-	}
+  /* Whether the call is allowed depends on ownership, etc.; that is checked
+   * before whether the file system is writable, so that a user who may not
+   * change the file at all is told so (EPERM) rather than EROFS.  The super
+   * user can do anything, so check permissions only for a regular user.
+   */
+  r = OK;
+  if (uid == (uid_t)-1 && gid == (gid_t)-1) {
+	/* Nothing to change: anybody may (POSIX, the BSDs). */
+  } else if (fp->fp_effuid != SU_UID) {
+	/* Regular users can only change groups of their own files,
+	 * to their effective group or one of their supplementary
+	 * groups; -1 leaves an id as it is (POSIX).
+	 */
+	if (vp->v_uid != fp->fp_effuid) r = EPERM;
+	if (uid != (uid_t)-1 && uid != vp->v_uid)
+		r = EPERM;			/* no giving away */
+	if (gid != (gid_t)-1 && gid != fp->fp_effgid &&
+	    in_group(fp, gid) != OK)
+		r = EPERM;
   }
+  if (r == OK)
+	r = read_only(vp);
 
   if (r == OK) {
 	/* Do not change uid/gid if new uid/gid is -1. */
@@ -417,10 +419,15 @@ int forbidden(struct fproc *rfp, struct vnode *vp, mode_t access_desired)
   }
 
   /* Check to see if someone is trying to write on a file system that is
-   * mounted read-only.
+   * mounted read-only.  Writing to a device, FIFO or socket that merely
+   * resides there does not modify the file system, so it is allowed, as in
+   * NetBSD's vn_writechk(): the boot CD's /dev/log and /dev/console are
+   * opened for writing from a read-only root.
    */
   if (r == OK)
-	if (access_desired & W_BIT)
+	if ((access_desired & W_BIT) && !S_ISCHR(vp->v_mode) &&
+	    !S_ISBLK(vp->v_mode) && !S_ISFIFO(vp->v_mode) &&
+	    !S_ISSOCK(vp->v_mode))
 		r = read_only(vp);
 
   return(r);

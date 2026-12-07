@@ -1,0 +1,106 @@
+.Dd December 4, 2026
+.Dt WLGREETD 8
+.Os
+.Sh NAME
+.Nm wlgreetd
+.Nd graphical login for the Wayland desktop
+.Sh SYNOPSIS
+.Nm
+.Op Fl d
+.Sh DESCRIPTION
+.Nm
+shows a login screen on the framebuffer and starts a desktop session for
+whoever logs in.
+It starts the
+.Xr wlcompd 8
+compositor, runs the login screen
+.Pq Pa /usr/bin/wlgreeter
+as the unprivileged
+.Li _greeter
+account, and checks the name and password it is given the way
+.Xr login 1
+does.
+The session is then started as that user through their login shell,
+so their profile is read.
+.Pp
+The sessions on offer are those installed of:
+.Bl -tag -width "KDE Plasma" -offset indent
+.It KDE Plasma
+.Xr startplasma 1
+.It LXQt
+.Xr startlxqt 1
+.El
+.Pp
+When the session ends,
+.Nm
+kills the processes the user left running (for root, only the session's
+process group), restarts the compositor so that no window is left on the
+screen, and shows the login screen again.
+.Pp
+Only the account the screen belongs to can connect to the compositor: its
+socket is mode 0600 and owned by
+.Li _greeter
+while the login screen is up and by the user during their session.
+.Pp
+The login screen also offers to restart or power off the machine, which
+.Nm
+does with
+.Xr shutdown 8 .
+A session can ask for the same through
+.Pa /var/run/wlgreetd/control ,
+which, like the compositor's socket, belongs to the user whose session it
+is: KDE Plasma's Restart and Shut Down use it.
+.Nm
+records the request and carries it out once the session has ended and been
+cleaned up.
+.Pp
+.Nm
+is started at boot by
+.Pa /etc/rc.d/wlgreetd
+when
+.Va wlgreetd=YES
+is set in
+.Xr rc.conf 5 .
+Do not also enable
+.Va wlcompd
+or
+.Va fbcompd .
+.Pp
+The option is:
+.Bl -tag -width Ds
+.It Fl d
+Log to standard error instead of
+.Xr syslog 3 .
+.El
+.Sh FILES
+.Bl -tag -width "/var/run/user/<uid>/session.log" -compact
+.It Pa /var/run/wlgreetd/wayland-0
+The compositor's socket.
+.It Pa /var/run/wlgreetd/control
+Where the session asks for a restart or power-off: a line
+.Li reboot
+or
+.Li poweroff ,
+answered with
+.Li ok .
+.It Pa /var/run/user/ Ns Ar uid
+Each user's runtime directory
+.Pq Ev XDG_RUNTIME_DIR ,
+mode 0700.
+.It Pa /var/run/user/ Ns Ar uid Ns Pa /session.log
+Output of the user's session.
+.It Pa /var/run/user/32/wlgreeter.log
+Output of the login screen.
+.It Pa /var/log/wlcompd.log
+Output of the compositor.
+.El
+.Sh SEE ALSO
+.Xr login 1 ,
+.Xr startlxqt 1 ,
+.Xr startplasma 1 ,
+.Xr wlcompd 8
+.Sh BUGS
+Logins are not recorded in
+.Xr utmpx 5
+or
+.Xr wtmpx 5 .

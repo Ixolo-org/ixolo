@@ -14,6 +14,9 @@ cscope.*
 # disk, referenced by the READMEs, and not in the tree at all -- so none of those
 # ports could be reproduced from a fresh clone.
 !**/patches/*.patch
+# qtdeclarative's MINIX patches live beside qtbase's under external/qt6, in a
+# separate dir so they are not applied to qtbase by the patches/ glob -- keep them.
+!**/patches-declarative/*.patch
 *.[1-9].gz
 *.o
 *.[psS]o

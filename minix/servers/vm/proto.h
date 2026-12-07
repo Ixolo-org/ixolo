@@ -242,6 +242,7 @@ int mem_cow(struct vir_region *region,
 
 /* mem_directphys.c */
 void phys_setphys(struct vir_region *vr, phys_bytes startaddr);
+void phys_setcache(struct vir_region *vr, int cache);
 
 /* mem_shared.c */
 void shared_setsource(struct vir_region *vr, endpoint_t ep, struct vir_region *src);

@@ -12,30 +12,12 @@ I386_INCLUDE_BUS?= no
 I386_INCLUDE_PS2?= yes
 
 .if defined(__MINIX)
-# LSC: Our old clang still doesn't support this
-AFLAGS.biosdelay.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.biosgetrtc.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.biosgetsystime.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.biosmca.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.biosmemps2.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.biosmem.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.biosmemx.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.biosreboot.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.biosvbe.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.biosvideomode.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.bios_disk.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.bios_pci.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.comio.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.conio.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.dos_file.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.dump_eax.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.message.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.message32.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.pvcopy.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.putstr.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.putstr32.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
+# This real-mode asm is assembled with clang's integrated assembler (the
+# default, so no AFLAGS here): the host GNU as (binutils 2.47) rejects it,
+# whereas modern clang handles it.  (The AFLAGS.*.S lines that used to be
+# here forced -no-integrated-as for the opposite reason: an older clang
+# whose integrated assembler could not yet handle it.)
 .endif # defined(__MINIX)
-AFLAGS.realprot.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
 
 CPPFLAGS= -I$S/lib/libsa ${I386CPPFLAGS} ${I386MISCCPPFLAGS}
 #CPPFLAGS+= -DDISK_DEBUG

@@ -20,7 +20,7 @@ long t1;
 char aa[100];
 char b[4] = {0, 1, 2, 3}, c[4] = {10, 20, 30, 40}, d[4] = {6, 7, 8, 9};
 long bounds[NBOUNDS] = {7, 9, 50, 519, 520, 40000L};
-char buff[30000];
+char buff[30720];		/* test19f() writes all 30720 bytes of it */
 
 
 int main(int argc, char *argv[]);

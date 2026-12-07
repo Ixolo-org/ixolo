@@ -1,0 +1,16 @@
+libqrencode 4.1.1 on MINIX: enable CXX language.
+
+The project is C-only, but we configure through Qt's qt.toolchain.cmake, whose
+FindWrapAtomic runs check_cxx_source_compiles -- which aborts unless CXX is an
+enabled language.  Add CXX to project().
+
+--- a/CMakeLists.txt	2026-12-02 15:20:43.534584566 +0100
++++ b/CMakeLists.txt	2026-12-02 15:20:43.534650760 +0100
+@@ -1,6 +1,6 @@
+ cmake_minimum_required(VERSION 3.1.0)
+ 
+-project(QRencode VERSION 4.1.1 LANGUAGES C)
++project(QRencode VERSION 4.1.1 LANGUAGES C CXX)
+ 
+ option(WITH_TOOLS "Build utility tools"  YES )
+ option(WITH_TESTS "Build tests"  NO )

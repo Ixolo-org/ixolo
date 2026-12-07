@@ -188,28 +188,60 @@ base system. Compare `distrib/sets/lists` with NetBSD's.
 
 ## Desktop (wlcompd, fbcompd)
 
-Found while writing their manual pages (November 2026):
+Found while writing their manual pages (November 2026). Several were fixed
+in November 2026 (see "Done"); the rest remain:
 
-- **The two compositors disagree on the mouse's Y direction.** `wlcompd`
-  computes `cy - dy` ("the mouse's Y grows upward"), `fbcompd` `cy + dy`, from
-  the same `fbgui_read_mouse()`. One of them moves the pointer upside down.
-- **Only the left button.** `fbgui_read_mouse()` reports button 1 only, so
-  right and middle clicks never reach Wayland clients.
 - **`wlcompd` gaps:**
-  - The clipboard owner is recorded but never offered, so copy and paste
-    between clients doesn't work.
   - Drag and drop is accepted and ignored.
-  - Clients' maximize, minimize and fullscreen requests do nothing.
-  - A panel's exclusive zone isn't applied (`layer_usable_area()` is never
-    called).
+  - Clients' `xdg_toplevel` maximize, minimize and fullscreen requests do
+    nothing. (The foreign-toplevel/taskbar maximize and the auto-maximize of
+    a near-fullscreen window do now honour a panel's exclusive zone, but the
+    `xdg_toplevel` requests themselves are still no-ops.)
   - Windows can't be moved to another desktop.
   - `/etc/rc.d/wlcompd` has no `wlcompd_flags`, so there's no way to pick a
     font at boot.
-- **`fbcompd` robustness:**
-  - It doesn't ignore `SIGPIPE`, so writing to a client that has just gone
-    away can kill it.
-  - It writes a log to the fixed path `/tmp/COMP`, which is unsafe when it
-    runs as root.
+
+- **Plasma desktop — Linux subsystems stubbed to reach the shell (December
+  2026).** The Plasma stack (Qt6/KF6/libplasma, built via
+  `releasetools/build-desktop.sh`) assumes Linux kernel services MINIX lacks.
+  To get `plasmashell` building these are being stubbed; each is a real
+  subsystem to design a MINIX equivalent for later (see the catalog in the
+  `reference-plasma-workspace-linux-deps` note for the full map):
+  - **Process monitoring** — `libksysguard/processcore` enumerates and groups
+    processes via `/proc` and cgroups (`processes_linux_p.cpp`). Stubbed so
+    KSysGuard builds but the system monitor / task-manager process views don't
+    work. *Future:* a MINIX process backend (procfs-based, or native via PM/VFS)
+    so process listing, CPU/memory per process, and app grouping work.
+  - **Session & power management** — `libkworkspace` talks to systemd-logind
+    (`org.freedesktop.login1`) for seats, sessions, suspend and shutdown.
+    Stubbed so the shell builds without suspend/seat-switch/session management.
+    *Future:* a MINIX session/power backend — either a minimal
+    logind-compatible D-Bus service (seat/session/power) or a MINIX-native
+    equivalent the shell can talk to.
+  - Smaller Linux-isms (udev device notifications, PAM screen-lock auth, glibc
+    locale generation, scattered `/proc`/`/sys` reads) are patched out or
+    disabled per component; see the same catalog.
+  - **Confirmed stubbed/disabled while porting plasma-workspace 6.3.5** (each a
+    `*plasmaworkspace-minix.patch` hunk or a build flag):
+    - **kwin** (the X11/Wayland window manager/compositor) — not built; wlcompd
+      replaces it. Its three D-Bus-interface cmake packages (`KWinDBusInterface`,
+      and the virtual-keyboard interface) are synthesised in-tree
+      (`external/kf6/dbus-stubs`). The interfaces have no server at runtime.
+    - **kscreenlocker** (lock screen; kwin-greeter + PAM) — not built; a no-op
+      `PW::KScreenLocker` (`KSldApp`) stub lets ksmserver link. Locking is inert.
+      Also provides `ScreenSaverDBusInterface`. *Future:* a MINIX lock backend.
+    - **udev** — `devicenotifications` (device-plug sounds) skipped.
+    - **libqalculate** — the calculator KRunner skipped.
+    - **libcanberra** — notification/event sounds inert (kcms soundtheme,
+      notifications; startkde).
+    - **ICU** — Kicker app-grouping and digital-clock timezone features degrade.
+    - **Qca-qt6** — `kwalletd` (secure-storage daemon) not built; only the
+      KWallet client API links. No wallet backend at runtime until QCA is ported.
+    - **X11 session** — `WITH_X11=OFF`; the X11 session, xembed-sni-proxy and
+      gmenu-dbusmenu-proxy are skipped; scattered `X11::X11` links guarded.
+    - **KTextEditor** — not built (needs Qt6PrintSupport + Qt6TextToSpeech);
+      plasma-workspace's interactiveconsole dev tool is skipped. *Future:* port
+      ktexteditor (guard printing + text-to-speech).
 
 ## Found while testing the installer (November 2026)
 
@@ -240,6 +272,17 @@ should allocate its buffers contiguously.
 **`hw.ncpu` reports 8 with `-smp 2`.** The CPU count in sysctl doesn't
 match the number of CPUs started.
 
+**To do: validate `setup` end to end with MFS version 4.** This was flagged in
+[upstream issue #386](https://github.com/Stichting-MINIX-Research-Foundation/minix/issues/386)
+(December 2026). The author of another amd64 port, which also made MFS v4 its
+default, reports that their installer "did not recognize MFS4" until they
+fixed it. Ixolo's `mkfs.mfs` also defaults to v4, so our `setup` may have the
+same class of bug. After the desktop work, run a full install on a blank disk
+and reboot from it: partition, `mkfs.mfs` (v4), mount, copy the sets, reboot,
+then `fsck.mfs`. Check every place in `setup` that detects or mounts a file
+system type, including re-running `setup` over an existing v4 disk, which
+exercises the detection path.
+
 ---
 
 ## Done
@@ -259,6 +302,11 @@ Done in November 2026:
 | `SEM_UNDO` for SysV semaphores | The IPC server keeps the adjustments per process, shared by its threads, and applies them on exit. Test 88d. |
 | GPT partition tables | libblockdriver reads the GPT when the MBR is only protective: up to four partitions, with the header and entry CRCs checked and a fallback to the backup header. |
 | Manual pages for `wlcompd`, `wlclient`, `fbcompd`, `wlprobe` and `wlcoreprobe` | |
+| Desktop: correct pointer Y | `fbgui_read_mouse()`'s `dy` grows upward (the PS/2 device convention); `fbcompd` used `cy + dy` and ran the pointer upside down. It now matches `wlcompd`'s `cy - dy`. |
+| Desktop: right and middle mouse buttons | `fbgui_read_mouse()` decoded only button 1; it now reports all three (bits 0/1/2), and `wlcompd` forwards `BTN_LEFT`/`RIGHT`/`MIDDLE` to the focused client, so context menus work. |
+| Desktop: clipboard (`wl_data_device` selection) | `wlcompd` now offers a recorded selection to the focused client and forwards `wl_data_offer.receive` to the source, so copy/paste between clients works. Drag and drop is still ignored. |
+| Desktop: panels reserve space | `wlcompd` calls `layer_usable_area()` so a maximised window honours a panel's exclusive zone instead of covering it. |
+| Desktop: `fbcompd` robustness | Ignores `SIGPIPE` (a departing client can no longer kill it), and logs to stdout by default with an `O_NOFOLLOW` opt-in `FBCOMPD_LOG` instead of the unsafe fixed `/tmp/COMP`. |
 
 Done upstream before the fork: the socket API in VFS, setuid semantics, soft
 faults versus partial success, grant generation numbers, the IPC information

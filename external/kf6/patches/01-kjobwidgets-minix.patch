@@ -1,0 +1,27 @@
+KJobWidgets 6.10.0 on MINIX: declare PRIVATE deps for static consumers.
+
+KF6JobWidgets links KF6::WidgetsAddons, KF6::Notifications and (with DBus)
+Qt6::DBus PRIVATE.  In a static build PRIVATE link libraries propagate into the
+consumer's link interface, so a static downstream (KIO) that does
+find_package(KF6JobWidgets) must be able to resolve those targets -- but the
+upstream KF6JobWidgetsConfig.cmake.in only find_dependency's the PUBLIC deps
+(Qt6Widgets, KF6CoreAddons), so CMake aborts with "KF6::Notifications ... target
+was not found".  Add the PRIVATE deps under the static-consumer guard (same
+pattern KF6XmlGui uses).
+--- a/KF6JobWidgetsConfig.cmake.in	2026-12-02 11:19:45.315641246 +0100
++++ b/KF6JobWidgetsConfig.cmake.in	2026-12-02 11:19:45.317932899 +0100
+@@ -6,5 +6,14 @@
+ find_dependency(Qt6Widgets @REQUIRED_QT_VERSION@)
+ find_dependency(KF6CoreAddons "@KF_DEP_VERSION@")
+ 
++# Static builds propagate PRIVATE link deps to the consumer link interface, so a
++# static consumer must be able to find them.  Upstream only lists the PUBLIC deps
++# above; add the PRIVATE ones (KSqueezedTextLabel, KNotifications, DBus) here.
++if (NOT @BUILD_SHARED_LIBS@)
++    find_dependency(KF6WidgetsAddons "@KF_DEP_VERSION@")
++    find_dependency(KF6Notifications "@KF_DEP_VERSION@")
++    find_dependency(Qt6DBus @REQUIRED_QT_VERSION@)
++endif()
++
+ include("${CMAKE_CURRENT_LIST_DIR}/KF6JobWidgetsTargets.cmake")
+ @PACKAGE_INCLUDE_QCHTARGETS@

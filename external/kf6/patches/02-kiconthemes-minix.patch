@@ -1,0 +1,26 @@
+KIconThemes 6.10.0 on MINIX: create the color-scheme manager only in GUI apps.
+
+Built without BreezeIcons (USE_BreezeIcons=OFF), KIconThemes uses the startup
+hook upstream keeps for Android, which constructs KColorSchemeManager in every
+application that loads the library.  Activating a scheme calls
+QGuiApplication::setPalette(), which in a plain QCoreApplication reads a
+palette that was never created: plasma-shutdown (Plasma's logout helper)
+crashed with a general-protection fault on its first event loop iteration.
+Only do it when the application is a QGuiApplication.
+
+--- a/src/kicontheme.cpp
++++ b/src/kicontheme.cpp
+@@ -46,6 +46,13 @@
+ // so don't actually touch anything icon-related here
+ static void initThemeHelper()
+ {
++    // A color scheme is a palette, and only a QGuiApplication has one: in a
++    // plain QCoreApplication (a D-Bus helper like plasma-shutdown) the
++    // manager's QGuiApplication::setPalette() dereferences a palette that
++    // does not exist and the program crashes on its first event.
++    if (!qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
++        return;
++    }
+     // postpone until QGuiApplication applies initial palette
+     QTimer::singleShot(0, [] {
+         // follow the system color, construct the global manager for that

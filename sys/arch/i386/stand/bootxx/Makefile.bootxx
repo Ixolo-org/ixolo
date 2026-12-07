@@ -2,9 +2,6 @@
 
 S=	${.CURDIR}/../../../../..
 
-AFLAGS.bootxx.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.label.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
-AFLAGS.pbr.S= ${${ACTIVE_CC} == "clang":?-no-integrated-as:}
 
 NOMAN=
 PROG?= bootxx_${FS}

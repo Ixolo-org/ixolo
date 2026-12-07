@@ -413,6 +413,22 @@ void ap_set_kernel_gs_base(unsigned cpu)
 }
 
 /*
+ * pat_init — program IA32_PAT on the CURRENT CPU.  PAT is a per-logical-CPU
+ * MSR, so this must run once on every CPU (BSP via prot_init, each AP via
+ * ap_setup_syscall_msrs).  Only the unused entry 4 is repurposed (WB -> WC);
+ * no live mapping references it, so a plain write needs no cache/TLB dance.
+ */
+void pat_init(void)
+{
+    /* Every x86-64 CPU has PAT, but a stripped virtual CPU model may not
+     * advertise it, and then the MSR write would #GP.  VM checks the same
+     * CPUID bit and maps write-combining requests uncached instead. */
+    if (!_cpufeature(_CPUF_X86_PAT))
+        return;
+    ia32_msr_write(IA32_MSR_PAT, IA32_PAT_VALUE_HI, IA32_PAT_VALUE_LO);
+}
+
+/*
  * ap_setup_syscall_msrs — program EFER.SCE, STAR, LSTAR and FMASK on the
  * CURRENT CPU.  These are per-CPU MSRs that BSP programs once for itself
  * inside tss_init; APs must call this from their own context so the
@@ -439,6 +455,9 @@ void ap_setup_syscall_msrs(void)
                    (u32_t)(lstar & 0xFFFFFFFF));
 
     ia32_msr_write(AMD_MSR_FMASK, 0, (u32_t)SYSCALL_FMASK);
+
+    /* Each AP needs its own PAT programmed (per-CPU MSR). */
+    pat_init();
 }
 
 /* =========================================================================
@@ -490,6 +509,10 @@ void prot_init(void)
     init_codeseg64(USER_CS_INDEX, USER_PRIVILEGE);
 
     tss_init(0, &k_boot_stktop);
+
+    /* Program the BSP's PAT (write-combining slot) before loading the real
+     * page tables below, so any WC mappings are interpreted correctly. */
+    pat_init();
 
     prot_load_selectors();
 

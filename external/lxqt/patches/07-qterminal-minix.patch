@@ -27,7 +27,7 @@
 +# (qt_add_executable would do this; a plain add_executable does not).  See
 +# src/minix_static_plugins.cpp -- without it qterminal aborts with "Could not find
 +# the Qt platform plugin wayland".
-+if(CMAKE_SYSTEM_NAME STREQUAL "Minix")
++if(CMAKE_SYSTEM_NAME STREQUAL "Minix" AND MINIX_DESKTOP_LINK STREQUAL "static")
 +    target_sources(${EXE_NAME} PRIVATE src/minix_static_plugins.cpp)
 +    # A Q_IMPORT_PLUGIN only declares the registration symbol; the plugin archive
 +    # must also be linked.  Qt6::Gui already pulls in the image + xdg-shell plugins,
@@ -41,6 +41,22 @@
  target_link_libraries(${EXE_NAME}
      Qt6::Core
      Qt6::Gui
+--- a/qterminal-2.4.0/src/config.h
++++ b/qterminal-2.4.0/src/config.h
+@@ -74,6 +74,13 @@
+ #ifdef Q_OS_MACOS
+ // Qt does not support fontconfig on macOS, so we need to use a "real" font name.
+ #define DEFAULT_FONT                   "Menlo"
++#elif defined(__minix)
++// MINIX has no fontconfig either, so Qt's QBasicFontDatabase cannot resolve the
++// generic "Monospace" family -- it falls back to the first registered font,
++// which is the proportional DejaVu Sans, and the terminal columns no longer line
++// up.  Name the real monospace family shipped in minix-base
++// (/usr/share/fonts/TTF/DejaVuSansMono.ttf), which registers as "DejaVu Sans Mono".
++#define DEFAULT_FONT                   "DejaVu Sans Mono"
+ #else
+ #define DEFAULT_FONT                   "Monospace"
+ #endif
 --- a/qterminal-2.4.0/qterminal.desktop.in
 +++ b/qterminal-2.4.0/qterminal.desktop.in
 @@ -1,6 +1,6 @@

@@ -18,17 +18,63 @@
 # patches there — a version bump usually needs the patches refreshed.
 #
 # NOTE: the Qt host tools (moc/rcc/uic) used via QT_HOST_PATH must be the SAME
-# version as qtbase below (6.11.1).  That is a host prerequisite, not a source.
+# version as qtbase below (6.12.1).  That is a host prerequisite, not a source.
 
 # id                version   url                                                                                              sha256
 pcre2               10.44     https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.44/pcre2-10.44.tar.bz2            d34f02e113cf7193a1ebf2770d3ac527088d485d4e047ed10e5d217c6ef5de96
 glib                2.80.5    https://download.gnome.org/sources/glib/2.80/glib-2.80.5.tar.xz                                   9f23a9de803c695bbfde7e37d6626b18b9a83869689dd79019bf3ae66c3e6771
 dbus                1.16.2    https://dbus.freedesktop.org/releases/dbus/dbus-1.16.2.tar.xz                                     0ba2a1a4b16afe7bceb2c07e9ce99a8c2c3508e5dec290dbb643384bd6beb7e2
-qtbase              6.11.1    https://download.qt.io/official_releases/qt/6.11/6.11.1/submodules/qtbase-everywhere-src-6.11.1.tar.xz  d9594a31228aa23ad6b531719a29b45f0f3989fe6c136d45767ea179f233c1ac
-qtsvg               6.11.1    https://download.qt.io/official_releases/qt/6.11/6.11.1/submodules/qtsvg-everywhere-src-6.11.1.tar.xz    7f3cf02f4824bf03c2c5859ea6db173bf1482a1daf24e6cdf7bc78cfa26a8a94
+qtbase              6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz  cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53
+qtsvg               6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz    6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1
+qtshadertools       6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtshadertools-everywhere-src-6.12.1.tar.xz  f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877
+qt5compat           6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qt5compat-everywhere-src-6.12.1.tar.xz    32f47f68de1299d48faf02858be66fd708ee1273b1579e4fad474e7e728318b5
+qtpositioning       6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtpositioning-everywhere-src-6.12.1.tar.xz 8d8a27660c52c45ad71ab552968c1b073912cd09a4eb864ef67b7d6133e74fef
+qtdeclarative       6.12.1    https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtdeclarative-everywhere-src-6.12.1.tar.xz  91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc
 wayland-protocols   1.38      https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.38/downloads/wayland-protocols-1.38.tar.xz  ff17292c05159d2b20ce6cacfe42d7e31a28198fa1429a769b03af7c38581dbe
 extra-cmake-modules 6.10.0    https://download.kde.org/stable/frameworks/6.10/extra-cmake-modules-6.10.0.tar.xz                 506989a0d400913403e669c1912238db053cd6b38dff74b17e2e6f879c79cca0
+kcoreaddons         6.10.0    https://download.kde.org/stable/frameworks/6.10/kcoreaddons-6.10.0.tar.xz                         89bf28747915e987cab21c77397b0971caffa1258b6f575543d73d4188184a72
+kconfig             6.10.0    https://download.kde.org/stable/frameworks/6.10/kconfig-6.10.0.tar.xz                             00ef2c75be68bacf8c30e3bf072358b8f6d2bc78d462e7b14c086808c69d8d7f
+kcodecs             6.10.0    https://download.kde.org/stable/frameworks/6.10/kcodecs-6.10.0.tar.xz                             96183ffbb18502cd67b6fc78ac286e233ef46ee0d713ee1df2cb4c138f2141a0
+karchive            6.10.0    https://download.kde.org/stable/frameworks/6.10/karchive-6.10.0.tar.xz                           ac5160c19dd110bbdadeba9c5355cbfd3b5c1bd00ce3dbdc4a085776698c8a48
+kguiaddons          6.10.0    https://download.kde.org/stable/frameworks/6.10/kguiaddons-6.10.0.tar.xz                         b3be04077313e559c5a8f66491d5d286cefe947aaf7c8937544ce85af4853ffa
+kwidgetsaddons      6.10.0    https://download.kde.org/stable/frameworks/6.10/kwidgetsaddons-6.10.0.tar.xz                     e0fa4943d7874287fd2c2c254f1ef21edf7e573b6b19354df5fdef8cbbefe74e
+ki18n               6.10.0    https://download.kde.org/stable/frameworks/6.10/ki18n-6.10.0.tar.xz                               2f59f093f8ce340ab46c556b35c2ead2b96dfeb2ff0024c553ac8c53e9b8a11a
+kcolorscheme        6.10.0    https://download.kde.org/stable/frameworks/6.10/kcolorscheme-6.10.0.tar.xz                       f070ed593f1d4010af5a56e247532be96a2c7ca9befc922b084c16215af79bdf
+kauth               6.10.0    https://download.kde.org/stable/frameworks/6.10/kauth-6.10.0.tar.xz                               be25601b91b129a48e497231be2513a1eb8c9707a82d38395561656d1df10988
+kconfigwidgets      6.10.0    https://download.kde.org/stable/frameworks/6.10/kconfigwidgets-6.10.0.tar.xz                     5cb17bcafaae3eefc144fb1014f14cb9998c9e13b714808d940ab20d9c0fb51c
+kitemviews          6.10.0    https://download.kde.org/stable/frameworks/6.10/kitemviews-6.10.0.tar.xz                         8b15ff5719ea65e9d0c722eea6412e312d05d9da49c872caf9d97d329d56d76d
+kcrash              6.10.0    https://download.kde.org/stable/frameworks/6.10/kcrash-6.10.0.tar.xz                             c0329da6ac28aaac824db235e578999e4a487e5cedbb3cec3a6a39e9ee9b5db4
+kdbusaddons         6.10.0    https://download.kde.org/stable/frameworks/6.10/kdbusaddons-6.10.0.tar.xz                         e88bfaa6a10f80d9f7b2116281c4485213984caed555ac68557bb53ee88bbb32
+kglobalaccel        6.10.0    https://download.kde.org/stable/frameworks/6.10/kglobalaccel-6.10.0.tar.xz                       05b0ec6a44d43ce7a9cfd6cd70c8d07dca5c5f6216968af8128fe9a5ed9b1928
+kiconthemes         6.10.0    https://download.kde.org/stable/frameworks/6.10/kiconthemes-6.10.0.tar.xz                       15807e785183c048810af0141b3a560085f2bbf00f3a21fe962eb37a673f9314
+kxmlgui             6.10.0    https://download.kde.org/stable/frameworks/6.10/kxmlgui-6.10.0.tar.xz                             561fa755638da16cae204b670f62fab70156b9121b9313612238ca9c9e8e1292
 kwindowsystem       6.10.0    https://download.kde.org/stable/frameworks/6.10/kwindowsystem-6.10.0.tar.xz                       046b7aa2247811323e48b629884b824a6ffec475df2316256e7ff0b9df677944
+# KF6 frameworks on the path to libplasma (6.3.5).
+kirigami            6.10.0    https://download.kde.org/stable/frameworks/6.10/kirigami-6.10.0.tar.xz                           2e245ffd79eca1fcfb591f43ff39e7c2f5160e868a36e20ebbe2d66c550da8d4
+knotifications      6.10.0    https://download.kde.org/stable/frameworks/6.10/knotifications-6.10.0.tar.xz                     36b7881d50400f37b4f3aeaa4c0a6a943e5783d35441e2b0cacdc6dad06af2a1
+kcompletion         6.10.0    https://download.kde.org/stable/frameworks/6.10/kcompletion-6.10.0.tar.xz                       b56e925bbe881c89fce9c80441e1565ad1adfcb16f1cac5bb08a281fb9334bc9
+kjobwidgets         6.10.0    https://download.kde.org/stable/frameworks/6.10/kjobwidgets-6.10.0.tar.xz                       ee3ff5d21c8484959d0af1976a7c1bab01f4368414df2ebb2cb8540b3c28691b
+kpackage            6.10.0    https://download.kde.org/stable/frameworks/6.10/kpackage-6.10.0.tar.xz                         0f49c1cdb49e01c6dce372abbc9814ccbd74b7f2b130c7310674345e3498cec1
+kdeclarative        6.10.0    https://download.kde.org/stable/frameworks/6.10/kdeclarative-6.10.0.tar.xz                     db9eb2b5e615b484949e41ac5a05c5cea136e231d15a3de203902cedcdfd9e73
+ksvg                6.10.0    https://download.kde.org/stable/frameworks/6.10/ksvg-6.10.0.tar.xz                               173e151f6ef8360149f835b1fc7494e97a33f9056d294ab213c9ef9e6d84d0c8
+kservice            6.10.0    https://download.kde.org/stable/frameworks/6.10/kservice-6.10.0.tar.xz                           04ad53850967e38822f8af1652b118992cd1bfa382e2718278bb6de03a0bdbb3
+kbookmarks          6.10.0    https://download.kde.org/stable/frameworks/6.10/kbookmarks-6.10.0.tar.xz                         891eb12d2b9a2c3cdfbfdba250599c544d7186ce8d1ef07f4fc4cce1d57a945b
+solid               6.10.0    https://download.kde.org/stable/frameworks/6.10/solid-6.10.0.tar.xz                             24892e81a3047f753519dbd384b47635c5a2543d8ee0bf3c299b0fcfef318e8c
+kio                 6.10.0    https://download.kde.org/stable/frameworks/6.10/kio-6.10.0.tar.xz                               7eb454438f149e7ed513c3bbd526b67e3e3ecfe32ae7c986168baa59600b699c
+kcmutils            6.10.0    https://download.kde.org/stable/frameworks/6.10/kcmutils-6.10.0.tar.xz                           a4bcb4b04ee4a03a9a9fdbb96c2736021d94b22c22f8d5d5d157b9ce982eb001
+# Plasma components (6.3.5) for libplasma.
+plasma-wayland-protocols 1.16.0 https://download.kde.org/stable/plasma-wayland-protocols/plasma-wayland-protocols-1.16.0.tar.xz da3fbbe3fa5603f9dc9aabe948a6fc8c3b451edd1958138628e96c83649c1f16
+plasma-activities   6.3.5     https://download.kde.org/stable/plasma/6.3.5/plasma-activities-6.3.5.tar.xz                      eee55a4ede2d977f91da5a7fded6dd21aea6c2ee4f5d9df1168270a8d61d19fa
+libplasma           6.3.5     https://download.kde.org/stable/plasma/6.3.5/libplasma-6.3.5.tar.xz                              5012c83d2da265de960709b4f2138f3978aa44e1fb2bb0d6b3ef95de98e6eae4
+# plasma-workspace prerequisites (Plasma 6.3.5 components).
+kwayland            6.3.5     https://download.kde.org/stable/plasma/6.3.5/kwayland-6.3.5.tar.xz                               0fc1f0ecdd530e5284c6cf0d1ced48451432284bc65c6e4d8578a13a09dff7bd
+plasma-activities-stats 6.3.5 https://download.kde.org/stable/plasma/6.3.5/plasma-activities-stats-6.3.5.tar.xz         654fac92571decbda51bdc9fedb8c0e3e5f70d742f71091984c10b137f1cc46e
+kidletime            6.10.0    https://download.kde.org/stable/frameworks/6.10/kidletime-6.10.0.tar.xz                           fa25fe866aefd4536022142822ce9856f7a85ffa95070980527de9b31eab0988
+qcoro                0.11.0    https://github.com/danvratil/qcoro/archive/refs/tags/v0.11.0.tar.gz                              9942c5b4c533192f6c5954dc6d10178b3829075e6a621b67df73f0a4b74d8297
+libksysguard        6.3.5     https://download.kde.org/stable/plasma/6.3.5/libksysguard-6.3.5.tar.xz                           36c01f8c8218c175062e8a0db2c07ca39abeac34fc62d7e6b48194f053bc3523
+plasma5support      6.3.5     https://download.kde.org/stable/plasma/6.3.5/plasma5support-6.3.5.tar.xz                          e82549de043e8befa2156ad81caf7c7a81519149cd7aa804ffd602a0c4a548be
+libkscreen          6.3.5     https://download.kde.org/stable/plasma/6.3.5/libkscreen-6.3.5.tar.xz                             5a5d14bacfec9b0591c1e6d6e14f398e694366c1ff2f38f6e0cd752eda91b9e3
+phonon              4.12.0    https://download.kde.org/stable/phonon/4.12.0/phonon-4.12.0.tar.xz                               3287ffe0fbcc2d4aa1363f9e15747302d0b080090fe76e5f211d809ecb43f39a
 layer-shell-qt      6.3.5     https://download.kde.org/stable/plasma/6.3.5/layer-shell-qt-6.3.5.tar.xz                          7062ca0e50dcce97dd11d8adf1b86d49f1c56423f2341dceb3ea40dc48206e25
 lxqt-build-tools    2.4.0     https://github.com/lxqt/lxqt-build-tools/releases/download/2.4.0/lxqt-build-tools-2.4.0.tar.xz     14999ff954e820a23af44389b9f7c65f9e58b2f1c0a559f0badd38f9b459aee6
 libqtxdg            4.4.0     https://github.com/lxqt/libqtxdg/releases/download/4.4.0/libqtxdg-4.4.0.tar.xz                     34d25949ae7b6275fb54da46187dd8ba41771600353405b15e53bdc90b9e287a
@@ -43,3 +89,27 @@ qterminal           2.4.0     https://github.com/lxqt/qterminal/releases/downloa
 xdg-user-dirs       0.18      https://user-dirs.freedesktop.org/releases/xdg-user-dirs-0.18.tar.gz                              ec6f06d7495cdba37a732039f9b5e1578bcb296576fde0da40edb2f52220df3c
 lxqt-about          2.4.0     https://github.com/lxqt/lxqt-about/releases/download/2.4.0/lxqt-about-2.4.0.tar.xz             77263dd1b3582791b7134c590a2aee641fb7423ee5f89cf05378529276445fae
 lxqt-config         2.4.0     https://github.com/lxqt/lxqt-config/releases/download/2.4.0/lxqt-config-2.4.0.tar.xz           8943a0d61993e068fa71aac85eb1eb93ac32064928ee1c8c1ff9666b45e1610e
+kitemmodels         6.10.0    https://download.kde.org/stable/frameworks/6.10/kitemmodels-6.10.0.tar.xz                        83859a4aee67bf5e768a93325422264cb9e847013f281c5cb02e631c3b3b0007
+kunitconversion     6.10.0    https://download.kde.org/stable/frameworks/6.10/kunitconversion-6.10.0.tar.xz                    23c59904d48049deb8f1de8aa56e7b0c10a9fc82808f36a32f4f446433869dbf
+sonnet              6.10.0    https://download.kde.org/stable/frameworks/6.10/sonnet-6.10.0.tar.xz                             99c0bca563594fd115f31f18ad3264770046290c6695ded0d2aa3c2eddb0d4b7
+attica              6.10.0    https://download.kde.org/stable/frameworks/6.10/attica-6.10.0.tar.xz                             f36c2eacbcad8c08036e9f7525144bec9f7c5d86f1150d49f9db9e3dc14abf45
+ksyntaxhighlighting 6.10.0    https://download.kde.org/stable/frameworks/6.10/syntax-highlighting-6.10.0.tar.xz                b5b5e343ff27bc5c95be0051d5606dfcb3295f835830e7fc6dac8d2863891699
+prison              6.10.0    https://download.kde.org/stable/frameworks/6.10/prison-6.10.0.tar.xz                             b4a0f395eca50c818f8e0656b04664783453b1a9a709a4a45a8ae2e273602c7b
+knotifyconfig       6.10.0    https://download.kde.org/stable/frameworks/6.10/knotifyconfig-6.10.0.tar.xz                      f0ba447a58edefd8302905ed88030291990e273eded97d11d2b7de986a35d05c
+kded                6.10.0    https://download.kde.org/stable/frameworks/6.10/kded-6.10.0.tar.xz                               5601d9dbfdc9507feaf17f4774bb7d12d38c7e19724ae8b987639a16ff0e6a8e
+kstatusnotifieritem 6.10.0    https://download.kde.org/stable/frameworks/6.10/kstatusnotifieritem-6.10.0.tar.xz                4fa19843a737b43674d19b9ad31466c6aa64bbe27709073c3e2c33aa03bfac22
+ktextwidgets        6.10.0    https://download.kde.org/stable/frameworks/6.10/ktextwidgets-6.10.0.tar.xz                       4db67be70da68e3fd2c2a9d3359dcfb9b11eb82a34f2b88d3e6ed08e358ab073
+krunner             6.10.0    https://download.kde.org/stable/frameworks/6.10/krunner-6.10.0.tar.xz                            459c97ad510c3565d4547b51c4dbaf19b3834c0afdf77bf6ee4dff346957d62b
+kwallet             6.10.0    https://download.kde.org/stable/frameworks/6.10/kwallet-6.10.0.tar.xz                            e1993911a15b4318d64abce0acdc1b5fc5a6116dc7595eff86dde03b35e6bd50
+kparts              6.10.0    https://download.kde.org/stable/frameworks/6.10/kparts-6.10.0.tar.xz                             a3c460f635f32e254093da3d46d53fe9a4a7cca5987149047981b477c50a060c
+knewstuff           6.10.0    https://download.kde.org/stable/frameworks/6.10/knewstuff-6.10.0.tar.xz                          81cb5ea54fe03d27f80a481dde18a767ca1a95267403bd87483cfdd81981e4e7
+qrencode            4.1.1     https://github.com/fukuchi/libqrencode/archive/refs/tags/v4.1.1.tar.gz                           5385bc1b8c2f20f3b91d258bf8ccc8cf62023935df2d2676b5b67049f31a049c
+plasmaworkspace     6.3.5     https://download.kde.org/stable/plasma/6.3.5/plasma-workspace-6.3.5.tar.xz                       7f508f6ca27d7d615eee27919dd0b0f94d168ba81c3a4d543968046bccb787f2
+plasmadesktop       6.3.5     https://download.kde.org/stable/plasma/6.3.5/plasma-desktop-6.3.5.tar.xz                         047f79e931f2094354b184d4b1fca9154a732c7498bf1871a8010207f8029f9a
+boost               1.86.0    https://archives.boost.io/release/1.86.0/source/boost_1_86_0.tar.bz2                             1bed88e40401b2cb7a1f76d4bab499e352fa4d0c5f31c0dbae64e24d34d7513b
+kactivitymanagerd   6.3.5     https://download.kde.org/stable/plasma/6.3.5/kactivitymanagerd-6.3.5.tar.xz                     154477e756bfedaa94159c886c0d6dd63bc709c1f3bcc8acc4984c88f7c33fd5
+hicolor-icon-theme  0.18      https://icon-theme.freedesktop.org/releases/hicolor-icon-theme-0.18.tar.xz                       db0e50a80aa3bf64bb45cbca5cf9f75efd9348cf2ac690b907435238c3cf81d7
+breeze-icons        6.10.0    https://download.kde.org/stable/frameworks/6.10/breeze-icons-6.10.0.tar.xz                        fe458eb957be655ea801d41f1dd3c4cfa829e7ba6040b38d69d09f6b69c31e2a
+breeze              6.3.5     https://download.kde.org/stable/plasma/6.3.5/breeze-6.3.5.tar.xz                                 5803d8e3d4edf7de26e2df21ec28662b611a0bca505c39b991c7763dba6026ab
+kquickcharts        6.10.0    https://download.kde.org/stable/frameworks/6.10/kquickcharts-6.10.0.tar.xz                        a2036f7b1ee7abb9c278c7822fc18723d661d856da9dbf9f006ceebed731598f
+kirigami-addons     1.9.0     https://download.kde.org/stable/kirigami-addons/kirigami-addons-1.9.0.tar.xz                      21314a91f26b1c962def3fd7ff2e762d3358b075f63f4d7e0144fb2c63b7ebc7

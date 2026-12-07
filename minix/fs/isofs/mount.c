@@ -34,8 +34,13 @@ int fs_mount(dev_t dev, unsigned int __unused flags,
 	 * CD-extent translation and assembles full pages, so it works correctly
 	 * despite ISO 9660's sub-page (2048-byte) block size; fdr_bpeek serves
 	 * the rare block-special device peek.
+	 *
+	 * ISO 9660 is read-only: say so, so that VFS refuses writes with
+	 * EROFS and statvfs(2) reports ST_RDONLY.  Without it the mount looked
+	 * writable and 100% full, and desktop free-space monitors warned
+	 * about "0 MiB remaining" on every live CD login.
 	 */
-	*res_flags = RES_NOFLAGS;
+	*res_flags = RES_RDONLY;
 
 	return r;
 }

@@ -1,0 +1,29 @@
+kstatusnotifieritem 6.10.0 on MINIX: WidgetsPrivate (build + static config).
+
+The library links Qt6::WidgetsPrivate (for qwidgetwindow_p.h) but only does
+find_package(Qt6 COMPONENTS Widgets); our qtbase does not auto-create the Private
+target, so request it explicitly in the build AND find_dependency it in the
+installed config under static (else plasma-workspace's find_package(KF6Status-
+NotifierItem) fails: 'Qt6::WidgetsPrivate not found').
+
+--- a/CMakeLists.txt	2026-12-02 16:08:03.683051801 +0100
++++ b/CMakeLists.txt	2026-12-02 16:08:03.683109259 +0100
+@@ -42,7 +42,7 @@
+ # Dependencies
+ set(REQUIRED_QT_VERSION 6.6.0)
+ 
+-find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Widgets)
++find_package(Qt6 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Widgets WidgetsPrivate)
+ 
+ if (NOT APPLE AND NOT WIN32)
+     option(WITHOUT_X11 "Build without X11 support (skips finding X11)." OFF)
+--- a/KF6StatusNotifierItemConfig.cmake.in	2026-12-02 16:08:03.683215317 +0100
++++ b/KF6StatusNotifierItemConfig.cmake.in	2026-12-02 16:08:03.683260743 +0100
+@@ -12,6 +12,7 @@
+ 
+ if (NOT @BUILD_SHARED_LIBS@) 
+     find_dependency(KF6WindowSystem "@KF_DEP_VERSION@")
++    find_dependency(Qt6WidgetsPrivate @REQUIRED_QT_VERSION@)
+ endif()
+ 
+ include("${CMAKE_CURRENT_LIST_DIR}/KF6StatusNotifierItemTargets.cmake")

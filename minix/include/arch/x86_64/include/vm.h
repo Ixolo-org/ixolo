@@ -37,6 +37,9 @@
 #define AMD64_VM_DIRTY		(1ULL <<  6)	/* dirty (PT only) */
 #define AMD64_VM_PS		(1ULL <<  7)	/* page size: 2 MB in PD, 1 GB in PDPT */
 #define AMD64_VM_BIGPAGE	AMD64_VM_PS
+#define AMD64_VM_PAT		(1ULL <<  7)	/* PAT selector on a 4 KiB leaf PTE
+						 * (same bit as PS, which only
+						 * applies to big-page entries) */
 #define AMD64_VM_GLOBAL		(1ULL <<  8)
 #define AMD64_VM_NX		(1ULL << 63)	/* no-execute (needs EFER.NXE) */
 
@@ -83,6 +86,7 @@
 #define CPUID1_EDX_APIC_ON_CHIP	(1UL <<  9)	/* APIC on chip */
 #define CPUID1_EDX_SYSENTER	(1UL << 11)	/* Intel SYSENTER */
 #define CPUID1_EDX_PGE		(1UL << 13)	/* Page Global Enable */
+#define CPUID1_EDX_PAT		(1UL << 16)	/* Page Attribute Table */
 #define CPUID1_EDX_FXSR		(1UL << 24)
 #define CPUID1_EDX_SSE		(1UL << 25)
 #define CPUID1_EDX_SSE2		(1UL << 26)

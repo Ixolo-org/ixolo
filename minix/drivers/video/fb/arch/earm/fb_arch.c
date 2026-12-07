@@ -262,6 +262,16 @@ arch_get_device(int minor, struct device *dev)
 }
 
 int
+arch_get_phys(int minor, phys_bytes *phys, size_t *size)
+{
+	if (!initialized) return ENXIO;
+	if (minor != 0) return ENXIO;
+	*phys = fb_phys;
+	*size = fb_size;
+	return OK;
+}
+
+int
 arch_get_varscreeninfo(int minor, struct fb_var_screeninfo *fbvsp)
 {
 	if (!initialized) return ENXIO;
