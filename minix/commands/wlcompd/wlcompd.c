@@ -835,19 +835,36 @@ surface_take_buffer(struct surface *s, struct wl_resource *buffer)
 
 		for (i = 0; i < n; i++)
 			s->pix[i] |= 0xff000000u;
-	}
-
-	{
-		uint32_t sum = 0, alpha = 0xff000000u;
+		s->opaque = 1;
+	} else {
+		/* Opaque unless some pixel has alpha below 0xff: stop at the
+		 * first one rather than scan the rest. */
 		int i, n = w * h;
 
-		for (i = 0; i < n; i++) {
-			sum = sum * 31u + s->pix[i];
-			alpha &= s->pix[i];
+		s->opaque = 1;
+		for (i = 0; i < n; i++)
+			if ((s->pix[i] & 0xff000000u) != 0xff000000u) {
+				s->opaque = 0;
+				break;
+			}
+	}
+
+	/* A per-commit checksum costs a pass over every pixel: only when
+	 * debugging (WLCOMPD_DEBUG set in the environment). */
+	{
+		static int debug = -1;
+
+		if (debug == -1)
+			debug = getenv("WLCOMPD_DEBUG") != NULL;
+		if (debug) {
+			uint32_t sum = 0;
+			int i, n = w * h;
+
+			for (i = 0; i < n; i++)
+				sum = sum * 31u + s->pix[i];
+			wlog("commit: %dx%d stride=%d checksum=0x%08x\n", w,
+			    h, stride, sum);
 		}
-		s->opaque = (alpha == 0xff000000u);
-		wlog("commit: %dx%d stride=%d checksum=0x%08x\n", w, h, stride,
-		    sum);
 	}
 
 	return 0;
@@ -3578,9 +3595,16 @@ pwm_announce(struct surface *s)
 	char uuid[32];
 
 	pwm_uuid(s, uuid, sizeof(uuid));
-	wl_resource_for_each(mgr, &C.pwm_managers)
-		org_kde_plasma_window_management_send_window_with_uuid(mgr,
-		    s->wid, uuid);
+	/* As in bind_pwm_manager(): window_with_uuid is a v13 event. */
+	wl_resource_for_each(mgr, &C.pwm_managers) {
+		if (wl_resource_get_version(mgr) >=
+		    ORG_KDE_PLASMA_WINDOW_MANAGEMENT_WINDOW_WITH_UUID_SINCE_VERSION)
+			org_kde_plasma_window_management_send_window_with_uuid(
+			    mgr, s->wid, uuid);
+		else
+			org_kde_plasma_window_management_send_window(mgr,
+			    s->wid);
+	}
 	pwm_stacking_changed();
 }
 
