@@ -1340,7 +1340,12 @@ record_bar(int devind, int bar_nr, int last)
 			__pci_attr_w32(devind, reg+4, bar_hi);
 		__pci_attr_w16(devind, PCI_CR, cmd);
 
-		if (bar2 == 0 && (width == 1 || barsz_hi == 0))
+		/* Not implemented if no address bit sticks.  The low type and
+		 * prefetch bits read back as set (0x4/0xc for a 64-bit BAR),
+		 * so look at the address bits only: else an unimplemented
+		 * 64-bit BAR would come out with size ~0 + 1 = 0. */
+		if ((bar2 & PCI_BAR_MEM_MASK) == 0 &&
+		    (width == 1 || barsz_hi == 0))
 			return width;	/* Reg. is not implemented */
 
 		prefetch= !!(bar & PCI_BAR_PREFETCH);
@@ -2747,7 +2752,8 @@ _pci_get_bar(int devind, int port, u32_t *base, u32_t *size,
 	 * rather than silently truncating; callers that need such BARs
 	 * must use pci_get_bar64().
 	 */
-	if (base64 > 0xffffffffULL || size64 > 0xffffffffULL)
+	if (base64 > 0xffffffffULL || size64 > 0xffffffffULL ||
+	    size64 > 0x100000000ULL - base64)
 		return EOVERFLOW;
 
 	*base= (u32_t)base64;
@@ -2789,8 +2795,8 @@ _pci_attr_r16(int devind, int port, u16_t *vp)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > pci_cfg_size(devind)-2)
-		return EINVAL;
+	if (port < 0 || port > pci_cfg_size(devind)-2 || (port & 1))
+		return EINVAL;		/* PCI accesses are naturally aligned */
 
 	*vp= __pci_attr_r16(devind, port);
 	return OK;
@@ -2804,8 +2810,8 @@ _pci_attr_r32(int devind, int port, u32_t *vp)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > pci_cfg_size(devind)-4)
-		return EINVAL;
+	if (port < 0 || port > pci_cfg_size(devind)-4 || (port & 3))
+		return EINVAL;		/* PCI accesses are naturally aligned */
 
 	*vp= __pci_attr_r32(devind, port);
 	return OK;
@@ -2834,8 +2840,8 @@ _pci_attr_w16(int devind, int port, u16_t value)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > pci_cfg_size(devind)-2)
-		return EINVAL;
+	if (port < 0 || port > pci_cfg_size(devind)-2 || (port & 1))
+		return EINVAL;		/* PCI accesses are naturally aligned */
 
 	__pci_attr_w16(devind, port, value);
 	return OK;
@@ -2849,8 +2855,8 @@ _pci_attr_w32(int devind, int port, u32_t value)
 {
 	if (devind < 0 || devind >= nr_pcidev)
 		return EINVAL;
-	if (port < 0 || port > pci_cfg_size(devind)-4)
-		return EINVAL;
+	if (port < 0 || port > pci_cfg_size(devind)-4 || (port & 3))
+		return EINVAL;		/* PCI accesses are naturally aligned */
 
 	__pci_attr_w32(devind, port, value);
 	return OK;

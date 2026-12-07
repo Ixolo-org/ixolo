@@ -35,6 +35,8 @@ struct pci_msix {
 	u16_t table_size;	/* number of table entries (vectors) */
 	u32_t table_off;	/* table offset within its BAR */
 	volatile u8_t *table;	/* mapped MSI-X table (NULL if unmapped) */
+	void *map_base;		/* the page-aligned mapping holding it */
+	size_t map_len;
 };
 
 /*
@@ -44,11 +46,12 @@ struct pci_msix {
 u8_t pci_find_capability(int devind, u8_t cap_id);
 
 /*
- * Locate the MSI-X capability, read its table size, and map the table BAR.
- * Does not enable MSI-X. Returns OK, ENODEV if the device has no MSI-X
- * capability, or another error if the table BAR cannot be mapped. On success
- * the MSI-X Enable bit is still clear; call pci_msix_program() per vector and
- * pci_msix_enable() once ready.
+ * Locate the MSI-X capability, read its table size, and map the table
+ * (uncached).  Leaves MSI-X disabled and the function masked, whatever a
+ * previous instance of the driver left behind.  Returns OK, ENODEV if the
+ * device has no MSI-X capability, or another error if the table is not
+ * usable.  On success call pci_msix_program() per vector and
+ * pci_msix_enable() once ready; pci_msix_disable() undoes it all.
  */
 int pci_msix_init(int devind, struct pci_msix *mx);
 
@@ -62,5 +65,8 @@ int pci_msix_program(struct pci_msix *mx, int vec, int *hook_id);
 
 /* Set the MSI-X Enable bit and clear the global function mask. */
 void pci_msix_enable(struct pci_msix *mx);
+
+/* Disable MSI-X (function masked) and unmap the table: for error paths. */
+void pci_msix_disable(struct pci_msix *mx);
 
 #endif /* _MINIX_PCI_MSIX_H */

@@ -653,16 +653,22 @@ static int nvme_init(int devind)
 	 * switch I/O completion to interrupts. */
 	if (nvme_msix.cap != 0) {
 		nvme_msix_hook = 0;	/* notify-id 0, shared by all queues */
-		if ((r = pci_msix_program(&nvme_msix, 0, &nvme_msix_hook)) != OK)
-			return r;
+		if ((r = pci_msix_program(&nvme_msix, 0,
+		    &nvme_msix_hook)) != OK) {
+			/* Not fatal: completion polling works without it. */
+			printf("nvme: cannot program MSI-X (%d); using polled "
+			    "completion\n", r);
+			pci_msix_disable(&nvme_msix);
+		} else {
+			pci_msix_enable(&nvme_msix);
 
-		pci_msix_enable(&nvme_msix);
-
-		if ((r = sys_irqenable(&nvme_msix_hook)) != OK) {
-			printf("nvme: cannot enable MSI-X IRQ: %d\n", r);
-			return r;
+			if ((r = sys_irqenable(&nvme_msix_hook)) != OK) {
+				printf("nvme: cannot enable MSI-X IRQ: %d\n",
+				    r);
+				return r;
+			}
+			nvme_use_irq = TRUE;
 		}
-		nvme_use_irq = TRUE;
 	}
 
 	/* Re-poll interval for the lost-interrupt backstop timer (~10 ms). */
