@@ -373,18 +373,12 @@ static int libexec_alloc_vm_ondemand(struct exec_info *execi,
 	return OK;
 }
 
-/* W^X for a boot process's copied-in segments (libexec's protectmem).
- * Only init gets it: the boot services keep writable text because SEF's
- * identity state transfer (sef_cb_init_identity_state_transfer()) copies
- * state into them starting at &_etext, which is in the text segment's last
- * page.  RS leaves the services it starts writable for the same reason. */
+/* W^X for a boot process's copied-in segments (libexec's protectmem). */
 static int libexec_protect_vm(struct exec_info *execi,
 	vir_bytes vaddr, size_t len, int protflags)
 {
 	struct vmproc *vmp = ((struct vm_exec_info *) execi->opaque)->vmp;
 
-	if(vmp->vm_endpoint != INIT_PROC_NR)
-		return OK;
 	return map_protect_range(vmp, vaddr, len, protflags);
 }
 
