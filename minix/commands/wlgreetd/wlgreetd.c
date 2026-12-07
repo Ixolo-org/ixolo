@@ -169,6 +169,7 @@ start_wlcompd(void)
 		return -1;
 	}
 	if (wlcompd_pid == 0) {
+		closelog();
 		if ((fd = open(WLCOMPD_LOG, O_WRONLY | O_CREAT | O_TRUNC,
 		    0644)) != -1) {
 			dup2(fd, 1);
@@ -178,6 +179,9 @@ start_wlcompd(void)
 		}
 		setsid();
 		setenv("XDG_RUNTIME_DIR", RUNDIR, 1);
+		/* wayland-0 must not be connectable, even for the moment
+		 * before give_screen() narrows it to 0600. */
+		umask(077);
 		execl(WLCOMPD, "wlcompd", (char *)NULL);
 		_exit(127);
 	}
@@ -213,6 +217,8 @@ static void
 open_control(void)
 {
 	struct sockaddr_un sun;
+	mode_t omask;
+	int r;
 
 	(void)unlink(CTLPATH);
 	if ((ctl_fd = socket(AF_UNIX, SOCK_STREAM, 0)) == -1)
@@ -220,8 +226,11 @@ open_control(void)
 	memset(&sun, 0, sizeof(sun));
 	sun.sun_family = AF_UNIX;
 	strlcpy(sun.sun_path, CTLPATH, sizeof(sun.sun_path));
-	if (bind(ctl_fd, (struct sockaddr *)&sun, sizeof(sun)) == -1 ||
-	    chmod(CTLPATH, 0600) == -1 || listen(ctl_fd, 4) == -1)
+	/* Created 0600 from the start: no window in which it is open. */
+	omask = umask(077);
+	r = bind(ctl_fd, (struct sockaddr *)&sun, sizeof(sun));
+	umask(omask);
+	if (r == -1 || chmod(CTLPATH, 0600) == -1 || listen(ctl_fd, 4) == -1)
 		goto fail;
 	fcntl(ctl_fd, F_SETFD, FD_CLOEXEC);
 	return;
@@ -258,6 +267,7 @@ serve_control(uid_t uid)
 		return ACT_NONE;
 	}
 	/* A client that connects and says nothing must not stall us. */
+	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 	pfd.fd = fd;
 	pfd.events = POLLIN;
 	pfd.revents = 0;
@@ -519,6 +529,8 @@ greet(struct passwd **pwp, const struct session **sessp)
 		return GREET_FAILED;
 	}
 	if (pid == 0) {
+		/* syslog's descriptor might be 3, which the greeter gets. */
+		closelog();
 		close(sv[0]);
 		if (sv[1] != 3) {
 			dup2(sv[1], 3);
@@ -606,6 +618,8 @@ greet(struct passwd **pwp, const struct session **sessp)
 			if (r == pid)
 				return out;
 		}
+		if (r == -1 && errno == ECHILD)
+			return out;	/* no children left at all */
 		usleep(100000);
 	}
 	kill(pid, SIGKILL);
@@ -635,6 +649,7 @@ run_session(struct passwd *pw, const struct session *s)
 	if ((pid = fork()) == -1)
 		return ACT_NONE;
 	if (pid == 0) {
+		closelog();
 		setsid();
 		/*
 		 * setlogin(2) applies to the whole session, so it has to come
