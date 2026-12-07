@@ -40,6 +40,8 @@
 #define _CPUF_X86_SMEP		28	/* Supervisor Mode Execution Prevention */
 #define _CPUF_X86_SMAP		29	/* Supervisor Mode Access Prevention */
 
+#define _CPUF_X86_PAT		30	/* Page Attribute Table (leaf 1, EDX) */
+
 /* XSAVE sub-features (CPUID leaf 0xD, subleaf 1, EAX) */
 #define _CPUF_X86_XSAVEOPT	26	/* XSAVEOPT: save only modified state */
 #define _CPUF_X86_XSAVEC	27	/* XSAVEC: compacted save form */

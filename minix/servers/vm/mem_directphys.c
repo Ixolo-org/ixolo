@@ -8,6 +8,7 @@
  */
 
 #include <minix/vm.h>
+#include <minix/cpufeature.h>
 
 #include "vm.h"
 #include "proto.h"
@@ -43,6 +44,18 @@ static int phys_pt_flags(struct vir_region *vr){
 		return PTF_NOCACHE;
 	case VM_MAP_PHYS_WC:
 #if defined(PTF_WRITECOMBINE)
+#if defined(__x86_64__)
+		/* WC lives in PAT entry 4; without PAT (see pat_init()) the
+		 * PTE bit selecting it is not usable: fall back to UC. */
+		{
+			static int has_pat = -1;
+
+			if (has_pat == -1)
+				has_pat = !!_cpufeature(_CPUF_X86_PAT);
+			if (!has_pat)
+				return PTF_NOCACHE;
+		}
+#endif
 		return PTF_WRITECOMBINE;
 #else
 		return PTF_NOCACHE;	/* no WC type on this arch: use UC */

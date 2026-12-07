@@ -420,6 +420,11 @@ void ap_set_kernel_gs_base(unsigned cpu)
  */
 void pat_init(void)
 {
+    /* Every x86-64 CPU has PAT, but a stripped virtual CPU model may not
+     * advertise it, and then the MSR write would #GP.  VM checks the same
+     * CPUID bit and maps write-combining requests uncached instead. */
+    if (!_cpufeature(_CPUF_X86_PAT))
+        return;
     ia32_msr_write(IA32_MSR_PAT, IA32_PAT_VALUE_HI, IA32_PAT_VALUE_LO);
 }
 

@@ -86,6 +86,7 @@
 #define CPUID1_EDX_APIC_ON_CHIP	(1UL <<  9)	/* APIC on chip */
 #define CPUID1_EDX_SYSENTER	(1UL << 11)	/* Intel SYSENTER */
 #define CPUID1_EDX_PGE		(1UL << 13)	/* Page Global Enable */
+#define CPUID1_EDX_PAT		(1UL << 16)	/* Page Attribute Table */
 #define CPUID1_EDX_FXSR		(1UL << 24)
 #define CPUID1_EDX_SSE		(1UL << 25)
 #define CPUID1_EDX_SSE2		(1UL << 26)
