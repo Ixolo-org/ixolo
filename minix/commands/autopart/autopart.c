@@ -58,6 +58,15 @@ Num Sort   Type
 #define DEV_FD0		0x200		/* Device number of /dev/fd0 */
 #define DEV_C0D0	0x300		/* Device number of /dev/c0d0 */
 
+/* Block majors of the disk controllers c0..c3 (see MAKEDEV).  The ramdisk rc
+ * puts the disk controllers other than the boot CD's on c1..c3, so an install
+ * target need not be on c0.
+ */
+static int is_disk_major(int maj)
+{
+	return maj == 3 || maj == 8 || maj == 10 || maj == 12;
+}
+
 int min_region_mb = 500;
 
 #define MIN_REGION_SECTORS (1024*1024*min_region_mb/SECTOR_SIZE)
@@ -280,15 +289,10 @@ void newdevice(char *name, int scanning, int disk_only)
 	if (scanning) {
 		if (stat(name, &st) < 0 || !S_ISBLK(st.st_mode)) return;
 
-		switch (major(st.st_rdev)) {
-		case 3:
-			/* Disk controller */
-			if (minor(st.st_rdev) >= 0x80
-					|| minor(st.st_rdev) % 5 != 0) return;
-			break;
-		default:
-			return;
-		}
+		/* Whole disks on a disk controller only. */
+		if (!is_disk_major(major(st.st_rdev))
+				|| minor(st.st_rdev) >= 0x80
+				|| minor(st.st_rdev) % 5 != 0) return;
 		/* Interesting device found. */
 	} else {
 		if(stat(name, &st) < 0) { perror(name); return; }
@@ -303,7 +307,7 @@ void newdevice(char *name, int scanning, int disk_only)
 	if (major(st.st_rdev) == major(DEV_FD0) && minor(st.st_rdev) < 112) {
 		new->parttype= FLOPPY;
 	} else
-	if (st.st_rdev >= DEV_C0D0 && minor(st.st_rdev) < 128
+	if (is_disk_major(major(st.st_rdev)) && minor(st.st_rdev) < 128
 			&& minor(st.st_rdev) % 5 == 0) {
 		new->parttype= PRIMARY;
 	}

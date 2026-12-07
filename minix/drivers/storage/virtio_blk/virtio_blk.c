@@ -420,17 +420,21 @@ virtio_blk_part(devminor_t minor)
 static void
 virtio_blk_geometry(devminor_t minor, struct part_geom *entry)
 {
-	/* Only for the drive */
-	if (minor != 0)
-		return;
-
-	/* Only if the host supports it */
-	if(!virtio_host_supports(blk_dev, VIRTIO_BLK_F_GEOMETRY))
-		return;
-
-	entry->cylinders = blk_config.geometry.cylinders;
-	entry->heads = blk_config.geometry.heads;
-	entry->sectors = blk_config.geometry.sectors;
+	/* The drive's geometry, whichever of its partitions is asked about:
+	 * partition(8) and autopart divide by it.  Use the host's if it offers
+	 * one, else a synthetic one (as nvme does); nothing relies on the
+	 * values beyond them being nonzero.
+	 */
+	if (virtio_host_supports(blk_dev, VIRTIO_BLK_F_GEOMETRY) &&
+	    blk_config.geometry.heads != 0 && blk_config.geometry.sectors != 0) {
+		entry->cylinders = blk_config.geometry.cylinders;
+		entry->heads = blk_config.geometry.heads;
+		entry->sectors = blk_config.geometry.sectors;
+	} else {
+		entry->cylinders = (unsigned long)(blk_config.capacity / (64 * 32));
+		entry->heads = 64;
+		entry->sectors = 32;
+	}
 }
 
 static void
