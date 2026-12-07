@@ -287,7 +287,27 @@ static phys_bytes pg_rounddown(phys_bytes b)
 void pg_map(phys_bytes phys, vir_bytes vaddr, vir_bytes vaddr_end,
             kinfo_t *cbi)
 {
+    pg_map_nx(phys, vaddr, vaddr_end, cbi, 0);
+}
+
+/* pg_map(), and with nx the pages are not executable. */
+void pg_map_nx(phys_bytes phys, vir_bytes vaddr, vir_bytes vaddr_end,
+            kinfo_t *cbi, int nx)
+{
     assert(kernel_may_alloc);
+
+    /* VM is loaded (kmain()) before cpu_enable_features() turns EFER.NXE on
+     * (bsp_finish_booting()), and without NXE the XD bit is reserved: the
+     * first access to such a page would fault.  Turn it on here already;
+     * NX is architectural on x86-64, and the APs get it from
+     * cpu_enable_features(). */
+    if (nx) {
+        u32_t efer_hi, efer_lo;
+
+        ia32_msr_read(AMD_MSR_EFER, &efer_hi, &efer_lo);
+        if (!(efer_lo & AMD_EFER_NXE))
+            ia32_msr_write(AMD_MSR_EFER, efer_hi, efer_lo | AMD_EFER_NXE);
+    }
 
     if (phys == PG_ALLOCATEME) {
         assert(!(vaddr % AMD64_PAGE_SIZE));
@@ -344,7 +364,8 @@ void pg_map(phys_bytes phys, vir_bytes vaddr, vir_bytes vaddr_end,
 
             /* PT */
             current_pt[pti] = ((u64_t)source & PG_ADDR_MASK)
-                            | PG_PRESENT | PG_WRITE | PG_USER;
+                            | PG_PRESENT | PG_WRITE | PG_USER
+                            | (nx ? PG_NX : 0);
         }
 
         vaddr += AMD64_PAGE_SIZE;

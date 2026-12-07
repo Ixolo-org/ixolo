@@ -496,6 +496,16 @@ main(int argc, char **argv)
 		*(volatile uintptr_t *) (uintptr_t) &table[0] = 0;
 		_exit(0);
 	}
+	/* W^X: code and read-only data are not writable, whether the
+	 * loader mapped the file or copied it in (a ramdisk, say). */
+	if (argc == 2 && strcmp(argv[1], "rodata_ro") == 0) {
+		*(volatile unsigned char *) (uintptr_t) rodata_ret = 0x90;
+		_exit(0);
+	}
+	if (argc == 2 && strcmp(argv[1], "text_ro") == 0) {
+		*(volatile unsigned char *) (uintptr_t) one = 0xc3;
+		_exit(0);
+	}
 	if (argc == 2 && strcmp(argv[1], "rodata_nx") == 0) {
 		void (*volatile fn)(void) =
 		    (void (*)(void)) (uintptr_t) rodata_ret;
@@ -568,6 +578,10 @@ main(int argc, char **argv)
 		e(16);
 	if (!expect_segv(path, "rodata_nx"))
 		e(17);
+	if (!expect_segv(path, "rodata_ro"))
+		e(18);
+	if (!expect_segv(path, "text_ro"))
+		e(19);
 
 	quit();
 	return 0;

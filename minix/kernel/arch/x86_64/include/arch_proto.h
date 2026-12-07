@@ -178,6 +178,8 @@ int        pg_mapkernel(void);
 phys_bytes pg_load(void);
 void       pg_map(phys_bytes phys, vir_bytes vaddr, vir_bytes vaddr_end,
                   kinfo_t *cbi);
+void       pg_map_nx(phys_bytes phys, vir_bytes vaddr, vir_bytes vaddr_end,
+                  kinfo_t *cbi, int nx);
 void       pg_info(reg_t *pagedir_ph, u64_t **pagedir_v);
 phys_bytes pg_roundup(phys_bytes b);
 void       vm_enable_paging(void);

@@ -480,6 +480,20 @@ int libexec_load_elf(struct exec_info *execi)
 #endif
 				execi->clearmem(execi, vfileend, chunk);
 			}
+
+			/* The memory had to be writable to be filled in; a
+			 * segment that is not PF_W gets its protection now
+			 * (W^X: no writable code, no writable rodata).  The
+			 * mapped case above has it from the start. */
+			if(!(mmap_prot & PROT_WRITE) && execi->protectmem &&
+			    execi->protectmem(execi, vaddr, seg_membytes,
+			    mmap_prot) != OK) {
+				printf("libexec: protecting 0x%lx-0x%lx failed\n",
+				    (unsigned long)vaddr,
+				    (unsigned long)(vaddr + seg_membytes));
+				if(execi->clearproc) execi->clearproc(execi);
+				return ENOMEM;
+			}
 		}
 	}
 

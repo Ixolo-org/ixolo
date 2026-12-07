@@ -66,6 +66,18 @@ int libexec_alloc_mmap_ondemand(struct exec_info *execi, vir_bytes vaddr,
 	return OK;
 }
 
+/* Take write permission back from a segment that was copied in (see
+ * libexec_load_elf()): the process gets the protection its ELF header asks
+ * for, as it does when the file is mapped. */
+int libexec_protect_mprotect(struct exec_info *execi, vir_bytes vaddr,
+	size_t len, int protflags)
+{
+	if(minix_mprotect_for(execi->proc_e, (void *) vaddr, len,
+	    protflags) != OK)
+		return ENOMEM;
+	return OK;
+}
+
 int libexec_clearproc_vm_procctl(struct exec_info *execi)
 {
 	return vm_procctl_clear_stack(execi->proc_e, execi->stack_high);

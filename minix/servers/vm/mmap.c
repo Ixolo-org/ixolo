@@ -900,7 +900,15 @@ int do_mprotect(message *m)
 	vir_bytes addr, len;
 	int n, prot, r;
 
-	if((r=vm_isokendpt(m->m_source, &n)) != OK)
+	if(m->m_lc_vm_mprotect.flags & ~VM_MPROTECT_THIRDPARTY)
+		return EINVAL;
+	if(m->m_lc_vm_mprotect.flags & VM_MPROTECT_THIRDPARTY) {
+		/* The loaders (libexec in VFS and RS), as for MAP_THIRDPARTY. */
+		if(m->m_source != VFS_PROC_NR && m->m_source != RS_PROC_NR)
+			return EPERM;
+		if(vm_isokendpt(m->m_lc_vm_mprotect.forwhom, &n) != OK)
+			return ESRCH;
+	} else if((r=vm_isokendpt(m->m_source, &n)) != OK)
 		panic("do_mprotect: message from strange source: %d",
 			m->m_source);
 	vmp = vm_lwp_group(&vmproc[n]);

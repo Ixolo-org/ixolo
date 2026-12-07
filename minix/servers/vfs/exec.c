@@ -409,6 +409,7 @@ int pm_exec(vir_bytes path, size_t path_len, vir_bytes frame, size_t frame_len,
   execi.args.allocmem_prealloc_cleared = libexec_alloc_mmap_prealloc_cleared;
   execi.args.allocmem_prealloc_junk = libexec_alloc_mmap_prealloc_junk;
   execi.args.allocmem_ondemand = libexec_alloc_mmap_ondemand;
+  execi.args.protectmem = libexec_protect_mprotect;
   execi.args.opaque = &execi;
 
   execi.args.proc_e = fp->fp_endpoint;

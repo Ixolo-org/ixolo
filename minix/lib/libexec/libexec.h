@@ -16,6 +16,10 @@ typedef int (*libexec_allocfunc_t)(struct exec_info *execi,
 
 typedef int (*libexec_procclearfunc_t)(struct exec_info *execi);
 
+/* Give [vaddr, vaddr + len) (page aligned) the protection protflags. */
+typedef int (*libexec_protectfunc_t)(struct exec_info *execi,
+	vir_bytes vaddr, size_t len, int protflags);
+
 typedef int (*libexec_mmap_t)(struct exec_info *execi,
 	vir_bytes vaddr, vir_bytes len, vir_bytes foffset, u16_t clearend,
 	int protflags);
@@ -44,6 +48,8 @@ struct exec_info {
     libexec_allocfunc_t allocmem_ondemand; /* Alloc callback */
     libexec_procclearfunc_t clearproc;	/* Clear process callback */
     libexec_mmap_t memmap;		/* mmap callback */
+    libexec_protectfunc_t protectmem;	/* W^X for copied-in segments;
+					 * NULL leaves them writable */
     void *opaque;			/* Callback data */
 
     /* Filled in by libexec load function */
@@ -78,6 +84,7 @@ int libexec_clear_memset(struct exec_info *execi, vir_bytes vaddr, size_t len);
 int libexec_alloc_mmap_prealloc_cleared(struct exec_info *execi, vir_bytes vaddr, size_t len, int protflags);
 int libexec_alloc_mmap_prealloc_junk(struct exec_info *execi, vir_bytes vaddr, size_t len, int protflags);
 int libexec_alloc_mmap_ondemand(struct exec_info *execi, vir_bytes vaddr, size_t len, int protflags);
+int libexec_protect_mprotect(struct exec_info *execi, vir_bytes vaddr, size_t len, int protflags);
 int libexec_clearproc_vm_procctl(struct exec_info *execi);
 int libexec_clear_sys_memset(struct exec_info *execi, vir_bytes vaddr, size_t len);
 int libexec_fill_auxv(const struct exec_info *execi, char *frame,

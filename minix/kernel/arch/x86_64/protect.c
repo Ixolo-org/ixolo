@@ -27,6 +27,8 @@
 #include "include/archconst.h"
 
 #include <sys/exec.h>
+#include <sys/mman.h>
+#include <limits.h>
 #include <libexec.h>
 
 /* =========================================================================
@@ -538,7 +540,7 @@ void enable_iop(struct proc *pp)
     pp->p_reg.psw |= IOPL_MASK;
 }
 
-static int alloc_for_vm = 0;
+static size_t alloc_for_vm = 0;
 
 void arch_post_init(void)
 {
@@ -567,17 +569,29 @@ int libexec_clear_memset(struct exec_info *execi, vir_bytes vaddr, size_t len)
     return OK;
 }
 
+/* VM's segments, bss and stack.  Only a PF_X segment is executable; the
+ * rest gets NX.  (They all stay writable: the kernel fills them in here, and
+ * VM's live update copies its state in from &_etext, inside its text.) */
 static int libexec_pg_alloc(struct exec_info *execi, vir_bytes vaddr, size_t len,
     int protflags)
 {
-    (void)protflags;
     BOOT_VERBOSE(printf("PGAL: vaddr=0x%lx len=%zu (will pg_map+memset)\n",
         (unsigned long)vaddr, len));
-    pg_map(PG_ALLOCATEME, vaddr, vaddr + len, &kinfo);
+    pg_map_nx(PG_ALLOCATEME, vaddr, vaddr + len, &kinfo,
+        !(protflags & PROT_EXEC));
     pg_load();
     memset((char *)vaddr, 0, len);
-    alloc_for_vm += (int)len;
+    alloc_for_vm += len;
     return OK;
+}
+
+/* Demand-zero memory (bss tail, stack): never executable, as in
+ * libexec_alloc_mmap_ondemand(). */
+static int libexec_pg_alloc_ondemand(struct exec_info *execi, vir_bytes vaddr,
+    size_t len, int protflags)
+{
+    (void)protflags;
+    return libexec_pg_alloc(execi, vaddr, len, PROT_READ | PROT_WRITE);
 }
 
 multiboot_module_t *bootmod(int pnr)
@@ -625,7 +639,7 @@ void arch_boot_proc(struct boot_image *ip, struct proc *rp)
         execi.clearmem                 = libexec_clear_memset;
         execi.allocmem_prealloc_junk   = libexec_pg_alloc;
         execi.allocmem_prealloc_cleared = libexec_pg_alloc;
-        execi.allocmem_ondemand        = libexec_pg_alloc;
+        execi.allocmem_ondemand        = libexec_pg_alloc_ondemand;
         execi.clearproc                = NULL;
 
         /* Copy the ELF binary to a CONTIGUOUS range high in physical RAM,
@@ -708,6 +722,7 @@ void arch_boot_proc(struct boot_image *ip, struct proc *rp)
         add_memmap(&kinfo, mod->mod_start, mod->mod_end - mod->mod_start);
         mod->mod_end = mod->mod_start = 0;
 
-        kinfo.vm_allocated_bytes = alloc_for_vm;
+        kinfo.vm_allocated_bytes = alloc_for_vm > INT_MAX ? INT_MAX :
+            (int)alloc_for_vm;
     }
 }
