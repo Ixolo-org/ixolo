@@ -25,6 +25,7 @@
 #include <machine/pci.h>
 #include <sys/mman.h>
 #include <assert.h>
+#include <stdint.h>
 
 #include "nvme.h"
 
@@ -537,13 +538,15 @@ static int nvme_identify_namespace(void)
 
 static int nvme_init(int devind)
 {
-	u32_t base, size, cc;
-	u64_t cap;
+	u64_t base, size, cap;
+	u32_t cc;
 	int r, ioflag, i;
 	u16_t cr;
 
-	/* Map BAR0 (the controller register area) into our address space. */
-	if ((r = pci_get_bar(devind, PCI_BAR, &base, &size, &ioflag)) != OK) {
+	/* Map BAR0 (the controller register area) into our address space.
+	 * NVMe's BAR0 is a 64-bit BAR, which UEFI firmware commonly places
+	 * above 4 GB: the 32-bit pci_get_bar() cannot describe it. */
+	if ((r = pci_get_bar64(devind, PCI_BAR, &base, &size, &ioflag)) != OK) {
 		printf("nvme: unable to retrieve BAR0: %d\n", r);
 		return r;
 	}
@@ -551,7 +554,14 @@ static int nvme_init(int devind)
 		printf("nvme: BAR0 is not memory-mapped\n");
 		return EINVAL;
 	}
-	nvme_regs = vm_map_phys(SELF, (void *)(uintptr_t)base, size);
+	if (base + size - 1 > (u64_t)(phys_bytes)-1 || size > SIZE_MAX) {
+		printf("nvme: BAR0 at 0x%llx is out of reach\n",
+		    (unsigned long long)base);
+		return EINVAL;
+	}
+	/* Device registers: uncached, whatever the MTRRs say. */
+	nvme_regs = vm_map_phys_cached(SELF, (void *)(phys_bytes)base,
+	    (size_t)size, VM_MAP_PHYS_UC);
 	if (nvme_regs == MAP_FAILED) {
 		printf("nvme: unable to map controller registers\n");
 		return ENOMEM;
