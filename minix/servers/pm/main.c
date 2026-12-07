@@ -108,7 +108,8 @@ main(void)
 			 * here; the flag is set after the call body so a fork(2)
 			 * delay call does not copy it into the new child.
 			 */
-			if (mp->mp_flags & DELAY_CALL)
+			if ((mp->mp_flags & (IN_USE | EXITING | DELAY_CALL)) ==
+			    (IN_USE | DELAY_CALL))
 				mp->mp_sndelay_pmcall = TRUE;
 		} else
 			result = ENOSYS;

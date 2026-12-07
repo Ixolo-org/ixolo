@@ -124,6 +124,7 @@ do_fork(void)
 
   /* Inherit only these flags. In normal fork(), PRIV_PROC is not inherited. */
   rmc->mp_flags &= (IN_USE|DELAY_CALL|TAINTED);	/* not MP_EXECED */
+  rmc->mp_sndelay_pmcall = FALSE;	/* see main.c */
   /* POSIX: the child has no signals pending. */
   (void) sigemptyset(&rmc->mp_sigpending);
   (void) sigemptyset(&rmc->mp_ksigpending);
@@ -238,6 +239,7 @@ do_lwp_create(void)
   rmc->mp_trace_flags = 0;
   (void) sigemptyset(&rmc->mp_sigtrace);
   rmc->mp_flags &= (IN_USE|DELAY_CALL|TAINTED);	/* not MP_EXECED */
+  rmc->mp_sndelay_pmcall = FALSE;	/* see main.c */
   /* POSIX: nor does a new thread (the process's stay with the leader). */
   (void) sigemptyset(&rmc->mp_sigpending);
   (void) sigemptyset(&rmc->mp_ksigpending);
@@ -1201,6 +1203,7 @@ do_srv_fork(void)
   }
   /* inherit only these flags */
   rmc->mp_flags &= (IN_USE|PRIV_PROC|DELAY_CALL);
+  rmc->mp_sndelay_pmcall = FALSE;	/* see main.c */
   (void) sigemptyset(&rmc->mp_sigpending);
   (void) sigemptyset(&rmc->mp_ksigpending);
   rmc->mp_lwp_group = NO_LWP_GROUP;	/* fork() yields a new single-thread proc */
@@ -1398,6 +1401,7 @@ exit_proc(
    * and mark it as exiting.
    */
   rmp->mp_flags &= (IN_USE|VFS_CALL|PRIV_PROC|TRACE_EXIT|PROC_STOPPED);
+  rmp->mp_sndelay_pmcall = FALSE;	/* see main.c */
   rmp->mp_flags |= EXITING;
 
   /* Keep the process around until VFS is finished with it. */
