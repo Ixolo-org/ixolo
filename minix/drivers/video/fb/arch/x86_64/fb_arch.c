@@ -149,7 +149,10 @@ arch_fb_init(int minor, struct edid_info *UNUSED(info))
 		return ENXIO;
 	}
 
-	fb_vir = (vir_bytes) vm_map_phys(SELF, (void *) fb_phys, fb_size);
+	/* Write-combining: a framebuffer is written in long runs and never
+	 * read back, which uncached (or MTRR-dependent) mappings make slow. */
+	fb_vir = (vir_bytes) vm_map_phys_cached(SELF, (void *) fb_phys,
+	    fb_size, VM_MAP_PHYS_WC);
 	if (fb_vir == (vir_bytes) MAP_FAILED) {
 		log_warn(&log, "unable to map framebuffer\n");
 		return ENXIO;
