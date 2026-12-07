@@ -244,6 +244,7 @@ serve_control(uid_t uid)
 {
 	char buf[32];
 	enum action act = ACT_NONE;
+	struct pollfd pfd;
 	uid_t peer;
 	gid_t pgid;
 	ssize_t n;
@@ -256,7 +257,11 @@ serve_control(uid_t uid)
 		close(fd);
 		return ACT_NONE;
 	}
-	n = read(fd, buf, sizeof(buf) - 1);
+	/* A client that connects and says nothing must not stall us. */
+	pfd.fd = fd;
+	pfd.events = POLLIN;
+	pfd.revents = 0;
+	n = poll(&pfd, 1, 1000) == 1 ? read(fd, buf, sizeof(buf) - 1) : -1;
 	if (n > 0) {
 		buf[n] = '\0';
 		buf[strcspn(buf, "\n")] = '\0';
@@ -467,6 +472,7 @@ read_request(int fd, char *buf, size_t len, int *nfields)
 }
 
 enum outcome { GREET_LOGIN, GREET_FAILED, GREET_SHUTDOWN };
+static void free_pw(struct passwd *);
 
 /*
  * Show the login screen until someone logs in.  On success fills *pwp
@@ -482,7 +488,7 @@ greet(struct passwd **pwp, const struct session **sessp)
 	int sv[2], nf, st;
 	enum outcome out = GREET_FAILED;
 	size_t i;
-	pid_t pid;
+	pid_t pid, r;
 
 	if ((gpw = getpwnam(GREETER_USER)) == NULL) {
 		msg(LOG_ERR, "no %s account", GREETER_USER);
@@ -576,6 +582,8 @@ greet(struct passwd **pwp, const struct session **sessp)
 			if (*pwp == NULL || (*pwp)->pw_name == NULL ||
 			    (*pwp)->pw_dir == NULL || (*pwp)->pw_shell == NULL ||
 			    (*pwp)->pw_class == NULL) {
+				free_pw(*pwp);
+				*pwp = NULL;
 				reply(sv[0], "error Out of memory\n");
 				continue;
 			}
@@ -590,9 +598,14 @@ greet(struct passwd **pwp, const struct session **sessp)
 
 	/* The greeter exits after "ok"; make sure it does. */
 	for (i = 0; i < 50; i++) {
-		if (waitpid(pid, &st, WNOHANG) == pid)
-			return out;
-		reap();
+		/* Reap everything here, not with reap(), which would take
+		 * the greeter's status and leave us waiting for it. */
+		while ((r = waitpid(-1, &st, WNOHANG)) > 0) {
+			if (r == wlcompd_pid)
+				wlcompd_pid = -1;
+			if (r == pid)
+				return out;
+		}
 		usleep(100000);
 	}
 	kill(pid, SIGKILL);
@@ -674,6 +687,10 @@ run_session(struct passwd *pw, const struct session *s)
 	 */
 	if (pw->pw_uid != 0) {
 		if ((pid = fork()) == 0) {
+			/* kill(-1) reaches this helper too, once it is
+			 * the user: it has to survive its own SIGTERM to
+			 * get to the SIGKILL. */
+			signal(SIGTERM, SIG_IGN);
 			if (setuid(pw->pw_uid) == 0) {
 				kill(-1, SIGTERM);
 				sleep(2);
