@@ -1383,8 +1383,13 @@ int ksig;			/* non-zero means signal comes from kernel  */
   /* Return EINVAL for attempts to send SIGKILL to INIT alone. */
   if (proc_id == INIT_PID && signo == SIGKILL) return(EINVAL);
 
-  /* Signal RS first when broadcasting SIGTERM. */
-  if (proc_id == -1 && signo == SIGTERM)
+  /* Signal RS first when the system is being shut down: a SIGTERM broadcast
+   * by the super user (or the kernel).  RS takes SIGTERM as the order to
+   * shut down, so an ordinary user's kill(-1, SIGTERM), which may only reach
+   * that user's own processes, must not get there.
+   */
+  if (proc_id == -1 && signo == SIGTERM &&
+      (ksig || mp->mp_effuid == SUPER_USER))
       sys_kill(RS_PROC_NR, signo);
 
   /* Search the proc table for processes to signal. Start from the end of the
