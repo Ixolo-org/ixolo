@@ -108,6 +108,12 @@ void do_get_mcfg(message *m)
 	index = ((struct acpi_get_mcfg_req *)m)->index;
 	resp = (struct acpi_get_mcfg_resp *)m;
 
+	/* The reply reuses the request: clear what we may not fill in. */
+	resp->nr_allocs = 0;
+	resp->address = 0;
+	resp->segment = resp->start_bus = resp->end_bus = 0;
+	memset(resp->__padding, 0, sizeof(resp->__padding));
+
 	status = AcpiGetTable(ACPI_SIG_MCFG, 1, (ACPI_TABLE_HEADER **)&mcfg);
 	if (ACPI_FAILURE(status)) {
 		resp->nr_allocs = 0;	/* no memory-mapped config space */

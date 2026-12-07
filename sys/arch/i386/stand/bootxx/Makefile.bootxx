@@ -2,9 +2,6 @@
 
 S=	${.CURDIR}/../../../../..
 
-AFLAGS.bootxx.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.label.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.pbr.S= ${${ACTIVE_CC} == "clang":?:}
 
 PIE_CFLAGS=
 PIE_LDFLAGS=

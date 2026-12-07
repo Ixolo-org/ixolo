@@ -5,6 +5,7 @@ pci_get_bar64.c
 #include "pci.h"
 #include "syslib.h"
 #include <minix/sysutil.h>
+#include <string.h>
 
 /*===========================================================================*
  *				pci_get_bar64				     *
@@ -19,6 +20,7 @@ int *ioflag;
 	int r;
 	message m;
 
+	memset(&m, 0, sizeof(m));	/* send no stack garbage */
 	m.m_type= BUSC_PCI_GET_BAR64;
 	m.m_lsys_pci_busc_get_bar.devind = devind;
 	m.m_lsys_pci_busc_get_bar.port = port;

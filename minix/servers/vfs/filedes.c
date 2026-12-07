@@ -217,12 +217,15 @@ struct filp *vmfd_get(int handle)
 /* Return the filp behind a VM handle (not locked), or NULL with err_code set
  * if it is not one.  As get_filp2(): EIO for a file that has been revoked.
  */
-  int i = handle - VMFD_BASE;
+  int i;
 
-  if (i < 0 || i >= NR_VMFDS || vmfd_filp[i] == NULL) {
+  /* Range-check before subtracting: handle - VMFD_BASE can overflow. */
+  if (handle < VMFD_BASE || handle - VMFD_BASE >= NR_VMFDS ||
+      vmfd_filp[handle - VMFD_BASE] == NULL) {
 	err_code = EBADF;
 	return(NULL);
   }
+  i = handle - VMFD_BASE;
   if (vmfd_filp[i]->filp_mode == FILP_CLOSED) {
 	err_code = EIO;
 	return(NULL);
@@ -238,9 +241,13 @@ int vmfd_close(int handle)
 {
 /* Release a VM handle and its reference to the file, as close(2) would. */
   struct filp *f;
-  int i = handle - VMFD_BASE;
+  int i;
 
-  if (i < 0 || i >= NR_VMFDS || (f = vmfd_filp[i]) == NULL)
+  /* Range-check before subtracting: handle - VMFD_BASE can overflow. */
+  if (handle < VMFD_BASE || handle - VMFD_BASE >= NR_VMFDS)
+	return(EBADF);
+  i = handle - VMFD_BASE;
+  if ((f = vmfd_filp[i]) == NULL)
 	return(EBADF);
 
   /* Make all future lookups fail first, as close_fd() does. */

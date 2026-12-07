@@ -106,6 +106,7 @@ acpi_get_mcfg(unsigned index, u64_t *address, u32_t *segment,
 			return err;
 	}
 
+	memset(&m, 0, sizeof(m));	/* send no stack garbage */
 	((struct acpi_get_mcfg_req *)&m)->hdr.request = ACPI_REQ_GET_MCFG;
 	((struct acpi_get_mcfg_req *)&m)->index = index;
 

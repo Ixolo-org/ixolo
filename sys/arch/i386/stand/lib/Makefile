@@ -12,33 +12,12 @@ I386_INCLUDE_BUS?= no
 I386_INCLUDE_PS2?= yes
 
 .if defined(__MINIX)
-# Assemble this real-mode asm with clang's integrated assembler: the host
-# GNU as (binutils 2.47) rejects it, whereas modern clang handles it.  (This
-# previously forced -no-integrated-as for the opposite reason: an older clang
+# This real-mode asm is assembled with clang's integrated assembler (the
+# default, so no AFLAGS here): the host GNU as (binutils 2.47) rejects it,
+# whereas modern clang handles it.  (The AFLAGS.*.S lines that used to be
+# here forced -no-integrated-as for the opposite reason: an older clang
 # whose integrated assembler could not yet handle it.)
-AFLAGS.biosdelay.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.biosgetrtc.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.biosgetsystime.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.biosmca.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.biosmemps2.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.biosmem.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.biosmemx.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.biosreboot.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.biosvbe.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.biosvideomode.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.bios_disk.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.bios_pci.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.comio.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.conio.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.dos_file.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.dump_eax.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.message.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.message32.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.pvcopy.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.putstr.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.putstr32.S= ${${ACTIVE_CC} == "clang":?:}
 .endif # defined(__MINIX)
-AFLAGS.realprot.S= ${${ACTIVE_CC} == "clang":?:}
 
 CPPFLAGS= -I$S/lib/libsa ${I386CPPFLAGS} ${I386MISCCPPFLAGS}
 #CPPFLAGS+= -DDISK_DEBUG
