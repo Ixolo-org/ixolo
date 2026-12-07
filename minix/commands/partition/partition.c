@@ -328,6 +328,15 @@ void geometry(void)
 	cylinders= geometry.cylinders;
 	heads= geometry.heads;
 	sectors= geometry.sectors;
+	if (heads == 0 || sectors == 0) {
+		/* A driver that reports no geometry: use part's fake one
+		 * rather than divide by zero below.
+		 */
+		heads= 64;
+		sectors= 32;
+		cylinders= (geometry.size / SECTOR_SIZE - 1)
+			/ (sectors * heads) + 1;
+	}
 #else
 	if (fstat(fd, &sb) < 0) fatal(device);
 	primary.lowsec= 0;
