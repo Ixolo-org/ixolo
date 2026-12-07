@@ -23,6 +23,7 @@
 
 #include <errno.h>
 #include <assert.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdio.h>
 #include <fcntl.h>
@@ -225,14 +226,12 @@ int do_vfs_mmap(message *m)
  * file, once VFS has resolved the device offset to a physical base.
  */
 static int mmap_cdev(struct vmproc *vmp, phys_bytes phys, int cache,
-	vir_bytes addr, vir_bytes len, int flags, int writable,
+	vir_bytes addr, vir_bytes len, int flags, int prot,
 	vir_bytes *retaddr)
 {
 	struct vir_region *vr;
-	u32_t vrflags = VR_DIRECT;
+	u32_t vrflags = VR_DIRECT | prot_vrflags(prot);
 	u64_t page_offset;
-
-	if(writable) vrflags |= VR_WRITABLE;
 
 	/* Page-align the physical base; carry the slack in the returned
 	 * address so the caller still sees the exact requested offset. */
@@ -281,10 +280,23 @@ static void mmap_file_cont(struct vmproc *vmp, message *replymsg, void *cbarg,
 		result = EACCES;		/* POSIX */
 	} else if(replymsg->VMV_FLAGS & VMVF_CHARDEV) {
 		/* Character device: map the driver-provided physical range
-		 * directly, with the requested caching mode. */
-		result = mmap_cdev(vmp, replymsg->VMV_PHYS, replymsg->VMV_CACHE,
-			(vir_bytes) origmsg->m_mmap.addr, origmsg->m_mmap.len,
-			origmsg->m_mmap.flags, writable, &v);
+		 * directly, with the requested caching mode.  The mapping is
+		 * of the device itself, so even a private one cannot be
+		 * copy-on-write: writing needs a descriptor open for writing.
+		 * The driver checked the range against a 32-bit length (the
+		 * VFS request carries no more), so refuse anything longer
+		 * rather than map past what it vouched for.
+		 */
+		if(writable && !(replymsg->VMV_FLAGS & VMVF_WRITABLE))
+			result = EACCES;
+		else if((u64_t) origmsg->m_mmap.len > UINT32_MAX)
+			result = EINVAL;
+		else
+			result = mmap_cdev(vmp, replymsg->VMV_PHYS,
+				replymsg->VMV_CACHE,
+				(vir_bytes) origmsg->m_mmap.addr,
+				origmsg->m_mmap.len, origmsg->m_mmap.flags,
+				origmsg->m_mmap.prot, &v);
 	} else if(shared && writable && !maywrite) {
 		result = ENODEV;		/* file system cannot */
 	} else {

@@ -736,6 +736,15 @@ int do_vm_call(void)
 					phys_bytes cphys;
 					int ccache;
 
+					/* Every mapping can be read, so the
+					 * descriptor must allow reading, as
+					 * dupvm() requires for files. */
+					if (!(cf->filp_mode & R_BIT)) {
+						unlock_filp(cf);
+						result = EACCES;
+						goto reqdone;
+					}
+
 					/* Release the lock before the blocking
 					 * driver round-trip. */
 					unlock_filp(cf);

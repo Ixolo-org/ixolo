@@ -406,6 +406,8 @@ cdev_mmap(dev_t dev, endpoint_t proc_e, off_t pos, size_t len, int flags,
 	major_dev = major(dev);
 	if (major_dev < 0 || major_dev >= NR_DEVICES)
 		return ENXIO;
+	if (major_dev == CTTY_MAJOR)
+		return ENODEV;
 	dp = &dmap[major_dev];
 	if (dp->dmap_driver == NONE)
 		return ENXIO;
