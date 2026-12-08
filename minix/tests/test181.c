@@ -28,6 +28,11 @@
  *   with SIGSEGV);
  * - .rodata lives in a separate non-executable segment (calling into .rodata
  *   faults with SIGSEGV);
+ * - text and .rodata are not writable (writing to either faults with SIGSEGV);
+ * - the four protection checks above hold on both of VFS's exec paths: the
+ *   test's own copy, run from the harness's RAM disk, is read into memory
+ *   that libexec preallocates, and the installed copy in TESTS_INSTALLED, on
+ *   another file system, is mapped from the file;
  * - malformed static PIEs (non-power-of-two p_align, p_align > 2 MB,
  *   PT_DYNAMIC without PT_PHDR, >1 TB span, >128 TB span, p_filesz > p_memsz,
  *   unmapped PT_PHDR, or high-bit p_offset) are rejected with ENOEXEC.
@@ -45,6 +50,7 @@
 #include "common.h"
 
 #define ROUNDS		8
+#define TESTS_INSTALLED	"/usr/tests/minix-posix/test181"
 #define PIE_MIN_BASE	((uintptr_t) 0x100000000UL)	/* 4 GB */
 
 int max_error = 4;
@@ -411,6 +417,34 @@ expect_segv(const char *bin, const char *arg)
 	    WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV;
 }
 
+/* The protections of a static PIE's segments, each in a child exec'd from
+ * 'bin': RELRO, .rodata not executable, text and .rodata not writable.  A
+ * failure is reported as errs[] of the check that failed. */
+static void
+check_protection(const char *bin, const int errs[4])
+{
+	static const char *const how[4] =
+	    { "relro", "rodata_nx", "text_ro", "rodata_ro" };
+	int i;
+
+	for (i = 0; i < 4; i++)
+		if (!expect_segv(bin, how[i]))
+			e(errs[i]);
+}
+
+/* Is the installed copy on another device than 'bin', so that VFS loads it
+ * by the other exec path?  (Run from where it is installed, the test has
+ * nothing more to check.) */
+static int
+installed_elsewhere(const char *bin)
+{
+	struct stat st1, st2;
+	uintptr_t link;
+
+	return stat(bin, &st1) == 0 && stat(TESTS_INSTALLED, &st2) == 0 &&
+	    st1.st_dev != st2.st_dev && is_static_pie(TESTS_INSTALLED, &link);
+}
+
 static int
 test_bad_pie(const char *src, const char *dst, enum bad_pie_kind kind,
 	Elf64_Xword val)
@@ -502,6 +536,14 @@ main(int argc, char **argv)
 		fn();
 		_exit(0);
 	}
+	if (argc == 2 && strcmp(argv[1], "text_ro") == 0) {
+		*(volatile unsigned char *) (uintptr_t) one = 0xc3;
+		_exit(0);
+	}
+	if (argc == 2 && strcmp(argv[1], "rodata_ro") == 0) {
+		*(volatile unsigned char *) (uintptr_t) rodata_ret = 0xc3;
+		_exit(0);
+	}
 
 	/* start() changes directory; exec ourselves by an absolute path. */
 	if (argc > 0 && argv[0] != NULL && argv[0][0] == '/') {
@@ -556,8 +598,10 @@ main(int argc, char **argv)
 	if (!test_bad_pie(path, "./t181_span128tb", BAD_MEMSZ,
 	    (Elf64_Xword) 1 << 47))
 		e(12);
-	if (!expect_segv(path, "relro"))
-		e(13);
+	{
+		static const int errs[4] = { 13, 17, 18, 19 };
+		check_protection(path, errs);
+	}
 	if (!test_bad_pie(path, "./t181_filesz", BAD_FILESZ_GT_MEMSZ, 0))
 		e(14);
 	if (!test_bad_pie(path, "./t181_unmapped_phdr", BAD_PHDR_UNMAPPED,
@@ -566,8 +610,10 @@ main(int argc, char **argv)
 	if (!test_bad_pie(path, "./t181_off_hi", BAD_OFFSET_HIGHBIT,
 	    (Elf64_Xword) 1 << 63))
 		e(16);
-	if (!expect_segv(path, "rodata_nx"))
-		e(17);
+	if (installed_elsewhere(path)) {
+		static const int errs[4] = { 20, 21, 22, 23 };
+		check_protection(TESTS_INSTALLED, errs);
+	}
 
 	quit();
 	return 0;
