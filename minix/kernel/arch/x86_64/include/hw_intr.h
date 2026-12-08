@@ -23,6 +23,12 @@ void eoi_8259_slave(void);
 #define hw_intr_mask(irq)	ioapic_mask_irq(irq)
 #define hw_intr_unmask(irq)	ioapic_unmask_irq(irq)
 #define hw_intr_ack(irq)	ioapic_eoi(irq)
+/* Edge-triggered: irq_handle() does not mask the line around the handlers.
+ * Masking and unmasking an edge-triggered pin whose device still holds its
+ * line asserted (the driver has only been notified, not run yet) makes some
+ * IO APICs -- VirtualBox's -- deliver the interrupt again on the unmask, an
+ * interrupt storm the driver never gets the CPU to end. */
+#define hw_intr_edge(irq)	ioapic_irq_edge(irq)
 #define hw_intr_used(irq)	do {					\
 					if (ioapic_enabled)		\
 						ioapic_set_irq(irq);	\

@@ -528,6 +528,20 @@ void ioapic_unmask_irq(unsigned irq)
 		irq_8259_unmask(irq);
 }
 
+/*
+ * Is irq delivered edge-triggered through the IO APIC (or as an MSI)?  For
+ * those, irq_handle() leaves the line unmasked while it runs the handlers:
+ * see hw_intr_edge().
+ */
+int ioapic_irq_edge(unsigned irq)
+{
+	if (!ioapic_enabled || irq >= NR_IRQ_VECTORS)
+		return 0;
+	if (msi_irq[irq])
+		return 1;
+	return io_apic_irq[irq].eoi == ioapic_eoi_edge;
+}
+
 void ioapic_mask_irq(unsigned irq)
 {
 	if (msi_irq[irq])

@@ -116,6 +116,7 @@ void rm_irq_handler( const irq_hook_t* hook ) {
 void irq_handle(int irq)
 {
   irq_hook_t * hook;
+  int edge = 0;
 
   {
     static unsigned irq_call_count = 0;
@@ -123,9 +124,17 @@ void irq_handle(int irq)
       DEBUGMAX(("irq_handle#%u irq=%d\n", ++irq_call_count, irq));
   }
 
-  /* here we need not to get this IRQ until all the handlers had a say */
+  /* here we need not to get this IRQ until all the handlers had a say --
+   * unless it is edge-triggered: another edge only comes once the device is
+   * serviced, and masking it is what some IO APICs answer with a storm on
+   * the unmask (see hw_intr_edge()).  An edge line is masked afterwards if
+   * a handler keeps it disabled. */
   assert(irq >= 0 && irq < NR_IRQ_VECTORS);
-  hw_intr_mask(irq);
+#ifdef hw_intr_edge
+  edge = hw_intr_edge(irq);
+#endif
+  if (!edge)
+	hw_intr_mask(irq);
   hook = irq_handlers[irq];
 
   /* Check for spurious interrupts. */
@@ -138,6 +147,8 @@ void irq_handle(int irq)
 	if(report_interval < INT_MAX/2)
 		report_interval *= 2;
       }
+      if (edge)
+	hw_intr_mask(irq);
       return;
   }
 
@@ -156,9 +167,13 @@ void irq_handle(int irq)
     hook = hook->next;
   }
 
-  /* reenable the IRQ only if there is no active handler */
-  if (irq_actids[irq] == 0)
-	  hw_intr_unmask(irq);
+  /* reenable the IRQ only if there is no active handler (an edge line was
+   * never masked: mask it now if a handler is still active) */
+  if (irq_actids[irq] == 0) {
+	  if (!edge)
+		  hw_intr_unmask(irq);
+  } else if (edge)
+	  hw_intr_mask(irq);
 
   hw_intr_ack(irq);
 }
