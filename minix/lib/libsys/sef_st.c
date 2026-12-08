@@ -5,6 +5,7 @@
 #include <minix/timers.h>
 #include <minix/sysutil.h>
 #include <minix/vm.h>
+#include <sys/mman.h>
 
 #include "kernel/config.h"
 #include "kernel/const.h"
@@ -40,6 +41,31 @@ int sef_copy_state_region_ctl(sef_init_info_t *info, vir_bytes *src_address, vir
     if(info->copy_flags & SEF_COPY_NEW_TO_NEW)
         return 1;
     return 0;
+}
+
+/*===========================================================================*
+ *      	             sef_old_page_readonly                           *
+ *===========================================================================*/
+static int sef_old_page_readonly(endpoint_t ep, vir_bytes address)
+{
+/* Is the page at 'address' mapped read-only in process 'ep'?  Read-only
+ * memory (text, read-only data, enforced RELRO) is not state: it is the same
+ * in the new instance, which may not even have it writable (W^X images).
+ * Unknown (not found) counts as writable, which is how it was always copied.
+ */
+  struct vm_region_info vri[8];
+  vir_bytes next = 0;
+  int i, n;
+
+  while ((n = vm_info_region(ep, vri, 8, &next)) > 0) {
+      for (i = 0; i < n; i++) {
+          if (vri[i].vri_addr > address)
+              return FALSE;
+          if (address - vri[i].vri_addr < vri[i].vri_length)
+              return !(vri[i].vri_prot & PROT_WRITE);
+      }
+  }
+  return FALSE;
 }
 
 /*===========================================================================*
@@ -84,7 +110,8 @@ int sef_copy_state_region(sef_init_info_t *info,
        * find starts above the known base address, blindly copy the area in
        * between.
        */
-      if (vri.vri_addr > address) {
+      if (vri.vri_addr > address &&
+        !sef_old_page_readonly(info->old_endpoint, address)) {
           if ((r = sys_safecopyfrom(info->old_endpoint, SEF_STATE_TRANSFER_GID,
             address, dst_address, vri.vri_addr - address)) != OK) {
 #if STATE_TRANS_DEBUG
@@ -102,6 +129,12 @@ int sef_copy_state_region(sef_init_info_t *info,
           if (vri.vri_length > top - vri.vri_addr)
               vri.vri_length = top - vri.vri_addr;
           target = dst_address + (vri.vri_addr - address);
+          if (!(vri.vri_prot & PROT_WRITE)) {
+              /* Read-only: not state (see sef_old_page_readonly()). */
+              if (base >= top)
+                  break;
+              continue;
+          }
           if ((r = sys_safecopyfrom(info->old_endpoint,
             SEF_STATE_TRANSFER_GID, vri.vri_addr, target,
             vri.vri_length)) != OK) {
