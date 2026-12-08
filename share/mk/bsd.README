@@ -89,8 +89,7 @@ NOxxx		If defined, disables a feature.
 		NOxxx variables must be defined before <bsd.own.mk>
 		is included.  NOPIE is also evaluated lazily on MINIX
 		when compiling and linking, so setting it after
-		<bsd.own.mk> (or per-program as NOPIE.<prog>) still
-		disables PIE.
+		<bsd.own.mk> still disables PIE.
 
 TOOL_xxx	A tool that is provided as part of the USETOOLS
 		framework.  When not using the USETOOLS framework,
@@ -1494,9 +1493,9 @@ SYMLINKS	See <bsd.links.mk>
 MAN		Manual pages (should end in .1 - .9).  If no MAN variable is
 		defined, "MAN=${PROG}.1" is assumed.
 
-NOPIE		If set (and not "no"), disables PIE compilation and
-		static-PIE linking for the Makefile.  NOPIE.<prog>
-		disables static-PIE linking for a single program <prog>.
+NOPIE		If defined (to any value, like every NOxxx variable),
+		disables PIE compilation and static-PIE linking for the
+		Makefile.
 
 PAXCTL_FLAGS	If defined, run paxctl(1) on the program binary after link
 		time, with the value of this variable as args to paxctl(1).

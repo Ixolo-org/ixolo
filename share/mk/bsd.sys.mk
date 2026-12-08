@@ -369,8 +369,8 @@ LDFLAGS+=	-Wl,--image-base=0x400000
 # defaults above so PT_GNU_RELRO and non-executable .rodata are enforced.
 # Library objects are compiled the same way, so static archives can be linked
 # into it.  bsd.prog.mk adds the link flags only to programs linked -static;
-# NOPIE (or NOPIE.<prog>) opts a directory (or program) out (services,
-# drivers, the kernel, ld.elf_so, boot code).
+# NOPIE opts a directory out (services and drivers unless MKPIE_SERVICES,
+# the kernel, ld.elf_so, boot code).
 STATIC_PIE_CFLAGS?=	-fPIE
 STATIC_PIE_AFLAGS?=	-fPIE
 STATIC_PIE_LDFLAGS?=	-Wl,-pie -Wl,--no-dynamic-linker -Wl,-z,text \
@@ -378,11 +378,11 @@ STATIC_PIE_LDFLAGS?=	-Wl,-pie -Wl,--no-dynamic-linker -Wl,-z,text \
 			-Wl,-z,separate-code -Wl,--rosegment
 # Expanded when used, not when bsd.prog.mk or bsd.lib.mk is included, so a
 # NOPIE set anywhere in a Makefile (or in a Makefile.inc it includes later,
-# as the i386 boot code does) still takes effect.  Supports both NetBSD's
-# empty "NOPIE=" idiom and boolean "NOPIE=yes" / "NOPIE=no".
-_STATIC_PIE_CFLAGS=	${"${NOPIE:Uno}" == "no":?${STATIC_PIE_CFLAGS}:}
-_STATIC_PIE_AFLAGS=	${"${NOPIE:Uno}" == "no":?${STATIC_PIE_AFLAGS}:}
-_STATIC_PIE_LDFLAGS=	${"${NOPIE:Uno}" == "no":?${STATIC_PIE_LDFLAGS}:}
+# as the i386 boot code does) still takes effect.  As with every NOxxx
+# variable, defining NOPIE -- to anything -- turns PIE off.
+_STATIC_PIE_CFLAGS=	${NOPIE:D:U${STATIC_PIE_CFLAGS}}
+_STATIC_PIE_AFLAGS=	${NOPIE:D:U${STATIC_PIE_AFLAGS}}
+_STATIC_PIE_LDFLAGS=	${NOPIE:D:U${STATIC_PIE_LDFLAGS}}
 
 .if !defined(LDSTATIC) || ${LDSTATIC} != "-static"
 # Position Independent Executable flags
