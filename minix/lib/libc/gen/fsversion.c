@@ -65,6 +65,10 @@ int fsversion(char *dev, char *prog)
 		result = FSVERSION_MFS3;
 		goto done;
 	}
+	else if (check_super(MAGIC_OFFSET_MFS, SUPER_V4)) {
+		result = FSVERSION_MFS4;
+		goto done;
+	}
 
 	/* check ext2 */
 	if (check_super(MAGIC_OFFSET_EXT, MAGIC_VALUE_EXT2)) {

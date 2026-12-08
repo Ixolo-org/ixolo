@@ -73,6 +73,7 @@ int status;
 	case FSVERSION_MFS1: write(1, "1 rw\n", 5);	break;
 	case FSVERSION_MFS2: write(1, "2 rw\n", 5);	break;
 	case FSVERSION_MFS3: write(1, "3 rw\n", 5);	break;
+	case FSVERSION_MFS4: write(1, "4 rw\n", 5);	break;
 	case FSVERSION_EXT2: write(1, "ext2 rw\n", 8);	break;
 	default: write(1, "0 rw\n", 5);			break;
   }
