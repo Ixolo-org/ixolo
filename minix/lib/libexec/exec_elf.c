@@ -480,6 +480,19 @@ int libexec_load_elf(struct exec_info *execi)
 #endif
 				execi->clearmem(execi, vfileend, chunk);
 			}
+
+			/* Filled: drop write access unless the segment is
+			 * writable, so text and read-only data are W^X here as
+			 * on the mmap path. */
+			if(execi->protectmem && !(mmap_prot & PROT_WRITE) &&
+			    execi->protectmem(execi, vaddr, seg_membytes,
+			    mmap_prot) != OK) {
+				printf("libexec: protecting 0x%lx-0x%lx failed\n",
+				    (unsigned long) vaddr,
+				    (unsigned long) (vaddr + seg_membytes));
+				if(execi->clearproc) execi->clearproc(execi);
+				return ENOMEM;
+			}
 		}
 	}
 

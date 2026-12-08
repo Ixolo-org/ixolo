@@ -48,6 +48,16 @@ int libexec_alloc_mmap_prealloc_cleared(struct exec_info *execi, vir_bytes vaddr
 	return OK;
 }
 
+/* A preallocated segment is mapped writable so that it can be filled; once
+ * it is, give it the protection its program header asks for (W^X: text and
+ * read-only data lose write access, as they have when mapped from a file). */
+int libexec_protect_vm(struct exec_info *execi, vir_bytes vaddr, size_t len,
+	int protflags)
+{
+	return minix_mprotect_for(execi->proc_e, (void *) vaddr, len,
+	    protflags & (PROT_READ | PROT_WRITE | PROT_EXEC));
+}
+
 /* Demand-zero memory: the bss past a segment's file data, and the stack.
  * No code runs there, so it is always mapped without execute permission
  * (NX), even when it extends an executable segment; protflags is taken only

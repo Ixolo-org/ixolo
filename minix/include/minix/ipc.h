@@ -1261,7 +1261,9 @@ typedef struct {
 	void		*addr;		/* page aligned */
 	size_t		len;
 	int		prot;		/* PROT_READ | PROT_WRITE | PROT_EXEC */
-	uint8_t		padding[44];	/* exactly 56 bytes on i386 */
+	endpoint_t	forwhom;	/* with MAP_THIRDPARTY in flags */
+	int		flags;		/* MAP_THIRDPARTY: VFS and RS only */
+	uint8_t		padding[36];	/* exactly 56 bytes on i386 */
 } mess_lc_vm_mprotect;
 _ASSERT_MSG_SIZE(mess_lc_vm_mprotect);
 
