@@ -6,7 +6,10 @@
 # LIBEXEC_PIE_BASE_LOW, never a random one: SEF live update and stateful
 # restart need the old and new instance at the same addresses.  So a PIE
 # service gains no randomization yet; the option tests those load paths
-# and prepares for it.  The kernel includes this file but sets NOPIE itself.
+# and prepares for it.  A PIE service gets the same layout as any static PIE
+# (RELRO, read-only non-executable .rodata): SEF state transfer copies only
+# the memory that is writable (sef_copy_state_region()).  The kernel includes
+# this file but sets NOPIE itself.
 .if ${MKPIE_SERVICES:Uno} == "no"
 NOPIE=	yes
 .endif
@@ -122,10 +125,3 @@ BINDIR.${_P}-${_N}= ${ASRDIR}
 .endif # ${USE_BITCODE:Uno} == "yes" && ${USE_MAGIC:Uno} == "yes"
 
 .include <bsd.prog.mk>
-
-.if ${MKPIE_SERVICES:Uno} != "no"
-# SEF identity state transfer (sef_cb_init_identity_state_transfer) copies
-# [&_etext .. _brksize) across stateful restarts and self-updates, assuming
-# contiguous writable data after _etext with no read-only RELRO hole.
-STATIC_PIE_LDFLAGS+=	-Wl,-z,norelro -Wl,-z,noseparate-code -Wl,--no-rosegment
-.endif
