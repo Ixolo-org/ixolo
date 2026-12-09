@@ -172,6 +172,18 @@ sem_destroy(sem_t *sem)
 	return 0;
 }
 
+/* A thread cancelled in sem_wait() or sem_timedwait() leaves the condition
+ * wait with sem_lock held (as pthread_cond_wait() does): give it back, or
+ * the semaphore is stuck for everyone else. */
+static void
+sem_wait_cancelled(void *arg)
+{
+	struct _sem_st *s = arg;
+
+	s->sem_nwaiters--;
+	(void)pthread_mutex_unlock(&s->sem_lock);
+}
+
 int
 sem_wait(sem_t *sem)
 {
@@ -188,8 +200,10 @@ sem_wait(sem_t *sem)
 	(void)pthread_mutex_lock(&s->sem_lock);
 	while (s->sem_count == 0 && error == 0) {
 		s->sem_nwaiters++;
+		pthread_cleanup_push(sem_wait_cancelled, s);
 		error = pthread__cond_timedwait_intr(&s->sem_cond,
 		    &s->sem_lock, NULL);
+		pthread_cleanup_pop(0);
 		s->sem_nwaiters--;
 	}
 	if (error == 0)
@@ -247,8 +261,10 @@ sem_timedwait(sem_t *sem, const struct timespec * __restrict abstime)
 	(void)pthread_mutex_lock(&s->sem_lock);
 	while (s->sem_count == 0 && error == 0) {
 		s->sem_nwaiters++;
+		pthread_cleanup_push(sem_wait_cancelled, s);
 		error = pthread__cond_timedwait_intr(&s->sem_cond,
 		    &s->sem_lock, abstime);
+		pthread_cleanup_pop(0);
 		s->sem_nwaiters--;
 	}
 	if (error == 0) {

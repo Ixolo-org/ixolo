@@ -6,11 +6,14 @@
  * glibc; and a thread cancelled while blocked in pthread_cond_wait(3) on a
  * private or a process-shared condition variable leaves it, with the mutex
  * locked again for its clean-up handlers.  A signal caught by a thread in
- * pthread_join(3) runs its handler then, and the join goes on.
+ * pthread_join(3) runs its handler then, and the join goes on.  A thread
+ * cancelled while blocked in sem_wait(3) or sem_timedwait(3) is cancelled
+ * (not returned EINTR), and the semaphore still works after it.
  */
 #include <sys/types.h>
 #include <errno.h>
 #include <pthread.h>
+#include <semaphore.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -334,6 +337,56 @@ test177e(void)
 	close(pfd[1]);
 }
 
+static sem_t sm;
+static volatile int sem_started;
+
+static void *
+sem_waiter(void *arg)
+{
+	struct timespec ts;
+
+	sem_started = 1;
+	if (arg == NULL) {
+		(void)sem_wait(&sm);
+	} else {
+		if (clock_gettime(CLOCK_REALTIME, &ts) != 0) e(83);
+		ts.tv_sec += 60;
+		(void)sem_timedwait(&sm, &ts);
+	}
+	return NULL;			/* not cancelled */
+}
+
+/* Cancel a thread blocked in sem_wait() and sem_timedwait(). */
+static void
+test177f(void)
+{
+	pthread_t t;
+	void *rv;
+	int i;
+
+	subtest = 6;
+
+	if (sem_init(&sm, 0, 0) != 0) e(84);
+	for (i = 0; i < 2; i++) {
+		sem_started = 0;
+		if (pthread_create(&t, NULL, sem_waiter,
+		    i ? (void *)&sm : NULL) != 0) e(85);
+		while (!sem_started)
+			usleep(1000);
+		usleep(50000);
+		signal(SIGALRM, timeout);
+		alarm(10);
+		if (pthread_cancel(t) != 0) e(86);
+		if (pthread_join(t, &rv) != 0) e(87);
+		if (rv != PTHREAD_CANCELED) e(88);
+		/* Not left locked, nor counted as waiting. */
+		if (sem_post(&sm) != 0) e(89);
+		if (sem_trywait(&sm) != 0) e(90);
+		alarm(0);
+	}
+	if (sem_destroy(&sm) != 0) e(91);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -344,6 +397,7 @@ main(int argc, char **argv)
 	test177c();
 	test177d();
 	test177e();
+	test177f();
 
 	quit();
 	return 0;
