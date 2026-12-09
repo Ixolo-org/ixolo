@@ -417,7 +417,11 @@ void ioapic_eoi(int irq)
 		return;
 	}
 	if (ioapic_enabled) {
-		io_apic_irq[irq].eoi(&io_apic_irq[irq]);
+		/* No pin set up for it (ioapic_set_irq()): just the LAPIC. */
+		if (io_apic_irq[irq].eoi != NULL)
+			io_apic_irq[irq].eoi(&io_apic_irq[irq]);
+		else
+			apic_eoi();
 	}
 	else
 		irq_8259_eoi(irq);

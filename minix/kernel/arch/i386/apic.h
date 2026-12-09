@@ -125,7 +125,6 @@ EXTERN u32_t lapic_addr_vaddr; /* we remember the virtual address here until we
 int lapic_enable(unsigned cpu);
 void ioapic_unmask_irq(unsigned irq);
 void ioapic_mask_irq(unsigned irq);
-int ioapic_irq_edge(unsigned irq);
 void ioapic_reset_pic(void);
 
 

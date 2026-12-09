@@ -128,7 +128,10 @@ void irq_handle(int irq)
    * unless it is edge-triggered: another edge only comes once the device is
    * serviced, and masking it is what some IO APICs answer with a storm on
    * the unmask (see hw_intr_edge()).  An edge line is masked afterwards if
-   * a handler keeps it disabled. */
+   * a handler keeps it disabled -- as before, an edge that comes while it
+   * is masked is lost, so a driver that keeps its IRQ disabled must look at
+   * its device after enabling it again (IRQ_REENABLE drivers are not
+   * concerned: their line is never left masked). */
   assert(irq >= 0 && irq < NR_IRQ_VECTORS);
 #ifdef hw_intr_edge
   edge = hw_intr_edge(irq);

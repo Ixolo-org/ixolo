@@ -291,7 +291,8 @@ static void ap_finish_booting(void)
 	 * was never enabled nor its timer started, and it hung after its first
 	 * IPI, never acknowledged.  x2APIC (MSRs) hid this. */
 	switch_address_space(proc_addr(VM_PROC_NR));
-	lapic_enable(cpu);
+	if (!lapic_enable(cpu))
+		panic("FATAL : failed to enable the local APIC of CPU %u", cpu);
 	__smp_com1('6');
 	fpu_init();
 	__smp_com1('7');
