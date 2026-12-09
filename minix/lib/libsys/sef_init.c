@@ -364,7 +364,8 @@ int sef_cb_init_identity_state_transfer(int type, sef_init_info_t *info)
 #endif
 
   /* Transfer data. */
-  size = (size_t)(_brksize - data_start);
+  size = (vir_bytes)_brksize > data_start ?
+      (size_t)((vir_bytes)_brksize - data_start) : 0;
 
   r = sef_copy_state_region(info, data_start, size, data_start,
     TRUE /*may_have_holes*/);

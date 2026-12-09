@@ -570,8 +570,9 @@ int libexec_clear_memset(struct exec_info *execi, vir_bytes vaddr, size_t len)
 }
 
 /* VM's segments, bss and stack.  Only a PF_X segment is executable; the
- * rest gets NX.  (They all stay writable: the kernel fills them in here, and
- * VM's live update copies its state in from &_etext, inside its text.) */
+ * rest gets NX.  They are writable while the kernel fills them in; then
+ * libexec_pg_protect() takes write access away from a segment that is not
+ * PF_W.  VM's pt_init() copies these page tables as they are. */
 static int libexec_pg_alloc(struct exec_info *execi, vir_bytes vaddr, size_t len,
     int protflags)
 {
@@ -592,6 +593,19 @@ static int libexec_pg_alloc_ondemand(struct exec_info *execi, vir_bytes vaddr,
 {
     (void)protflags;
     return libexec_pg_alloc(execi, vaddr, len, PROT_READ | PROT_WRITE);
+}
+
+/* W^X for VM's own image, as libexec's protectmem does it for everyone
+ * else: read-only once filled in, unless the segment is PF_W. */
+static int libexec_pg_protect(struct exec_info *execi, vir_bytes vaddr,
+    size_t len, int protflags)
+{
+    (void)execi;
+    if (!(protflags & PROT_WRITE)) {
+        pg_readonly(vaddr, vaddr + len);
+        pg_load();
+    }
+    return OK;
 }
 
 multiboot_module_t *bootmod(int pnr)
@@ -641,6 +655,7 @@ void arch_boot_proc(struct boot_image *ip, struct proc *rp)
         execi.allocmem_prealloc_cleared = libexec_pg_alloc;
         execi.allocmem_ondemand        = libexec_pg_alloc_ondemand;
         execi.clearproc                = NULL;
+        execi.protectmem               = libexec_pg_protect;
 
         /* Copy the ELF binary to a CONTIGUOUS range high in physical RAM,
          * ABOVE the VM process's virtual-address ceiling (USR_DATATOP, 896 MB).
