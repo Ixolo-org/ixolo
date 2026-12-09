@@ -1524,11 +1524,11 @@ int map_protect_range(struct vmproc *vmp, vir_bytes start, vir_bytes length,
 		flags = vr->flags & ~(VR_WRITABLE | VR_NOACCESS | VR_NOEXEC);
 		if(prot & PROT_WRITE)
 			flags |= VR_WRITABLE;
-		if(!(prot & PROT_EXEC))
-			flags |= VR_NOEXEC;
 		else if((vr->flags & VR_WRITABLE) &&
 		    (vr->flags & (VR_SHARED|VR_DIRECT)))
 			flags |= VR_WASWRITABLE;
+		if(!(prot & PROT_EXEC))
+			flags |= VR_NOEXEC;
 		if(!(prot & (PROT_READ | PROT_WRITE | PROT_EXEC)))
 			flags |= VR_NOACCESS;
 		vr->flags = flags;
@@ -1887,7 +1887,7 @@ int get_region_info(struct vmproc *vmp, struct vm_region_info *vri,
 
 		/* Report start+length of region starting from lowest use. */
 		vri->vri_addr = vr->vaddr + ph1->offset;
-		vri->vri_prot = PROT_READ;
+		vri->vri_prot = (vr->flags & VR_NOACCESS) ? PROT_NONE : PROT_READ;
 		vri->vri_length = ph2->offset + VM_PAGE_SIZE - ph1->offset;
 
 		/* "AND" the provided protection with per-page protection. */
