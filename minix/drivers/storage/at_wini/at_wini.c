@@ -94,13 +94,22 @@ static phys_bytes dma_buf_phys;
 
 #define N_PRDTE	1024	/* Should be enough for large requests */
 
+/* A bus master IDE physical region descriptor, as the controller reads it:
+ * 8 bytes, with a 32-bit base.  (It used to have a phys_bytes base, 64 bits
+ * on amd64: the controller then read each entry's upper half as a zero count
+ * -- 64 KB -- with no end-of-table flag, and the next "entry" as a transfer
+ * to whatever address our count and flags spelled, in low memory.)  Bus
+ * master IDE only reaches the first 4 GB. */
 struct prdte
 {
-	phys_bytes prdte_base;
+	u32_t prdte_base;
 	u16_t prdte_count;
 	u8_t prdte_reserved;
 	u8_t prdte_flags;
 };
+__CTASSERT(sizeof(struct prdte) == 8);
+
+#define PRDTE_MAX_PHYS	((phys_bytes) 0xffffffffUL)
 
 #define PRDT_BYTES (sizeof(struct prdte) * N_PRDTE)
 static struct prdte *prdt;
@@ -268,10 +277,14 @@ static int init_params(void)
   if (disable_dma) {
 	printf("at_wini%ld: DMA for ATA devices is disabled.\n", w_instance);
   } else {
-	/* Ask for anonymous memory for DMA, that is physically contiguous. */
+	/* Ask for anonymous memory for DMA, that is physically contiguous.
+	 * The descriptor table must not cross a 64 KB boundary, and both must
+	 * be within the 32 bits bus master IDE can address. */
 	dma_buf = alloc_contig(ATA_DMA_BUF_SIZE, 0, &dma_buf_phys);
-	prdt = alloc_contig(PRDT_BYTES, 0, &prdt_phys);
-	if(!dma_buf || !prdt) {
+	prdt = alloc_contig(PRDT_BYTES, AC_ALIGN64K, &prdt_phys);
+	if(!dma_buf || !prdt ||
+	    dma_buf_phys + ATA_DMA_BUF_SIZE - 1 > PRDTE_MAX_PHYS ||
+	    prdt_phys + PRDT_BYTES - 1 > PRDTE_MAX_PHYS) {
 		disable_dma = 1;
 		printf("at_wini%ld: no dma\n", w_instance);
 	}
@@ -1381,6 +1394,12 @@ static int setup_dma(
 			printf("setup_dma: user buffer is not aligned\n");
 			return 0;
 		}
+		if (user_phys > PRDTE_MAX_PHYS ||
+		    PRDTE_MAX_PHYS - user_phys < n - 1)
+		{
+			/* Beyond what bus master IDE can address: no DMA. */
+			return 0;
+		}
 
 		/* vector is not allowed to cross a 64K boundary */
 		if (user_phys/0x10000 != (user_phys+n-1)/0x10000)
@@ -1397,7 +1416,7 @@ static int setup_dma(
 			return 0;
 		}
 
-		prdt[j].prdte_base= user_phys;
+		prdt[j].prdte_base= (u32_t) user_phys;
 		prdt[j].prdte_count= n;
 		prdt[j].prdte_reserved= 0;
 		prdt[j].prdte_flags= 0;
