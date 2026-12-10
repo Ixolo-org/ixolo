@@ -256,7 +256,7 @@ pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	}
 
 	/* Drop the interlock and wait. */
-	error = 0;
+	error = cancel = 0;
 	pthread_mutex_unlock(mutex);
 	while (waiter.lid && !(cancel = self->pt_cancel)) {
 		int rv = _lwp_park(clkid, TIMER_ABSTIME, __UNCONST(abstime),
@@ -276,6 +276,21 @@ pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 #endif
 	}
 	pthread_mutex_lock(mutex);
+#ifdef __minix
+	/*
+	 * A wakeup from pthread_cond_signal() clears waiter.lid, and the loop
+	 * above then leaves without reading pt_cancel again.  If the thread
+	 * was cancelled before the signaller let go of the mutex, but saw
+	 * waiter.lid cleared first (on another CPU), it would take the wakeup
+	 * and return normally.  And pthread_cancel()'s _lwp_wakeup() ends the
+	 * park with EINTR, which the intr variant (sem_wait()) returns as is.
+	 * Look once more now that the mutex is held, as the process-shared
+	 * wait does: a cancel is acted on here, and the broadcast below hands
+	 * any absorbed wakeup on to another waiter.
+	 */
+	if (!cancel)
+		cancel = self->pt_cancel;
+#endif
 
 	/*
 	 * If this thread absorbed a wakeup from pthread_cond_signal() and
