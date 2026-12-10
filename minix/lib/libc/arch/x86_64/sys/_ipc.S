@@ -80,3 +80,37 @@ ENTRY(_ipc_senda_intr)
 	syscall
 	pop	%rbx
 	ret
+
+/*
+ * int _ipc_sendrec_cp(endpoint_t src_dest, message *m_ptr,
+ *     volatile int *cancelp)
+ *
+ * SENDREC at a cancellation point (_syscall(), libpthread).  The thread's
+ * pending cancellation, '*cancelp', is looked at right before the SYSCALL:
+ * the cancellation signal's handler, finding the thread anywhere in
+ * [__cp_begin, __cp_end), that is, past that look but before the call, moves
+ * it to __cp_cancel, so that a cancellation is either seen here or comes
+ * after the call has been made, which the call then returns from (EINTR if
+ * it had to wait).  The result is that of SENDREC, or -ECANCELED (NetBSD's
+ * 87) when the call was not made.
+ */
+ENTRY(_ipc_sendrec_cp)
+	push	%rbx
+	mov	%rdi, %rax		/* rax = src_dest */
+	mov	$SENDREC, %rbx		/* rbx = call type */
+	mov	%rsi, %r10		/* r10 = message pointer */
+	mov	$IPCVEC_UM, %rdi	/* rdi = IPC selector */
+	.globl	_C_LABEL(__cp_begin)
+_C_LABEL(__cp_begin):
+	cmpl	$0, (%rdx)
+	jne	_C_LABEL(__cp_cancel)
+	syscall
+	.globl	_C_LABEL(__cp_end)
+_C_LABEL(__cp_end):
+	pop	%rbx
+	ret
+	.globl	_C_LABEL(__cp_cancel)
+_C_LABEL(__cp_cancel):
+	mov	$-87, %rax		/* -ECANCELED */
+	pop	%rbx
+	ret

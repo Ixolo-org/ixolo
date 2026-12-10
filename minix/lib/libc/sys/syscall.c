@@ -2,18 +2,72 @@
 #include <lib.h>
 #include "namespace.h"
 
+#include <errno.h>
+#include <stddef.h>
+
 #ifdef __weak_alias
 __weak_alias(syscall, _syscall)
+#endif
+
+#if defined(__x86_64__)
+/*
+ * Cancellation points (libpthread's pthread_cancelstub.c).  For the call of
+ * one (not for one a signal handler makes meanwhile, nor sigreturn()'s), with
+ * cancellation enabled, libpthread gives us its pending-cancellation flag
+ * (__libc_thr_cancelp()), and the call goes through _ipc_sendrec_cp(), which
+ * looks at the flag right before the trap.  A call that was not made
+ * (ECANCELED), or that a signal cut short (EINTR, or ERESTARTSYS, which then
+ * is not restarted), with a cancellation pending, is a cancellation acted
+ * upon: libpthread hears of it (__libc_thr_cancelhit()), and acts once the
+ * call has returned.  A call that has done its work returns as it is, and the
+ * cancellation waits for the next cancellation point, as POSIX wants; it is
+ * never acted upon from the signal handler in the middle of libc.
+ */
+int _ipc_sendrec_cp(endpoint_t, message *, volatile int *);
+volatile int *__libc_thr_cancelp(void *);
+void __libc_thr_cancelhit(void);
+
+volatile int *__libc_thr_cancelp_stub(void *);
+void __libc_thr_cancelhit_stub(void);
+__weak_alias(__libc_thr_cancelp, __libc_thr_cancelp_stub)
+__weak_alias(__libc_thr_cancelhit, __libc_thr_cancelhit_stub)
+
+volatile int *
+__libc_thr_cancelp_stub(void *frame)
+{
+  return NULL;			/* no libpthread: no cancellation */
+}
+
+void
+__libc_thr_cancelhit_stub(void)
+{
+}
 #endif
 
 int _syscall(endpoint_t who, int syscallnr, message *msgptr)
 {
   message request;
   int status;
+#if defined(__x86_64__)
+  volatile int *cancelp = __libc_thr_cancelp(__builtin_frame_address(0));
+#endif
 
   msgptr->m_type = syscallnr;
   request = *msgptr;
   for (;;) {
+#if defined(__x86_64__)
+	if (cancelp != NULL) {
+		status = _ipc_sendrec_cp(who, msgptr, cancelp);
+		if (*cancelp && (status == -ECANCELED || (status == 0 &&
+		    (msgptr->m_type == -EINTR ||
+		    msgptr->m_type == ERESTARTSYS)))) {
+			__libc_thr_cancelhit();
+			if (status == 0)
+				msgptr->m_type = -EINTR;
+			break;
+		}
+	} else
+#endif
 	status = ipc_sendrec(who, msgptr);
 	/* Interrupted by a signal whose handler has SA_RESTART, which has
 	 * run by now: make the same call again.  The reply overwrote the

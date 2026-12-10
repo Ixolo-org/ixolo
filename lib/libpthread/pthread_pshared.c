@@ -432,6 +432,7 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	self->pt_pcond = cond;
 	self->pt_pcondseq = seq;
 	self->pt_pcondmtx = mutex;
+	self->pt_cpframe = (uintptr_t)__builtin_frame_address(0);
 	self->pt_cancelpt++;
 	membar_sync();			/* see CANCELPOINT_ENTER() */
 	if (__predict_false(self->pt_cancel))
@@ -440,6 +441,7 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 		error = psync_wait(pc->pc_id, CHAN_READ, &pc->pc_seq, seq,
 		    abstime, pc->pc_clock);
 	self->pt_cancelpt--;
+	self->pt_cancelhit = 0;		/* acted upon below, as pt_cancel */
 	self->pt_pcondmtx = NULL;
 
 	/*

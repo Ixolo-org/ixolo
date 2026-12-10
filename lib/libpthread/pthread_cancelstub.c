@@ -158,24 +158,44 @@ int	__sigsuspend14(const sigset_t *);
 
 /*
  * pthread_cancel() of a thread blocked in one of these calls sends it the
- * cancellation signal, which cuts the call short; its handler acts on a
- * pending cancellation only while pt_cancelpt, how deep the thread is in
- * cancellation points, is not zero.  The thread raises it before testing for
- * a cancellation, as pthread_cancel() sets pt_cancel before reading it: one
- * of the two sees the other, and no cancellation is missed.
+ * cancellation signal, which cuts the call short; only while pt_cancelpt,
+ * how deep the thread is in cancellation points, is not zero.  The thread
+ * raises it before testing for a cancellation, as pthread_cancel() sets
+ * pt_cancel before reading it: one of the two sees the other, and no
+ * cancellation is missed.
+ *
+ * On x86_64 the cancellation is acted upon on the way out only if libc says
+ * the call was cancelled (pt_cancelhit, see pthread__cancel_handler()): not
+ * made, or cut short before it did anything.  A call that did its work
+ * returns its result, and a cancellation that came meanwhile stays pending
+ * for the next cancellation point.  Elsewhere the signal's handler acts.
  */
 #define CANCELPOINT_ENTER(id) do {					\
 	if (__predict_true(!__uselibcstub)) {				\
+		(id)->pt_cpframe =					\
+		    (uintptr_t)__builtin_frame_address(0);		\
 		(id)->pt_cancelpt++;					\
 		membar_sync();						\
 	}								\
 	TESTCANCEL(id);							\
 	} while (0)
+#if defined(__x86_64__)
+#define CANCELPOINT_LEAVE(id) do {					\
+	if (__predict_true(!__uselibcstub)) {				\
+		(id)->pt_cancelpt--;					\
+		if (__predict_false((id)->pt_cancelhit)) {		\
+			(id)->pt_cancelhit = 0;				\
+			pthread__cancelled();				\
+		}							\
+	}								\
+	} while (0)
+#else
 #define CANCELPOINT_LEAVE(id) do {					\
 	if (__predict_true(!__uselibcstub))				\
 		(id)->pt_cancelpt--;					\
 	TESTCANCEL(id);							\
 	} while (0)
+#endif
 #else
 #define CANCELPOINT_ENTER(id)	TESTCANCEL(id)
 #define CANCELPOINT_LEAVE(id)	TESTCANCEL(id)

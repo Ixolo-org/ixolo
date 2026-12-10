@@ -137,6 +137,9 @@ struct	__pthread_st {
 #ifdef __minix
 	volatile int	pt_cancelpt;	/* In a cancellation point: see
 					 * pthread_cancelstub.c */
+	int		pt_cancelhit;	/* A call there was cancelled:
+					 * libc's _syscall() */
+	uintptr_t	pt_cpframe;	/* Frame of the innermost one */
 	/* Waiting on a process-shared condition variable: see
 	 * pthread__pcond_timedwait(). */
 	pthread_cond_t * volatile pt_pcond;

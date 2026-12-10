@@ -8,13 +8,17 @@
  * locked again for its clean-up handlers.  A signal caught by a thread in
  * pthread_join(3) runs its handler then, and the join goes on.  A thread
  * cancelled while blocked in sem_wait(3) or sem_timedwait(3) is cancelled
- * (not returned EINTR), and the semaphore still works after it.
+ * (not returned EINTR), and the semaphore still works after it.  A thread
+ * cancelled as its read(2) returns data is either cancelled with the data
+ * left unread, or returns it: the cancellation never eats it.
  */
 #include <sys/types.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <semaphore.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -387,6 +391,61 @@ test177f(void)
 	if (sem_destroy(&sm) != 0) e(91);
 }
 
+static int cpipe[2];
+
+static void *
+reader(void *arg)
+{
+	char c;
+	ssize_t n;
+
+	n = read(cpipe[0], &c, 1);
+	/* Not 1: that is PTHREAD_CANCELED. */
+	return (void *)(intptr_t)(n == 1 ? 10 : 11);
+}
+
+/*
+ * A cancellation that comes while read(2) is returning a byte: either the
+ * thread is cancelled and the byte is still in the pipe, or the read has it
+ * and returns.  Never both gone, as when the cancellation was acted upon
+ * after the read had taken the byte.
+ */
+static void
+test177g(void)
+{
+	pthread_t t;
+	void *rv;
+	char c;
+	int i, got, cancelled, left;
+
+	subtest = 7;
+
+	got = cancelled = 0;
+	for (i = 0; i < 300; i++) {
+		if (pipe(cpipe) != 0) { e(1); break; }
+		if (pthread_create(&t, NULL, reader, NULL) != 0) e(2);
+		/* Into its read, mostly; sometimes still on the way. */
+		if (i % 3 != 0)
+			usleep(1000 * (i % 5));
+		if (write(cpipe[1], "x", 1) != 1) e(3);
+		if (pthread_cancel(t) != 0) e(4);
+		if (pthread_join(t, &rv) != 0) e(5);
+		if (fcntl(cpipe[0], F_SETFL, O_NONBLOCK) != 0) e(6);
+		left = (read(cpipe[0], &c, 1) == 1);
+		if (rv == PTHREAD_CANCELED) {
+			cancelled++;
+			if (!left) e(7);	/* the byte is lost */
+		} else if (rv == (void *)10) {
+			got++;
+			if (left) e(8);		/* read twice? */
+		} else
+			e(9);
+		close(cpipe[0]);
+		close(cpipe[1]);
+	}
+	if (got + cancelled != 300) e(10);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -398,6 +457,7 @@ main(int argc, char **argv)
 	test177d();
 	test177e();
 	test177f();
+	test177g();
 
 	quit();
 	return 0;
