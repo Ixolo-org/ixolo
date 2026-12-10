@@ -468,16 +468,21 @@ _ASSERT_MSG_SIZE(mess_lc_ipc_mqio);
 #define IPC_PSEM_CREAT	0x2	/* open: O_CREAT */
 #define IPC_PSEM_TRY	0x4	/* wait: do not block (sem_trywait) */
 #define IPC_PSEM_TIMED	0x8	/* wait: give up at the timeout */
+/* A semaphore's id is at most 9 bits and its key IPC_PSEM_KEY_BITS, so that
+ * both fit in a sem_t, a pointer, with a tag bit. */
+#define IPC_PSEM_KEY_BITS ((int)(sizeof(void *) * 8) - 10)
+#define IPC_PSEM_KEY_MASK ((((uint64_t)1) << IPC_PSEM_KEY_BITS) - 1)
 typedef struct {
 	uint64_t	dev;		/* open, unlink: token file device */
 	uint64_t	ino;		/* and inode number */
 	int64_t		tv_sec;		/* absolute CLOCK_REALTIME timeout */
+	uint64_t	key;		/* open, init reply, then all: its key */
 	int32_t		tv_nsec;
 	int		id;		/* all but open, init and unlink */
 	unsigned int	value;		/* open, init: initial value */
 	int		flags;
 
-	uint8_t		padding[16];
+	uint8_t		padding[8];
 } mess_lc_ipc_psem;
 _ASSERT_MSG_SIZE(mess_lc_ipc_psem);
 
@@ -490,6 +495,7 @@ _ASSERT_MSG_SIZE(mess_lc_ipc_psem);
 typedef struct {
 	uint64_t	addr;		/* wait: the word, in the caller */
 	int64_t		tv_sec;		/* wait: absolute timeout */
+	uint64_t	key;		/* init reply, then all: the object's key */
 	int32_t		tv_nsec;
 	int		id;		/* all but init */
 	int		chan;		/* wait, wake: the queue of the object */
@@ -497,7 +503,7 @@ typedef struct {
 	int		flags;
 	int		count;		/* wake: at most so many */
 
-	uint8_t		padding[16];
+	uint8_t		padding[8];
 } mess_lc_ipc_psync;
 _ASSERT_MSG_SIZE(mess_lc_ipc_psync);
 

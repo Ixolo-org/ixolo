@@ -49,10 +49,12 @@ struct _sem_st {
 	unsigned int	sem_nwaiters;	/* threads blocked in sem_wait */
 };
 
-/* A semaphore of the IPC server: its id, tagged. */
+/* A semaphore of the IPC server: its key, its id (9 bits) and a tag bit. */
 #define	SEM_IS_SHARED(s)	(((uintptr_t)(s) & 1) != 0)
-#define	SEM_ID(s)		((int)((uintptr_t)(s) >> 1))
-#define	SEM_SHARED(id)		((sem_t)(((uintptr_t)(id) << 1) | 1))
+#define	SEM_ID(s)		((int)(((uintptr_t)(s) >> 1) & 0x1ff))
+#define	SEM_KEY(s)		((uint64_t)((uintptr_t)(s) >> 10))
+#define	SEM_SHARED(id, key)	((sem_t)(((uintptr_t)(key) << 10) |	\
+				    ((uintptr_t)(id) << 1) | 1))
 
 #define	SEM_DIR			"/var/sem/"
 
@@ -76,6 +78,7 @@ psem_op(int call, sem_t sem, int flags, const struct timespec *abstime)
 
 	memset(&m, 0, sizeof(m));
 	m.m_lc_ipc_psem.id = SEM_ID(sem);
+	m.m_lc_ipc_psem.key = SEM_KEY(sem);
 	m.m_lc_ipc_psem.flags = flags;
 	if (abstime != NULL) {
 		m.m_lc_ipc_psem.tv_sec = abstime->tv_sec;
@@ -125,7 +128,7 @@ sem_init(sem_t *sem, int pshared, unsigned int value)
 		m.m_lc_ipc_psem.value = value;
 		if ((id = psem_call(IPC_PSEM_INIT, &m)) < 0)
 			return -1;
-		*sem = SEM_SHARED(id);
+		*sem = SEM_SHARED(id, m.m_lc_ipc_psem.key);
 		return 0;
 	}
 
@@ -352,6 +355,7 @@ sem_open(const char *name, int oflag, ...)
 	struct named_sem *ns;
 	struct stat st;
 	message m;
+	sem_t sem;
 	va_list ap;
 	mode_t mode = 0;
 	unsigned int value = 0;
@@ -391,10 +395,11 @@ sem_open(const char *name, int oflag, ...)
 	if ((id = psem_call(IPC_PSEM_OPEN, &m)) < 0)
 		goto fail;
 	(void)close(fd);
+	sem = SEM_SHARED(id, m.m_lc_ipc_psem.key);
 
 	(void)pthread_mutex_lock(&named_lock);
 	for (ns = named_sems; ns != NULL; ns = ns->next)
-		if (ns->sem == SEM_SHARED(id))
+		if (ns->sem == sem)
 			break;
 	if (ns == NULL) {
 		if ((ns = calloc(1, sizeof(*ns))) == NULL) {
@@ -402,7 +407,7 @@ sem_open(const char *name, int oflag, ...)
 			errno = ENOSPC;
 			return SEM_FAILED;
 		}
-		ns->sem = SEM_SHARED(id);
+		ns->sem = sem;
 		ns->next = named_sems;
 		named_sems = ns;
 	}

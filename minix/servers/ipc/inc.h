@@ -92,5 +92,6 @@ int is_sem_nil(void);
 void sem_process_event(endpoint_t, int);
 
 /* utility.c */
+uint64_t ipc_key64(void);
 int check_perm(struct ipc_perm *, endpoint_t, int);
 void prepare_mib_perm(struct ipc_perm_sysctl *, const struct ipc_perm *);

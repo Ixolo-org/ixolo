@@ -18,12 +18,17 @@
  * libpthread about sem_close() in a process that exits.  A named semaphore
  * lives until sem_unlink(), then until its slot is needed while nobody is
  * blocked on it; an unnamed one until sem_destroy().
+ *
+ * As for psync.c, a semaphore has a random key besides its id (the slot),
+ * which every call but open and unlink must give, and a user other than
+ * root has at most PSEM_UID_MAX of them.
  */
 #include "inc.h"
 
 #include <limits.h>
 
-#define PSEM_MAX	256		/* semaphores in the system */
+#define PSEM_MAX	256		/* semaphores in the system (id: 9 bits) */
+#define PSEM_UID_MAX	(PSEM_MAX / 4)	/* semaphores of one user but root */
 
 struct psem {
 	int		used;
@@ -31,7 +36,8 @@ struct psem {
 	int		unlinked;
 	uint64_t	dev;		/* named: the token file */
 	uint64_t	ino;
-	unsigned int	gen;		/* bumped when the slot is reused */
+	uint64_t	key;		/* random, IPC_PSEM_KEY_BITS */
+	uid_t		uid;		/* the creator's, for PSEM_UID_MAX */
 	unsigned int	value;		/* at most INT_MAX: sem_getvalue() */
 };
 
@@ -74,25 +80,28 @@ psem_update_sub(void)
 	update_psem_sub(want);
 }
 
-/* The id of a semaphore: positive, and not that of an earlier one in the same
- * slot. */
+/* The id of a semaphore, its slot (1 to PSEM_MAX), with its key in the reply:
+ * a new key comes with each use of the slot. */
 static int
-psem_id(struct psem *ps)
+psem_id(struct psem *ps, message *m)
 {
 
-	return (int)(((ps->gen & 0x7fff) << 16) | (ps - psem_list + 1));
+	memset(&m->m_lc_ipc_psem, 0, sizeof(m->m_lc_ipc_psem));
+	m->m_lc_ipc_psem.key = ps->key;
+	return (int)(ps - psem_list + 1);
 }
 
+/* The semaphore named by a request, or NULL if the id or the key is wrong. */
 static struct psem *
-psem_lookup(int id)
+psem_lookup(const message *m)
 {
 	struct psem *ps;
-	int ix = (id & 0xffff) - 1;
+	int id = m->m_lc_ipc_psem.id;
 
-	if (id <= 0 || ix < 0 || ix >= PSEM_MAX)
+	if (id <= 0 || id > PSEM_MAX)
 		return NULL;
-	ps = &psem_list[ix];
-	if (!ps->used || psem_id(ps) != id)
+	ps = &psem_list[id - 1];
+	if (!ps->used || ps->key != m->m_lc_ipc_psem.key)
 		return NULL;
 	return ps;
 }
@@ -111,22 +120,27 @@ psem_has_waiters(struct psem *ps)
 static void
 psem_free(struct psem *ps)
 {
-	unsigned int gen = ps->gen + 1;
 
 	assert(!psem_has_waiters(ps));
 	memset(ps, 0, sizeof(*ps));
-	ps->gen = gen;
 }
 
 /* A free slot, making room if need be: unlinked named semaphores that nobody
  * is blocked on go. */
 static struct psem *
-psem_alloc(unsigned int value)
+psem_alloc(unsigned int value, uid_t uid)
 {
 	struct psem *ps;
-	unsigned int gen;
-	int i;
+	int i, mine;
 
+	if (uid != 0) {
+		for (i = mine = 0; i < PSEM_MAX; i++)
+			if (psem_list[i].used && !psem_list[i].unlinked &&
+			    psem_list[i].uid == uid)
+				mine++;
+		if (mine >= PSEM_UID_MAX)
+			return NULL;
+	}
 	for (i = 0; i < PSEM_MAX && psem_list[i].used; i++)
 		;
 	if (i == PSEM_MAX) {
@@ -140,10 +154,12 @@ psem_alloc(unsigned int value)
 			return NULL;
 	}
 	ps = &psem_list[i];
-	gen = ps->gen;
 	memset(ps, 0, sizeof(*ps));
-	ps->gen = gen;
 	ps->used = 1;
+	ps->uid = uid;
+	do
+		ps->key = ipc_key64() & IPC_PSEM_KEY_MASK;
+	while (ps->key == 0);
 	ps->value = value;
 	return ps;
 }
@@ -210,17 +226,18 @@ do_psem_open(message *m)
 		ps = NULL;
 	}
 	if (ps != NULL)
-		return psem_id(ps);
+		return psem_id(ps, m);
 	if (!(flags & IPC_PSEM_CREAT))
 		return ENOENT;
 	if (m->m_lc_ipc_psem.value > INT_MAX)
 		return EINVAL;
-	if ((ps = psem_alloc(m->m_lc_ipc_psem.value)) == NULL)
+	if ((ps = psem_alloc(m->m_lc_ipc_psem.value,
+	    getnuid(m->m_source))) == NULL)
 		return ENOSPC;
 	ps->named = 1;
 	ps->dev = m->m_lc_ipc_psem.dev;
 	ps->ino = m->m_lc_ipc_psem.ino;
-	return psem_id(ps);
+	return psem_id(ps, m);
 }
 
 int
@@ -231,9 +248,10 @@ do_psem_init(message *m)
 	psem_init();
 	if (m->m_lc_ipc_psem.value > INT_MAX)
 		return EINVAL;
-	if ((ps = psem_alloc(m->m_lc_ipc_psem.value)) == NULL)
+	if ((ps = psem_alloc(m->m_lc_ipc_psem.value,
+	    getnuid(m->m_source))) == NULL)
 		return ENOSPC;
-	return psem_id(ps);
+	return psem_id(ps, m);
 }
 
 int
@@ -242,7 +260,7 @@ do_psem_destroy(message *m)
 	struct psem *ps;
 
 	psem_init();
-	if ((ps = psem_lookup(m->m_lc_ipc_psem.id)) == NULL || ps->named)
+	if ((ps = psem_lookup(m)) == NULL || ps->named)
 		return EINVAL;
 	if (psem_has_waiters(ps))
 		return EBUSY;			/* as on NetBSD */
@@ -280,7 +298,7 @@ do_psem_wait(message *m)
 	int r;
 
 	psem_init();
-	if ((ps = psem_lookup(m->m_lc_ipc_psem.id)) == NULL)
+	if ((ps = psem_lookup(m)) == NULL)
 		return EINVAL;
 	if (ps->value > 0) {
 		ps->value--;
@@ -320,7 +338,7 @@ do_psem_post(message *m)
 	int i;
 
 	psem_init();
-	if ((ps = psem_lookup(m->m_lc_ipc_psem.id)) == NULL)
+	if ((ps = psem_lookup(m)) == NULL)
 		return EINVAL;
 
 	/* A waiter is there only while the value is zero: it takes the post. */
@@ -346,7 +364,7 @@ do_psem_getvalue(message *m)
 	struct psem *ps;
 
 	psem_init();
-	if ((ps = psem_lookup(m->m_lc_ipc_psem.id)) == NULL)
+	if ((ps = psem_lookup(m)) == NULL)
 		return EINVAL;
 	return (int)ps->value;
 }

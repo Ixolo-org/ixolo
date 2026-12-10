@@ -47,3 +47,20 @@ prepare_mib_perm(struct ipc_perm_sysctl * perms, const struct ipc_perm * perm)
 	perms->mode = perm->mode;
 	perms->_seq = perm->_seq;
 }
+
+/*
+ * A key for a process-shared object (psync.c, psem.c): what a process must
+ * show, with the object's id, to use it.  Never 0, which no caller that
+ * did not get a key may pass for one.  RDRAND where the CPU has it (see
+ * minix_rand32()); otherwise far weaker, but still not the slot number.
+ */
+uint64_t
+ipc_key64(void)
+{
+	uint64_t key;
+
+	do
+		key = ((uint64_t)minix_rand32() << 32) | minix_rand32();
+	while (key == 0);
+	return key;
+}

@@ -342,6 +342,7 @@ struct pthread__pmutex {
 	unsigned char	pm_type;
 	unsigned char	pm_proto;
 	unsigned char	pm_ceiling;
+	uint64_t	pm_key;		/* the IPC server's, with the id */
 };
 
 struct pthread__pcond {
@@ -350,6 +351,7 @@ struct pthread__pcond {
 	volatile unsigned int pc_seq;	/* bumped by each signal, broadcast */
 	volatile unsigned int pc_waiters;
 	int		pc_clock;
+	uint64_t	pc_key;		/* the IPC server's, with the id */
 };
 
 struct pthread__prwlock {
@@ -362,6 +364,7 @@ struct pthread__prwlock {
 	unsigned int	pr_wwaiters;
 	volatile unsigned int pr_rseq;
 	volatile unsigned int pr_wseq;
+	uint64_t	pr_key;		/* the IPC server's, with the id */
 };
 
 struct pthread__pbarrier {
@@ -371,6 +374,7 @@ struct pthread__pbarrier {
 	unsigned int	pb_count;
 	unsigned int	pb_cur;
 	volatile unsigned int pb_gen;
+	uint64_t	pb_key;		/* the IPC server's, with the id */
 };
 
 int	pthread__pmutex_init(pthread_mutex_t *, int, int, int) PTHREAD_HIDE;

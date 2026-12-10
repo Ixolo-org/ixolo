@@ -17,16 +17,25 @@
  *
  * As for semaphores (psem.c) nothing counts the users of an object: it lives
  * until its pthread_*_destroy().
+ *
+ * The id alone is easy to guess, so an object also gets a random 64-bit key,
+ * which libpthread keeps next to the id and every call must give: having
+ * the object's memory mapped is what lets a process use it.  The objects
+ * of a user other than root are limited to PSYNC_UID_MAX, so that one user
+ * cannot take all the slots.
  */
 #include "inc.h"
 
 #include <limits.h>
 
 #define PSYNC_MAX	4096		/* objects in the system */
+#define PSYNC_UID_MAX	(PSYNC_MAX / 4)	/* objects of one user but root */
 
 struct psync {
 	int		used;
 	unsigned int	gen;		/* bumped when the slot is reused */
+	uint64_t	key;		/* random: the caller must know it */
+	uid_t		uid;		/* the creator's, for PSYNC_UID_MAX */
 };
 
 /* A thread blocked in a wait, by process slot. */
@@ -78,16 +87,19 @@ psync_id(struct psync *ps)
 	return (int)(((ps->gen & 0x7fff) << 16) | (ps - psync_list + 1));
 }
 
+/* The object named by a request, or NULL if the id or the key is wrong. */
 static struct psync *
-psync_lookup(int id)
+psync_lookup(const message *m)
 {
 	struct psync *ps;
+	int id = m->m_lc_ipc_psync.id;
 	int ix = (id & 0xffff) - 1;
 
 	if (id <= 0 || ix < 0 || ix >= PSYNC_MAX)
 		return NULL;
 	ps = &psync_list[ix];
-	if (!ps->used || psync_id(ps) != id)
+	if (!ps->used || psync_id(ps) != id ||
+	    ps->key != m->m_lc_ipc_psync.key)
 		return NULL;
 	return ps;
 }
@@ -136,22 +148,36 @@ psync_timeout(int arg)
 }
 
 int
-do_psync_init(message *m __unused)
+do_psync_init(message *m)
 {
 	struct psync *ps;
 	unsigned int gen;
-	int i;
+	uid_t uid;
+	int i, free_ix, mine;
 
 	psync_init();
-	for (i = 0; i < PSYNC_MAX && psync_list[i].used; i++)
-		;
-	if (i == PSYNC_MAX)
-		return EAGAIN;			/* pthread_mutex_init() and co. */
-	ps = &psync_list[i];
+	uid = getnuid(m->m_source);
+	free_ix = -1;
+	mine = 0;
+	for (i = 0; i < PSYNC_MAX; i++) {
+		if (!psync_list[i].used) {
+			if (free_ix < 0)
+				free_ix = i;
+		} else if (psync_list[i].uid == uid)
+			mine++;
+	}
+	/* pthread_mutex_init() and co. say EAGAIN for both. */
+	if (free_ix < 0 || (uid != 0 && mine >= PSYNC_UID_MAX))
+		return EAGAIN;
+	ps = &psync_list[free_ix];
 	gen = ps->gen;
 	memset(ps, 0, sizeof(*ps));
 	ps->gen = gen;
 	ps->used = 1;
+	ps->uid = uid;
+	ps->key = ipc_key64();
+	memset(&m->m_lc_ipc_psync, 0, sizeof(m->m_lc_ipc_psync));
+	m->m_lc_ipc_psync.key = ps->key;		/* in the reply */
 	return psync_id(ps);
 }
 
@@ -161,7 +187,7 @@ do_psync_destroy(message *m)
 	struct psync *ps;
 
 	psync_init();
-	if ((ps = psync_lookup(m->m_lc_ipc_psync.id)) == NULL)
+	if ((ps = psync_lookup(m)) == NULL)
 		return EINVAL;
 	if (psync_has_waiters(ps))
 		return EBUSY;
@@ -187,7 +213,7 @@ do_psync_wait(message *m)
 	int r;
 
 	psync_init();
-	if ((ps = psync_lookup(m->m_lc_ipc_psync.id)) == NULL)
+	if ((ps = psync_lookup(m)) == NULL)
 		return EINVAL;
 
 	/* Nothing can change the word between this look and the wait: a wake
@@ -234,7 +260,7 @@ do_psync_wake(message *m)
 	int i, n, count, chan;
 
 	psync_init();
-	if ((ps = psync_lookup(m->m_lc_ipc_psync.id)) == NULL)
+	if ((ps = psync_lookup(m)) == NULL)
 		return EINVAL;
 	count = m->m_lc_ipc_psync.count;
 	chan = m->m_lc_ipc_psync.chan;

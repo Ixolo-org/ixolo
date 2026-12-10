@@ -6,7 +6,9 @@
  * PTHREAD_MUTEX_ERRORCHECK; a signal or broadcast wakes a waiter in another
  * process; readers share an rwlock that keeps writers out; a barrier lets
  * all go at once.  Their attributes say process-shared once set so, and the
- * objects can be made and destroyed over and over.
+ * objects can be made and destroyed over and over.  The IPC server takes
+ * calls only with an object's key besides its id, and a user other than root
+ * can have only so many objects.
  */
 #include <sys/types.h>
 #include <sys/mman.h>
@@ -17,6 +19,9 @@
 #include <signal.h>
 #include <time.h>
 #include <unistd.h>
+
+#include <lib.h>
+#include <minix/rs.h>
 
 #include "common.h"
 
@@ -492,6 +497,73 @@ test163f(void)
 	pthread_mutexattr_destroy(&ma);
 }
 
+static int
+psync_raw(int call, int id, uint64_t *keyp, int count)
+{
+	endpoint_t ep;
+	message m;
+	int r;
+
+	if (minix_rs_lookup("ipc", &ep) != 0) e(90);
+	memset(&m, 0, sizeof(m));
+	m.m_lc_ipc_psync.id = id;
+	m.m_lc_ipc_psync.key = *keyp;
+	m.m_lc_ipc_psync.count = count;
+	r = _syscall(ep, call, &m);
+	if (call == IPC_PSYNC_INIT && r >= 0)
+		*keyp = m.m_lc_ipc_psync.key;
+	return r;
+}
+
+#define UID_MAX_OBJS	1024		/* PSYNC_UID_MAX in the IPC server */
+
+static pthread_mutex_t many[UID_MAX_OBJS + 8];
+
+/* An id without its key does nothing, and objects per user are limited. */
+static void
+test163g(void)
+{
+	pthread_mutexattr_t ma;
+	uint64_t key, bad;
+	int id, i, n, r;
+
+	subtest = 7;
+
+	key = 0;
+	if ((id = psync_raw(IPC_PSYNC_INIT, 0, &key, 0)) <= 0) e(1);
+	if (key == 0) e(2);
+	bad = key ^ 1;
+	if (psync_raw(IPC_PSYNC_WAKE, id, &bad, 1) != -1 || errno != EINVAL)
+		e(3);
+	bad = 0;
+	if (psync_raw(IPC_PSYNC_DESTROY, id, &bad, 0) != -1 || errno != EINVAL)
+		e(4);
+	if (psync_raw(IPC_PSYNC_WAKE, id, &key, 1) != 0) e(5);
+	if (psync_raw(IPC_PSYNC_DESTROY, id, &key, 0) != 0) e(6);
+	if (psync_raw(IPC_PSYNC_DESTROY, id, &key, 0) != -1 || errno != EINVAL)
+		e(7);
+
+	if (child() == 0) {
+		/* The test runs as bin, unless run by hand as root. */
+		if (getuid() == 0 && setuid(1234) != 0) e(8);
+		pthread_mutexattr_init(&ma);
+		pthread_mutexattr_setpshared(&ma, PTHREAD_PROCESS_SHARED);
+		for (n = 0; n < UID_MAX_OBJS + 8; n++)
+			if ((r = pthread_mutex_init(&many[n], &ma)) != 0)
+				break;
+		/* bin may have a few left over by other tests. */
+		if (n > UID_MAX_OBJS || n < UID_MAX_OBJS - 16) e(9);
+		if (r != EAGAIN) e(10);
+		for (i = 0; i < n; i++)
+			if (pthread_mutex_destroy(&many[i]) != 0) e(11);
+		/* Freed, they count no more. */
+		if (pthread_mutex_init(&many[0], &ma) != 0) e(12);
+		if (pthread_mutex_destroy(&many[0]) != 0) e(13);
+		exit(errct);
+	}
+	wait_children(1, 14);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -504,6 +576,7 @@ main(int argc, char **argv)
 	test163d();
 	test163e();
 	test163f();
+	test163g();
 
 	quit();
 	return 0;
