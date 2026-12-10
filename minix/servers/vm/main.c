@@ -373,6 +373,15 @@ static int libexec_alloc_vm_ondemand(struct exec_info *execi,
 	return OK;
 }
 
+/* W^X for a boot process's copied-in segments (libexec's protectmem). */
+static int libexec_protect_vm(struct exec_info *execi,
+	vir_bytes vaddr, size_t len, int protflags)
+{
+	struct vmproc *vmp = ((struct vm_exec_info *) execi->opaque)->vmp;
+
+	return map_protect_range(vmp, vaddr, len, protflags);
+}
+
 static void exec_bootproc(struct vmproc *vmp, struct boot_image *ip)
 {
 	struct vm_exec_info vmexeci;
@@ -424,6 +433,7 @@ static void exec_bootproc(struct vmproc *vmp, struct boot_image *ip)
 	execi->allocmem_prealloc_junk = libexec_alloc_vm_prealloc;
 	execi->allocmem_prealloc_cleared = libexec_alloc_vm_prealloc;
 	execi->allocmem_ondemand = libexec_alloc_vm_ondemand;
+	execi->protectmem = libexec_protect_vm;
 
 	{
 		vir_bytes align, base;

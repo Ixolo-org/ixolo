@@ -437,6 +437,16 @@ int libexec_load_elf(struct exec_info *execi)
 					if(execi->clearproc) execi->clearproc(execi);
 					return ENOMEM;
 				}
+				/* Demand-zero memory comes writable: a
+				 * segment that is not PF_W gets its
+				 * protection on its tail too. */
+				if(!(mmap_prot & PROT_WRITE) &&
+				    execi->protectmem &&
+				    execi->protectmem(execi, remstart,
+				    rem_mem, mmap_prot) != OK) {
+					if(execi->clearproc) execi->clearproc(execi);
+					return ENOMEM;
+				}
 #if ELF_DEBUG
 				else printf("libexec: allocated 0x%lx-0x%lx\n",
 
@@ -471,14 +481,34 @@ int libexec_load_elf(struct exec_info *execi)
 #if ELF_DEBUG
 				printf("libexec: start clearing 0x%lx-0x%lx\n", vaddr, vaddr+chunk);
 #endif
-				execi->clearmem(execi, vaddr, chunk);
+				if(execi->clearmem(execi, vaddr, chunk) != OK) {
+					if(execi->clearproc) execi->clearproc(execi);
+					return ENOMEM;
+				}
 			}
 	
 			if((chunk = vmemend - vfileend) > 0) {
 #if ELF_DEBUG
 				printf("libexec: end clearing 0x%lx-0x%lx\n", vfileend, vfileend+chunk);
 #endif
-				execi->clearmem(execi, vfileend, chunk);
+				if(execi->clearmem(execi, vfileend, chunk) != OK) {
+					if(execi->clearproc) execi->clearproc(execi);
+					return ENOMEM;
+				}
+			}
+
+			/* The memory had to be writable to be filled in; a
+			 * segment that is not PF_W gets its protection now
+			 * (W^X: no writable code, no writable rodata).  The
+			 * mapped case above has it from the start. */
+			if(!(mmap_prot & PROT_WRITE) && execi->protectmem &&
+			    execi->protectmem(execi, vaddr, seg_membytes,
+			    mmap_prot) != OK) {
+				printf("libexec: protecting 0x%lx-0x%lx failed\n",
+				    (unsigned long)vaddr,
+				    (unsigned long)(vaddr + seg_membytes));
+				if(execi->clearproc) execi->clearproc(execi);
+				return ENOMEM;
 			}
 		}
 	}

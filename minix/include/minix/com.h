@@ -851,6 +851,9 @@
 /* mprotect(2): change the protection of a page-aligned range of the
  * caller's address space.  Uses m_lc_vm_mprotect. */
 #define VM_MPROTECT		(VM_RQ_BASE+51)
+/* m_lc_vm_mprotect.flags: change forwhom's protection, not the caller's.
+ * Only VFS and RS may, for the processes they load (libexec). */
+#  define VM_MPROTECT_THIRDPARTY	0x1
 
 /* A file system tells VM whether processes may write to a cached page
  * through shared mappings of its file: m_vmmcp with 'flags' set (the block

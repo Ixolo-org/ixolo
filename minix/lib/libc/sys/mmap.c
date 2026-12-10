@@ -49,6 +49,22 @@ void *minix_mmap_for(endpoint_t forwhom,
 	return m.m_mmap.retaddr;
 }
 
+/* mprotect() on behalf of another process: VFS and RS take write
+ * permission back from the segments they have just loaded. */
+int minix_mprotect_for(endpoint_t forwhom, void *addr, size_t len, int prot)
+{
+	message m;
+
+	memset(&m, 0, sizeof(m));
+	m.m_lc_vm_mprotect.addr = addr;
+	m.m_lc_vm_mprotect.len = len;
+	m.m_lc_vm_mprotect.prot = prot;
+	m.m_lc_vm_mprotect.forwhom = forwhom;
+	m.m_lc_vm_mprotect.flags = VM_MPROTECT_THIRDPARTY;
+
+	return _syscall(VM_PROC_NR, VM_MPROTECT, &m);
+}
+
 int minix_vfs_mmap(endpoint_t who, off_t offset, size_t len,
 	dev_t dev, ino_t ino, int fd, vir_bytes vaddr, u16_t clearend,
 	u16_t flags)

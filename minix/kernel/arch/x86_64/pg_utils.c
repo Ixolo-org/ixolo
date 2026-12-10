@@ -287,7 +287,27 @@ static phys_bytes pg_rounddown(phys_bytes b)
 void pg_map(phys_bytes phys, vir_bytes vaddr, vir_bytes vaddr_end,
             kinfo_t *cbi)
 {
+    pg_map_nx(phys, vaddr, vaddr_end, cbi, 0);
+}
+
+/* pg_map(), and with nx the pages are not executable. */
+void pg_map_nx(phys_bytes phys, vir_bytes vaddr, vir_bytes vaddr_end,
+            kinfo_t *cbi, int nx)
+{
     assert(kernel_may_alloc);
+
+    /* VM is loaded (kmain()) before cpu_enable_features() turns EFER.NXE on
+     * (bsp_finish_booting()), and without NXE the XD bit is reserved: the
+     * first access to such a page would fault.  Turn it on here already;
+     * NX is architectural on x86-64, and the APs get it from
+     * cpu_enable_features(). */
+    if (nx) {
+        u32_t efer_hi, efer_lo;
+
+        ia32_msr_read(AMD_MSR_EFER, &efer_hi, &efer_lo);
+        if (!(efer_lo & AMD_EFER_NXE))
+            ia32_msr_write(AMD_MSR_EFER, efer_hi, efer_lo | AMD_EFER_NXE);
+    }
 
     if (phys == PG_ALLOCATEME) {
         assert(!(vaddr % AMD64_PAGE_SIZE));
@@ -344,12 +364,50 @@ void pg_map(phys_bytes phys, vir_bytes vaddr, vir_bytes vaddr_end,
 
             /* PT */
             current_pt[pti] = ((u64_t)source & PG_ADDR_MASK)
-                            | PG_PRESENT | PG_WRITE | PG_USER;
+                            | PG_PRESENT | PG_WRITE | PG_USER
+                            | (nx ? PG_NX : 0);
         }
 
         vaddr += AMD64_PAGE_SIZE;
         if (phys != PG_ALLOCATEME)
             phys += AMD64_PAGE_SIZE;
+    }
+}
+
+/* Make pages mapped with pg_map() read-only: [vaddr, vaddr_end), page
+ * aligned.  The caller reloads CR3 (pg_load()) to drop stale TLB entries. */
+/* A page table pg_map() set up (they all come from boot_pt_pool), by its
+ * physical address: through the pool, as the low identity map may already
+ * have VM's pages in its place. */
+static u64_t *pool_pagetable(u64_t entry)
+{
+    phys_bytes ph = entry & PG_ADDR_MASK;
+    phys_bytes base = vir2phys(boot_pt_pool[0]);
+
+    assert(ph >= base && ph < base + sizeof(boot_pt_pool));
+    return boot_pt_pool[(ph - base) / AMD64_PAGE_SIZE];
+}
+
+void pg_readonly(vir_bytes vaddr, vir_bytes vaddr_end)
+{
+    assert(!(vaddr % AMD64_PAGE_SIZE));
+    assert(vaddr_end <= kern_vir_start);
+
+    for (; vaddr < vaddr_end; vaddr += AMD64_PAGE_SIZE) {
+        u64_t *pdpt, *pd, *pt;
+        u64_t e;
+
+        e = pml4[pml4_idx(vaddr)];
+        assert(e & PG_PRESENT);
+        pdpt = pool_pagetable(e);
+        e = pdpt[pdpt_idx(vaddr)];
+        assert((e & PG_PRESENT) && !(e & PG_PS));
+        pd = pool_pagetable(e);
+        e = pd[pd_idx(vaddr)];
+        assert((e & PG_PRESENT) && !(e & PG_PS));
+        pt = pool_pagetable(e);
+        assert(pt[pt_idx(vaddr)] & PG_PRESENT);
+        pt[pt_idx(vaddr)] &= ~PG_WRITE;
     }
 }
 

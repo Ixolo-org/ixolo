@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <string.h>
 #include <machine/archtypes.h>
+#include <machine/vmparam.h>
 #include <minix/timers.h>
 #include <minix/sysutil.h>
 #include <minix/vm.h>
@@ -82,9 +83,10 @@ int sef_copy_state_region(sef_init_info_t *info,
        * may in fact not be page-aligned and may be part of the last page of
        * of the preceding (text) section.  Therefore, if the first region we
        * find starts above the known base address, blindly copy the area in
-       * between.
+       * between -- only then: from a page-aligned start, a gap before the
+       * first region is unmapped, and copying it would fail.
        */
-      if (vri.vri_addr > address) {
+      if ((address % PAGE_SIZE) != 0 && vri.vri_addr > address) {
           if ((r = sys_safecopyfrom(info->old_endpoint, SEF_STATE_TRANSFER_GID,
             address, dst_address, vri.vri_addr - address)) != OK) {
 #if STATE_TRANS_DEBUG

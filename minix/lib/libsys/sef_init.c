@@ -2,6 +2,7 @@
 #include <unistd.h>
 #include <string.h>
 
+#include <sys/param.h>
 #include <machine/vmparam.h>
 
 #include <minix/sysutil.h>
@@ -353,14 +354,18 @@ int sef_cb_init_identity_state_transfer(int type, sef_init_info_t *info)
   sef_llvm_stack_refs_save(stack_buff);
 
   old_brksize = _brksize;
-  data_start = (vir_bytes)&_etext;
+  /* The data starts on the page after the text's last one: the rest of that
+   * page is text (or read-only data), the same in both images, and with W^X
+   * it is not writable, so a copy into it would fail. */
+  data_start = roundup((vir_bytes)&_etext, PAGE_SIZE);
 #if SEF_ST_DEBUG
   printf("sef_cb_init_identity_state_transfer: _brksize = 0x%08x, _etext = 0x%08x, data_start = 0x%08x\n",
       _brksize, &_etext, data_start);
 #endif
 
   /* Transfer data. */
-  size = (size_t)(_brksize - data_start);
+  size = (vir_bytes)_brksize > data_start ?
+      (size_t)((vir_bytes)_brksize - data_start) : 0;
 
   r = sef_copy_state_region(info, data_start, size, data_start,
     TRUE /*may_have_holes*/);

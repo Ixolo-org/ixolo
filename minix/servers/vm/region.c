@@ -1169,9 +1169,15 @@ int map_region_extend_upto_v(struct vmproc *vmp, vir_bytes v)
 		return ENOMEM;
 #endif
 
-	if(!vr->def_memtype->ev_resize) {
+	/* Heap: writable and never executable.  A region that is not both
+	 * (a mapped file, or a segment loaded without PF_W) is not grown --
+	 * the heap would inherit its protection -- but gets fresh anonymous
+	 * memory next to it. */
+	if(!vr->def_memtype->ev_resize ||
+	    (vr->flags & (VR_WRITABLE | VR_NOEXEC)) !=
+	    (VR_WRITABLE | VR_NOEXEC)) {
 		if(!map_page_region(vmp, limit, 0, extralen,
-			VR_WRITABLE | VR_ANON,
+			VR_WRITABLE | VR_ANON | VR_NOEXEC,
 			0, &mem_type_anon)) {
 			printf("resize: couldn't put anon memory there\n");
 			return ENOMEM;
@@ -1518,11 +1524,11 @@ int map_protect_range(struct vmproc *vmp, vir_bytes start, vir_bytes length,
 		flags = vr->flags & ~(VR_WRITABLE | VR_NOACCESS | VR_NOEXEC);
 		if(prot & PROT_WRITE)
 			flags |= VR_WRITABLE;
-		if(!(prot & PROT_EXEC))
-			flags |= VR_NOEXEC;
 		else if((vr->flags & VR_WRITABLE) &&
 		    (vr->flags & (VR_SHARED|VR_DIRECT)))
 			flags |= VR_WASWRITABLE;
+		if(!(prot & PROT_EXEC))
+			flags |= VR_NOEXEC;
 		if(!(prot & (PROT_READ | PROT_WRITE | PROT_EXEC)))
 			flags |= VR_NOACCESS;
 		vr->flags = flags;
@@ -1881,12 +1887,14 @@ int get_region_info(struct vmproc *vmp, struct vm_region_info *vri,
 
 		/* Report start+length of region starting from lowest use. */
 		vri->vri_addr = vr->vaddr + ph1->offset;
-		vri->vri_prot = PROT_READ;
+		vri->vri_prot = (vr->flags & VR_NOACCESS) ? PROT_NONE : PROT_READ;
 		vri->vri_length = ph2->offset + VM_PAGE_SIZE - ph1->offset;
 
 		/* "AND" the provided protection with per-page protection. */
 		if (vr->flags & VR_WRITABLE)
 			vri->vri_prot |= PROT_WRITE;
+		if (!(vr->flags & VR_NOEXEC))
+			vri->vri_prot |= PROT_EXEC;
 		count++;
 		vri++;
 	}
