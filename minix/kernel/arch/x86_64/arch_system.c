@@ -382,12 +382,17 @@ void arch_set_secondary_ipc_return(struct proc *p, u32_t val)
  * Switch the CPU to the address space of process p.
  *
  * P2.4: when use_pcid is active the PCID is OR-ed into bits 11:0 of CR3.
- * We do NOT set bit 63 (the no-flush bit) so that the TLB entries for this
- * PCID are invalidated on every switch.  This is required for correct
- * pagefault handling: without the flush, stale read-only TLB entries cached
- * before a COW fault survive the switch back and the process faults again in
- * an infinite loop.  When use_pcid is not active this degenerates to a plain
- * CR3 write (with the same-CR3 skip optimisation).
+ * We do NOT set bit 63 (the no-flush bit): a CR3 write invalidates the TLB
+ * entries of the PCID loaded, so entries of a page table VM has changed
+ * since (a COW fault resolved, say) never survive a switch back to it.
+ *
+ * Switching to the CR3 that is loaded already (a thread of the same process,
+ * the same process again) writes nothing -- unless VM changed those page
+ * tables meanwhile (tlb_reload, set by VMCTL_VMINHIBIT_CLEAR on every cpu
+ * that has them loaded): the TLB may hold their old entries.  (The PCID path
+ * used to write CR3 on every switch, flushing on every return to user mode,
+ * and the other skipped it also when the TLB was stale, for a thread whose
+ * sibling had last loaded them, say.)
  */
 void __switch_address_space(struct proc *p, struct proc **ptproc)
 {
@@ -396,21 +401,11 @@ void __switch_address_space(struct proc *p, struct proc **ptproc)
     if (!new_cr3)
         return;
 
-    if (use_pcid) {
-        /*
-         * OR in the PCID (bits 11:0 of CR3).  Do NOT set bit 63 (no-flush):
-         * we need the TLB flushed for this PCID on every switch so that
-         * stale read-only TLB entries from before a COW pagefault are
-         * invalidated before the process is resumed.  Without this flush the
-         * process would see the old protected entry and fault again in an
-         * infinite loop.
-         */
+    if (use_pcid)
         new_cr3 |= (reg_t)p->p_seg.p_pcid;
-        write_cr3(new_cr3);
-    } else {
-        reg_t cur_cr3 = read_cr3();
-        if (new_cr3 == cur_cr3)
-            return;
+
+    if (new_cr3 != read_cr3() || get_cpulocal_var(tlb_reload)) {
+        get_cpulocal_var(tlb_reload) = 0;
         write_cr3(new_cr3);
     }
 

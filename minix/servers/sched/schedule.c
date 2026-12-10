@@ -66,22 +66,35 @@ static void set_alarm(void);
 #define rt_quantum(policy)	\
 	((policy) == SCHED_FIFO ? FIFO_QUANTUM : RR_QUANTUM)
 
-static unsigned cpu_proc[CONFIG_MAX_CPUS];
+/* Processes per cpu, or CPU_DEAD.  (It was unsigned: CPU_DEAD read as a huge
+ * count, and cpu_is_available() was always true.) */
+static int cpu_proc[CONFIG_MAX_CPUS];
+
+/* One process fewer on cpu c: never into CPU_DEAD by a miscount. */
+static void cpu_proc_dec(unsigned c)
+{
+	if (cpu_proc[c] > 0)
+		cpu_proc[c]--;
+}
 
 static void pick_cpu(struct schedproc * proc)
 {
 #ifdef CONFIG_SMP
 	unsigned cpu, c;
-	unsigned cpu_load = (unsigned) -1;
+	int cpu_load = INT_MAX;
 	
+	/* Counted on the boot cpu like the rest: do_stop_scheduling() takes
+	 * every process off its cpu's count. */
 	if (machine.processors_count == 1) {
 		proc->cpu = machine.bsp_id;
+		cpu_proc[proc->cpu]++;
 		return;
 	}
 
 	/* schedule sysytem processes only on the boot cpu */
 	if (is_system_proc(proc)) {
 		proc->cpu = machine.bsp_id;
+		cpu_proc[proc->cpu]++;
 		return;
 	}
 
@@ -193,7 +206,7 @@ int do_stop_scheduling(message *m_ptr)
 
 	rmp = &schedproc[proc_nr_n];
 #ifdef CONFIG_SMP
-	cpu_proc[rmp->cpu]--;
+	cpu_proc_dec(rmp->cpu);
 #endif
 	if (is_rt(rmp))
 		rt_end(rmp);
@@ -328,6 +341,13 @@ int do_start_scheduling(message *m_ptr)
 	if (rv != OK) {
 		printf("Sched: Error while scheduling process, kernel replied %d\n",
 			rv);
+		/* PM tears the process down: no stop request will undo this. */
+#ifdef CONFIG_SMP
+		cpu_proc_dec(rmp->cpu);
+#endif
+		if (is_rt(rmp))
+			rt_end(rmp);
+		rmp->flags = 0;
 		return rv;
 	}
 
@@ -651,10 +671,10 @@ int do_set_affinity(message *m_ptr)
 	if (cpu_allowed(rmp, rmp->cpu))
 		return OK;
 	old_cpu = rmp->cpu;
-	cpu_proc[old_cpu]--;
+	cpu_proc_dec(old_cpu);
 	pick_cpu(rmp);
 	if ((rv = schedule_process_migrate(rmp)) != OK) {
-		cpu_proc[rmp->cpu]--;
+		cpu_proc_dec(rmp->cpu);
 		rmp->cpu = old_cpu;
 		cpu_proc[old_cpu]++;
 		return rv;
@@ -834,9 +854,8 @@ static void colocate_system_servers(void)
 		 * sys_schedule() directly, with our chosen CPU: only the
 		 * CPU changes.
 		 *
-		 * sched_proc's lazy migration path now releases FPU ownership
-		 * and clears MF_FPU_INITIALIZED so the proc gets a fresh xrstor
-		 * on its new CPU — fixes the cross-CPU FPU-restore FPE.
+		 * The kernel saves the FPU registers it may still have live on
+		 * its old CPU (sched_proc()), so its FPU state goes with it.
 		 */
 		{
 			int niced_bit = (rmp->max_priority > USER_Q);
@@ -846,6 +865,8 @@ static void colocate_system_servers(void)
 			    dominant_cpu,
 			    niced_bit);
 			if (r == OK) {
+				cpu_proc_dec(rmp->cpu);
+				cpu_proc[dominant_cpu]++;
 				rmp->cpu = dominant_cpu;
 				cs->cooldown_remaining = COLOC_BASE_COOLDOWN *
 				    (1 + cs->migrations_recent);

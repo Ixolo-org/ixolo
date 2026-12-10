@@ -683,12 +683,12 @@ int sched_proc(struct proc *p, int priority, int quantum, int cpu, int niced)
 			smp_schedule_migrate_proc(p, cpu);
 		}
 #endif
-
-		RTS_SET(p, RTS_NO_QUANTUM);
 	}
 
-	if (proc_is_runnable(p))
-		RTS_SET(p, RTS_NO_QUANTUM);
+	/* Off the run queues until the end, runnable or not: a move below may
+	 * let the BKL go, and p must not be queued on, or run on, its old cpu
+	 * meanwhile. */
+	RTS_SET(p, RTS_NO_QUANTUM);
 
 	if (priority != -1)
 		p->p_priority = priority;
@@ -698,20 +698,17 @@ int sched_proc(struct proc *p, int priority, int quantum, int cpu, int niced)
 	}
 #ifdef CONFIG_SMP
 	if (cpu != -1) {
-		/* If we're actually moving the proc to a different CPU, drop its
-		 * FPU ownership on the old CPU and force a fresh xrstor-of-fninit
-		 * on the new CPU.  Without this, the proc's saved XSAVE area can
-		 * fail to restore cleanly when xrstor runs on a CPU that didn't
-		 * see the matching xsave, manifesting as SIGFPE on first dispatch
-		 * after migration.  Only applies to non-runnable procs taking
-		 * the lazy migration path (runnable procs go through
-		 * smp_schedule_migrate_proc above, which already saves context).
-		 */
+		/* Moving it: its FPU registers may still be live on its old
+		 * cpu (nothing else used the FPU there since; an idle cpu).
+		 * Save them into its FPU state, which goes with it.  (This used
+		 * to drop them, and its FPU state with them: it went on with
+		 * the x87 reset and the last owner's SSE registers and MXCSR on
+		 * its new cpu.)  Runnable ones on another cpu have been moved
+		 * by smp_schedule_migrate_proc() above, which saves them. */
 		if (cpu != p->p_cpu) {
-			release_fpu(p);
-			p->p_misc_flags &= ~MF_FPU_INITIALIZED;
+			smp_schedule_save_fpu(p);
+			p->p_cpu = cpu;
 		}
-		p->p_cpu = cpu;
 	}
 #endif
 

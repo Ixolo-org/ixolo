@@ -62,6 +62,9 @@ extern struct __cpu_local_vars {
  * pagetables. Therefore we cannot use the proc_ptr pointer
  */
 	struct proc * ptproc;
+/* VM has changed the page tables loaded here (ptproc's): reload them at the
+ * next switch, even to the same ones (see VMCTL_VMINHIBIT_CLEAR). */
+	int tlb_reload;
 
 /* CPU private run queues */
 	struct proc * run_q_head[NR_SCHED_QUEUES]; /* ptrs to ready list headers */
