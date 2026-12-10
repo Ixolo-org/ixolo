@@ -864,7 +864,9 @@ lwp_unpark_one(int lwpid)
   if (pm_isokendpt((endpoint_t) lwpid, &slot) != OK)
 	return ESRCH;
   target = &mproc[slot];
-  if (!(target->mp_flags & IN_USE))
+  /* Only a thread of the caller's own process, as for _lwp_wakeup(). */
+  if ((target->mp_flags & (IN_USE | EXITING | MP_LWP_ZOMBIE)) != IN_USE ||
+      process_of(target) != process_of(mp))
 	return ESRCH;
 
   if (target->mp_flags & MP_LWP_PARKED) {

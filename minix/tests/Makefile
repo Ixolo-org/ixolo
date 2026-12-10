@@ -28,6 +28,7 @@ SUBDIR+=		npf
 # Some have special flags compiling
 CPPFLAGS.test56.c += -D_MINIX_SYSTEM=1
 CPPFLAGS.test113.c += -D_MINIX_SYSTEM=1 -I${NETBSDSRCDIR}/minix
+CPPFLAGS.test74.c += -D_MINIX_SYSTEM=1
 
 COPTS.test9.c=	-O0
 COPTS.test37.c=	-O0

@@ -215,6 +215,7 @@ void write_fsbase(reg_t base);
 /* arch dependent FPU initialization per CPU */
 void   fpu_init(void);
 size_t fpu_get_save_size(void);
+void fpu_sanitize_state(char *state);
 /* returns true if pfu is present and initialized */
 int is_fpu(void);
 void ser_putc(char);

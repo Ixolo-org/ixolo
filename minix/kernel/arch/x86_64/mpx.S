@@ -226,10 +226,23 @@ ENTRY(syscall_entry)
     cmp     $KERVEC_UM, %rdi
     jz      kernel_call_entry_common
 
-    /* Unknown vector — return error. */
-    movq    $-1, AXREG(%rbp)
+    /*
+     * Unknown vector: fail it, and go back out as the other calls do,
+     * through switch_to_user(), which checks the return address.
+     * restore_user_context_syscall() takes its proc pointer in %rdi,
+     * which here still holds the caller's vector.
+     */
     push    %rbp
-    call    restore_user_context_syscall
+
+    push    %rbp
+    mov     %rbp, %rdi
+    xor     %rbp, %rbp
+    call    _C_LABEL(context_stop)
+    pop     %rbp
+
+    movq    $-1, AXREG(%rbp)
+    pop     %rbp
+    jmp     _C_LABEL(switch_to_user)
 
 /*===========================================================================*
  *  IPC entry points                                                          *
@@ -406,6 +419,13 @@ exception_entry_from_user:
     jmp     _C_LABEL(switch_to_user)
 
 exception_entry_nested:
+    /*
+     * A fault in the kernel may come inside a STAC window (a user copy):
+     * the handler runs with user access denied again, and DF clear, as on
+     * every other entry.  IRETQ gives the interrupted code its RFLAGS back.
+     */
+    cld
+    SMAP_CLAC
     /* Save only caller-saved regs; the kernel stack is already active. */
     push    %rax
     push    %rcx

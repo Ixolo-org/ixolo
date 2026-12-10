@@ -37,6 +37,10 @@
 #include <sys/ioc_memory.h>
 #include <sys/param.h>
 #include <minix/paths.h>
+#include <minix/com.h>
+#include <minix/ipc.h>
+#include <lib.h>
+#include <errno.h>
 #include <stdio.h>
 #include <assert.h>
 #include <string.h>
@@ -477,6 +481,37 @@ static void basic_regression(void)
  * The idea is that while we succeed in mapping in /proc/uptime, we also get
  * a new uptime value every time we map in the page -- VM must not cache it.
  */
+/*
+ * Another process's memory is not a user process's to map or unmap.  The
+ * addresses are not mapped in PM, so
+ * without the checks the calls fail later (EINVAL, EFAULT), and do no harm.
+ * VM_REMAP and VM_SHM_UNMAP are not user calls at all now (VM says ENOSYS);
+ * VM_UNMAP_PHYS is, for the caller's own mappings only.
+ */
+static void
+foreign_vm_calls(void)
+{
+	message m;
+
+	subtest++;
+
+	errno = 0;
+	if (vm_remap(PM_PROC_NR, PM_PROC_NR, NULL, (void *)0x1000,
+	    4096) != MAP_FAILED) e(1);
+	if (errno != EPERM && errno != ENOSYS) e(2);
+
+	errno = 0;
+	if (vm_unmap(PM_PROC_NR, (void *)0x1000) != -1) e(3);
+	if (errno != EPERM && errno != ENOSYS) e(4);
+
+	memset(&m, 0, sizeof(m));
+	m.m_lsys_vm_unmap_phys.ep = PM_PROC_NR;
+	m.m_lsys_vm_unmap_phys.vaddr = (void *)0x1000;
+	errno = 0;
+	if (_syscall(VM_PROC_NR, VM_UNMAP_PHYS, &m) != -1) e(5);
+	if (errno != EPERM) e(6);
+}
+
 static void
 nonedev_regression(void)
 {
@@ -894,6 +929,8 @@ main(int argc, char *argv[])
 	basic_regression();
 
 	nonedev_regression();
+
+	foreign_vm_calls();
 
 	/*
 	 * Any inode or block allocation happening concurrently with this

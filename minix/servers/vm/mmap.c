@@ -489,6 +489,25 @@ static int map_perm_check(endpoint_t caller, endpoint_t target,
 /*===========================================================================*
  *				do_map_phys		     		     *
  *===========================================================================*/
+/*
+ * Calls that name a target process: a user process may only name itself (or
+ * a thread of its own).  The rest is for services.
+ */
+static int foreign_target_denied(endpoint_t caller, endpoint_t target)
+{
+	int cn, tn;
+
+	if(target == caller)
+		return 0;
+	if(vm_isokendpt(caller, &cn) != OK)
+		return 1;
+	if(!acl_is_user_proc(&vmproc[cn]))
+		return 0;
+	if(vm_isokendpt(target, &tn) != OK)
+		return 1;
+	return vm_lwp_group(&vmproc[cn]) != vm_lwp_group(&vmproc[tn]);
+}
+
 int do_map_phys(message *m)
 {
 	int r, n;
@@ -510,6 +529,8 @@ int do_map_phys(message *m)
 
 	if((r=vm_isokendpt(target, &n)) != OK)
 		return EINVAL;
+	if(foreign_target_denied(m->m_source, target))
+		return EPERM;
 
 	startaddr = (vir_bytes)m->m_lsys_vm_map_phys.phaddr;
 
@@ -532,7 +553,7 @@ int do_map_phys(message *m)
 		len += VM_PAGE_SIZE - (len % VM_PAGE_SIZE);
 
 	if(!(vr = map_page_region(vmp, VM_MMAPBASE, VM_MMAPTOP, len,
-		VR_DIRECT | VR_WRITABLE, 0, &mem_type_directphys))) {
+		VR_DIRECT | VR_WRITABLE | VR_NOEXEC, 0, &mem_type_directphys))) {
 		return ENOMEM;
 	}
 
@@ -583,6 +604,11 @@ int do_remap(message *m)
 		return EINVAL;
 	if ((r = vm_isokendpt((endpoint_t) m->m_lsys_vm_vmremap.source, &sn)) != OK)
 		return EINVAL;
+	if (foreign_target_denied(m->m_source,
+	    (endpoint_t) m->m_lsys_vm_vmremap.destination) ||
+	    foreign_target_denied(m->m_source,
+	    (endpoint_t) m->m_lsys_vm_vmremap.source))
+		return EPERM;
 
 	dvmp = vm_lwp_group(&vmproc[dn]);
 	svmp = vm_lwp_group(&vmproc[sn]);
@@ -739,8 +765,14 @@ int do_munmap(message *m)
 		target = m->m_source;
 
         if((r=vm_isokendpt(target, &n)) != OK) {
+		/* A user-given endpoint for UNMAP_PHYS/SHM_UNMAP, else
+		 * the caller itself. */
+		if(target != m->m_source)
+			return EINVAL;
                 panic("do_mmap: message from strange source: %d", m->m_source);
         }
+	if(foreign_target_denied(m->m_source, target))
+		return EPERM;
 
         vmp = vm_lwp_group(&vmproc[n]);
 

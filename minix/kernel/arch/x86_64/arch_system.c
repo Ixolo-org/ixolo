@@ -63,6 +63,35 @@ static size_t xsave_area_size = FPU_XFP_SIZE;
 size_t fpu_get_save_size(void) { return xsave_area_size; }
 
 /*
+ * The XSAVE state components the kernel manages: x87, SSE, AVX and the three
+ * AVX-512 ones -- those that fit a FPU_XSAVE_MAX_SIZE slot.  Not every one
+ * the CPU has: AMX alone is 8 KB, and XSAVE writes all of XCR0's.
+ */
+#define XCR0_KNOWN      0xE7ULL
+#define XCR0_NO_AVX512  0x07ULL
+
+/* The state a process starts with: x87 and SSE in their reset state (XRSTOR
+ * of an XSTATE_BV of 0 puts the rest in theirs), not the previous owner's
+ * registers, which fninit() would have left. */
+static char fpu_clean_state[FPU_XSAVE_MAX_SIZE] __aligned(FPUALIGN);
+#define FXSAVE_FCW      0
+#define FXSAVE_MXCSR    24
+#define FXSAVE_MXCSR_MASK 28
+
+/* The MXCSR bits the CPU takes; a 1 elsewhere makes FXRSTOR/XRSTOR fault. */
+static u32_t mxcsr_mask = 0xFFBF;
+
+/* Make a user-supplied (sigreturn, setmcontext) FPU state loadable. */
+void fpu_sanitize_state(char *state)
+{
+    u32_t mxcsr;
+
+    memcpy(&mxcsr, state + FXSAVE_MXCSR, sizeof(mxcsr));
+    mxcsr &= mxcsr_mask;
+    memcpy(state + FXSAVE_MXCSR, &mxcsr, sizeof(mxcsr));
+}
+
+/*
  * P2.1 — FSGSBASE.
  * Set once in cpu_enable_features().  When non-zero, RDFSBASE/WRFSBASE/
  * RDGSBASE/WRGSBASE instructions are available (and CR4.FSGSBASE is set).
@@ -130,19 +159,25 @@ void fpu_init(void)
             write_cr4(cr4);
 
             /*
-             * Expand XCR0 to all features the CPU advertises.
-             * CPUID leaf 0xD, subleaf 0, EAX:EDX reports the valid XCR0 bits.
-             * We set XCR0 = that mask so that all components are managed.
+             * XCR0: the components the CPU has (CPUID leaf 0xD, subleaf 0,
+             * EAX:EDX) that the kernel manages (XCR0_KNOWN).  XSAVE writes
+             * every component XCR0 enables, whatever size the kernel thinks
+             * the area is: with all of them (AMX) it ran past the slot.
              */
+            u64_t xcr0;
+
             d0_eax = 0xD; d0_ecx = 0;
             _cpuid(&d0_eax, &d0_ebx, &d0_ecx, &d0_edx);
-            /* XSETBV: write d0_edx:d0_eax into XCR0 (index 0). */
+            xcr0 = (((u64_t)d0_edx << 32) | d0_eax) & XCR0_KNOWN;
+            /* AVX-512 is all three components or none. */
+            if ((xcr0 & 0xE0) != 0xE0)
+                xcr0 &= XCR0_NO_AVX512;
             __asm__ __volatile__(
                 "xsetbv"
                 :
                 : "c" (0),          /* XCR index 0 */
-                  "a" (d0_eax),     /* low 32 bits */
-                  "d" (d0_edx)      /* high 32 bits */
+                  "a" ((u32_t)xcr0),
+                  "d" ((u32_t)(xcr0 >> 32))
             );
 
             /*
@@ -164,20 +199,46 @@ void fpu_init(void)
             use_xsaveopt  = (d1_eax & CPUIDD1_EAX_XSAVEOPT) ? 1 : 0;
 
             /* Leaf 0xD subleaf 0, EBX = size of XSAVE area for current XCR0. */
+            if (d0_ebx > FPU_XSAVE_MAX_SIZE && (xcr0 & ~XCR0_NO_AVX512)) {
+                /* Not expected (AVX-512 is about 2.7 KB): do without. */
+                printf("fpu_init: XSAVE area %u > max %d, no AVX-512\n",
+                    d0_ebx, FPU_XSAVE_MAX_SIZE);
+                xcr0 &= XCR0_NO_AVX512;
+                __asm__ __volatile__("xsetbv" : : "c" (0),
+                    "a" ((u32_t)xcr0), "d" ((u32_t)(xcr0 >> 32)));
+                d0_eax = 0xD; d0_ecx = 0;
+                _cpuid(&d0_eax, &d0_ebx, &d0_ecx, &d0_edx);
+            }
+            if (d0_ebx > FPU_XSAVE_MAX_SIZE)
+                panic("fpu_init: XSAVE area %u > max %d", d0_ebx,
+                    FPU_XSAVE_MAX_SIZE);
             xsave_area_size = d0_ebx;
             if (xsave_area_size < FPU_XFP_SIZE)
                 xsave_area_size = FPU_XFP_SIZE;
-            if (xsave_area_size > FPU_XSAVE_MAX_SIZE) {
-                printf("fpu_init: XSAVE area %zu > max %d, capping\n",
-                    xsave_area_size, FPU_XSAVE_MAX_SIZE);
-                xsave_area_size = FPU_XSAVE_MAX_SIZE;
-            }
 
             use_xsave = 1;
             printf("fpu_init: XSAVE enabled, area=%zu bytes%s\n",
                 xsave_area_size, use_xsaveopt ? " (XSAVEOPT)" : "");
         } else {
             write_cr4(cr4);     /* write without CR4_OSXSAVE */
+        }
+
+        /* The MXCSR mask, and the clean state (the same on every CPU). */
+        {
+            static char fx[FPU_XFP_SIZE] __aligned(16);
+            u32_t m, v;
+
+            memset(fx, 0, sizeof(fx));
+            __asm__ __volatile__("fxsave %0" : "=m" (fx));
+            memcpy(&m, fx + FXSAVE_MXCSR_MASK, sizeof(m));
+            if (m != 0)
+                mxcsr_mask = m;
+
+            memset(fpu_clean_state, 0, sizeof(fpu_clean_state));
+            v = 0x037F;     /* FCW: all exceptions masked, extended */
+            memcpy(fpu_clean_state + FXSAVE_FCW, &v, 2);
+            v = 0x1F80;     /* MXCSR: all exceptions masked */
+            memcpy(fpu_clean_state + FXSAVE_MXCSR, &v, sizeof(v));
         }
 
         get_cpulocal_var(fpu_presence) = 1;
@@ -365,16 +426,15 @@ int restore_fpu(struct proc *pr)
     assert(state);
 
     if (!proc_used_fpu(pr)) {
-        fninit();
+        memcpy(state, fpu_clean_state, xsave_area_size);
         pr->p_misc_flags |= MF_FPU_INITIALIZED;
+    }
+    if (use_xsave) {
+        if (xrstor_asm(state))
+            return EINVAL;
     } else {
-        if (use_xsave) {
-            if (xrstor_asm(state))
-                return EINVAL;
-        } else {
-            if (fxrstor(state))
-                return EINVAL;
-        }
+        if (fxrstor(state))
+            return EINVAL;
     }
     return OK;
 }
