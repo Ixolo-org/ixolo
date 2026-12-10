@@ -8,6 +8,10 @@
  *
  * Each subtest makes calls to PM directly with SYSCALL, with one of these
  * flags set by the instruction before it, and checks the replies.
+ *
+ * And a SYSCALL with an unknown vector in %rdi fails with -1, and nothing
+ * else: it used to take %rdi for the kernel's process pointer on its way
+ * back out, loading registers, RIP and RFLAGS from wherever it pointed.
  */
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -121,6 +125,35 @@ test_trace(void)
 	if (getpid() <= 0) e(4);
 }
 
+/* SYSCALL with 'vec' for a vector: -1 back, the process unharmed. */
+static void
+test_badvec(void)
+{
+	static unsigned char junk[4096] __attribute__((aligned(64)));
+	unsigned long vecs[2];
+	long ax;
+	pid_t me = getpid();
+	int i;
+
+	subtest = 5;
+	memset(junk, 0x41, sizeof(junk));	/* a "proc" of junk */
+	vecs[0] = 0x10;				/* not mapped */
+	vecs[1] = (unsigned long)junk;
+	for (i = 0; i < 2; i++) {
+		register long di __asm__("rdi") = (long)vecs[i];
+
+		ax = 0x1234;
+		__asm__ __volatile__(
+		    "sub	$128, %%rsp\n\t"
+		    "syscall\n\t"
+		    "lea	128(%%rsp), %%rsp\n\t"
+		    : "+a" (ax), "+r" (di)
+		    : : "rcx", "r11", "memory", "cc");
+		if (ax != -1) e(1);
+		if (getpid() != me) e(2);
+	}
+}
+
 int
 main(int argc, char **argv)
 {
@@ -131,6 +164,7 @@ main(int argc, char **argv)
 	test_flag(2, FLAG_AC);
 	test_flag(3, FLAG_NT);
 	test_trace();
+	test_badvec();
 
 	quit();
 	return 0;

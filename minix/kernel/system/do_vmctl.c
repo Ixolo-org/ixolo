@@ -163,6 +163,24 @@ int do_vmctl(struct proc * caller, message * m_ptr)
 		 * Next time we map memory, we map it fresh.
 		 */
 		bits_fill(p->p_stale_tlb, CONFIG_MAX_CPUS);
+		/*
+		 * And a cpu that has these page tables loaded right now (idle
+		 * since it ran p, or a thread sharing them) may hold their old
+		 * entries in its TLB: it must not take them as they are when
+		 * it switches to them next, though the CR3 is the same.
+		 */
+#if defined(__x86_64__)
+		{
+			unsigned c;
+			struct proc *pt;
+
+			for (c = 0; c < ncpus; c++) {
+				pt = get_cpu_var(c, ptproc);
+				if (pt && pt->p_seg.p_cr3 == p->p_seg.p_cr3)
+					get_cpu_var(c, tlb_reload) = 1;
+			}
+		}
+#endif
 #endif
 		return OK;
 	case VMCTL_CLEARMAPCACHE:

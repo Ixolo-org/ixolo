@@ -480,6 +480,8 @@ int
 do_mq_notify(message *m)
 {
 	struct mq *mq;
+	pid_t pid;
+	int signo;
 
 	mq_init();
 	if ((mq = mq_lookup(m)) == NULL)
@@ -495,9 +497,16 @@ do_mq_notify(message *m)
 
 	if (mq->nt_endpt != NONE)
 		return EBUSY;
+	/* The signal goes to the caller: its pid comes from PM, not from the
+	 * request message. */
+	signo = (int)m->m_lc_ipc_mqio.prio;		/* 0: SIGEV_NONE */
+	if (signo < 0 || signo >= _NSIG)
+		return EINVAL;
+	if ((pid = getnpid(m->m_source)) < 0)
+		return ESRCH;
 	mq->nt_endpt = m->m_source;
-	mq->nt_pid = (pid_t)m->m_lc_ipc_mqio.len;	/* the caller's pid */
-	mq->nt_signo = m->m_lc_ipc_mqio.prio;		/* 0: SIGEV_NONE */
+	mq->nt_pid = pid;
+	mq->nt_signo = signo;
 	mq->nt_value = m->m_lc_ipc_mqio.buf;
 	mq_update_sub();
 	return OK;

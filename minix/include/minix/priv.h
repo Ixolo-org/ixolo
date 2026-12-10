@@ -28,6 +28,7 @@
 #define NO_C      (-1)              /* no calls allowed */
 #define ALL_C     (-2)              /* all calls allowed */
 #define NULL_C    (-3)              /* null call entry */
+#define BASIC_C   (-4)              /* the basic calls only */
 
 /*
  * Default privilege settings used in the system
@@ -77,7 +78,7 @@
 /* allowed vm calls */
 #define SRV_VC    ALL_C                            /* dynamic system services */
 #define DSRV_VC   ALL_C                            /* default sys proc */
-#define USR_VC    ALL_C                            /* user processes */
+#define USR_VC    BASIC_C                          /* user processes */
 
 /* signal manager */
 #define SRV_SM    ROOT_SYS_PROC_NR                 /* system services */

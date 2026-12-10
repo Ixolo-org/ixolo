@@ -174,6 +174,7 @@ static int sef_cb_init_fresh(int UNUSED(type), sef_init_info_t *UNUSED(info))
   int *calls;
   int all_c[] = { ALL_C, NULL_C };
   int no_c[] = {  NULL_C };
+  int basic_vmc[] = { VM_BASIC_CALLS, NULL_C };
 
   /* See if we run in verbose mode. */
   env_parse("rs_verbose", "d", 0, &rs_verbose, 0, 1);
@@ -316,7 +317,13 @@ static int sef_cb_init_fresh(int UNUSED(type), sef_init_info_t *UNUSED(info))
       strlcpy(rpub->proc_name, ip->proc_name, sizeof(rpub->proc_name));
 
       /* Initialize vm call mask bitmap. */
-      calls = SRV_OR_USR(rp, SRV_VC, USR_VC) == ALL_C ? all_c : no_c;
+      /* User processes (init, and so everything it starts) get the basic
+       * VM calls only: the rest act on other processes, for services. */
+      switch (SRV_OR_USR(rp, SRV_VC, USR_VC)) {
+      case ALL_C:	calls = all_c;		break;
+      case BASIC_C:	calls = basic_vmc;	break;
+      default:		calls = no_c;		break;
+      }
       fill_call_mask(calls, NR_VM_CALLS, rpub->vm_call_mask, VM_RQ_BASE, TRUE);
 
       /* Scheduling parameters. */

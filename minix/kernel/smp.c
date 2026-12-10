@@ -80,6 +80,7 @@ void smp_schedule(unsigned cpu)
 }
 
 void smp_sched_handler(void);
+static void sched_ipi_do(struct proc *p, unsigned flgs);
 
 /*
  * tell another cpu about a task to do and return only after the cpu acks that
@@ -88,16 +89,25 @@ void smp_sched_handler(void);
  */
 static void smp_schedule_sync(struct proc * p, unsigned task)
 {
-	unsigned cpu = p->p_cpu;
+	unsigned cpu;
 	unsigned mycpu = cpuid;
-
-	assert(cpu != mycpu);
 
 	/*
 	 * if some other cpu made a request to the same cpu, wait until it is
-	 * done before proceeding
+	 * done before proceeding -- and look again each time the BKL was let
+	 * go: a third cpu may have taken the slot first (one look let both
+	 * through, and the second overwrote the first's request), and p may
+	 * have been moved meanwhile, even here.
 	 */
-	if (sched_ipi_data[cpu].flags != 0) {
+	for (;;) {
+		cpu = p->p_cpu;
+		if (cpu == mycpu) {
+			/* no IPI to ourselves: do it here */
+			sched_ipi_do(p, task);
+			return;
+		}
+		if (sched_ipi_data[cpu].flags == 0)
+			break;
 		BKL_UNLOCK();
 		while (sched_ipi_data[cpu].flags != 0) {
 			if (sched_ipi_data[mycpu].flags) {
@@ -154,6 +164,21 @@ void smp_schedule_stop_proc_save_ctx(struct proc * p)
 	assert(RTS_ISSET(p, RTS_PROC_STOP));
 }
 
+/*
+ * Save p's FPU registers into its FPU state if the cpu it is on still holds
+ * them (the cpu has not run anything else with the FPU since, an idle one for
+ * instance), and let that cpu forget them: before p is moved elsewhere.  p
+ * must not be runnable, or it could take them back meanwhile.
+ */
+void smp_schedule_save_fpu(struct proc * p)
+{
+	assert(!proc_is_runnable(p));
+	if (*get_cpu_var_ptr(p->p_cpu, fpu_owner) != p)
+		return;
+	smp_schedule_sync(p, SCHED_IPI_SAVE_CTX);
+	release_fpu(p);
+}
+
 void smp_schedule_migrate_proc(struct proc * p, unsigned dest_cpu)
 {
 	/*
@@ -168,6 +193,27 @@ void smp_schedule_migrate_proc(struct proc * p, unsigned dest_cpu)
 	RTS_UNSET(p, RTS_PROC_STOP);
 }
 
+/* What a sched IPI asks for, done on the cpu p is on (this one). */
+static void sched_ipi_do(struct proc *p, unsigned flgs)
+{
+	if (flgs & SCHED_IPI_STOP_PROC) {
+		RTS_SET(p, RTS_PROC_STOP);
+	}
+	if (flgs & SCHED_IPI_SAVE_CTX) {
+		/* all context has been saved already, FPU remains */
+		if (proc_used_fpu(p) &&
+				get_cpulocal_var(fpu_owner) == p) {
+			disable_fpu_exception();
+			save_local_fpu(p, FALSE /*retain*/);
+			/* we're preparing to migrate somewhere else */
+			release_fpu(p);
+		}
+	}
+	if (flgs & SCHED_IPI_VM_INHIBIT) {
+		RTS_SET(p, RTS_VMINHIBIT);
+	}
+}
+
 void smp_sched_handler(void)
 {
 	unsigned flgs;
@@ -175,27 +221,8 @@ void smp_sched_handler(void)
 
 	flgs = sched_ipi_data[cpu].flags;
 
-	if (flgs) {
-		struct proc * p;
-		p = (struct proc *)sched_ipi_data[cpu].data;
-
-		if (flgs & SCHED_IPI_STOP_PROC) {
-			RTS_SET(p, RTS_PROC_STOP);
-		}
-		if (flgs & SCHED_IPI_SAVE_CTX) {
-			/* all context has been saved already, FPU remains */
-			if (proc_used_fpu(p) &&
-					get_cpulocal_var(fpu_owner) == p) {
-				disable_fpu_exception();
-				save_local_fpu(p, FALSE /*retain*/);
-				/* we're preparing to migrate somewhere else */
-				release_fpu(p);
-			}
-		}
-		if (flgs & SCHED_IPI_VM_INHIBIT) {
-			RTS_SET(p, RTS_VMINHIBIT);
-		}
-	}
+	if (flgs)
+		sched_ipi_do((struct proc *)sched_ipi_data[cpu].data, flgs);
 
 	__insn_barrier();
 	sched_ipi_data[cpu].flags = 0;
