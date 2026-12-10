@@ -180,6 +180,7 @@ void arch_eoi(void);
 #define apic_eoi() arch_eoi()
 
 void ioapic_eoi(int irq);
+int ioapic_irq_edge(unsigned irq);
 
 void dump_apic_irq_state(void);
 

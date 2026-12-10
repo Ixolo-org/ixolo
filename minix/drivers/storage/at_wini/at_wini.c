@@ -86,21 +86,24 @@ static struct device *w_dv;		/* device's base and size */
 
 static u8_t *tmp_buf;
 
-#define ATA_DMA_SECTORS	64
-#define ATA_DMA_BUF_SIZE	(ATA_DMA_SECTORS*SECTOR_SIZE)
-
-static char *dma_buf;
-static phys_bytes dma_buf_phys;
-
 #define N_PRDTE	1024	/* Should be enough for large requests */
 
+/* A bus master IDE physical region descriptor, as the controller reads it:
+ * 8 bytes, with a 32-bit base.  (It used to have a phys_bytes base, 64 bits
+ * on amd64: the controller then read each entry's upper half as a zero count
+ * -- 64 KB -- with no end-of-table flag, and the next "entry" as a transfer
+ * to whatever address our count and flags spelled, in low memory.)  Bus
+ * master IDE only reaches the first 4 GB. */
 struct prdte
 {
-	phys_bytes prdte_base;
+	u32_t prdte_base;
 	u16_t prdte_count;
 	u8_t prdte_reserved;
 	u8_t prdte_flags;
 };
+__CTASSERT(sizeof(struct prdte) == 8);
+
+#define PRDTE_MAX_PHYS	((phys_bytes) 0xffffffffUL)
 
 #define PRDT_BYTES (sizeof(struct prdte) * N_PRDTE)
 static struct prdte *prdt;
@@ -123,7 +126,7 @@ static ssize_t w_transfer(devminor_t minor, int do_write, u64_t position,
 static int com_out(struct command *cmd);
 static int com_out_ext(struct command *cmd);
 static int setup_dma(unsigned *sizep, endpoint_t proc_nr, iovec_t *iov,
-	size_t addr_offset, int do_write);
+	unsigned int nr_req, size_t addr_offset, int do_write);
 static void w_need_reset(void);
 static int w_do_close(devminor_t minor);
 static int w_ioctl(devminor_t minor, unsigned long request, endpoint_t endpt,
@@ -268,10 +271,15 @@ static int init_params(void)
   if (disable_dma) {
 	printf("at_wini%ld: DMA for ATA devices is disabled.\n", w_instance);
   } else {
-	/* Ask for anonymous memory for DMA, that is physically contiguous. */
-	dma_buf = alloc_contig(ATA_DMA_BUF_SIZE, 0, &dma_buf_phys);
-	prdt = alloc_contig(PRDT_BYTES, 0, &prdt_phys);
-	if(!dma_buf || !prdt) {
+	/* The descriptor table: physically contiguous, not crossing a
+	 * 64 KB boundary, and within the 32 bits bus master IDE can address
+	 * (asking for the first 16 MB makes sure of that).  The data goes
+	 * straight to and from the requester's buffers. */
+	prdt = alloc_contig(PRDT_BYTES, AC_ALIGN64K | AC_LOWER16M, &prdt_phys);
+	if(!prdt || prdt_phys + PRDT_BYTES - 1 > PRDTE_MAX_PHYS) {
+		if (prdt)
+			free_contig(prdt, PRDT_BYTES);
+		prdt = NULL;
 		disable_dma = 1;
 		printf("at_wini%ld: no dma\n", w_instance);
 	}
@@ -1016,7 +1024,6 @@ static ssize_t w_transfer(
   u32_t w_status;
   u64_t dv_size;
   unsigned int n, nbytes;
-  unsigned dma_buf_offset;
   ssize_t total = 0;
   size_t addr_offset = 0;
 
@@ -1058,7 +1065,8 @@ static ssize_t w_transfer(
 
 	if (do_dma) {
 		stop_dma(wn);
-		if (!setup_dma(&nbytes, proc_nr, iov, addr_offset, do_write)) {
+		if (!setup_dma(&nbytes, proc_nr, iov, nr_req, addr_offset,
+		    do_write)) {
 			do_dma = 0;
 		}
 #if 0
@@ -1112,7 +1120,6 @@ static ssize_t w_transfer(
 
 		stop_dma(wn);
 
-		dma_buf_offset= 0;
 		while (r == OK && nbytes > 0)
 		{
 			n= iov->iov_size;
@@ -1127,7 +1134,6 @@ static ssize_t w_transfer(
 			if ((iov->iov_size -= n) == 0) {
 				iov++; nr_req--; addr_offset = 0;
 			}
-			dma_buf_offset += n;
 		}
 	}
 
@@ -1329,90 +1335,91 @@ static int setup_dma(
   unsigned *sizep,
   endpoint_t proc_nr,
   iovec_t *iov,
+  unsigned int nr_req,
   size_t addr_offset,
-  int UNUSED(do_write)
+  int do_write
 )
 {
-	phys_bytes user_phys;
-	unsigned n, offset, size;
-	int i, j, r;
+/* Build the bus master descriptor table for a transfer of *sizep bytes to or
+ * from the nr_req buffers in iov.  The first one starts addr_offset bytes in,
+ * and, as the callers keep them, its iov_size is what is left of it from
+ * there.  The buffers are resolved with sys_vumap(), which brings in pages
+ * that are not present yet and splits each buffer into its physically
+ * contiguous pieces.  Return 0, and so fall back to PIO, if any of it cannot
+ * be done with DMA.
+ */
+	struct vumap_vir vvec[MAPVEC_NR];
+	struct vumap_phys pvec[MAPVEC_NR];
+	phys_bytes base;
+	unsigned size, left, n;
+	size_t bytes, skip;
+	int j, k, r, vcount, pcount;
 	u32_t v;
 	struct wini *wn = w_wn;
 
-	/* First try direct scatter/gather to the supplied buffers */
 	size= *sizep;
-	i= 0;	/* iov index */
-	j= 0;	/* prdt index */
-	offset= 0;	/* Offset in current iov */
 
-#if VERBOSE_DMA
-	printf("at_wini: setup_dma: proc_nr %d\n", proc_nr);
-#endif
-
-	while (size > 0)
-	{
-#if VERBOSE_DMA
-		printf(
-	"at_wini: setup_dma: iov[%d]: addr 0x%lx, size %ld offset %d, size %d\n",
-			i, iov[i].iov_addr, iov[i].iov_size, offset, size);
-#endif
-			
-		n= iov[i].iov_size-offset;
-		if (n > size)
-			n= size;
-		if (n == 0 || (n & 1))
-			panic("bad size in iov: 0x%lx", iov[i].iov_size);
-		if(proc_nr != SELF) {
-			r= sys_umap(proc_nr, VM_GRANT, iov[i].iov_addr, n,
-				&user_phys);
-			if (r != 0)
-				panic("can't map user buffer (VM_GRANT): %d", r);
-			user_phys += offset + addr_offset;
-		} else {
-			r= sys_umap(proc_nr, VM_D,
-				iov[i].iov_addr+offset+addr_offset, n,
-				&user_phys);
-			if (r != 0)
-				panic("can't map user buffer (VM_D): %d", r);
-		}
-		if (user_phys & 1)
-		{
-			/* Buffer is not aligned */
-			printf("setup_dma: user buffer is not aligned\n");
+	/* The virtual buffers, trimmed to the transfer.  sys_vumap() takes
+	 * the offset into the first one as part of its size. */
+	left= size;
+	skip= addr_offset;
+	for (vcount= 0; left > 0; vcount++) {
+		if (vcount >= MAPVEC_NR || (unsigned int) vcount >= nr_req)
 			return 0;
-		}
-
-		/* vector is not allowed to cross a 64K boundary */
-		if (user_phys/0x10000 != (user_phys+n-1)/0x10000)
-			n= ((user_phys/0x10000)+1)*0x10000 - user_phys;
-
-		/* vector is not allowed to be bigger than 64K, but we get that
-		 * for free.
-		 */
-
-		if (j >= N_PRDTE)
-		{
-			/* Too many entries */
-			printf("setup_dma: user buffer has too many entries\n");
+		bytes= iov[vcount].iov_size;
+		if (bytes == 0)
 			return 0;
-		}
-
-		prdt[j].prdte_base= user_phys;
-		prdt[j].prdte_count= n;
-		prdt[j].prdte_reserved= 0;
-		prdt[j].prdte_flags= 0;
-		j++;
-
-		offset += n;
-		if (offset >= iov[i].iov_size)
-		{
-			i++;
-			offset= 0;
-			addr_offset= 0;
-		}
-
-		size -= n;
+		if (bytes > left)
+			bytes= left;
+		if (proc_nr == SELF)
+			vvec[vcount].vv_addr= (vir_bytes) iov[vcount].iov_addr;
+		else
+			vvec[vcount].vv_grant= (cp_grant_id_t) iov[vcount].iov_addr;
+		vvec[vcount].vv_size= skip + bytes;
+		left -= bytes;
+		skip= 0;
 	}
+
+	/* A read from the disk writes the buffers, and vice versa. */
+	pcount= MAPVEC_NR;
+	if ((r= sys_vumap(proc_nr, vvec, vcount, addr_offset,
+	    do_write ? VUA_READ : VUA_WRITE, pvec, &pcount)) != OK) {
+#if VERBOSE_DMA
+		printf("at_wini: setup_dma: sys_vumap failed: %d\n", r);
+#endif
+		return 0;
+	}
+
+	/* The physical pieces, split at 64 KB boundaries (a descriptor may
+	 * not cross one) into descriptors. */
+	j= 0;
+	left= size;
+	for (k= 0; k < pcount && left > 0; k++) {
+		base= pvec[k].vp_addr;
+		bytes= pvec[k].vp_size;
+		if (bytes > left)
+			bytes= left;
+		if (bytes == 0 || (base & 1) || (bytes & 1) ||
+		    base > PRDTE_MAX_PHYS || PRDTE_MAX_PHYS - base < bytes - 1)
+			return 0;	/* misaligned, or beyond 4 GB */
+		while (bytes > 0) {
+			n= 0x10000 - (unsigned)(base & 0xffff);
+			if (n > bytes)
+				n= bytes;
+			if (j >= N_PRDTE)
+				return 0;	/* too many pieces */
+			prdt[j].prdte_base= (u32_t) base;
+			prdt[j].prdte_count= (u16_t) n;	/* 64 KB is 0 */
+			prdt[j].prdte_reserved= 0;
+			prdt[j].prdte_flags= 0;
+			j++;
+			base += n;
+			bytes -= n;
+			left -= n;
+		}
+	}
+	if (left > 0)
+		return 0;	/* the output vector filled up first */
 
 	if (j <= 0 || j > N_PRDTE)
 		panic("bad prdt index: %d", j);
@@ -1420,10 +1427,10 @@ static int setup_dma(
 
 #if VERBOSE_DMA
 	printf("dma not bad\n");
-	for (i= 0; i<j; i++) {
-		printf("prdt[%d]: base 0x%lx, size %d, flags 0x%x\n",
-			i, prdt[i].prdte_base, prdt[i].prdte_count,
-			prdt[i].prdte_flags);
+	for (k= 0; k<j; k++) {
+		printf("prdt[%d]: base 0x%x, size %d, flags 0x%x\n",
+			k, prdt[k].prdte_base, prdt[k].prdte_count,
+			prdt[k].prdte_flags);
 	}
 #endif
 
@@ -1435,7 +1442,7 @@ static int setup_dma(
 
 	if (prdt_phys & 3)
 		panic("prdt not aligned: 0x%lx", prdt_phys);
-	r= sys_outl(wn->base_dma + DMA_PRDTP, prdt_phys);
+	r= sys_outl(wn->base_dma + DMA_PRDTP, (u32_t) prdt_phys);
 	if (r != 0) panic("setup_dma: sys_outl failed: %d", r);
 
 	/* Clear interrupt and error flags */
@@ -1855,7 +1862,7 @@ static int atapi_transfer(
 
 	if(do_dma) {
 		stop_dma(wn);
-		if (!setup_dma(&nbytes, proc_nr, iov, addr_offset, 0)) {
+		if (!setup_dma(&nbytes, proc_nr, iov, nr_req, addr_offset, 0)) {
 			do_dma = 0;
 		} else if(nbytes != nblocks * CD_SECTOR_SIZE) {
 			stop_dma(wn);
@@ -1889,9 +1896,11 @@ static int atapi_transfer(
 				position = position + chunk;
 				nbytes -= chunk;
 				total += chunk;
+				addr_offset += chunk;
 				if ((iov->iov_size -= chunk) == 0) {
 					iov++;
 					nr_req--;
+					addr_offset = 0;
 				}
 			}
 		}
