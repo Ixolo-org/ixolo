@@ -74,7 +74,7 @@ struct mqwait {
 	unsigned int	prio;
 	unsigned long	seq;		/* arrival order */
 	int		timed;
-	u64_t		due;		/* uptime_ns() it times out at */
+	struct ipc_deadline dl;		/* timed: when it times out */
 	minix_timer_t	tmr;
 };
 
@@ -273,14 +273,15 @@ static void
 mq_timeout(int arg)
 {
 	struct mqwait *w;
+	clock_t ticks;
 
 	if (arg < 0 || arg >= NR_PROCS)
 		return;
 	w = &mq_wait[arg];
 	if (w->op == OP_NONE)
 		return;
-	if (uptime_ns(NULL) < w->due) {	/* too far off to wait in one go */
-		set_timer(&w->tmr, deadline_ticks(w->due), mq_timeout, arg);
+	if ((ticks = ipc_deadline_ticks(&w->dl)) > 0) {	/* not yet */
+		set_timer(&w->tmr, ticks, mq_timeout, arg);
 		return;
 	}
 	w->timed = 0;				/* the timer is gone already */
@@ -297,8 +298,8 @@ static int
 mq_block(message *m, struct mq *mq, int op)
 {
 	struct mqwait *w;
+	struct ipc_deadline dl;
 	clock_t ticks;
-	u64_t due = 0;
 	int r;
 
 	if (m->m_lc_ipc_mqio.flags & IPC_MQ_NONBLOCK)
@@ -307,12 +308,11 @@ mq_block(message *m, struct mq *mq, int op)
 	w = &mq_wait[_ENDPOINT_P(m->m_source)];
 	ticks = 0;
 	if (m->m_lc_ipc_mqio.flags & IPC_MQ_TIMED) {
-		/* A time on the clock: for CLOCK_REALTIME, as it is now (it
-		 * is not moved by clock_settime(2) while we wait). */
-		if ((r = abs_deadline_ns(1,
-		    m->m_lc_ipc_mqio.tv_sec, m->m_lc_ipc_mqio.tv_nsec, &due)) != OK)
+		if ((r = ipc_deadline(1, m->m_lc_ipc_mqio.tv_sec,
+		    m->m_lc_ipc_mqio.tv_nsec, &dl)) != OK)
 			return r;
-		ticks = deadline_ticks(due);
+		if ((ticks = ipc_deadline_ticks(&dl)) == 0)
+			return ETIMEDOUT;
 	}
 
 	w->op = op;
@@ -323,7 +323,8 @@ mq_block(message *m, struct mq *mq, int op)
 	w->prio = m->m_lc_ipc_mqio.prio;
 	w->seq = ++mq_seq;
 	w->timed = (ticks > 0);
-	w->due = due;
+	if (w->timed)
+		w->dl = dl;
 	if (w->timed)
 		set_timer(&w->tmr, ticks, mq_timeout,
 		    (int)_ENDPOINT_P(m->m_source));

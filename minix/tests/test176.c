@@ -8,7 +8,9 @@
  * absolute time before the epoch is not one: it has passed), and
  * an absolute clock_nanosleep() ending with EINTR, as sem_wait(3),
  * sem_timedwait(3) and mq_timedreceive(3) do, also with a time as far off as
- * time_t goes.  The test is setuid root,
+ * time_t goes.  The waits the IPC server keeps (a process-shared condition
+ * variable, a process-shared semaphore, a message queue) move with the clock
+ * too, within the second the server takes to notice.  The test is setuid root,
  * for clock_settime(); it puts the clock back as it was, with the time that
  * has gone by.
  */
@@ -365,6 +367,102 @@ test176f(void)
 	if (mq_close(mq) != 0 || mq_unlink(name) != 0) e(9);
 }
 
+/* An IPC-server wait for 'secs' s from now on CLOCK_REALTIME: its error. */
+static pthread_cond_t pcv;
+static pthread_mutex_t pmtx;
+static sem_t psem;
+static mqd_t pmq;
+
+static void *
+ipc_waiter(void *arg)
+{
+	struct timespec ts;
+	intptr_t kind = (intptr_t)arg >> 8, secs = (intptr_t)arg & 0xff, r;
+	char buf[16];
+
+	ts = ts_of(now(CLOCK_REALTIME) + secs * NSEC);
+	waiting = 1;
+	switch (kind) {
+	case 0:
+		pthread_mutex_lock(&pmtx);
+		do
+			r = pthread_cond_timedwait(&pcv, &pmtx, &ts);
+		while (r == 0);
+		pthread_mutex_unlock(&pmtx);
+		return (void *)r;
+	case 1:
+		r = sem_timedwait(&psem, &ts);
+		return (void *)(intptr_t)(r == 0 ? 0 : errno);
+	default:
+		r = mq_timedreceive(pmq, buf, sizeof(buf), NULL, &ts);
+		return (void *)(intptr_t)(r >= 0 ? 0 : errno);
+	}
+}
+
+/* Wait 'secs', set the clock 'by' after half a second: how long it took. */
+static int64_t
+ipc_wait_step(int kind, int secs, int64_t by, int base)
+{
+	pthread_t t;
+	void *r;
+	int64_t m0, d;
+
+	m0 = now(CLOCK_MONOTONIC);
+	waiting = 0;
+	if (pthread_create(&t, NULL, ipc_waiter,
+	    (void *)(intptr_t)((kind << 8) | secs)) != 0) e(base);
+	usleep(500000);
+	if (!waiting) e(base + 1);
+	set_clock(by);
+	if (pthread_join(t, &r) != 0) e(base + 2);
+	d = now(CLOCK_MONOTONIC) - m0;
+	set_clock(0);
+	if ((intptr_t)r != ETIMEDOUT) e(base + 3);
+	return d;
+}
+
+static void
+test176g(void)
+{
+	pthread_mutexattr_t ma;
+	pthread_condattr_t ca;
+	struct mq_attr attr;
+	char name[32];
+	int kind;
+	int64_t d;
+
+	subtest = 7;
+
+	pthread_mutexattr_init(&ma);
+	pthread_mutexattr_setpshared(&ma, PTHREAD_PROCESS_SHARED);
+	pthread_condattr_init(&ca);
+	pthread_condattr_setpshared(&ca, PTHREAD_PROCESS_SHARED);
+	if (pthread_mutex_init(&pmtx, &ma) != 0) e(1);
+	if (pthread_cond_init(&pcv, &ca) != 0) e(2);
+	if (sem_init(&psem, 1, 0) != 0) e(3);
+	snprintf(name, sizeof(name), "/test176g.%d", (int)getpid());
+	memset(&attr, 0, sizeof(attr));
+	attr.mq_maxmsg = 2;
+	attr.mq_msgsize = 16;
+	if ((pmq = mq_open(name, O_CREAT | O_RDWR, 0600, &attr)) ==
+	    (mqd_t)-1) e(4);
+
+	for (kind = 0; kind < 3; kind++) {
+		/* 3 s; at 0.5 s the clock goes 5 s ahead: over within the
+		 * server's second. */
+		d = ipc_wait_step(kind, 3, 5 * NSEC, 10 + kind * 10);
+		if (d < 400 * MSEC || d > 1800 * MSEC) e(14 + kind * 10);
+		/* 1 s; at 0.5 s the clock goes 1.5 s back: 2.5 s in all. */
+		d = ipc_wait_step(kind, 1, -1500 * MSEC, 15 + kind * 10);
+		if (d < 2400 * MSEC || d > 3600 * MSEC) e(19 + kind * 10);
+	}
+
+	if (mq_close(pmq) != 0 || mq_unlink(name) != 0) e(5);
+	if (sem_destroy(&psem) != 0) e(6);
+	if (pthread_cond_destroy(&pcv) != 0) e(7);
+	if (pthread_mutex_destroy(&pmtx) != 0) e(8);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -379,6 +477,7 @@ main(int argc, char **argv)
 	test176d();
 	test176e();
 	test176f();
+	test176g();
 
 	quit();
 	return 0;

@@ -31,7 +31,10 @@
 #define PSYNC_MAX	4096		/* objects in the system */
 #define PSYNC_UID_MAX	(PSYNC_MAX / 4)	/* objects of one user but root */
 
+struct psyncwait;
+
 struct psync {
+	TAILQ_HEAD(, psyncwait) waiters;	/* all channels, oldest first */
 	int		used;
 	unsigned int	gen;		/* bumped when the slot is reused */
 	uint64_t	key;		/* random: the caller must know it */
@@ -41,17 +44,17 @@ struct psync {
 /* A thread blocked in a wait, by process slot. */
 struct psyncwait {
 	struct psync	*ps;		/* NULL: none */
+	TAILQ_ENTRY(psyncwait) link;	/* on ps->waiters */
 	int		chan;
 	endpoint_t	endpt;
-	unsigned long	seq;		/* arrival order */
 	int		timed;
-	u64_t		due;		/* uptime_ns() it times out at */
+	struct ipc_deadline dl;		/* timed: when it times out */
 	minix_timer_t	tmr;
 };
 
 static struct psync psync_list[PSYNC_MAX];
 static struct psyncwait psync_wait[NR_PROCS];
-static unsigned long psync_seq;
+static int psync_nwaiting;		/* threads blocked here */
 static int psync_timers_ready;
 
 static void
@@ -70,12 +73,8 @@ psync_init(void)
 static void
 psync_update_sub(void)
 {
-	int i, want = 0;
 
-	for (i = 0; i < NR_PROCS && !want; i++)
-		if (psync_wait[i].ps != NULL)
-			want = 1;
-	update_psync_sub(want);
+	update_psync_sub(psync_nwaiting > 0);
 }
 
 /* The id of an object: positive, and not that of an earlier one in the same
@@ -107,12 +106,20 @@ psync_lookup(const message *m)
 static int
 psync_has_waiters(struct psync *ps)
 {
-	int i;
 
-	for (i = 0; i < NR_PROCS; i++)
-		if (psync_wait[i].ps == ps)
-			return 1;
-	return 0;
+	return !TAILQ_EMPTY(&ps->waiters);
+}
+
+/* The wait is over: off the queue, without the timer. */
+static void
+psync_unwait(struct psyncwait *w)
+{
+
+	if (w->timed)
+		cancel_timer(&w->tmr);
+	TAILQ_REMOVE(&w->ps->waiters, w, link);
+	w->ps = NULL;
+	psync_nwaiting--;
 }
 
 static void
@@ -120,26 +127,25 @@ psync_reply(struct psyncwait *w, int r)
 {
 	message m;
 
-	if (w->timed)
-		cancel_timer(&w->tmr);
+	psync_unwait(w);
 	memset(&m, 0, sizeof(m));
 	m.m_type = r;
 	ipc_sendnb(w->endpt, &m);
-	w->ps = NULL;
 }
 
 static void
 psync_timeout(int arg)
 {
 	struct psyncwait *w;
+	clock_t ticks;
 
 	if (arg < 0 || arg >= NR_PROCS)
 		return;
 	w = &psync_wait[arg];
 	if (w->ps == NULL)
 		return;
-	if (uptime_ns(NULL) < w->due) {	/* too far off to wait in one go */
-		set_timer(&w->tmr, deadline_ticks(w->due), psync_timeout, arg);
+	if ((ticks = ipc_deadline_ticks(&w->dl)) > 0) {	/* not yet */
+		set_timer(&w->tmr, ticks, psync_timeout, arg);
 		return;
 	}
 	w->timed = 0;				/* the timer is gone already */
@@ -173,6 +179,7 @@ do_psync_init(message *m)
 	gen = ps->gen;
 	memset(ps, 0, sizeof(*ps));
 	ps->gen = gen;
+	TAILQ_INIT(&ps->waiters);
 	ps->used = 1;
 	ps->uid = uid;
 	ps->key = ipc_key64();
@@ -207,8 +214,8 @@ do_psync_wait(message *m)
 {
 	struct psync *ps;
 	struct psyncwait *w;
+	struct ipc_deadline dl;
 	clock_t ticks;
-	u64_t due = 0;
 	uint32_t word;
 	int r;
 
@@ -226,26 +233,27 @@ do_psync_wait(message *m)
 
 	ticks = 0;
 	if (m->m_lc_ipc_psync.flags & IPC_PSYNC_TIMED) {
-		/* A time on the clock: for CLOCK_REALTIME, as it is now (it
-		 * is not moved by clock_settime(2) while we wait). */
-		if ((r = abs_deadline_ns(
+		if ((r = ipc_deadline(
 		    !(m->m_lc_ipc_psync.flags & IPC_PSYNC_MONO),
 		    m->m_lc_ipc_psync.tv_sec, m->m_lc_ipc_psync.tv_nsec,
-		    &due)) != OK)
+		    &dl)) != OK)
 			return r;
-		ticks = deadline_ticks(due);
+		if ((ticks = ipc_deadline_ticks(&dl)) == 0)
+			return ETIMEDOUT;
 	}
 
 	w = &psync_wait[_ENDPOINT_P(m->m_source)];
 	w->ps = ps;
 	w->chan = m->m_lc_ipc_psync.chan;
 	w->endpt = m->m_source;
-	w->seq = ++psync_seq;
 	w->timed = (ticks > 0);
-	w->due = due;
-	if (w->timed)
+	TAILQ_INSERT_TAIL(&ps->waiters, w, link);
+	psync_nwaiting++;
+	if (w->timed) {
+		w->dl = dl;
 		set_timer(&w->tmr, ticks, psync_timeout,
 		    (int)_ENDPOINT_P(m->m_source));
+	}
 	psync_update_sub();
 	return SUSPEND;
 }
@@ -256,8 +264,8 @@ int
 do_psync_wake(message *m)
 {
 	struct psync *ps;
-	struct psyncwait *w, *best;
-	int i, n, count, chan;
+	struct psyncwait *w, *next;
+	int n, count, chan;
 
 	psync_init();
 	if ((ps = psync_lookup(m)) == NULL)
@@ -265,17 +273,13 @@ do_psync_wake(message *m)
 	count = m->m_lc_ipc_psync.count;
 	chan = m->m_lc_ipc_psync.chan;
 
-	for (n = 0; n < count; n++) {
-		best = NULL;
-		for (i = 0; i < NR_PROCS; i++) {
-			w = &psync_wait[i];
-			if (w->ps == ps && w->chan == chan &&
-			    (best == NULL || w->seq < best->seq))
-				best = w;
+	n = 0;
+	for (w = TAILQ_FIRST(&ps->waiters); w != NULL && n < count; w = next) {
+		next = TAILQ_NEXT(w, link);
+		if (w->chan == chan) {
+			psync_reply(w, OK);
+			n++;
 		}
-		if (best == NULL)
-			break;
-		psync_reply(best, OK);
 	}
 	if (n > 0)
 		psync_update_sub();
@@ -297,11 +301,9 @@ psync_process_event(endpoint_t endpt, int has_exited)
 		return;
 	w = &psync_wait[slot];
 	if (w->ps != NULL && w->endpt == endpt) {
-		if (has_exited) {
-			if (w->timed)
-				cancel_timer(&w->tmr);
-			w->ps = NULL;
-		} else
+		if (has_exited)
+			psync_unwait(w);
+		else
 			psync_reply(w, EINTR);
 	}
 	psync_update_sub();
