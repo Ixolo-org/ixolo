@@ -109,3 +109,57 @@ ipc_deadline_ticks(struct ipc_deadline *dl)
 		when = now + IPC_RT_RECHECK;
 	return deadline_ticks(when);
 }
+
+/*
+ * The token file of a named semaphore or message queue, as the caller's
+ * descriptor 'fd' for it has it, rather than as the caller says it is: its
+ * dev and ino, and its access mode (O_ACCMODE).  With 'lfdp', the server
+ * keeps a descriptor of its own for the file there, which pins its inode:
+ * no other file gets the same dev and ino while the object lives.
+ * OK, or EBADF.
+ */
+/* fcntl(fd, F_GETFL), which the system library has not. */
+static int
+getfl(int fd)
+{
+	message m;
+
+	memset(&m, 0, sizeof(m));
+	m.m_lc_vfs_fcntl.fd = fd;
+	m.m_lc_vfs_fcntl.cmd = F_GETFL;
+	return _syscall(VFS_PROC_NR, VFS_FCNTL, &m);
+}
+
+int
+ipc_token(endpoint_t endpt, int fd, uint64_t *dev, uint64_t *ino, int *accp,
+	int *lfdp)
+{
+	struct stat st;
+	int lfd, fl;
+
+	if (fd < 0 || (lfd = copyfd(endpt, fd, COPYFD_FROM)) < 0)
+		return EBADF;
+	if (fstat(lfd, &st) != 0 || !S_ISREG(st.st_mode) ||
+	    (fl = getfl(lfd)) < 0) {
+		(void)close(lfd);
+		return EBADF;
+	}
+	*dev = st.st_dev;
+	*ino = st.st_ino;
+	if (accp != NULL)
+		*accp = fl & O_ACCMODE;
+	if (lfdp != NULL)
+		*lfdp = lfd;
+	else
+		(void)close(lfd);
+	return OK;
+}
+
+/* Has the token file the server keeps 'lfd' for lost its last name? */
+int
+ipc_token_unlinked(int lfd)
+{
+	struct stat st;
+
+	return fstat(lfd, &st) == 0 && st.st_nlink == 0;
+}

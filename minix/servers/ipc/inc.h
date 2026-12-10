@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <assert.h>
 
@@ -93,6 +94,9 @@ void sem_process_event(endpoint_t, int);
 
 /* utility.c */
 uint64_t ipc_key64(void);
+int ipc_token(endpoint_t endpt, int fd, uint64_t *dev, uint64_t *ino,
+	int *accp, int *lfdp);
+int ipc_token_unlinked(int lfd);
 
 /* The end of a timed wait (utility.c). */
 struct ipc_deadline {

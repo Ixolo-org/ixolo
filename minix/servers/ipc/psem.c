@@ -29,6 +29,7 @@
 
 #define PSEM_MAX	256		/* semaphores in the system (id: 9 bits) */
 #define PSEM_UID_MAX	(PSEM_MAX / 4)	/* semaphores of one user but root */
+#define PSEM_NAMED_MAX	128		/* named ones: a descriptor each */
 
 struct psem {
 	int		used;
@@ -36,6 +37,7 @@ struct psem {
 	int		unlinked;
 	uint64_t	dev;		/* named: the token file */
 	uint64_t	ino;
+	int		lfd;		/* named: ours for it, pins its inode */
 	uint64_t	key;		/* random, IPC_PSEM_KEY_BITS */
 	uid_t		uid;		/* the creator's, for PSEM_UID_MAX */
 	unsigned int	value;		/* at most INT_MAX: sem_getvalue() */
@@ -122,6 +124,8 @@ psem_free(struct psem *ps)
 {
 
 	assert(!psem_has_waiters(ps));
+	if (ps->named)
+		(void)close(ps->lfd);
 	memset(ps, 0, sizeof(*ps));
 }
 
@@ -145,7 +149,9 @@ psem_alloc(unsigned int value, uid_t uid)
 		;
 	if (i == PSEM_MAX) {
 		for (i = 0; i < PSEM_MAX; i++)
-			if (psem_list[i].used && psem_list[i].unlinked &&
+			if (psem_list[i].used && psem_list[i].named &&
+			    (psem_list[i].unlinked ||
+			    ipc_token_unlinked(psem_list[i].lfd)) &&
 			    !psem_has_waiters(&psem_list[i]))
 				psem_free(&psem_list[i]);
 		for (i = 0; i < PSEM_MAX && psem_list[i].used; i++)
@@ -197,47 +203,55 @@ psem_timeout(int arg)
 	psem_update_sub();
 }
 
+/*
+ * sem_open(): the semaphore of the token file the caller has open (for
+ * reading and writing, as POSIX wants for a semaphore) as 'fd', made if need
+ * be.  The token's inode is pinned while its semaphore lives (ps->lfd), so a
+ * semaphore with its dev and ino is this file's, never an older one's.
+ */
 int
 do_psem_open(message *m)
 {
 	struct psem *ps;
-	int i, flags;
+	uint64_t dev, ino;
+	int i, named, acc, lfd, r;
 
 	psem_init();
-	flags = m->m_lc_ipc_psem.flags;
-	/* An unlinked one has no name any more, even if a new token file has
-	 * its inode now. */
-	for (i = 0, ps = NULL; i < PSEM_MAX; i++) {
-		if (psem_list[i].used && psem_list[i].named &&
-		    !psem_list[i].unlinked &&
-		    psem_list[i].dev == m->m_lc_ipc_psem.dev &&
-		    psem_list[i].ino == m->m_lc_ipc_psem.ino) {
+	if ((r = ipc_token(m->m_source, m->m_lc_ipc_psem.fd, &dev, &ino, &acc,
+	    &lfd)) != OK)
+		return r;
+	if (acc != O_RDWR) {
+		(void)close(lfd);
+		return EACCES;
+	}
+	for (i = named = 0, ps = NULL; i < PSEM_MAX; i++) {
+		if (!psem_list[i].used || !psem_list[i].named)
+			continue;
+		named++;
+		if (psem_list[i].dev == dev && psem_list[i].ino == ino)
 			ps = &psem_list[i];
-			break;
-		}
 	}
-
-	/* A just-created token file whose key we know is a reused inode: the
-	 * old semaphore's token was removed behind our back.
-	 */
-	if (ps != NULL && (flags & IPC_PSEM_FRESH)) {
-		if (psem_has_waiters(ps))
-			return EBUSY;		/* cannot happen with a fresh file */
-		psem_free(ps);
-		ps = NULL;
-	}
-	if (ps != NULL)
+	if (ps != NULL) {
+		(void)close(lfd);
 		return psem_id(ps, m);
-	if (!(flags & IPC_PSEM_CREAT))
-		return ENOENT;
-	if (m->m_lc_ipc_psem.value > INT_MAX)
-		return EINVAL;
-	if ((ps = psem_alloc(m->m_lc_ipc_psem.value,
+	}
+	r = OK;
+	if (!(m->m_lc_ipc_psem.flags & IPC_PSEM_CREAT))
+		r = ENOENT;
+	else if (m->m_lc_ipc_psem.value > INT_MAX)
+		r = EINVAL;
+	else if (named >= PSEM_NAMED_MAX ||
+	    (ps = psem_alloc(m->m_lc_ipc_psem.value,
 	    getnuid(m->m_source))) == NULL)
-		return ENOSPC;
+		r = ENOSPC;
+	if (r != OK) {
+		(void)close(lfd);
+		return r;
+	}
 	ps->named = 1;
-	ps->dev = m->m_lc_ipc_psem.dev;
-	ps->ino = m->m_lc_ipc_psem.ino;
+	ps->dev = dev;
+	ps->ino = ino;
+	ps->lfd = lfd;
 	return psem_id(ps, m);
 }
 
@@ -275,11 +289,12 @@ do_psem_unlink(message *m)
 	int i;
 
 	psem_init();
+	/* Only if the token has really lost its name: anyone may send this. */
 	for (i = 0; i < PSEM_MAX; i++)
 		if (psem_list[i].used && psem_list[i].named &&
-		    !psem_list[i].unlinked &&
 		    psem_list[i].dev == m->m_lc_ipc_psem.dev &&
-		    psem_list[i].ino == m->m_lc_ipc_psem.ino)
+		    psem_list[i].ino == m->m_lc_ipc_psem.ino &&
+		    ipc_token_unlinked(psem_list[i].lfd))
 			psem_list[i].unlinked = 1;	/* lives on while used */
 	return OK;
 }

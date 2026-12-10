@@ -353,7 +353,6 @@ sem_open(const char *name, int oflag, ...)
 {
 	char path[PATH_MAX];
 	struct named_sem *ns;
-	struct stat st;
 	message m;
 	sem_t sem;
 	va_list ap;
@@ -383,15 +382,11 @@ sem_open(const char *name, int oflag, ...)
 	/* POSIX: read and write permission are needed to use one. */
 	if (fd < 0 && (fd = open(path, O_RDWR | O_CLOEXEC)) < 0)
 		return SEM_FAILED;
-	if (fstat(fd, &st) != 0)
-		goto fail;
-
+	/* The server finds the token through our descriptor (copyfd(2)). */
 	memset(&m, 0, sizeof(m));
-	m.m_lc_ipc_psem.dev = st.st_dev;
-	m.m_lc_ipc_psem.ino = st.st_ino;
+	m.m_lc_ipc_psem.fd = fd;
 	m.m_lc_ipc_psem.value = value;
-	m.m_lc_ipc_psem.flags = (fresh ? IPC_PSEM_FRESH : 0) |
-	    ((oflag & O_CREAT) ? IPC_PSEM_CREAT : 0);
+	m.m_lc_ipc_psem.flags = (oflag & O_CREAT) ? IPC_PSEM_CREAT : 0;
 	if ((id = psem_call(IPC_PSEM_OPEN, &m)) < 0)
 		goto fail;
 	(void)close(fd);

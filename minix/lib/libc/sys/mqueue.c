@@ -5,7 +5,9 @@
  * gives the name its permissions and the queue its identity (the token's dev
  * and ino), and its file descriptor is the mqd_t, which is therefore
  * inherited across fork, closed on exec, and carries the access mode and
- * O_NONBLOCK of the open.
+ * O_NONBLOCK of the open.  Each call gives the server the descriptor, which
+ * the server looks at itself (copyfd(2)): the queue and the access mode are
+ * those of the descriptor, not what the caller says they are.
  */
 
 #include <sys/cdefs.h>
@@ -76,7 +78,6 @@ mq_path(const char *name, char *buf, size_t bufsz)
 static int
 mq_prepare(mqd_t mqd, message *m, int need, int *flp, endpoint_t *pt)
 {
-	struct stat st;
 	int fl, acc;
 
 	if ((fl = fcntl(mqd, F_GETFL)) == -1)
@@ -87,13 +88,10 @@ mq_prepare(mqd_t mqd, message *m, int need, int *flp, endpoint_t *pt)
 		errno = EBADF;
 		return -1;
 	}
-	if (fstat(mqd, &st) != 0)
-		return -1;
 	if (ipc_endpt(pt) != 0)
 		return -1;
 	memset(m, 0, sizeof(*m));
-	m->m_lc_ipc_mqio.dev = st.st_dev;
-	m->m_lc_ipc_mqio.ino = st.st_ino;
+	m->m_lc_ipc_mqio.fd = mqd;
 	if (flp != NULL)
 		*flp = fl;
 	return 0;
@@ -104,7 +102,6 @@ mq_open(const char *name, int oflag, ...)
 {
 	char path[PATH_MAX];
 	struct mq_attr *attr = NULL;
-	struct stat st;
 	message m;
 	endpoint_t pt;
 	mode_t mode = 0;
@@ -145,18 +142,16 @@ mq_open(const char *name, int oflag, ...)
 	}
 	if (fd < 0 && (fd = open(path, oflag & ~(O_CREAT | O_EXCL))) < 0)
 		return (mqd_t)-1;
-	if (fstat(fd, &st) != 0 || ipc_endpt(&pt) != 0)
+	if (ipc_endpt(&pt) != 0)
 		goto fail;
 
 	memset(&m, 0, sizeof(m));
-	m.m_lc_ipc_mqopen.dev = st.st_dev;
-	m.m_lc_ipc_mqopen.ino = st.st_ino;
+	m.m_lc_ipc_mqopen.fd = fd;
 	if (attr != NULL) {
 		m.m_lc_ipc_mqopen.maxmsg = attr->mq_maxmsg;
 		m.m_lc_ipc_mqopen.msgsize = attr->mq_msgsize;
 	}
-	m.m_lc_ipc_mqopen.flags = (fresh ? IPC_MQ_FRESH : 0) |
-	    ((oflag & O_CREAT) ? IPC_MQ_CREAT : 0);
+	m.m_lc_ipc_mqopen.flags = (oflag & O_CREAT) ? IPC_MQ_CREAT : 0;
 	if (_syscall(pt, IPC_MQ_OPEN, &m) < 0)
 		goto fail;
 	return fd;
