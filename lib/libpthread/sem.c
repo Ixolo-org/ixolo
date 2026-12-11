@@ -40,6 +40,9 @@
 /* pthread_cond.c: a condition wait that a caught signal ends with EINTR. */
 int	pthread__cond_timedwait_intr(pthread_cond_t *, pthread_mutex_t *,
     const struct timespec *) __attribute__((__visibility__("hidden")));
+/* pthread_pshared.c: _syscall() as a cancellation point. */
+int	pthread__cp_syscall(endpoint_t, int, message *)
+    __attribute__((__visibility__("hidden")));
 
 struct _sem_st {
 	unsigned int	sem_magic;
@@ -67,6 +70,9 @@ psem_call(int call, message *m)
 		errno = ENOSYS;
 		return -1;
 	}
+	/* A wait that may block is a cancellation point (POSIX). */
+	if (call == IPC_PSEM_WAIT && !(m->m_lc_ipc_psem.flags & IPC_PSEM_TRY))
+		return pthread__cp_syscall(pt, call, m);
 	return _syscall(pt, call, m);
 }
 
@@ -193,6 +199,8 @@ sem_wait(sem_t *sem)
 	struct _sem_st *s;
 	int error = 0;
 
+	pthread_testcancel();	/* even if it does not block */
+
 	if (sem != NULL && SEM_IS_SHARED(*sem))
 		return psem_op(IPC_PSEM_WAIT, *sem, 0, NULL) < 0 ? -1 : 0;
 	if (!sem_valid(sem))
@@ -248,6 +256,8 @@ sem_timedwait(sem_t *sem, const struct timespec * __restrict abstime)
 {
 	struct _sem_st *s;
 	int error = 0;
+
+	pthread_testcancel();	/* even if it does not block */
 
 	if (sem != NULL && SEM_IS_SHARED(*sem)) {
 		if (abstime == NULL) {
