@@ -120,9 +120,11 @@ int	_sys_poll(struct pollfd *, nfds_t, int);
 int	_sys___pollts50(struct pollfd *, nfds_t, const struct timespec *,
 	    const sigset_t *);
 ssize_t	_sys_pread(int, void *, size_t, off_t);
+ssize_t	_sys_preadv(int, const struct iovec *, int, off_t);
 int	_sys___pselect50(int, fd_set *, fd_set *, fd_set *,
 	    const struct timespec *, const sigset_t *);
 ssize_t	_sys_pwrite(int, const void *, size_t, off_t);
+ssize_t	_sys_pwritev(int, const struct iovec *, int, off_t);
 ssize_t	_sys_read(int, void *, size_t);
 ssize_t	_sys_readv(int, const struct iovec *, int);
 ssize_t	_sys_recvfrom(int, void * restrict, size_t, int,
@@ -169,32 +171,22 @@ int	__sigsuspend14(const sigset_t *);
  * made, or cut short before it did anything.  A call that did its work
  * returns its result, and a cancellation that came meanwhile stays pending
  * for the next cancellation point.  Elsewhere the signal's handler acts.
+ *
+ * Some of these calls are made of others (readv(2) of read(2) through a
+ * buffer, sigwait(3) of sigtimedwait(2), pselect(2) of select(2) between two
+ * sigprocmask(2)s).  Only the outermost one tests for and acts upon a
+ * cancellation: an inner one that did would skip what the outer one still
+ * has to do (free the buffer, restore the signal mask).  An inner call that
+ * is cancelled fails with EINTR, and the outer one returns through its
+ * clean-up to its own CANCELPOINT_LEAVE().  Each one's calls count as made
+ * from it (pt_cpframe, see __libc_thr_cancelp()), the outer one's again once
+ * the inner one has returned.
  */
-#define CANCELPOINT_ENTER(id) do {					\
-	if (__predict_true(!__uselibcstub)) {				\
-		(id)->pt_cpframe =					\
-		    (uintptr_t)__builtin_frame_address(0);		\
-		(id)->pt_cancelpt++;					\
-		membar_sync();						\
-	}								\
-	TESTCANCEL(id);							\
-	} while (0)
+#define CANCELPOINT_ENTER(id)							uintptr_t __cp_oframe = 0;						do {									if (__predict_true(!__uselibcstub)) {						__cp_oframe = (id)->pt_cpframe;						(id)->pt_cpframe =							    (uintptr_t)__builtin_frame_address(0);				if ((id)->pt_cancelpt++ == 0) {							membar_sync();								TESTCANCEL(id);							}								}									} while (0)
 #if defined(__x86_64__)
-#define CANCELPOINT_LEAVE(id) do {					\
-	if (__predict_true(!__uselibcstub)) {				\
-		(id)->pt_cancelpt--;					\
-		if (__predict_false((id)->pt_cancelhit)) {		\
-			(id)->pt_cancelhit = 0;				\
-			pthread__cancelled();				\
-		}							\
-	}								\
-	} while (0)
+#define CANCELPOINT_LEAVE(id) do {						if (__predict_true(!__uselibcstub)) {						(id)->pt_cpframe = __cp_oframe;						if (--(id)->pt_cancelpt == 0 &&						    __predict_false((id)->pt_cancelhit)) {					(id)->pt_cancelhit = 0;							if (!((id)->pt_flags & PT_FLAG_CS_DISABLED))					pthread__cancelled();					}								}									} while (0)
 #else
-#define CANCELPOINT_LEAVE(id) do {					\
-	if (__predict_true(!__uselibcstub))				\
-		(id)->pt_cancelpt--;					\
-	TESTCANCEL(id);							\
-	} while (0)
+#define CANCELPOINT_LEAVE(id) do {						if (__predict_true(!__uselibcstub)) {						(id)->pt_cpframe = __cp_oframe;						if (--(id)->pt_cancelpt == 0)							TESTCANCEL(id);						}									} while (0)
 #endif
 #else
 #define CANCELPOINT_ENTER(id)	TESTCANCEL(id)
@@ -581,6 +573,38 @@ pwrite(int d, const void *buf, size_t nbytes, off_t offset)
 	return retval;
 }
 
+#ifdef __minix
+/* libc's preadv(2) and pwritev(2) are a pread(2) and a pwrite(2) through a
+ * buffer: cancellation points as those, around the buffer. */
+ssize_t
+preadv(int d, const struct iovec *iov, int iovcnt, off_t offset)
+{
+	ssize_t retval;
+	pthread_t self;
+
+	self = pthread__self();
+	CANCELPOINT_ENTER(self);
+	retval = _sys_preadv(d, iov, iovcnt, offset);
+	CANCELPOINT_LEAVE(self);
+
+	return retval;
+}
+
+ssize_t
+pwritev(int d, const struct iovec *iov, int iovcnt, off_t offset)
+{
+	ssize_t retval;
+	pthread_t self;
+
+	self = pthread__self();
+	CANCELPOINT_ENTER(self);
+	retval = _sys_pwritev(d, iov, iovcnt, offset);
+	CANCELPOINT_LEAVE(self);
+
+	return retval;
+}
+#endif
+
 ssize_t
 read(int d, void *buf, size_t nbytes)
 {
@@ -796,20 +820,32 @@ __sigtimedwait50(const sigset_t * __restrict set, siginfo_t * __restrict info,
 }
 
 #ifdef __minix
-int	_sys_sigwait(const sigset_t * __restrict, int * __restrict);
-
 int
 sigwait(const sigset_t * __restrict set, int * __restrict sig)
 {
 	pthread_t	self;
-	int		retval;
+	int		retval = 0, saved_errno, r;
 
+	/*
+	 * _sys_sigwait()'s loop, here: a signal caught meanwhile does not
+	 * end the wait (EINTR), a cancellation does (pt_cancelhit).  libc's
+	 * own loop would call sigtimedwait(2) again after it, and again.
+	 */
 	self = pthread__self();
+	saved_errno = errno;
 	CANCELPOINT_ENTER(self);
-	retval = _sys_sigwait(set, sig);
+	do
+		r = ____sigtimedwait50(set, NULL, NULL);
+	while (r < 0 && errno == EINTR &&
+	    (__uselibcstub || !self->pt_cancelhit));
+	if (r < 0)
+		retval = errno;
 	CANCELPOINT_LEAVE(self);
-
-	return retval;
+	errno = saved_errno;
+	if (r < 0)
+		return retval;
+	*sig = r;
+	return 0;
 }
 #else
 int

@@ -100,17 +100,22 @@ ENTRY(_ipc_sendrec_cp)
 	mov	$SENDREC, %rbx		/* rbx = call type */
 	mov	%rsi, %r10		/* r10 = message pointer */
 	mov	$IPCVEC_UM, %rdi	/* rdi = IPC selector */
+	/* Protected: libpthread compares against libc's own addresses. */
 	.globl	_C_LABEL(__cp_begin)
+	.protected _C_LABEL(__cp_begin)
 _C_LABEL(__cp_begin):
 	cmpl	$0, (%rdx)
-	jne	_C_LABEL(__cp_cancel)
+	jne	1f
 	syscall
 	.globl	_C_LABEL(__cp_end)
+	.protected _C_LABEL(__cp_end)
 _C_LABEL(__cp_end):
 	pop	%rbx
 	ret
 	.globl	_C_LABEL(__cp_cancel)
+	.protected _C_LABEL(__cp_cancel)
 _C_LABEL(__cp_cancel):
-	mov	$-87, %rax		/* -ECANCELED */
+1:
+	mov	$-87, %rax		/* -ECANCELED, checked in syscall.c */
 	pop	%rbx
 	ret

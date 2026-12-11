@@ -21,6 +21,7 @@
 #include <net/gen/udp_io.h>
 
 int _sys_accept(int, struct sockaddr *__restrict, socklen_t *__restrict);
+int __close_nocancel(int);
 
 static int _tcp_accept(int sock, struct sockaddr *__restrict address,
 	socklen_t *__restrict address_len);
@@ -103,7 +104,7 @@ static int _tcp_accept(int sock, struct sockaddr *__restrict address,
 	if (r == -1)
 	{
 		t_errno= errno;
-		close(s1);
+		__close_nocancel(s1);
 		errno= t_errno;
 		return -1;
 	}
@@ -111,7 +112,7 @@ static int _tcp_accept(int sock, struct sockaddr *__restrict address,
 	if (r == -1)
 	{
 		t_errno= errno;
-		close(s1);
+		__close_nocancel(s1);
 		errno= t_errno;
 		return -1;
 	}
@@ -157,7 +158,7 @@ static int _uds_accept(int sock, struct sockaddr *__restrict address,
 	r= ioctl(s1, NWIOSUDSACCEPT, address);
 	if (r == -1) {
 		int ioctl_errno = errno;
-		close(s1);
+		__close_nocancel(s1);
 		errno = ioctl_errno;
 		return r;
 	}

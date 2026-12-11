@@ -32,7 +32,7 @@ sigset_t *oset;
 	if (how != SIG_UNBLOCK)
 		sigdelset(&m.m_lc_pm_sigset.set, __SIGCANCEL);
   }
-  if (_syscall(PM_PROC_NR, PM_SIGPROCMASK, &m) < 0) return(-1);
+  if (_syscall_nocancel(PM_PROC_NR, PM_SIGPROCMASK, &m) < 0) return(-1);
   if (oset != NULL) *oset = m.m_pm_lc_sigset.set;
 
   return(m.m_type);

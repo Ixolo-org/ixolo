@@ -44,7 +44,7 @@ __getpeername(int fd, struct sockaddr * __restrict address,
 	m.m_lc_vfs_sockaddr.addr = (vir_bytes)address;
 	m.m_lc_vfs_sockaddr.addr_len = *address_len;
 
-	if (_syscall(VFS_PROC_NR, VFS_GETPEERNAME, &m) < 0)
+	if (_syscall_nocancel(VFS_PROC_NR, VFS_GETPEERNAME, &m) < 0)
 		return -1;
 
 	*address_len = m.m_vfs_lc_socklen.len;

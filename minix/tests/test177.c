@@ -10,9 +10,16 @@
  * cancelled while blocked in sem_wait(3) or sem_timedwait(3) is cancelled
  * (not returned EINTR), and the semaphore still works after it.  A thread
  * cancelled as its read(2) returns data is either cancelled with the data
- * left unread, or returns it: the cancellation never eats it.
+ * left unread, or returns it: the cancellation never eats it; the same for
+ * readv(2), and for write(2) and writev(2), whose data is either written and
+ * returned or not written.  A thread cancelled in pselect(2) or ppoll(2) runs
+ * its clean-up handlers with its own signal mask back, not the call's; one
+ * cancelled in sigwait(3) is cancelled (not left waiting).
  */
 #include <sys/types.h>
+#include <sys/select.h>
+#include <sys/uio.h>
+#include <poll.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -446,6 +453,210 @@ test177g(void)
 	if (got + cancelled != 300) e(10);
 }
 
+/* readv(2) as read(2) above, through libc's buffer. */
+static void *
+vreader(void *arg)
+{
+	struct iovec iov;
+	char c;
+	ssize_t n;
+
+	(void)arg;
+	iov.iov_base = &c;
+	iov.iov_len = 1;
+	n = readv(cpipe[0], &iov, 1);
+	return (void *)(intptr_t)(n == 1 ? 10 : 11);
+}
+
+/* write(2) or writev(2) of one byte to an empty pipe, which takes it at once:
+ * either written and returned, or cancelled before, and not written. */
+static void *
+writer(void *arg)
+{
+	struct iovec iov;
+	ssize_t n;
+
+	if (arg == NULL)
+		n = write(cpipe[1], "x", 1);
+	else {
+		iov.iov_base = "x";
+		iov.iov_len = 1;
+		n = writev(cpipe[1], &iov, 1);
+	}
+	return (void *)(intptr_t)(n == 1 ? 10 : 11);
+}
+
+static void
+cancel_race(int kind)
+{
+	pthread_t t;
+	void *rv;
+	char c;
+	int i, got, cancelled, left;
+
+	got = cancelled = 0;
+	for (i = 0; i < 200; i++) {
+		if (pipe(cpipe) != 0) { e(1); break; }
+		if (pthread_create(&t, NULL, kind == 0 ? vreader : writer,
+		    kind == 2 ? (void *)&t : NULL) != 0) e(2);
+		if (i % 3 != 0)
+			usleep(1000 * (i % 5));
+		if (kind == 0 && write(cpipe[1], "x", 1) != 1) e(3);
+		if (pthread_cancel(t) != 0) e(4);
+		if (pthread_join(t, &rv) != 0) e(5);
+		if (fcntl(cpipe[0], F_SETFL, O_NONBLOCK) != 0) e(6);
+		left = (read(cpipe[0], &c, 1) == 1);
+		if (rv == PTHREAD_CANCELED) {
+			cancelled++;
+			/* readv: the byte still there; write: not written */
+			if (left != (kind == 0)) e(7);
+		} else if (rv == (void *)10) {
+			got++;
+			if (left != (kind != 0)) e(8);
+		} else
+			e(9);
+		close(cpipe[0]);
+		close(cpipe[1]);
+	}
+	if (got + cancelled != 200) e(10);
+}
+
+/* readv(), write() and writev() under a cancellation, as read() above. */
+static void
+test177h(void)
+{
+	int kind;
+
+	subtest = 8;
+	for (kind = 0; kind < 3; kind++)
+		cancel_race(kind);
+}
+
+static volatile int mask_started, mask_cleaned, mask_restored;
+
+static void
+mask_cleanup(void *arg)
+{
+	sigset_t cur;
+
+	(void)arg;
+	if (pthread_sigmask(SIG_BLOCK, NULL, &cur) == 0 &&
+	    !sigismember(&cur, SIGUSR2) && sigismember(&cur, SIGUSR1))
+		mask_restored = 1;
+	mask_cleaned = 1;
+}
+
+/* Blocks SIGUSR1, then waits in pselect() or ppoll() with SIGUSR2 blocked
+ * instead. */
+static void *
+mask_waiter(void *arg)
+{
+	struct pollfd pfd;
+	sigset_t own, during;
+	fd_set rfds;
+
+	sigemptyset(&own);
+	sigaddset(&own, SIGUSR1);
+	if (pthread_sigmask(SIG_SETMASK, &own, NULL) != 0) e(20);
+	sigemptyset(&during);
+	sigaddset(&during, SIGUSR2);
+	pthread_cleanup_push(mask_cleanup, NULL);
+	mask_started = 1;
+	if (arg == NULL) {
+		FD_ZERO(&rfds);
+		FD_SET(cpipe[0], &rfds);
+		(void)pselect(cpipe[0] + 1, &rfds, NULL, NULL, NULL, &during);
+	} else {
+		pfd.fd = cpipe[0];
+		pfd.events = POLLIN;
+		(void)ppoll(&pfd, 1, NULL, &during);
+	}
+	pthread_cleanup_pop(0);
+	return NULL;			/* not cancelled */
+}
+
+/* A thread cancelled in pselect() or ppoll() has its signal mask back. */
+static void
+test177i(void)
+{
+	pthread_t t;
+	void *rv;
+	int i;
+
+	subtest = 9;
+	for (i = 0; i < 2; i++) {
+		if (pipe(cpipe) != 0) e(21);
+		mask_started = mask_cleaned = mask_restored = 0;
+		if (pthread_create(&t, NULL, mask_waiter,
+		    i ? (void *)&t : NULL) != 0) e(22);
+		while (!mask_started)
+			usleep(1000);
+		usleep(50000);
+		signal(SIGALRM, timeout);
+		alarm(10);
+		if (pthread_cancel(t) != 0) e(23);
+		if (pthread_join(t, &rv) != 0) e(24);
+		alarm(0);
+		if (rv != PTHREAD_CANCELED) e(25);
+		if (!mask_cleaned) e(26);
+		if (!mask_restored) e(27);
+		close(cpipe[0]);
+		close(cpipe[1]);
+	}
+}
+
+static volatile int sw_started;
+
+static void
+sw_caught(int sig)
+{
+	(void)sig;
+}
+
+static void *
+sw_waiter(void *arg)
+{
+	sigset_t set;
+	int sig;
+
+	(void)arg;
+	sigemptyset(&set);
+	sigaddset(&set, SIGUSR2);
+	if (pthread_sigmask(SIG_BLOCK, &set, NULL) != 0) e(30);
+	sw_started = 1;
+	(void)sigwait(&set, &sig);
+	return NULL;			/* not cancelled */
+}
+
+/* A thread in sigwait() is cancelled; a signal caught meanwhile does not end
+ * the wait. */
+static void
+test177j(void)
+{
+	struct sigaction sa;
+	pthread_t t;
+	void *rv;
+
+	subtest = 10;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = sw_caught;
+	if (sigaction(SIGUSR1, &sa, NULL) != 0) e(31);
+	sw_started = 0;
+	if (pthread_create(&t, NULL, sw_waiter, NULL) != 0) e(32);
+	while (!sw_started)
+		usleep(1000);
+	usleep(50000);
+	if (pthread_kill(t, SIGUSR1) != 0) e(33);
+	usleep(50000);
+	signal(SIGALRM, timeout);
+	alarm(10);
+	if (pthread_cancel(t) != 0) e(34);
+	if (pthread_join(t, &rv) != 0) e(35);
+	alarm(0);
+	if (rv != PTHREAD_CANCELED) e(36);
+	signal(SIGUSR1, SIG_DFL);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -458,6 +669,9 @@ main(int argc, char **argv)
 	test177e();
 	test177f();
 	test177g();
+	test177h();
+	test177i();
+	test177j();
 
 	quit();
 	return 0;

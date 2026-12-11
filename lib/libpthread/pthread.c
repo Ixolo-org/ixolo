@@ -248,10 +248,15 @@ pthread__cancel_handler(int sig, int code, struct sigcontext *scp)
  * cancellation point itself, a few frames down from it (pt_cpframe), is
  * one.  A signal handler that runs in the middle of the cancellation point
  * runs below a signal frame bigger than that, and its calls are not: it
- * can make them, and sigreturn() its own, as anywhere else.
+ * can make them, and sigreturn() its own, as anywhere else.  Big enough for
+ * the deepest of libc's calls, sendmsg(2)'s and recvmsg(2)'s through
+ * a struct msg_control (1 KB) on their stack.
  */
-#define	PTHREAD__CP_WINDOW	1024
+#define	PTHREAD__CP_WINDOW	1536
 __CTASSERT(sizeof(struct sigframe_sigcontext) > PTHREAD__CP_WINDOW);
+
+volatile int *__libc_thr_cancelp(void *);
+void __libc_thr_cancelhit(void);
 
 volatile int *
 __libc_thr_cancelp(void *frame)

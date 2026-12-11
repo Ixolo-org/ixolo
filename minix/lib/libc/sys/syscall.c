@@ -24,6 +24,7 @@ __weak_alias(syscall, _syscall)
  * never acted upon from the signal handler in the middle of libc.
  */
 int _ipc_sendrec_cp(endpoint_t, message *, volatile int *);
+__CTASSERT(ECANCELED == 87);		/* _ipc_sendrec_cp()'s -87 */
 volatile int *__libc_thr_cancelp(void *);
 void __libc_thr_cancelhit(void);
 
@@ -44,13 +45,17 @@ __libc_thr_cancelhit_stub(void)
 }
 #endif
 
-int _syscall(endpoint_t who, int syscallnr, message *msgptr)
+#if defined(__x86_64__)
+static int
+syscall_common(endpoint_t who, int syscallnr, message *msgptr,
+	volatile int *cancelp)
+#else
+static int
+syscall_common(endpoint_t who, int syscallnr, message *msgptr)
+#endif
 {
   message request;
   int status;
-#if defined(__x86_64__)
-  volatile int *cancelp = __libc_thr_cancelp(__builtin_frame_address(0));
-#endif
 
   msgptr->m_type = syscallnr;
   request = *msgptr;
@@ -65,6 +70,14 @@ int _syscall(endpoint_t who, int syscallnr, message *msgptr)
 			if (status == 0)
 				msgptr->m_type = -EINTR;
 			break;
+		}
+		if (status == -ECANCELED) {
+			/* Not made for a cancellation that a signal handler
+			 * then disabled (pthread_setcancelstate()): make it
+			 * after all, for good. */
+			*msgptr = request;
+			cancelp = NULL;
+			continue;
 		}
 	} else
 #endif
@@ -86,4 +99,35 @@ int _syscall(endpoint_t who, int syscallnr, message *msgptr)
 	return(-1);
   }
   return(msgptr->m_type);
+}
+
+int _syscall(endpoint_t who, int syscallnr, message *msgptr)
+{
+#if defined(__x86_64__)
+  volatile int *cancelp = NULL;
+
+  /* VM's calls (mmap(2), munmap(2): malloc(3) and free(3) in the middle of
+   * a cancellation point) do not block, and are never cancelled. */
+  if (who != VM_PROC_NR)
+	cancelp = __libc_thr_cancelp(__builtin_frame_address(0));
+  return syscall_common(who, syscallnr, msgptr, cancelp);
+#else
+  return syscall_common(who, syscallnr, msgptr);
+#endif
+}
+
+/*
+ * A call that is never cancelled, even in the middle of a cancellation point:
+ * for what a cancellation point does after its call has done its work, such
+ * as pselect(2) putting the signal mask back, which a cancellation then
+ * would skip.  It is the calls that are never cancellation points that use
+ * it (sigprocmask(2), _lwp_unpark(2), getpeername(2), ...).
+ */
+int _syscall_nocancel(endpoint_t who, int syscallnr, message *msgptr)
+{
+#if defined(__x86_64__)
+  return syscall_common(who, syscallnr, msgptr, NULL);
+#else
+  return syscall_common(who, syscallnr, msgptr);
+#endif
 }
