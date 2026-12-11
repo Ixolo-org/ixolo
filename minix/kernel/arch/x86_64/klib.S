@@ -477,31 +477,36 @@ ENTRY(switch_k_stack)
  *===========================================================================*/
 #ifdef CONFIG_SMP
 
-/* void arch_spinlock_lock(u32_t *lock_data) — RDI = lock */
+/*
+ * void arch_spinlock_lock(u32_t *lock_data) — RDI = lock
+ *
+ * Test-and-test-and-set: while the lock is held, spin reading it, which keeps
+ * the cache line shared, and try the XCHG (a full barrier, so no fence after
+ * it) only once it looks free.  A waiter so notices the release within a
+ * PAUSE or so; the exponential back-off this replaces could leave it blind
+ * for up to 65536 PAUSEs (milliseconds) after the release.
+ */
 ENTRY(arch_spinlock_lock)
-	mov	$1, %edx            /* back-off initial value */
 2:
 	mov	$1, %ecx
 	xchg	%ecx, (%rdi)
 	test	%ecx, %ecx
-	je	0f                  /* acquired */
-
-	cmp	$(1 << 16), %edx
-	je	1f
-	shl	%edx
+	jz	0f                  /* acquired */
 1:
-	mov	%edx, %ecx
-3:
 	pause
-	sub	$1, %ecx
-	test	%ecx, %ecx
-	jz	2b
-	jmp	3b
+	cmpl	$0, (%rdi)
+	jne	1b
+	jmp	2b
 0:
-	mfence
 	ret
 
-/* void arch_spinlock_unlock(u32_t *lock_data) — RDI = lock */
+/*
+ * void arch_spinlock_unlock(u32_t *lock_data) — RDI = lock
+ *
+ * The store alone releases (x86 keeps stores in order); the MFENCE also keeps
+ * later loads after it, which callers that release and then look for work
+ * (idle) may count on.
+ */
 ENTRY(arch_spinlock_unlock)
 	movl	$0, (%rdi)
 	mfence
