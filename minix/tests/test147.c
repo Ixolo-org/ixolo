@@ -7,7 +7,9 @@
  * lives on after sem_unlink() for whoever has it open, and the name is then
  * free for a new one.  sem_wait() blocks until a sem_post() from another
  * process, sem_timedwait() gives up at its timeout, sem_trywait() does not
- * block, and a caught signal interrupts a sem_wait() (EINTR).
+ * block, and a caught signal interrupts a sem_wait() (EINTR).  A sem_t with
+ * the right id but not its key is no semaphore, and a user other than root
+ * can have only so many.
  */
 #include <sys/types.h>
 #include <sys/mman.h>
@@ -18,6 +20,8 @@
 #include <limits.h>
 #include <semaphore.h>
 #include <signal.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -240,6 +244,41 @@ test_pshared(void)
 	if (n == -1 ? errno != 0 : n < _POSIX_SEM_NSEMS_MAX) e(15);
 }
 
+#define UID_MAX_SEMS	64		/* PSEM_UID_MAX in the IPC server */
+
+static void
+test_keys(void)
+{
+	sem_t s, forged, many[UID_MAX_SEMS + 4];
+	int i, n, v;
+
+	subtest = 4;
+
+	if (sem_init(&s, 1, 1) != 0) e(1);
+	/* Another key, same id. */
+	forged = (sem_t)((uintptr_t)s ^ ((uintptr_t)1 << 20));
+	if (sem_post(&forged) != -1 || errno != EINVAL) e(2);
+	if (sem_getvalue(&forged, &v) != -1 || errno != EINVAL) e(3);
+	if (sem_destroy(&forged) != -1 || errno != EINVAL) e(4);
+	if (sem_getvalue(&s, &v) != 0 || v != 1) e(5);
+	if (sem_destroy(&s) != 0) e(6);
+
+	if (fork() == 0) {
+		/* The test runs as bin, unless run by hand as root. */
+		if (getuid() == 0 && setuid(1234) != 0) e(7);
+		for (n = 0; n < UID_MAX_SEMS + 4; n++)
+			if (sem_init(&many[n], 1, 0) != 0)
+				break;
+		/* bin may have a few left over by other tests. */
+		if (n > UID_MAX_SEMS || n < UID_MAX_SEMS - 8) e(8);
+		if (errno != ENOSPC) e(9);
+		for (i = 0; i < n; i++)
+			if (sem_destroy(&many[i]) != 0) e(10);
+		exit(errct);
+	}
+	if (wait(&v) < 0 || !WIFEXITED(v) || WEXITSTATUS(v) != 0) e(11);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -248,6 +287,7 @@ main(int argc, char **argv)
 	test_names();
 	test_wait_post();
 	test_pshared();
+	test_keys();
 
 	quit();
 	return 0;

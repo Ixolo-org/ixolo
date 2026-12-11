@@ -431,21 +431,25 @@ typedef struct {
 } mess_lc_ipc_shmget;
 _ASSERT_MSG_SIZE(mess_lc_ipc_shmget);
 
-/* IPC_MQ_OPEN */
-#define IPC_MQ_FRESH	0x1	/* the token file was just created */
+/* IPC_MQ_OPEN: the server finds the token file through the caller's
+ * descriptor 'fd' for it (copyfd(2)). */
+#define IPC_MQ_FRESH	0x1	/* unused */
 #define IPC_MQ_CREAT	0x2	/* O_CREAT: create the queue if there is none */
 typedef struct {
-	uint64_t	dev;		/* token file device */
-	uint64_t	ino;		/* token file inode number */
+	uint64_t	dev;		/* unused */
+	uint64_t	ino;		/* unused */
 	long		maxmsg;		/* attributes for a new queue, 0: default */
 	long		msgsize;
-	int		flags;		/* IPC_MQ_FRESH, IPC_MQ_CREAT */
+	int		flags;		/* IPC_MQ_CREAT */
+	int		fd;		/* the caller's, for the token file */
 
-	uint8_t		padding[36 - 2 * sizeof(long)];
+	uint8_t		padding[32 - 2 * sizeof(long)];
 } mess_lc_ipc_mqopen;
 _ASSERT_MSG_SIZE(mess_lc_ipc_mqopen);
 
-/* IPC_MQ_SEND, IPC_MQ_RECEIVE, IPC_MQ_GETATTR, IPC_MQ_NOTIFY, IPC_MQ_UNLINK */
+/* IPC_MQ_SEND, IPC_MQ_RECEIVE, IPC_MQ_GETATTR, IPC_MQ_NOTIFY: the queue is
+ * that of the caller's descriptor 'fd' (the mqd_t), whose access mode the
+ * server checks.  IPC_MQ_UNLINK: the unlinked token's dev and ino. */
 #define IPC_MQ_NONBLOCK	0x1	/* send/receive: the descriptor is O_NONBLOCK */
 #define IPC_MQ_TIMED	0x2	/* send/receive: give up at the timeout */
 #define IPC_MQ_REGISTER	0x4	/* notify: register (else unregister) */
@@ -458,26 +462,33 @@ typedef struct {
 	int32_t		tv_nsec;
 	unsigned int	prio;		/* send: priority; notify: signal */
 	int		flags;		/* IPC_MQ_NONBLOCK, IPC_MQ_TIMED, ... */
+	int		fd;		/* all but unlink: the mqd_t */
 
-	uint8_t		padding[20 - 2 * sizeof(vir_bytes)];
+	uint8_t		padding[16 - 2 * sizeof(vir_bytes)];
 } mess_lc_ipc_mqio;
 _ASSERT_MSG_SIZE(mess_lc_ipc_mqio);
 
 /* IPC_PSEM_*: the result is the semaphore's id, or its value. */
-#define IPC_PSEM_FRESH	0x1	/* open: the token file was just created */
+#define IPC_PSEM_FRESH	0x1	/* unused */
 #define IPC_PSEM_CREAT	0x2	/* open: O_CREAT */
 #define IPC_PSEM_TRY	0x4	/* wait: do not block (sem_trywait) */
 #define IPC_PSEM_TIMED	0x8	/* wait: give up at the timeout */
+/* A semaphore's id is at most 9 bits and its key IPC_PSEM_KEY_BITS, so that
+ * both fit in a sem_t, a pointer, with a tag bit. */
+#define IPC_PSEM_KEY_BITS ((int)(sizeof(void *) * 8) - 10)
+#define IPC_PSEM_KEY_MASK ((((uint64_t)1) << IPC_PSEM_KEY_BITS) - 1)
 typedef struct {
-	uint64_t	dev;		/* open, unlink: token file device */
+	uint64_t	dev;		/* unlink: token file device */
 	uint64_t	ino;		/* and inode number */
 	int64_t		tv_sec;		/* absolute CLOCK_REALTIME timeout */
+	uint64_t	key;		/* open, init reply, then all: its key */
 	int32_t		tv_nsec;
 	int		id;		/* all but open, init and unlink */
 	unsigned int	value;		/* open, init: initial value */
 	int		flags;
+	int		fd;		/* open: the caller's, for the token */
 
-	uint8_t		padding[16];
+	uint8_t		padding[4];
 } mess_lc_ipc_psem;
 _ASSERT_MSG_SIZE(mess_lc_ipc_psem);
 
@@ -490,6 +501,7 @@ _ASSERT_MSG_SIZE(mess_lc_ipc_psem);
 typedef struct {
 	uint64_t	addr;		/* wait: the word, in the caller */
 	int64_t		tv_sec;		/* wait: absolute timeout */
+	uint64_t	key;		/* init reply, then all: the object's key */
 	int32_t		tv_nsec;
 	int		id;		/* all but init */
 	int		chan;		/* wait, wake: the queue of the object */
@@ -497,7 +509,7 @@ typedef struct {
 	int		flags;
 	int		count;		/* wake: at most so many */
 
-	uint8_t		padding[16];
+	uint8_t		padding[8];
 } mess_lc_ipc_psync;
 _ASSERT_MSG_SIZE(mess_lc_ipc_psync);
 

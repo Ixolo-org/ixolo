@@ -17,32 +17,44 @@
  *
  * As for semaphores (psem.c) nothing counts the users of an object: it lives
  * until its pthread_*_destroy().
+ *
+ * The id alone is easy to guess, so an object also gets a random 64-bit key,
+ * which libpthread keeps next to the id and every call must give: having
+ * the object's memory mapped is what lets a process use it.  The objects
+ * of a user other than root are limited to PSYNC_UID_MAX, so that one user
+ * cannot take all the slots.
  */
 #include "inc.h"
 
 #include <limits.h>
 
 #define PSYNC_MAX	4096		/* objects in the system */
+#define PSYNC_UID_MAX	(PSYNC_MAX / 4)	/* objects of one user but root */
+
+struct psyncwait;
 
 struct psync {
+	TAILQ_HEAD(, psyncwait) waiters;	/* all channels, oldest first */
 	int		used;
 	unsigned int	gen;		/* bumped when the slot is reused */
+	uint64_t	key;		/* random: the caller must know it */
+	uid_t		uid;		/* the creator's, for PSYNC_UID_MAX */
 };
 
 /* A thread blocked in a wait, by process slot. */
 struct psyncwait {
 	struct psync	*ps;		/* NULL: none */
+	TAILQ_ENTRY(psyncwait) link;	/* on ps->waiters */
 	int		chan;
 	endpoint_t	endpt;
-	unsigned long	seq;		/* arrival order */
 	int		timed;
-	u64_t		due;		/* uptime_ns() it times out at */
+	struct ipc_deadline dl;		/* timed: when it times out */
 	minix_timer_t	tmr;
 };
 
 static struct psync psync_list[PSYNC_MAX];
 static struct psyncwait psync_wait[NR_PROCS];
-static unsigned long psync_seq;
+static int psync_nwaiting;		/* threads blocked here */
 static int psync_timers_ready;
 
 static void
@@ -61,12 +73,8 @@ psync_init(void)
 static void
 psync_update_sub(void)
 {
-	int i, want = 0;
 
-	for (i = 0; i < NR_PROCS && !want; i++)
-		if (psync_wait[i].ps != NULL)
-			want = 1;
-	update_psync_sub(want);
+	update_psync_sub(psync_nwaiting > 0);
 }
 
 /* The id of an object: positive, and not that of an earlier one in the same
@@ -78,16 +86,19 @@ psync_id(struct psync *ps)
 	return (int)(((ps->gen & 0x7fff) << 16) | (ps - psync_list + 1));
 }
 
+/* The object named by a request, or NULL if the id or the key is wrong. */
 static struct psync *
-psync_lookup(int id)
+psync_lookup(const message *m)
 {
 	struct psync *ps;
+	int id = m->m_lc_ipc_psync.id;
 	int ix = (id & 0xffff) - 1;
 
 	if (id <= 0 || ix < 0 || ix >= PSYNC_MAX)
 		return NULL;
 	ps = &psync_list[ix];
-	if (!ps->used || psync_id(ps) != id)
+	if (!ps->used || psync_id(ps) != id ||
+	    ps->key != m->m_lc_ipc_psync.key)
 		return NULL;
 	return ps;
 }
@@ -95,12 +106,20 @@ psync_lookup(int id)
 static int
 psync_has_waiters(struct psync *ps)
 {
-	int i;
 
-	for (i = 0; i < NR_PROCS; i++)
-		if (psync_wait[i].ps == ps)
-			return 1;
-	return 0;
+	return !TAILQ_EMPTY(&ps->waiters);
+}
+
+/* The wait is over: off the queue, without the timer. */
+static void
+psync_unwait(struct psyncwait *w)
+{
+
+	if (w->timed)
+		cancel_timer(&w->tmr);
+	TAILQ_REMOVE(&w->ps->waiters, w, link);
+	w->ps = NULL;
+	psync_nwaiting--;
 }
 
 static void
@@ -108,26 +127,25 @@ psync_reply(struct psyncwait *w, int r)
 {
 	message m;
 
-	if (w->timed)
-		cancel_timer(&w->tmr);
+	psync_unwait(w);
 	memset(&m, 0, sizeof(m));
 	m.m_type = r;
 	ipc_sendnb(w->endpt, &m);
-	w->ps = NULL;
 }
 
 static void
 psync_timeout(int arg)
 {
 	struct psyncwait *w;
+	clock_t ticks;
 
 	if (arg < 0 || arg >= NR_PROCS)
 		return;
 	w = &psync_wait[arg];
 	if (w->ps == NULL)
 		return;
-	if (uptime_ns(NULL) < w->due) {	/* too far off to wait in one go */
-		set_timer(&w->tmr, deadline_ticks(w->due), psync_timeout, arg);
+	if ((ticks = ipc_deadline_ticks(&w->dl)) > 0) {	/* not yet */
+		set_timer(&w->tmr, ticks, psync_timeout, arg);
 		return;
 	}
 	w->timed = 0;				/* the timer is gone already */
@@ -136,22 +154,37 @@ psync_timeout(int arg)
 }
 
 int
-do_psync_init(message *m __unused)
+do_psync_init(message *m)
 {
 	struct psync *ps;
 	unsigned int gen;
-	int i;
+	uid_t uid;
+	int i, free_ix, mine;
 
 	psync_init();
-	for (i = 0; i < PSYNC_MAX && psync_list[i].used; i++)
-		;
-	if (i == PSYNC_MAX)
-		return EAGAIN;			/* pthread_mutex_init() and co. */
-	ps = &psync_list[i];
+	uid = getnuid(m->m_source);
+	free_ix = -1;
+	mine = 0;
+	for (i = 0; i < PSYNC_MAX; i++) {
+		if (!psync_list[i].used) {
+			if (free_ix < 0)
+				free_ix = i;
+		} else if (psync_list[i].uid == uid)
+			mine++;
+	}
+	/* pthread_mutex_init() and co. say EAGAIN for both. */
+	if (free_ix < 0 || (uid != 0 && mine >= PSYNC_UID_MAX))
+		return EAGAIN;
+	ps = &psync_list[free_ix];
 	gen = ps->gen;
 	memset(ps, 0, sizeof(*ps));
 	ps->gen = gen;
+	TAILQ_INIT(&ps->waiters);
 	ps->used = 1;
+	ps->uid = uid;
+	ps->key = ipc_key64();
+	memset(&m->m_lc_ipc_psync, 0, sizeof(m->m_lc_ipc_psync));
+	m->m_lc_ipc_psync.key = ps->key;		/* in the reply */
 	return psync_id(ps);
 }
 
@@ -161,7 +194,7 @@ do_psync_destroy(message *m)
 	struct psync *ps;
 
 	psync_init();
-	if ((ps = psync_lookup(m->m_lc_ipc_psync.id)) == NULL)
+	if ((ps = psync_lookup(m)) == NULL)
 		return EINVAL;
 	if (psync_has_waiters(ps))
 		return EBUSY;
@@ -181,13 +214,13 @@ do_psync_wait(message *m)
 {
 	struct psync *ps;
 	struct psyncwait *w;
+	struct ipc_deadline dl;
 	clock_t ticks;
-	u64_t due = 0;
 	uint32_t word;
 	int r;
 
 	psync_init();
-	if ((ps = psync_lookup(m->m_lc_ipc_psync.id)) == NULL)
+	if ((ps = psync_lookup(m)) == NULL)
 		return EINVAL;
 
 	/* Nothing can change the word between this look and the wait: a wake
@@ -200,26 +233,27 @@ do_psync_wait(message *m)
 
 	ticks = 0;
 	if (m->m_lc_ipc_psync.flags & IPC_PSYNC_TIMED) {
-		/* A time on the clock: for CLOCK_REALTIME, as it is now (it
-		 * is not moved by clock_settime(2) while we wait). */
-		if ((r = abs_deadline_ns(
+		if ((r = ipc_deadline(
 		    !(m->m_lc_ipc_psync.flags & IPC_PSYNC_MONO),
 		    m->m_lc_ipc_psync.tv_sec, m->m_lc_ipc_psync.tv_nsec,
-		    &due)) != OK)
+		    &dl)) != OK)
 			return r;
-		ticks = deadline_ticks(due);
+		if ((ticks = ipc_deadline_ticks(&dl)) == 0)
+			return ETIMEDOUT;
 	}
 
 	w = &psync_wait[_ENDPOINT_P(m->m_source)];
 	w->ps = ps;
 	w->chan = m->m_lc_ipc_psync.chan;
 	w->endpt = m->m_source;
-	w->seq = ++psync_seq;
 	w->timed = (ticks > 0);
-	w->due = due;
-	if (w->timed)
+	TAILQ_INSERT_TAIL(&ps->waiters, w, link);
+	psync_nwaiting++;
+	if (w->timed) {
+		w->dl = dl;
 		set_timer(&w->tmr, ticks, psync_timeout,
 		    (int)_ENDPOINT_P(m->m_source));
+	}
 	psync_update_sub();
 	return SUSPEND;
 }
@@ -230,26 +264,22 @@ int
 do_psync_wake(message *m)
 {
 	struct psync *ps;
-	struct psyncwait *w, *best;
-	int i, n, count, chan;
+	struct psyncwait *w, *next;
+	int n, count, chan;
 
 	psync_init();
-	if ((ps = psync_lookup(m->m_lc_ipc_psync.id)) == NULL)
+	if ((ps = psync_lookup(m)) == NULL)
 		return EINVAL;
 	count = m->m_lc_ipc_psync.count;
 	chan = m->m_lc_ipc_psync.chan;
 
-	for (n = 0; n < count; n++) {
-		best = NULL;
-		for (i = 0; i < NR_PROCS; i++) {
-			w = &psync_wait[i];
-			if (w->ps == ps && w->chan == chan &&
-			    (best == NULL || w->seq < best->seq))
-				best = w;
+	n = 0;
+	for (w = TAILQ_FIRST(&ps->waiters); w != NULL && n < count; w = next) {
+		next = TAILQ_NEXT(w, link);
+		if (w->chan == chan) {
+			psync_reply(w, OK);
+			n++;
 		}
-		if (best == NULL)
-			break;
-		psync_reply(best, OK);
 	}
 	if (n > 0)
 		psync_update_sub();
@@ -271,11 +301,9 @@ psync_process_event(endpoint_t endpt, int has_exited)
 		return;
 	w = &psync_wait[slot];
 	if (w->ps != NULL && w->endpt == endpt) {
-		if (has_exited) {
-			if (w->timed)
-				cancel_timer(&w->tmr);
-			w->ps = NULL;
-		} else
+		if (has_exited)
+			psync_unwait(w);
+		else
 			psync_reply(w, EINTR);
 	}
 	psync_update_sub();

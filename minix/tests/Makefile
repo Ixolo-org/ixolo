@@ -65,6 +65,8 @@ LDADD.test160=	-lpthread
 LDADD.test161=	-lpthread
 LDADD.test162=	-lpthread
 LDADD.test163=	-lpthread
+CPPFLAGS.test163.c+= -D_MINIX_SYSTEM=1
+CPPFLAGS.test125.c+= -D_MINIX_SYSTEM=1
 LDADD.test164=	-lpthread
 LDADD.test173=	-lpthread
 LDADD.test174=	-lpthread

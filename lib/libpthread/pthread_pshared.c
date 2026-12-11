@@ -77,23 +77,28 @@ psync_call(int call, message *m)
 	return _syscall(ep, call, m);
 }
 
-/* A new object's id, or -1 and errno (EAGAIN when the server is full). */
+/* A new object's id, and its key in '*keyp', or -1 and errno (EAGAIN when the
+ * server is full, or the user has too many). */
 static int
-psync_new(void)
+psync_new(uint64_t *keyp)
 {
 	message m;
+	int id;
 
 	memset(&m, 0, sizeof(m));
-	return psync_call(IPC_PSYNC_INIT, &m);
+	if ((id = psync_call(IPC_PSYNC_INIT, &m)) >= 0)
+		*keyp = m.m_lc_ipc_psync.key;
+	return id;
 }
 
 static void
-psync_free(int id)
+psync_free(int id, uint64_t key)
 {
 	message m;
 
 	memset(&m, 0, sizeof(m));
 	m.m_lc_ipc_psync.id = id;
+	m.m_lc_ipc_psync.key = key;
 	(void)psync_call(IPC_PSYNC_DESTROY, &m);
 }
 
@@ -103,7 +108,7 @@ psync_free(int id)
  * word had changed, ETIMEDOUT, EINTR, EINVAL for a bad timeout).
  */
 static int
-psync_wait(int id, int chan, volatile unsigned int *word,
+psync_wait(int id, uint64_t key, int chan, volatile unsigned int *word,
     unsigned int expected, const struct timespec *ts, clockid_t clock)
 {
 	message m;
@@ -111,6 +116,7 @@ psync_wait(int id, int chan, volatile unsigned int *word,
 
 	memset(&m, 0, sizeof(m));
 	m.m_lc_ipc_psync.id = id;
+	m.m_lc_ipc_psync.key = key;
 	m.m_lc_ipc_psync.chan = chan;
 	m.m_lc_ipc_psync.addr = (uint64_t)(uintptr_t)word;
 	m.m_lc_ipc_psync.expected = expected;
@@ -129,13 +135,14 @@ psync_wait(int id, int chan, volatile unsigned int *word,
 }
 
 static void
-psync_wake(int id, int chan, int count)
+psync_wake(int id, uint64_t key, int chan, int count)
 {
 	message m;
 	int serrno = errno;
 
 	memset(&m, 0, sizeof(m));
 	m.m_lc_ipc_psync.id = id;
+	m.m_lc_ipc_psync.key = key;
 	m.m_lc_ipc_psync.chan = chan;
 	m.m_lc_ipc_psync.count = count;
 	(void)psync_call(IPC_PSYNC_WAKE, &m);
@@ -156,7 +163,8 @@ cas(volatile unsigned int *p, unsigned int old, unsigned int new)
  * or EINVAL.
  */
 static int
-word_lock(int id, volatile unsigned int *word, const struct timespec *ts)
+word_lock(int id, uint64_t key, volatile unsigned int *word,
+    const struct timespec *ts)
 {
 	unsigned int c;
 	int error;
@@ -166,7 +174,7 @@ word_lock(int id, volatile unsigned int *word, const struct timespec *ts)
 	if (c != 2)
 		c = __atomic_exchange_n(word, 2, __ATOMIC_SEQ_CST);
 	while (c != 0) {
-		error = psync_wait(id, CHAN_LOCK, word, 2, ts, CLOCK_REALTIME);
+		error = psync_wait(id, key, CHAN_LOCK, word, 2, ts, CLOCK_REALTIME);
 		if (error == ETIMEDOUT || error == EINVAL)
 			return error;
 		c = __atomic_exchange_n(word, 2, __ATOMIC_SEQ_CST);
@@ -175,12 +183,12 @@ word_lock(int id, volatile unsigned int *word, const struct timespec *ts)
 }
 
 static void
-word_unlock(int id, volatile unsigned int *word)
+word_unlock(int id, uint64_t key, volatile unsigned int *word)
 {
 
 	if (__atomic_fetch_sub(word, 1, __ATOMIC_SEQ_CST) != 1) {
 		__atomic_store_n(word, 0, __ATOMIC_SEQ_CST);
-		psync_wake(id, CHAN_LOCK, 1);
+		psync_wake(id, key, CHAN_LOCK, 1);
 	}
 }
 
@@ -197,12 +205,14 @@ int
 pthread__pmutex_init(pthread_mutex_t *ptm, int type, int proto, int ceil)
 {
 	struct pthread__pmutex *pm = PM(ptm);
+	uint64_t key;
 	int id;
 
-	if ((id = psync_new()) < 0)
+	if ((id = psync_new(&key)) < 0)
 		return errno == ENOSYS ? ENOSYS : EAGAIN;
 	memset(ptm, 0, sizeof(*ptm));
 	pm->pm_id = id;
+	pm->pm_key = key;
 	pm->pm_type = (unsigned char)type;
 	pm->pm_proto = (unsigned char)proto;
 	pm->pm_ceiling = (unsigned char)ceil;
@@ -219,7 +229,7 @@ pthread__pmutex_destroy(pthread_mutex_t *ptm)
 	if (pm->pm_word != 0)
 		return EBUSY;
 	pm->pm_magic = _PT_MUTEX_DEAD;
-	psync_free(pm->pm_id);
+	psync_free(pm->pm_id, pm->pm_key);
 	return 0;
 }
 
@@ -263,7 +273,7 @@ pthread__pmutex_lock(pthread_mutex_t *ptm, const struct timespec *ts)
 			return error;
 		}
 	}
-	if ((error = word_lock(pm->pm_id, &pm->pm_word, ts)) != 0) {
+	if ((error = word_lock(pm->pm_id, pm->pm_key, &pm->pm_word, ts)) != 0) {
 		if (pm->pm_proto == PTHREAD_PRIO_PROTECT)
 			(void)_sched_protect(-1);
 		return error;
@@ -315,7 +325,7 @@ pthread__pmutex_unlock(pthread_mutex_t *ptm)
 		return 0;
 	}
 	pm->pm_owner = 0;
-	word_unlock(pm->pm_id, &pm->pm_word);
+	word_unlock(pm->pm_id, pm->pm_key, &pm->pm_word);
 	if (pm->pm_proto == PTHREAD_PRIO_PROTECT)
 		(void)_sched_protect(-1);
 	return 0;
@@ -353,12 +363,14 @@ int
 pthread__pcond_init(pthread_cond_t *cond, clockid_t clock)
 {
 	struct pthread__pcond *pc = PC(cond);
+	uint64_t key;
 	int id;
 
-	if ((id = psync_new()) < 0)
+	if ((id = psync_new(&key)) < 0)
 		return errno == ENOSYS ? ENOSYS : EAGAIN;
 	memset(cond, 0, sizeof(*cond));
 	pc->pc_id = id;
+	pc->pc_key = key;
 	pc->pc_clock = clock;
 	__atomic_store_n(&pc->pc_magic, _PT_COND_PSHARED_MAGIC,
 	    __ATOMIC_SEQ_CST);
@@ -389,7 +401,7 @@ pthread__pcond_destroy(pthread_cond_t *cond)
 		(void)_sys___nanosleep50(&ms, NULL);
 	}
 	pc->pc_magic = _PT_COND_DEAD;
-	psync_free(pc->pc_id);
+	psync_free(pc->pc_id, pc->pc_key);
 	return 0;
 }
 
@@ -405,6 +417,7 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	struct pthread__pcond *pc = PC(cond);
 	pthread_t self = pthread__self();
 	unsigned int seq;
+	uint64_t key;
 	int error, others, signalled, id;
 
 	if (!(mutex->ptm_magic == _PT_MUTEX_PSHARED_MAGIC ?
@@ -437,8 +450,8 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	if (__predict_false(self->pt_cancel))
 		error = 0;
 	else
-		error = psync_wait(pc->pc_id, CHAN_READ, &pc->pc_seq, seq,
-		    abstime, pc->pc_clock);
+		error = psync_wait(pc->pc_id, pc->pc_key, CHAN_READ,
+		    &pc->pc_seq, seq, abstime, pc->pc_clock);
 	self->pt_cancelpt--;
 	self->pt_pcondmtx = NULL;
 
@@ -449,6 +462,7 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	 * needs is read first.
 	 */
 	id = pc->pc_id;
+	key = pc->pc_key;
 	signalled = (__atomic_load_n(&pc->pc_seq, __ATOMIC_SEQ_CST) != seq);
 	others = (__atomic_fetch_sub(&pc->pc_waiters, 1, __ATOMIC_SEQ_CST) > 1);
 	pthread_mutex_lock(mutex);
@@ -460,7 +474,7 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	 */
 	if (__predict_false(self->pt_cancel)) {
 		if (others && signalled)
-			psync_wake(id, CHAN_READ, 1);
+			psync_wake(id, key, CHAN_READ, 1);
 		pthread__cancelled();
 	}
 	if (error == ETIMEDOUT || error == EINVAL)
@@ -478,6 +492,7 @@ pthread__pcond_cancel(pthread_t self)
 {
 	pthread_mutex_t *mutex = self->pt_pcondmtx;
 	struct pthread__pcond *pc;
+	uint64_t key;
 	int id, signalled;
 
 	if (mutex == NULL)
@@ -486,11 +501,12 @@ pthread__pcond_cancel(pthread_t self)
 	pc = PC(self->pt_pcond);
 	/* As in pthread__pcond_timedwait(): pc is not touched once left. */
 	id = pc->pc_id;
+	key = pc->pc_key;
 	signalled = (__atomic_load_n(&pc->pc_seq, __ATOMIC_SEQ_CST) !=
 	    self->pt_pcondseq);
 	if (__atomic_fetch_sub(&pc->pc_waiters, 1, __ATOMIC_SEQ_CST) > 1 &&
 	    signalled)
-		psync_wake(id, CHAN_READ, 1);
+		psync_wake(id, key, CHAN_READ, 1);
 	pthread_mutex_lock(mutex);
 }
 
@@ -501,7 +517,7 @@ pthread__pcond_signal(pthread_cond_t *cond, int all)
 
 	__atomic_fetch_add(&pc->pc_seq, 1, __ATOMIC_SEQ_CST);
 	if (__atomic_load_n(&pc->pc_waiters, __ATOMIC_SEQ_CST) != 0)
-		psync_wake(pc->pc_id, CHAN_READ, all ? WAKE_ALL : 1);
+		psync_wake(pc->pc_id, pc->pc_key, CHAN_READ, all ? WAKE_ALL : 1);
 	return 0;
 }
 
@@ -515,12 +531,14 @@ int
 pthread__prwlock_init(pthread_rwlock_t *ptr)
 {
 	struct pthread__prwlock *pr = PR(ptr);
+	uint64_t key;
 	int id;
 
-	if ((id = psync_new()) < 0)
+	if ((id = psync_new(&key)) < 0)
 		return errno == ENOSYS ? ENOSYS : EAGAIN;
 	memset(ptr, 0, sizeof(*ptr));
 	pr->pr_id = id;
+	pr->pr_key = key;
 	__atomic_store_n(&pr->pr_magic, _PT_RWLOCK_PSHARED_MAGIC,
 	    __ATOMIC_SEQ_CST);
 	return 0;
@@ -532,14 +550,14 @@ pthread__prwlock_destroy(pthread_rwlock_t *ptr)
 	struct pthread__prwlock *pr = PR(ptr);
 	int busy;
 
-	(void)word_lock(pr->pr_id, &pr->pr_lock, NULL);
+	(void)word_lock(pr->pr_id, pr->pr_key, &pr->pr_lock, NULL);
 	busy = (pr->pr_writer != 0 || pr->pr_readers != 0 ||
 	    pr->pr_rwaiters != 0 || pr->pr_wwaiters != 0);
-	word_unlock(pr->pr_id, &pr->pr_lock);
+	word_unlock(pr->pr_id, pr->pr_key, &pr->pr_lock);
 	if (busy)
 		return EBUSY;
 	pr->pr_magic = _PT_RWLOCK_DEAD;
-	psync_free(pr->pr_id);
+	psync_free(pr->pr_id, pr->pr_key);
 	return 0;
 }
 
@@ -551,7 +569,7 @@ prwlock_let_readers(struct pthread__prwlock *pr)
 	if (pr->pr_writer == 0 && pr->pr_wwaiters == 0 &&
 	    pr->pr_rwaiters != 0) {
 		__atomic_fetch_add(&pr->pr_rseq, 1, __ATOMIC_SEQ_CST);
-		psync_wake(pr->pr_id, CHAN_READ, WAKE_ALL);
+		psync_wake(pr->pr_id, pr->pr_key, CHAN_READ, WAKE_ALL);
 	}
 }
 
@@ -564,7 +582,7 @@ pthread__prwlock_rdlock(pthread_rwlock_t *ptr, const struct timespec *ts,
 	unsigned int seq;
 	int error = 0;
 
-	(void)word_lock(pr->pr_id, &pr->pr_lock, NULL);
+	(void)word_lock(pr->pr_id, pr->pr_key, &pr->pr_lock, NULL);
 	while (pr->pr_writer != 0 || pr->pr_wwaiters != 0) {
 		if (pr->pr_writer == self) {
 			error = EDEADLK;
@@ -576,10 +594,10 @@ pthread__prwlock_rdlock(pthread_rwlock_t *ptr, const struct timespec *ts,
 		}
 		pr->pr_rwaiters++;
 		seq = pr->pr_rseq;
-		word_unlock(pr->pr_id, &pr->pr_lock);
-		error = psync_wait(pr->pr_id, CHAN_READ, &pr->pr_rseq, seq,
+		word_unlock(pr->pr_id, pr->pr_key, &pr->pr_lock);
+		error = psync_wait(pr->pr_id, pr->pr_key, CHAN_READ, &pr->pr_rseq, seq,
 		    ts, CLOCK_REALTIME);
-		(void)word_lock(pr->pr_id, &pr->pr_lock, NULL);
+		(void)word_lock(pr->pr_id, pr->pr_key, &pr->pr_lock, NULL);
 		pr->pr_rwaiters--;
 		if (error == ETIMEDOUT || error == EINVAL)
 			break;
@@ -591,7 +609,7 @@ pthread__prwlock_rdlock(pthread_rwlock_t *ptr, const struct timespec *ts,
 		else
 			pr->pr_readers++;
 	}
-	word_unlock(pr->pr_id, &pr->pr_lock);
+	word_unlock(pr->pr_id, pr->pr_key, &pr->pr_lock);
 	return error;
 }
 
@@ -604,7 +622,7 @@ pthread__prwlock_wrlock(pthread_rwlock_t *ptr, const struct timespec *ts,
 	unsigned int seq;
 	int error = 0;
 
-	(void)word_lock(pr->pr_id, &pr->pr_lock, NULL);
+	(void)word_lock(pr->pr_id, pr->pr_key, &pr->pr_lock, NULL);
 	while (pr->pr_writer != 0 || pr->pr_readers != 0) {
 		if (pr->pr_writer == self) {
 			error = EDEADLK;
@@ -616,10 +634,10 @@ pthread__prwlock_wrlock(pthread_rwlock_t *ptr, const struct timespec *ts,
 		}
 		pr->pr_wwaiters++;
 		seq = pr->pr_wseq;
-		word_unlock(pr->pr_id, &pr->pr_lock);
-		error = psync_wait(pr->pr_id, CHAN_WRITE, &pr->pr_wseq, seq,
+		word_unlock(pr->pr_id, pr->pr_key, &pr->pr_lock);
+		error = psync_wait(pr->pr_id, pr->pr_key, CHAN_WRITE, &pr->pr_wseq, seq,
 		    ts, CLOCK_REALTIME);
-		(void)word_lock(pr->pr_id, &pr->pr_lock, NULL);
+		(void)word_lock(pr->pr_id, pr->pr_key, &pr->pr_lock, NULL);
 		pr->pr_wwaiters--;
 		if (error == ETIMEDOUT || error == EINVAL) {
 			prwlock_let_readers(pr);
@@ -629,7 +647,7 @@ pthread__prwlock_wrlock(pthread_rwlock_t *ptr, const struct timespec *ts,
 	}
 	if (error == 0)
 		pr->pr_writer = self;
-	word_unlock(pr->pr_id, &pr->pr_lock);
+	word_unlock(pr->pr_id, pr->pr_key, &pr->pr_lock);
 	return error;
 }
 
@@ -639,7 +657,7 @@ pthread__prwlock_unlock(pthread_rwlock_t *ptr)
 	struct pthread__prwlock *pr = PR(ptr);
 	int error = 0;
 
-	(void)word_lock(pr->pr_id, &pr->pr_lock, NULL);
+	(void)word_lock(pr->pr_id, pr->pr_key, &pr->pr_lock, NULL);
 	if (pr->pr_writer != 0) {
 		if (pr->pr_writer != self_lid())
 			error = EPERM;
@@ -652,13 +670,13 @@ pthread__prwlock_unlock(pthread_rwlock_t *ptr)
 	if (error == 0 && pr->pr_writer == 0 && pr->pr_readers == 0) {
 		if (pr->pr_wwaiters != 0) {
 			__atomic_fetch_add(&pr->pr_wseq, 1, __ATOMIC_SEQ_CST);
-			psync_wake(pr->pr_id, CHAN_WRITE, 1);
+			psync_wake(pr->pr_id, pr->pr_key, CHAN_WRITE, 1);
 		} else if (pr->pr_rwaiters != 0) {
 			__atomic_fetch_add(&pr->pr_rseq, 1, __ATOMIC_SEQ_CST);
-			psync_wake(pr->pr_id, CHAN_READ, WAKE_ALL);
+			psync_wake(pr->pr_id, pr->pr_key, CHAN_READ, WAKE_ALL);
 		}
 	}
-	word_unlock(pr->pr_id, &pr->pr_lock);
+	word_unlock(pr->pr_id, pr->pr_key, &pr->pr_lock);
 	return error;
 }
 
@@ -668,12 +686,14 @@ int
 pthread__pbarrier_init(pthread_barrier_t *barrier, unsigned int count)
 {
 	struct pthread__pbarrier *pb = PB(barrier);
+	uint64_t key;
 	int id;
 
-	if ((id = psync_new()) < 0)
+	if ((id = psync_new(&key)) < 0)
 		return errno == ENOSYS ? ENOSYS : EAGAIN;
 	memset(barrier, 0, sizeof(*barrier));
 	pb->pb_id = id;
+	pb->pb_key = key;
 	pb->pb_count = count;
 	__atomic_store_n(&pb->pb_magic, _PT_BARRIER_PSHARED_MAGIC,
 	    __ATOMIC_SEQ_CST);
@@ -686,13 +706,13 @@ pthread__pbarrier_destroy(pthread_barrier_t *barrier)
 	struct pthread__pbarrier *pb = PB(barrier);
 	int busy;
 
-	(void)word_lock(pb->pb_id, &pb->pb_lock, NULL);
+	(void)word_lock(pb->pb_id, pb->pb_key, &pb->pb_lock, NULL);
 	busy = (pb->pb_cur != 0);
-	word_unlock(pb->pb_id, &pb->pb_lock);
+	word_unlock(pb->pb_id, pb->pb_key, &pb->pb_lock);
 	if (busy)
 		return EBUSY;
 	pb->pb_magic = _PT_BARRIER_DEAD;
-	psync_free(pb->pb_id);
+	psync_free(pb->pb_id, pb->pb_key);
 	return 0;
 }
 
@@ -703,18 +723,18 @@ pthread__pbarrier_wait(pthread_barrier_t *barrier)
 	struct pthread__pbarrier *pb = PB(barrier);
 	unsigned int gen;
 
-	(void)word_lock(pb->pb_id, &pb->pb_lock, NULL);
+	(void)word_lock(pb->pb_id, pb->pb_key, &pb->pb_lock, NULL);
 	gen = pb->pb_gen;
 	if (++pb->pb_cur == pb->pb_count) {
 		pb->pb_cur = 0;
 		__atomic_fetch_add(&pb->pb_gen, 1, __ATOMIC_SEQ_CST);
-		psync_wake(pb->pb_id, CHAN_READ, WAKE_ALL);
-		word_unlock(pb->pb_id, &pb->pb_lock);
+		psync_wake(pb->pb_id, pb->pb_key, CHAN_READ, WAKE_ALL);
+		word_unlock(pb->pb_id, pb->pb_key, &pb->pb_lock);
 		return PTHREAD_BARRIER_SERIAL_THREAD;
 	}
-	word_unlock(pb->pb_id, &pb->pb_lock);
+	word_unlock(pb->pb_id, pb->pb_key, &pb->pb_lock);
 	while (__atomic_load_n(&pb->pb_gen, __ATOMIC_SEQ_CST) == gen)
-		(void)psync_wait(pb->pb_id, CHAN_READ, &pb->pb_gen, gen, NULL,
+		(void)psync_wait(pb->pb_id, pb->pb_key, CHAN_READ, &pb->pb_gen, gen, NULL,
 		    CLOCK_REALTIME);
 	return 0;
 }

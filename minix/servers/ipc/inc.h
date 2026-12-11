@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <assert.h>
 
@@ -92,5 +93,18 @@ int is_sem_nil(void);
 void sem_process_event(endpoint_t, int);
 
 /* utility.c */
+uint64_t ipc_key64(void);
+int ipc_token(endpoint_t endpt, int fd, uint64_t *dev, uint64_t *ino,
+	int *accp, int *lfdp);
+int ipc_token_unlinked(int lfd);
+
+/* The end of a timed wait (utility.c). */
+struct ipc_deadline {
+	u64_t		due;		/* uptime_ns() it ends at */
+	int64_t		rt_ns;		/* rt: the time on CLOCK_REALTIME */
+	int		rt;
+};
+int ipc_deadline(int rt, int64_t sec, long nsec, struct ipc_deadline *dl);
+clock_t ipc_deadline_ticks(struct ipc_deadline *dl);
 int check_perm(struct ipc_perm *, endpoint_t, int);
 void prepare_mib_perm(struct ipc_perm_sysctl *, const struct ipc_perm *);

@@ -48,8 +48,9 @@ struct mqmsg {
 struct mq {
 	int		used;
 	int		unlinked;
-	uint64_t	dev;
+	uint64_t	dev;		/* the token file's */
 	uint64_t	ino;
+	int		lfd;		/* ours for the token: pins its inode */
 	long		maxmsg;
 	long		msgsize;
 	long		curmsgs;
@@ -74,7 +75,7 @@ struct mqwait {
 	unsigned int	prio;
 	unsigned long	seq;		/* arrival order */
 	int		timed;
-	u64_t		due;		/* uptime_ns() it times out at */
+	struct ipc_deadline dl;		/* timed: when it times out */
 	minix_timer_t	tmr;
 };
 
@@ -147,6 +148,7 @@ mq_free(struct mq *mq)
 		free(msg);
 	}
 	mq_reserved -= (size_t)mq->maxmsg * mq->msgsize;
+	(void)close(mq->lfd);
 	memset(mq, 0, sizeof(*mq));
 	mq->nt_endpt = NONE;
 }
@@ -273,14 +275,15 @@ static void
 mq_timeout(int arg)
 {
 	struct mqwait *w;
+	clock_t ticks;
 
 	if (arg < 0 || arg >= NR_PROCS)
 		return;
 	w = &mq_wait[arg];
 	if (w->op == OP_NONE)
 		return;
-	if (uptime_ns(NULL) < w->due) {	/* too far off to wait in one go */
-		set_timer(&w->tmr, deadline_ticks(w->due), mq_timeout, arg);
+	if ((ticks = ipc_deadline_ticks(&w->dl)) > 0) {	/* not yet */
+		set_timer(&w->tmr, ticks, mq_timeout, arg);
 		return;
 	}
 	w->timed = 0;				/* the timer is gone already */
@@ -297,8 +300,8 @@ static int
 mq_block(message *m, struct mq *mq, int op)
 {
 	struct mqwait *w;
+	struct ipc_deadline dl;
 	clock_t ticks;
-	u64_t due = 0;
 	int r;
 
 	if (m->m_lc_ipc_mqio.flags & IPC_MQ_NONBLOCK)
@@ -307,12 +310,11 @@ mq_block(message *m, struct mq *mq, int op)
 	w = &mq_wait[_ENDPOINT_P(m->m_source)];
 	ticks = 0;
 	if (m->m_lc_ipc_mqio.flags & IPC_MQ_TIMED) {
-		/* A time on the clock: for CLOCK_REALTIME, as it is now (it
-		 * is not moved by clock_settime(2) while we wait). */
-		if ((r = abs_deadline_ns(1,
-		    m->m_lc_ipc_mqio.tv_sec, m->m_lc_ipc_mqio.tv_nsec, &due)) != OK)
+		if ((r = ipc_deadline(1, m->m_lc_ipc_mqio.tv_sec,
+		    m->m_lc_ipc_mqio.tv_nsec, &dl)) != OK)
 			return r;
-		ticks = deadline_ticks(due);
+		if ((ticks = ipc_deadline_ticks(&dl)) == 0)
+			return ETIMEDOUT;
 	}
 
 	w->op = op;
@@ -323,7 +325,8 @@ mq_block(message *m, struct mq *mq, int op)
 	w->prio = m->m_lc_ipc_mqio.prio;
 	w->seq = ++mq_seq;
 	w->timed = (ticks > 0);
-	w->due = due;
+	if (w->timed)
+		w->dl = dl;
 	if (w->timed)
 		set_timer(&w->tmr, ticks, mq_timeout,
 		    (int)_ENDPOINT_P(m->m_source));
@@ -331,11 +334,26 @@ mq_block(message *m, struct mq *mq, int op)
 	return SUSPEND;
 }
 
-static struct mq *
-mq_lookup(message *m)
+/*
+ * The queue of the caller's descriptor in a request, opened for 'need'
+ * (O_RDONLY: to receive, O_WRONLY: to send, -1: either): OK, or EBADF.  The
+ * descriptor is looked at in VFS, not taken on the caller's word.
+ */
+static int
+mq_lookup(message *m, int need, struct mq **mqp)
 {
+	uint64_t dev, ino;
+	int acc, r;
 
-	return mq_find(m->m_lc_ipc_mqio.dev, m->m_lc_ipc_mqio.ino);
+	if ((r = ipc_token(m->m_source, m->m_lc_ipc_mqio.fd, &dev, &ino, &acc,
+	    NULL)) != OK)
+		return r;
+	if ((need == O_RDONLY && acc == O_WRONLY) ||
+	    (need == O_WRONLY && acc == O_RDONLY))
+		return EBADF;
+	if ((*mqp = mq_find(dev, ino)) == NULL)
+		return EBADF;
+	return OK;
 }
 
 static void
@@ -347,28 +365,39 @@ mq_attr_reply(message *m, struct mq *mq)
 	m->m_ipc_lc_mq.curmsgs = mq->curmsgs;
 }
 
+static int mq_create(message *m, int flags, uint64_t dev, uint64_t ino,
+	int lfd);
+
 int
 do_mq_open(message *m)
+{
+	uint64_t dev, ino;
+	int flags, lfd, r;
+
+	mq_init();
+	flags = m->m_lc_ipc_mqopen.flags;
+	/* The token's inode is pinned while its queue lives (mq->lfd): a
+	 * queue with its dev and ino is this file's, never an older one's. */
+	if ((r = ipc_token(m->m_source, m->m_lc_ipc_mqopen.fd, &dev, &ino,
+	    NULL, &lfd)) != OK)
+		return r;
+	if ((r = mq_create(m, flags, dev, ino, lfd)) != OK)
+		(void)close(lfd);
+	return r;
+}
+
+/* The rest of do_mq_open(): the queue of the token file 'dev', 'ino', made if
+ * need be.  On OK, the queue keeps 'lfd' or it is closed. */
+static int
+mq_create(message *m, int flags, uint64_t dev, uint64_t ino, int lfd)
 {
 	struct mq *mq;
 	long maxmsg, msgsize;
 	size_t bytes;
-	int i, flags;
+	int i;
 
-	mq_init();
-	flags = m->m_lc_ipc_mqopen.flags;
-	mq = mq_find(m->m_lc_ipc_mqopen.dev, m->m_lc_ipc_mqopen.ino);
-
-	/* A just-created token file whose key we know is a reused inode: the
-	 * old queue's token is gone (unlinked, or removed behind our back).
-	 */
-	if (mq != NULL && (flags & IPC_MQ_FRESH)) {
-		if (mq_has_waiters(mq))
-			return EBUSY;		/* cannot happen with a fresh file */
-		mq_free(mq);
-		mq = NULL;
-	}
-	if (mq != NULL) {
+	if ((mq = mq_find(dev, ino)) != NULL) {
+		(void)close(lfd);
 		mq_attr_reply(m, mq);
 		return OK;
 	}
@@ -390,9 +419,11 @@ do_mq_open(message *m)
 	for (i = 0; i < MQ_MAX && mq_list[i].used; i++)
 		;
 	if (i == MQ_MAX || mq_reserved + bytes > MQ_TOTAL_BYTES_MAX) {
-		/* Make room: drop unlinked queues nobody is blocked on. */
+		/* Make room: drop unlinked queues nobody is blocked on (also
+		 * those whose token was removed without mq_unlink()). */
 		for (i = 0; i < MQ_MAX; i++)
-			if (mq_list[i].used && mq_list[i].unlinked &&
+			if (mq_list[i].used && (mq_list[i].unlinked ||
+			    ipc_token_unlinked(mq_list[i].lfd)) &&
 			    !mq_has_waiters(&mq_list[i]))
 				mq_free(&mq_list[i]);
 		for (i = 0; i < MQ_MAX && mq_list[i].used; i++)
@@ -405,9 +436,10 @@ do_mq_open(message *m)
 
 	mq = &mq_list[i];
 	memset(mq, 0, sizeof(*mq));
+	mq->dev = dev;
+	mq->ino = ino;
+	mq->lfd = lfd;
 	mq->used = 1;
-	mq->dev = m->m_lc_ipc_mqopen.dev;
-	mq->ino = m->m_lc_ipc_mqopen.ino;
 	mq->maxmsg = maxmsg;
 	mq->msgsize = msgsize;
 	mq->nt_endpt = NONE;
@@ -423,8 +455,8 @@ do_mq_send(message *m)
 	int r;
 
 	mq_init();
-	if ((mq = mq_lookup(m)) == NULL)
-		return EBADF;
+	if ((r = mq_lookup(m, O_WRONLY, &mq)) != OK)
+		return r;
 	if (m->m_lc_ipc_mqio.len > (size_t)mq->msgsize)
 		return EMSGSIZE;
 	if (m->m_lc_ipc_mqio.prio >= MQ_PRIO_LIMIT)
@@ -448,8 +480,8 @@ do_mq_receive(message *m)
 	int r;
 
 	mq_init();
-	if ((mq = mq_lookup(m)) == NULL)
-		return EBADF;
+	if ((r = mq_lookup(m, O_RDONLY, &mq)) != OK)
+		return r;
 	if (m->m_lc_ipc_mqio.len < (size_t)mq->msgsize)
 		return EMSGSIZE;
 	if (mq->curmsgs == 0)
@@ -468,10 +500,11 @@ int
 do_mq_getattr(message *m)
 {
 	struct mq *mq;
+	int r;
 
 	mq_init();
-	if ((mq = mq_lookup(m)) == NULL)
-		return EBADF;
+	if ((r = mq_lookup(m, -1, &mq)) != OK)
+		return r;
 	mq_attr_reply(m, mq);
 	return OK;
 }
@@ -481,11 +514,11 @@ do_mq_notify(message *m)
 {
 	struct mq *mq;
 	pid_t pid;
-	int signo;
+	int signo, r;
 
 	mq_init();
-	if ((mq = mq_lookup(m)) == NULL)
-		return EBADF;
+	if ((r = mq_lookup(m, -1, &mq)) != OK)
+		return r;
 
 	if (!(m->m_lc_ipc_mqio.flags & IPC_MQ_REGISTER)) {
 		/* Remove the caller's registration, if it has one. */
@@ -518,7 +551,9 @@ do_mq_unlink(message *m)
 	struct mq *mq;
 
 	mq_init();
-	if ((mq = mq_lookup(m)) != NULL)
+	/* Only if the token has really lost its name: anyone may send this. */
+	if ((mq = mq_find(m->m_lc_ipc_mqio.dev, m->m_lc_ipc_mqio.ino)) !=
+	    NULL && ipc_token_unlinked(mq->lfd))
 		mq->unlinked = 1;	/* lives on for open descriptors */
 	return OK;
 }

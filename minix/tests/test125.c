@@ -4,9 +4,12 @@
  * non-blocking sends and receives across processes, timeouts, interruption
  * by a signal, notification (SI_MESGQ with the sigev_value, once, only for a
  * message arriving at an empty queue, one process at a time), access modes,
- * mq_unlink() leaving open descriptors working, fork and exec.
+ * mq_unlink() leaving open descriptors working, fork and exec.  The IPC
+ * server takes the queue and the access mode from the descriptor itself, not
+ * from what the caller says.
  */
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -18,6 +21,9 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+
+#include <lib.h>
+#include <minix/rs.h>
 
 #include "common.h"
 
@@ -377,6 +383,65 @@ test_access(void)
 	mq_unlink(name1);
 }
 
+/* A raw call to the IPC server about descriptor 'fd'. */
+static int
+mq_raw(int call, int fd, char *buf, size_t len)
+{
+	endpoint_t ep;
+	message m;
+
+	if (minix_rs_lookup("ipc", &ep) != 0) e(90);
+	memset(&m, 0, sizeof(m));
+	m.m_lc_ipc_mqio.fd = fd;
+	m.m_lc_ipc_mqio.buf = (vir_bytes)buf;
+	m.m_lc_ipc_mqio.len = len;
+	m.m_lc_ipc_mqio.flags = IPC_MQ_NONBLOCK;
+	return _syscall(ep, call, &m);
+}
+
+/* Around libc: the server checks the descriptor. */
+static void
+test_server_checks(void)
+{
+	char buf[32], path[PATH_MAX];
+	struct stat st;
+	endpoint_t ep;
+	message m;
+	mqd_t w, r;
+	int fd;
+
+	subtest = 14;
+	w = make(name2, O_WRONLY, 4, 32);
+	if (mq_send(w, "x", 2, 0) != 0) e(1);
+	/* Write-only: no receive, whatever libc would have said. */
+	if (mq_raw(IPC_MQ_RECEIVE, w, buf, sizeof(buf)) != -1 ||
+	    errno != EBADF) e(2);
+	/* Not a queue's descriptor, nor one at all. */
+	if ((fd = open("/etc/passwd", O_RDONLY)) < 0) e(3);
+	if (mq_raw(IPC_MQ_RECEIVE, fd, buf, sizeof(buf)) != -1 ||
+	    errno != EBADF) e(4);
+	if (mq_raw(IPC_MQ_GETATTR, fd, NULL, 0) != -1 || errno != EBADF)
+		e(5);
+	close(fd);
+	if (mq_raw(IPC_MQ_GETATTR, 200, NULL, 0) != -1 || errno != EBADF)
+		e(6);
+
+	/* An unlink for a name that is still there changes nothing: a new
+	 * open finds the same queue, message and all. */
+	snprintf(path, sizeof(path), "/var/mqueue/%s", name2 + 1);
+	if (stat(path, &st) != 0) e(7);
+	if (minix_rs_lookup("ipc", &ep) != 0) e(8);
+	memset(&m, 0, sizeof(m));
+	m.m_lc_ipc_mqio.dev = st.st_dev;
+	m.m_lc_ipc_mqio.ino = st.st_ino;
+	(void)_syscall(ep, IPC_MQ_UNLINK, &m);
+	if ((r = mq_open(name2, O_RDONLY)) == (mqd_t)-1) e(9);
+	if (mq_receive(r, buf, sizeof(buf), NULL) != 2) e(10);
+	mq_close(r);
+	mq_close(w);
+	if (mq_unlink(name2) != 0) e(11);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -404,6 +469,7 @@ main(int argc, char **argv)
 	test_blocking();
 	test_signals();
 	test_access();
+	test_server_checks();
 
 	alarm(0);
 	quit();
