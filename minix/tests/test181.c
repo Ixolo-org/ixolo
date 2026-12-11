@@ -387,7 +387,7 @@ test_reordered_phdr_and_none_reloc(const char *src, uintptr_t link)
 	}
 	close(fd);
 
-	i = run_pie_child(dst, &alt_base, 20) && alt_base >= PIE_MIN_BASE;
+	i = run_pie_child(dst, &alt_base, 30) && alt_base >= PIE_MIN_BASE;
 	unlink(dst);
 	return i;
 }
@@ -503,7 +503,7 @@ int
 main(int argc, char **argv)
 {
 	char path[PATH_MAX];
-	unsigned long bases[ROUNDS];
+	unsigned long bases[ROUNDS], inst_base = 0;
 	uintptr_t link = 0;
 	int r, i, distinct;
 
@@ -603,6 +603,11 @@ main(int argc, char **argv)
 		e(19);
 	/* The same, from the installed copy, by the other exec path. */
 	if (installed_elsewhere(path)) {
+		/* It starts and runs (relocated, TLS, constructors) there:
+		 * the faults below are the checks', not a startup crash. */
+		if (!run_pie_child(TESTS_INSTALLED, &inst_base, 40) ||
+		    inst_base < PIE_MIN_BASE)
+			e(44);
 		if (!expect_segv(TESTS_INSTALLED, "relro"))
 			e(20);
 		if (!expect_segv(TESTS_INSTALLED, "rodata_nx"))
