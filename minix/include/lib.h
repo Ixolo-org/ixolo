@@ -38,6 +38,7 @@ void minix_stack_fill(const char *path, int argc, char * const *argv,
 int __execve(const char *_path, char *const _argv[], char *const
 	_envp[], int _nargs, int _nenvps);
 int _syscall(endpoint_t _who, int _syscallnr, message *_msgptr);
+int _syscall_nocancel(endpoint_t _who, int _syscallnr, message *_msgptr);
 void _loadname(const char *_name, message *_msgptr);
 void _loadnameat(int _dirfd, const char *_name, message *_msgptr);
 int _len(const char *_s);

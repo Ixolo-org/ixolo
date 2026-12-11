@@ -23,5 +23,5 @@ __minix_sigarm(int callnr)
 
 	memset(&m, 0, sizeof(m));
 	m.m_lc_vfs_sigarm.callnr = callnr;
-	(void)_syscall(VFS_PROC_NR, VFS_SIGARM, &m);
+	(void)_syscall_nocancel(VFS_PROC_NR, VFS_SIGARM, &m);
 }

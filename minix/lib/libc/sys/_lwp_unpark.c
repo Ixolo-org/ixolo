@@ -20,7 +20,7 @@ _lwp_unpark(lwpid_t lwp, const void *hint)
 	m.m_lc_pm_lwp_unpark.target = (int32_t) lwp;
 	(void) hint;
 
-	return _syscall(PM_PROC_NR, PM_LWP_UNPARK, &m);
+	return _syscall_nocancel(PM_PROC_NR, PM_LWP_UNPARK, &m);
 }
 
 /*

@@ -416,6 +416,7 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 {
 	struct pthread__pcond *pc = PC(cond);
 	pthread_t self = pthread__self();
+	uintptr_t oframe;
 	unsigned int seq;
 	uint64_t key;
 	int error, others, signalled, id;
@@ -438,13 +439,17 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	/*
 	 * The wait is in the IPC server, where pthread_cancel()'s
 	 * _lwp_wakeup() does not reach: as a cancellation point, it sends
-	 * the cancellation signal instead, which cuts the wait short.  The
-	 * signal's handler acts at once, wherever it finds the thread, so
-	 * it must first undo the wait as below: pthread__pcond_cancel().
+	 * the cancellation signal instead, which cuts the wait short (on
+	 * x86_64; elsewhere the signal's handler acts at once, wherever it
+	 * finds the thread, so it must first undo the wait as below:
+	 * pthread__pcond_cancel()).  Either way the cancellation is acted
+	 * upon below, with the mutex locked again, as pt_cancel.
 	 */
 	self->pt_pcond = cond;
 	self->pt_pcondseq = seq;
 	self->pt_pcondmtx = mutex;
+	oframe = self->pt_cpframe;
+	self->pt_cpframe = (uintptr_t)__builtin_frame_address(0);
 	self->pt_cancelpt++;
 	membar_sync();			/* see CANCELPOINT_ENTER() */
 	if (__predict_false(self->pt_cancel))
@@ -453,6 +458,8 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 		error = psync_wait(pc->pc_id, pc->pc_key, CHAN_READ,
 		    &pc->pc_seq, seq, abstime, pc->pc_clock);
 	self->pt_cancelpt--;
+	self->pt_cancelhit = 0;		/* acted upon below, as pt_cancel */
+	self->pt_cpframe = oframe;
 	self->pt_pcondmtx = NULL;
 
 	/*

@@ -60,6 +60,9 @@ __RCSID("$NetBSD: pthread.c,v 1.181.2.3 2024/07/20 15:35:01 martin Exp $");
 #include <string.h>
 #include <syslog.h>
 #include <ucontext.h>
+#if defined(__minix) && defined(__x86_64__)
+#include <machine/frame.h>
+#endif
 #include <unistd.h>
 #include <sched.h>
 
@@ -199,11 +202,88 @@ int	__libc_sigaction_cancel(const struct sigaction *, struct sigaction *);
 /*
  * pthread_cancel() sends the cancellation signal to an asynchronously
  * cancelable thread, and to a deferred one in a cancellation point (one of
- * pthread_cancelstub.c's calls, such as read(2) or sleep(3)): the thread acts
- * on it wherever it is, in its own code or blocked in a call that the signal
- * interrupts.  Anyone may send the signal; only a pending cancellation,
- * enabled, and asynchronous or in a cancellation point, does anything.
+ * pthread_cancelstub.c's calls, such as read(2) or sleep(3)).  Anyone may
+ * send the signal; only a pending cancellation, enabled, and asynchronous or
+ * in a cancellation point, does anything.
+ *
+ * An asynchronously cancelable thread acts on it wherever it is.  A deferred
+ * one must not: in the middle of libc, or after its call has done its work
+ * (read data, accepted a connection), it would leave locks held or lose
+ * what the call did.  On x86_64 the handler acts upon it only by moving a
+ * thread that is past libc's last look at the cancellation but not yet in
+ * the call (_ipc_sendrec_cp(): [__cp_begin, __cp_end)) to where the call
+ * fails unmade; a thread blocked in the call has it cut short (EINTR), as the
+ * signal has no SA_RESTART.  libc's _syscall() tells us of either
+ * (__libc_thr_cancelhit()), and the cancellation point acts once the call
+ * has returned (CANCELPOINT_LEAVE()).  Elsewhere the handler still acts at
+ * once.
  */
+#if defined(__x86_64__)
+extern char __cp_begin[], __cp_end[], __cp_cancel[];
+
+/*
+ * MINIX passes a handler without SA_SIGINFO the sigcontext that sigreturn
+ * resumes from as its third argument (do_sigsend()); a change to it takes.
+ */
+static void
+pthread__cancel_handler(int sig, int code, struct sigcontext *scp)
+{
+	pthread_t self = pthread__self();
+	uintptr_t pc;
+
+	if (!self->pt_cancel || (self->pt_flags & PT_FLAG_CS_DISABLED))
+		return;
+	if (self->pt_flags & PT_FLAG_CS_ASYNC) {
+		pthread__pcond_cancel(self);
+		pthread__cancelled();
+	}
+	pc = (uintptr_t)scp->sc_rip;
+	if (pc >= (uintptr_t)__cp_begin && pc < (uintptr_t)__cp_end)
+		scp->sc_rip = (uintptr_t)__cp_cancel;
+}
+
+/*
+ * For libc's _syscall(), called with its frame address: the flag to look at,
+ * if this is the call of a cancellation point.  Only a call made from the
+ * cancellation point itself, a few frames down from it (pt_cpframe), is
+ * one.  A signal handler that runs in the middle of the cancellation point
+ * runs below a signal frame bigger than that, and its calls are not: it
+ * can make them, and sigreturn() its own, as anywhere else.  Big enough for
+ * the deepest of libc's calls, sendmsg(2)'s and recvmsg(2)'s through
+ * a struct msg_control (1 KB) on their stack.
+ */
+#define	PTHREAD__CP_WINDOW	1536
+__CTASSERT(sizeof(struct sigframe_sigcontext) > PTHREAD__CP_WINDOW);
+
+volatile int *__libc_thr_cancelp(void *);
+void __libc_thr_cancelhit(void);
+
+volatile int *
+__libc_thr_cancelp(void *frame)
+{
+	pthread_t self;
+	uintptr_t f = (uintptr_t)frame;
+
+	if (__predict_false(__uselibcstub))
+		return NULL;
+	/* NULL in pthread__init() until the main thread is set up. */
+	if (__predict_false((self = pthread__self()) == NULL))
+		return NULL;
+	if (self->pt_cancelpt == 0 || (self->pt_flags & PT_FLAG_CS_DISABLED))
+		return NULL;
+	if (f > self->pt_cpframe || self->pt_cpframe - f > PTHREAD__CP_WINDOW)
+		return NULL;
+	return &self->pt_cancel;
+}
+
+/* For libc's _syscall(): the call was cancelled. */
+void
+__libc_thr_cancelhit(void)
+{
+
+	pthread__self()->pt_cancelhit = 1;
+}
+#else
 static void
 pthread__cancel_handler(int sig)
 {
@@ -215,6 +295,7 @@ pthread__cancel_handler(int sig)
 		pthread__cancelled();
 	}
 }
+#endif
 #endif
 
 void
@@ -325,7 +406,11 @@ pthread__init(void)
 
 		/* No SA_RESTART: a blocked call is cut short. */
 		memset(&sa, 0, sizeof(sa));
+#if defined(__x86_64__)
+		sa.sa_handler = (void (*)(int))pthread__cancel_handler;
+#else
 		sa.sa_handler = pthread__cancel_handler;
+#endif
 		sigemptyset(&sa.sa_mask);
 		if (__libc_sigaction_cancel(&sa, NULL) != 0)
 			err(EXIT_FAILURE, "cancellation signal");
@@ -364,6 +449,7 @@ pthread__scrubthread(pthread_t t, char *name, int flags)
 	t->pt_cancel = 0;
 #ifdef __minix
 	t->pt_cancelpt = 0;	/* may have exited in a cancellation point */
+	t->pt_cancelhit = 0;
 	t->pt_pcondmtx = NULL;
 #endif
 	t->pt_errno = 0;

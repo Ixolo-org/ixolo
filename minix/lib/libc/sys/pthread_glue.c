@@ -178,7 +178,7 @@ _sys___sigprocmask14(int how, const sigset_t *set, sigset_t *oset)
 		m.m_lc_pm_sigset.how = how;
 		m.m_lc_pm_sigset.set = *set;
 	}
-	if (_syscall(PM_PROC_NR, PM_SIGPROCMASK, &m) < 0)
+	if (_syscall_nocancel(PM_PROC_NR, PM_SIGPROCMASK, &m) < 0)
 		return -1;
 	if (oset != NULL)
 		*oset = m.m_pm_lc_sigset.set;

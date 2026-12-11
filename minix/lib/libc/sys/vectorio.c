@@ -16,6 +16,8 @@
 
 ssize_t _sys_readv(int, const struct iovec *, int);
 ssize_t _sys_writev(int, const struct iovec *, int);
+ssize_t _sys_preadv(int, const struct iovec *, int, off_t);
+ssize_t _sys_pwritev(int, const struct iovec *, int, off_t);
 
 /*
  * Return how many bytes of a vector of TOTALLEN bytes are worth passing to a
@@ -196,7 +198,7 @@ _sys_readv(int fd, const struct iovec * iov, int iovcnt)
  * Read a vector at an offset, without changing the file offset.
  */
 ssize_t
-preadv(int fd, const struct iovec * iov, int iovcnt, off_t offset)
+_sys_preadv(int fd, const struct iovec * iov, int iovcnt, off_t offset)
 {
 	char *ptr;
 	ssize_t r;
@@ -217,7 +219,7 @@ preadv(int fd, const struct iovec * iov, int iovcnt, off_t offset)
  * Write a vector at an offset, without changing the file offset.
  */
 ssize_t
-pwritev(int fd, const struct iovec * iov, int iovcnt, off_t offset)
+_sys_pwritev(int fd, const struct iovec * iov, int iovcnt, off_t offset)
 {
 	char *ptr;
 	ssize_t r;
@@ -264,4 +266,6 @@ __weak_alias(readv, _sys_readv)
 __weak_alias(_readv, _sys_readv)
 __weak_alias(writev, _sys_writev)
 __weak_alias(_writev, _sys_writev)
+__weak_alias(preadv, _sys_preadv)
+__weak_alias(pwritev, _sys_pwritev)
 #endif

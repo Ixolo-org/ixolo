@@ -1045,10 +1045,9 @@ do_lwp_wakeup(void)
  * thread blocked in _lwp_wait() or _lwp_park() returns EINTR; as on NetBSD, a
  * thread not blocked yet gets EINTR from its next such sleep instead, so a
  * cancel that comes between its test for cancellation and its sleep is not
- * lost.  Only these two: libpthread retries them and tests for cancellation
- * around them, but MINIX builds no cancellation stubs for the other system
- * calls (PTHREAD_CANCELSTUB=no), so an EINTR from sigsuspend() or wait()
- * would reach the program as a spurious one and cancel nothing.
+ * lost.  Only these two: a thread blocked in any other call at a
+ * cancellation point (read(2), sigsuspend(2), ...: libpthread's
+ * pthread_cancelstub.c) is reached with the cancellation signal instead.
  */
   struct mproc *target;
   int slot;
