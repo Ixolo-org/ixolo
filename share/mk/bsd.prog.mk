@@ -539,7 +539,7 @@ _LDFLAGS.${_P}=		${LDFLAGS}
 _LDSTATIC_RAW.${_P}=	${LDSTATIC.${_P}:D${LDSTATIC.${_P}}:U${LDSTATIC}}
 _LDSTATIC.${_P}=	${_LDSTATIC_RAW.${_P}:N-dynamic}
 .if ${MKPIE:Uno} != "no" && !empty(_LDSTATIC.${_P}:M-static)
-_LDFLAGS.${_P}+=	${"${NOPIE.${_P}:Uno}" == "no":?${_STATIC_PIE_LDFLAGS}:}
+_LDFLAGS.${_P}+=	${_STATIC_PIE_LDFLAGS}
 .endif
 .else
 _LDSTATIC.${_P}=	${LDSTATIC} ${LDSTATIC.${_P}}

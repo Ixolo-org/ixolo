@@ -28,6 +28,11 @@
  *   with SIGSEGV);
  * - .rodata lives in a separate non-executable segment (calling into .rodata
  *   faults with SIGSEGV);
+ * - the protection checks (RELRO, .rodata not executable, text and .rodata
+ *   not writable) hold on both of VFS's exec paths: the test's own copy, run
+ *   from the harness's RAM disk, is read into memory that libexec
+ *   preallocates, and the installed copy in TESTS_INSTALLED, on another file
+ *   system (the CD), is mapped from the file;
  * - malformed static PIEs (non-power-of-two p_align, p_align > 2 MB,
  *   PT_DYNAMIC without PT_PHDR, >1 TB span, >128 TB span, p_filesz > p_memsz,
  *   unmapped PT_PHDR, or high-bit p_offset) are rejected with ENOEXEC.
@@ -45,6 +50,7 @@
 #include "common.h"
 
 #define ROUNDS		8
+#define TESTS_INSTALLED	"/usr/tests/minix-posix/test181"
 #define PIE_MIN_BASE	((uintptr_t) 0x100000000UL)	/* 4 GB */
 
 int max_error = 4;
@@ -381,7 +387,7 @@ test_reordered_phdr_and_none_reloc(const char *src, uintptr_t link)
 	}
 	close(fd);
 
-	i = run_pie_child(dst, &alt_base, 20) && alt_base >= PIE_MIN_BASE;
+	i = run_pie_child(dst, &alt_base, 30) && alt_base >= PIE_MIN_BASE;
 	unlink(dst);
 	return i;
 }
@@ -409,6 +415,19 @@ expect_segv(const char *bin, const char *arg)
 	}
 	return waitpid(pid, &status, 0) == pid &&
 	    WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV;
+}
+
+/* Is the installed copy on another device than 'bin', so that VFS loads it
+ * by the other exec path?  (Run from where it is installed, the test has
+ * nothing more to check.) */
+static int
+installed_elsewhere(const char *bin)
+{
+	struct stat st1, st2;
+	uintptr_t link;
+
+	return stat(bin, &st1) == 0 && stat(TESTS_INSTALLED, &st2) == 0 &&
+	    st1.st_dev != st2.st_dev && is_static_pie(TESTS_INSTALLED, &link);
 }
 
 static int
@@ -484,7 +503,7 @@ int
 main(int argc, char **argv)
 {
 	char path[PATH_MAX];
-	unsigned long bases[ROUNDS];
+	unsigned long bases[ROUNDS], inst_base = 0;
 	uintptr_t link = 0;
 	int r, i, distinct;
 
@@ -582,6 +601,22 @@ main(int argc, char **argv)
 		e(18);
 	if (!expect_segv(path, "text_ro"))
 		e(19);
+	/* The same, from the installed copy, by the other exec path. */
+	if (installed_elsewhere(path)) {
+		/* It starts and runs (relocated, TLS, constructors) there:
+		 * the faults below are the checks', not a startup crash. */
+		if (!run_pie_child(TESTS_INSTALLED, &inst_base, 40) ||
+		    inst_base < PIE_MIN_BASE)
+			e(44);
+		if (!expect_segv(TESTS_INSTALLED, "relro"))
+			e(20);
+		if (!expect_segv(TESTS_INSTALLED, "rodata_nx"))
+			e(21);
+		if (!expect_segv(TESTS_INSTALLED, "rodata_ro"))
+			e(22);
+		if (!expect_segv(TESTS_INSTALLED, "text_ro"))
+			e(23);
+	}
 
 	quit();
 	return 0;

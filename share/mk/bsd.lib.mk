@@ -45,8 +45,8 @@ realinstall:	checkver libinstall
 .if defined(MKPIE) && (${MKPIE} != "no")
 .if defined(__MINIX)
 .if ${MKPIC} != "no" && ${MKPICLIB} == "no"
-CFLAGS+=        ${"${NOPIE:Uno}" == "no":?${PICFLAGS}:}
-AFLAGS+=        ${"${NOPIE:Uno}" == "no":?${PICFLAGS}:}
+CFLAGS+=        ${NOPIE:D:U${PICFLAGS}}
+AFLAGS+=        ${NOPIE:D:U${PICFLAGS}}
 .else
 CFLAGS+=        ${_STATIC_PIE_CFLAGS}
 AFLAGS+=        ${_STATIC_PIE_AFLAGS}
