@@ -14,7 +14,10 @@
  * readv(2), and for write(2) and writev(2), whose data is either written and
  * returned or not written.  A thread cancelled in pselect(2) or ppoll(2) runs
  * its clean-up handlers with its own signal mask back, not the call's; one
- * cancelled in sigwait(3) is cancelled (not left waiting).
+ * cancelled in sigwait(3) is cancelled (not left waiting).  sem_wait(3) and
+ * sem_timedwait(3) on process-shared and named semaphores are cancellation
+ * points as well, and all of them act upon a cancellation pending on entry
+ * even when the semaphore could be taken, leaving it as it was.
  */
 #include <sys/types.h>
 #include <sys/select.h>
@@ -26,6 +29,7 @@
 #include <semaphore.h>
 #include <signal.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -657,6 +661,117 @@ test177j(void)
 	signal(SIGUSR1, SIG_DFL);
 }
 
+static sem_t *csem;
+static volatile int csem_started;
+
+static void *
+csem_waiter(void *arg)
+{
+	struct timespec ts;
+
+	csem_started = 1;
+	if (arg == NULL) {
+		(void)sem_wait(csem);
+	} else {
+		if (clock_gettime(CLOCK_REALTIME, &ts) != 0) e(40);
+		ts.tv_sec += 60;
+		(void)sem_timedwait(csem, &ts);
+	}
+	return NULL;			/* not cancelled */
+}
+
+/* With a cancellation pending, the semaphore up: not taken. */
+static void *
+csem_pending(void *arg)
+{
+	int old;
+
+	if (pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &old) != 0) e(41);
+	csem_started = 1;
+	while (csem_started != 2)
+		usleep(1000);
+	if (pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, &old) != 0) e(42);
+	if (arg == NULL)
+		(void)sem_wait(csem);
+	else {
+		struct timespec ts;
+
+		if (clock_gettime(CLOCK_REALTIME, &ts) != 0) e(43);
+		ts.tv_sec += 60;
+		(void)sem_timedwait(csem, &ts);
+	}
+	return NULL;			/* not cancelled */
+}
+
+static void
+csem_check(void)
+{
+	pthread_t t;
+	void *rv;
+	int i, v;
+
+	for (i = 0; i < 2; i++) {
+		/* Blocked in it. */
+		csem_started = 0;
+		if (pthread_create(&t, NULL, csem_waiter,
+		    i ? (void *)&t : NULL) != 0) e(44);
+		while (!csem_started)
+			usleep(1000);
+		usleep(50000);
+		signal(SIGALRM, timeout);
+		alarm(10);
+		if (pthread_cancel(t) != 0) e(45);
+		if (pthread_join(t, &rv) != 0) e(46);
+		alarm(0);
+		if (rv != PTHREAD_CANCELED) e(47);
+		if (sem_post(csem) != 0) e(48);
+		if (sem_trywait(csem) != 0) e(49);
+
+		/* Pending on entry, with the semaphore up. */
+		csem_started = 0;
+		if (pthread_create(&t, NULL, csem_pending,
+		    i ? (void *)&t : NULL) != 0) e(50);
+		while (!csem_started)
+			usleep(1000);
+		if (pthread_cancel(t) != 0) e(51);
+		if (sem_post(csem) != 0) e(52);
+		csem_started = 2;
+		if (pthread_join(t, &rv) != 0) e(53);
+		if (rv != PTHREAD_CANCELED) e(54);
+		if (sem_getvalue(csem, &v) != 0 || v != 1) e(55);
+		if (sem_trywait(csem) != 0) e(56);
+	}
+}
+
+/* sem_wait() and sem_timedwait() are cancellation points on private,
+ * process-shared and named semaphores. */
+static void
+test177k(void)
+{
+	static sem_t ps;
+	char name[32];
+
+	subtest = 11;
+	csem = &ps;
+	if (sem_init(&ps, 0, 0) != 0) e(60);
+	csem_check();
+	if (sem_destroy(&ps) != 0) e(61);
+
+	if (sem_init(&ps, 1, 0) != 0) e(62);
+	csem_check();
+	if (sem_destroy(&ps) != 0) e(63);
+
+	snprintf(name, sizeof(name), "/t177_%d", (int)getpid());
+	(void)sem_unlink(name);
+	if ((csem = sem_open(name, O_CREAT | O_EXCL, 0600, 0)) == SEM_FAILED)
+		e(64);
+	else {
+		csem_check();
+		if (sem_close(csem) != 0) e(65);
+		if (sem_unlink(name) != 0) e(66);
+	}
+}
+
 int
 main(int argc, char **argv)
 {
@@ -672,6 +787,7 @@ main(int argc, char **argv)
 	test177h();
 	test177i();
 	test177j();
+	test177k();
 
 	quit();
 	return 0;

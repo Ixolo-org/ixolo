@@ -745,3 +745,45 @@ pthread__pbarrier_wait(pthread_barrier_t *barrier)
 		    CLOCK_REALTIME);
 	return 0;
 }
+
+/*
+ * A call to an IPC server that blocks (sem_wait(3) of a process-shared or
+ * named semaphore), made as a cancellation point, as pthread_cancelstub.c's
+ * are: a cancellation pending on the way in is acted upon; one that comes
+ * while the call blocks sends the cancellation signal, which cuts it short
+ * (EINTR), and is acted upon once it has returned, unless it did its work
+ * (took the semaphore), which it then keeps for the next cancellation point.
+ */
+int	pthread__cp_syscall(endpoint_t, int, message *) PTHREAD_HIDE;
+
+int
+pthread__cp_syscall(endpoint_t who, int call, message *m)
+{
+	pthread_t self = pthread__self();
+	uintptr_t oframe;
+	int r;
+
+	oframe = self->pt_cpframe;
+	self->pt_cpframe = (uintptr_t)__builtin_frame_address(0);
+	if (self->pt_cancelpt++ == 0) {
+		membar_sync();		/* see CANCELPOINT_ENTER() */
+		if (__predict_false(self->pt_cancel)) {
+			self->pt_cpframe = oframe;
+			self->pt_cancelpt--;
+			pthread__cancelled();
+		}
+	}
+	r = _syscall(who, call, m);
+	self->pt_cpframe = oframe;
+#if defined(__x86_64__)
+	if (--self->pt_cancelpt == 0 && __predict_false(self->pt_cancelhit)) {
+		self->pt_cancelhit = 0;
+		if (!(self->pt_flags & PT_FLAG_CS_DISABLED))
+			pthread__cancelled();
+	}
+#else
+	if (--self->pt_cancelpt == 0 && __predict_false(self->pt_cancel))
+		pthread__cancelled();
+#endif
+	return r;
+}
