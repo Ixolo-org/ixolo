@@ -357,6 +357,37 @@ static void delivermsg(struct proc *rp)
         }
 }
 
+#if defined(__x86_64__)
+/*
+ * Load p's FPU registers on this cpu, saving those of the process that had
+ * them.  A state that the CPU refuses (it cannot be one that the kernel took
+ * from the CPU, nor one that sigreturn checked) is dropped for a clean one,
+ * so that the registers hold p's state whatever happens, and p gets SIGFPE.
+ * Return whether p may still run now.
+ */
+static int fpu_switch_in(struct proc *p)
+{
+	struct proc **owner = get_cpulocal_var_ptr(fpu_owner);
+
+	disable_fpu_exception();		/* CR0.TS clear for XRSTOR */
+	if (*owner == p)
+		return TRUE;
+	if (*owner != NULL)
+		save_local_fpu(*owner, FALSE /*retain*/);
+	*owner = NULL;
+	if (restore_fpu(p) != OK) {
+		p->p_misc_flags &= ~MF_FPU_INITIALIZED;
+		if (restore_fpu(p) != OK)	/* the clean state */
+			panic("cannot load a clean FPU state");
+		*owner = p;
+		cause_sig(proc_nr(p), SIGFPE);
+		return proc_is_runnable(p);
+	}
+	*owner = p;
+	return TRUE;
+}
+#endif
+
 /*===========================================================================*
  *				switch_to_user				     * 
  *===========================================================================*/
@@ -611,6 +642,16 @@ check_misc_flags:
 	if (!proc_is_runnable(p))
 		goto not_runnable_pick_new;
 
+#if defined(__x86_64__)
+	/*
+	 * Give p the FPU (see below) while the BKL is still held: on a
+	 * failure p is signaled, which needs the BKL and may leave p not
+	 * runnable.
+	 */
+	if (!fpu_switch_in(p))
+		goto not_runnable_pick_new;
+#endif
+
 	TRACE(VF_SCHEDULING, printf("cpu %d starting %s / %d "
 				"pc 0x%08x\n",
 		cpuid, p->p_name, p->p_endpoint, p->p_reg.pc););
@@ -639,20 +680,9 @@ check_misc_flags:
 	 * cleared so SSE just works.  Cost is negligible — SSE2 is part of
 	 * the amd64 baseline, so virtually every userspace process uses it,
 	 * which means the lazy save we used to skip would happen anyway.
+	 *
+	 * The registers were switched above, under the BKL (fpu_switch_in()).
 	 */
-	{
-		struct proc ** owner = get_cpulocal_var_ptr(fpu_owner);
-		if (*owner != p) {
-			if (*owner != NULL)
-				save_local_fpu(*owner, FALSE /*retain*/);
-			if (restore_fpu(p) == OK) {
-				*owner = p;
-			} else {
-				*owner = NULL;
-				cause_sig(proc_nr(p), SIGFPE);
-			}
-		}
-	}
 	disable_fpu_exception();
 #else
 	/* If the process isn't the owner of FPU, enable the FPU exception */
