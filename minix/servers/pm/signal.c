@@ -1830,14 +1830,17 @@ do_ttyjc(void)
 
   case TTYJC_SETFG:
 	/* tcsetpgrp(): only for the caller's controlling terminal, and to a
-	 * process group of its session.
+	 * process group of its session.  A zombie is still in its group
+	 * until it is waited for, as on NetBSD: a shell that makes a job's
+	 * group the foreground one may find the job already exited, on
+	 * another CPU, but not yet waited for, which only the shell does.
 	 */
 	if (proc->mp_session != session)
 		return(ENOTTY);
 	if (pgrp <= 0)
 		return(EINVAL);
 	for (t = &mproc[0]; t < &mproc[NR_PROCS]; t++)
-		if ((t->mp_flags & (IN_USE | ZOMBIE)) == IN_USE &&
+		if ((t->mp_flags & IN_USE) &&
 		    t->mp_procgrp == pgrp && t->mp_session == session)
 			return(OK);
 	return(EPERM);
