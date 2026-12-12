@@ -239,6 +239,7 @@ long double	strtold(const char * __restrict, char ** __restrict);
     defined(_NETBSD_SOURCE) || (__cplusplus - 0) >= 201103L
 int	at_quick_exit(void (*)(void));
 __dead void quick_exit(int);
+void	*aligned_alloc(size_t, size_t);
 #endif
 
 /*
