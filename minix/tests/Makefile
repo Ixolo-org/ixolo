@@ -166,7 +166,9 @@ PROGNAME.t182lib=	libt182.so.0
 LDFLAGS.t182lib+=	-shared -Wl,-soname,libt182.so.0 ${T182_LDFLAGS}
 t182lib.o: t182lib.c
 	${COMPILE.c} -fPIC ${.IMPSRC}
-LDFLAGS.test182+=	${T182_LDFLAGS} -Wl,-rpath,${BINDIR}
+# A dynamic PIE, as pkgsrc may build them: ld.elf_so relocates the program too.
+COPTS.test182.c+=	-fPIE
+LDFLAGS.test182+=	${T182_LDFLAGS} -Wl,-pie -Wl,-rpath,${BINDIR}
 LDADD.test182+=		${.OBJDIR}/t182lib
 DPADD.test182+=		t182lib
 .endif # ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"

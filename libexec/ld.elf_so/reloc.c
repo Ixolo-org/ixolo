@@ -107,8 +107,12 @@ _rtld_do_copy_relocations(const Obj_Entry *dstobj)
 {
 #ifndef RTLD_INHIBIT_COPY_RELOCS
 
-	/* COPY relocations are invalid elsewhere */
-	assert(!dstobj->isdynamic);
+	/*
+	 * Only the main program has them (this is called for it alone), a
+	 * position-independent one (ET_DYN, isdynamic) as a fixed one: the
+	 * addresses are relocbase-relative.  This used to assert a fixed
+	 * one, which no dynamic PIE survived.
+	 */
 
 	if (dstobj->rel != NULL) {
 		const Elf_Rel  *rel;

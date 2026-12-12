@@ -10,7 +10,9 @@
  *
  * - loads both (the program does not run otherwise), and they really are
  *   such objects: more than two PT_LOAD segments, a PT_GNU_RELRO each, and
- *   DT_RUNPATH without DT_RPATH in the program;
+ *   DT_RUNPATH without DT_RPATH in the program, which is a dynamic PIE
+ *   (ET_DYN: ld.elf_so relocates it too, so it runs away from its link-time
+ *   address);
  * - relocates pointers under RELRO, and keeps data writable and bss zeroed,
  *   also the part of bss in the page where the data's file part ends;
  * - makes RELRO read-only once relocated: a write there faults with SIGSEGV,
@@ -37,6 +39,7 @@ const void *t182_relro_addr(void);
 
 struct objinfo {
 	int		found;
+	uintptr_t	bias;		/* run-time less link-time address */
 	int		nload;
 	uintptr_t	relro;		/* run-time address, 0: none */
 	int		runpath;
@@ -72,6 +75,7 @@ phdr_cb(struct dl_phdr_info *info, size_t size, void *arg)
 	else
 		return 0;
 	oi->found = 1;
+	oi->bias = info->dlpi_addr;
 	for (i = 0; i < info->dlpi_phnum; i++) {
 		const Elf_Phdr *ph = &info->dlpi_phdr[i];
 
@@ -131,6 +135,7 @@ main(int argc, char **argv)
 	if (lib.relro == 0) e(6);
 	if (!prog.runpath) e(7);
 	if (prog.rpath) e(8);
+	if (prog.bias == 0) e(9);		/* not relocated: not a PIE */
 
 	subtest = 2;
 	if (t182_func(1) != 183) e(10);
