@@ -61,6 +61,10 @@ public:
       const llvm::opt::ArgList &DriverArgs,
       llvm::opt::ArgStringList &CC1Args) const override;
 
+  // lld: MINIX has no other linker (GNU binutils are not built), and the
+  // generic default, "ld", is the host's in a cross toolchain.
+  const char *getDefaultLinker() const override { return "ld.lld"; }
+
 protected:
   Tool *buildAssembler() const override;
   Tool *buildLinker() const override;

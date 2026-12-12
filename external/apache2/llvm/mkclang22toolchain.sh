@@ -128,19 +128,27 @@ chmod +x "$OUTDIR/bin/${TRIPLE}-clang"
 ln -sf "${TRIPLE}-clang" "$OUTDIR/bin/${TRIPLE}-clang++"
 ln -sf "${TRIPLE}-clang" "$OUTDIR/bin/${TRIPLE}-clang-cpp"
 
-# clang's Minix driver delegates one-shot compile+link to gcc/g++; provide them
-# so that delegation also routes through the NetBSD link driver.
-cat > "$OUTDIR/bin/gcc" <<EOF
+# clang's Minix driver delegates one-shot compile+link (cc foo.c -o foo, as
+# configure scripts do) to gcc/g++: the compile is done by then, and these link
+# through the NetBSD link driver -- with MINIX's program interpreter for a
+# dynamic executable, as the wrapper's own link path does, or the program
+# would ask for /libexec/ld.elf_so and fail to exec.
+for drv in gcc g++; do
+	mode=
+	[ "$drv" = g++ ] && mode=--driver-mode=g++
+	cat > "$OUTDIR/bin/$drv" <<EOF
 #!/bin/sh
 DIR=\$(CDPATH= cd -- "\$(dirname -- "\$0")" && pwd)
-exec ${hostclang_path} --target=x86_64-unknown-netbsd --sysroot=${DESTDIR} -B"\$DIR" -B"${DESTDIR}/usr/lib" "\$@"
+dl=-Wl,--dynamic-linker=/usr/libexec/ld.elf_so
+for a in "\$@"; do
+	case "\$a" in
+	-static|-shared|-r|-Wl,-r|-Wl,-shared|-Wl,-Bshareable) dl= ;;
+	esac
+done
+exec ${hostclang_path} ${mode} --target=x86_64-unknown-netbsd --sysroot=${DESTDIR} -B"\$DIR" -B"${DESTDIR}/usr/lib" \${dl} "\$@"
 EOF
-cat > "$OUTDIR/bin/g++" <<EOF
-#!/bin/sh
-DIR=\$(CDPATH= cd -- "\$(dirname -- "\$0")" && pwd)
-exec ${hostclang_path} --driver-mode=g++ --target=x86_64-unknown-netbsd --sysroot=${DESTDIR} -B"\$DIR" -B"${DESTDIR}/usr/lib" "\$@"
-EOF
-chmod +x "$OUTDIR/bin/gcc" "$OUTDIR/bin/g++"
+	chmod +x "$OUTDIR/bin/$drv"
+done
 
 echo "external toolchain ready: $OUTDIR"
 echo "build with: EXTERNAL_TOOLCHAIN=$OUTDIR sh build.sh -mamd64 -O ../build -U -u release"

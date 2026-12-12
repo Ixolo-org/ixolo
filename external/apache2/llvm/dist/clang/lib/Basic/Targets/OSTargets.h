@@ -476,6 +476,30 @@ public:
   }
 };
 
+// MINIX Target (MINIX: upstream dropped it; the in-tree driver is
+// ToolChains/Minix.cpp).  __minix, which MINIX's headers and third-party code
+// test for, and as on NetBSD, which MINIX's libc comes from: __unix__ (not a
+// bare "unix", which would break identifiers of that name), and _REENTRANT
+// with -pthread.
+template <typename Target>
+class LLVM_LIBRARY_VISIBILITY MinixTargetInfo : public OSTargetInfo<Target> {
+protected:
+  void getOSDefines(const LangOptions &Opts, const llvm::Triple &Triple,
+                    MacroBuilder &Builder) const override {
+    Builder.defineMacro("__minix", "3");
+    Builder.defineMacro("__minix__", "3");
+    Builder.defineMacro("__unix__");
+    if (Opts.POSIXThreads)
+      Builder.defineMacro("_REENTRANT");
+  }
+
+public:
+  MinixTargetInfo(const llvm::Triple &Triple, const TargetOptions &Opts)
+      : OSTargetInfo<Target>(Triple, Opts) {
+    this->MCountName = "__mcount";
+  }
+};
+
 // OpenBSD Target
 template <typename Target>
 class LLVM_LIBRARY_VISIBILITY OpenBSDTargetInfo : public OSTargetInfo<Target> {
@@ -485,7 +509,7 @@ protected:
     // OpenBSD defines; list based off of gcc output
 
     Builder.defineMacro("__OpenBSD__");
-    DefineStd(Builder, "unix", Opts);
+    Builder.defineMacro("__unix__");
     if (Opts.POSIXThreads)
       Builder.defineMacro("_REENTRANT");
     if (this->HasFloat128)

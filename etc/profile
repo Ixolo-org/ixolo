@@ -3,8 +3,10 @@
 # System-wide .profile file for sh(1).
 
 # MINIX specifics
-# Set library path
-export LD_LIBRARY_PATH="/lib:/usr/lib:/usr/X11R7/lib:/usr/pkg/lib:/usr/local/lib"
+# No LD_LIBRARY_PATH: ld.elf_so finds the base system's libraries in /usr/lib
+# by default, and pkgsrc's programs find theirs through their DT_RPATH or
+# DT_RUNPATH.  A system-wide one would come before those, and give a pkgsrc
+# program the base system's older libssl or libsqlite3 instead of its own.
 
 # Set the timezone
 export TZ=GMT0
