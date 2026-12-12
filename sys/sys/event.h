@@ -46,14 +46,15 @@
 #define	EVFILT_USER		8U	/* user events (as NetBSD 10) */
 #define	EVFILT_SYSCOUNT		9U	/* number of filters */
 
+/* As NetBSD 10's: udata may be given as an integer or a pointer. */
 #define	EV_SET(kevp, a, b, c, d, e, f)					\
 do {									\
-	(kevp)->ident = (a);						\
+	(kevp)->ident = (uintptr_t)(a);					\
 	(kevp)->filter = (b);						\
 	(kevp)->flags = (c);						\
 	(kevp)->fflags = (d);						\
 	(kevp)->data = (e);						\
-	(kevp)->udata = (f);						\
+	(kevp)->udata = (void *)(f);					\
 } while (/* CONSTCOND */ 0)
 
 
@@ -63,7 +64,10 @@ struct kevent {
 	uint32_t	flags;		/* action flags for kqueue */
 	uint32_t	fflags;		/* filter flag value */
 	int64_t		data;		/* filter data value */
-	intptr_t	udata;		/* opaque user data identifier */
+	void		*udata;		/* opaque user data identifier (a
+					 * pointer, as on NetBSD 10, FreeBSD,
+					 * OpenBSD; the same ABI as the
+					 * intptr_t of before) */
 };
 
 /* actions */

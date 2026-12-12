@@ -66,7 +66,7 @@ test_basics(void)
 	if (write(p[1], "abc", 3) != 3) e(6);
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(7);
 	if (ev.ident != (uintptr_t)p[0] || ev.filter != EVFILT_READ) e(8);
-	if (ev.data != 3 || ev.udata != (intptr_t)0x1234) e(9);
+	if (ev.data != 3 || ev.udata != (void *)0x1234) e(9);
 	if (ev.flags & EV_EOF) e(10);
 	/* Still there (level-triggered). */
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(11);
