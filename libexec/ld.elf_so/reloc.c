@@ -144,6 +144,23 @@ _rtld_do_copy_relocations(const Obj_Entry *dstobj)
  * to the end of the list of objects are relocated.  Returns 0 on success,
  * or -1 on failure.
  */
+/*
+ * Make an object's PT_GNU_RELRO part read-only, its relocations done.
+ */
+int
+_rtld_relro(const Obj_Entry *obj)
+{
+
+	if (obj->relro_size == 0)
+		return 0;
+	if (mprotect(obj->relro_page, obj->relro_size, PROT_READ) == -1) {
+		_rtld_error("%s: Cannot enforce relro: %s", obj->path,
+		    xstrerror(errno));
+		return -1;
+	}
+	return 0;
+}
+
 int
 _rtld_relocate_objects(Obj_Entry *first, bool bind_now)
 {
@@ -201,6 +218,12 @@ _rtld_relocate_objects(Obj_Entry *first, bool bind_now)
 				ok = 0;
 		}
 		if (!ok)
+			return -1;
+
+		/* Its RELRO part has its last relocation: read-only now.
+		 * Copy relocations (_rtld_do_copy_relocations()) write the
+		 * main program's .bss, never its RELRO part. */
+		if (_rtld_relro(obj) == -1)
 			return -1;
 
 		/* Set some sanity-checking numbers in the Obj_Entry. */

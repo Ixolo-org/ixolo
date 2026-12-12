@@ -5,4 +5,6 @@
 # ../../../../releasetools/sort_set.pl < mi > out
 # mv out mi
 #
+./usr/tests/minix-posix/libt182.so.0                    minix-tests     pic
 ./usr/tests/minix-posix/test181                         minix-tests     pic
+./usr/tests/minix-posix/test182                         minix-tests     pic

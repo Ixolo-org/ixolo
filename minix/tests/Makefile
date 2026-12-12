@@ -155,7 +155,20 @@ FILES += t84_h_nonexec.sh
 
 .if ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"
 MINIX_TESTS+= \
-181
+181 182
+
+# test182 and its library, libt182.so.0: linked as lld links by default,
+# not as the base system is (bsd.sys.mk's -z norelro, --no-rosegment), with a
+# DT_RUNPATH to the library's directory.
+T182_LDFLAGS=	-Wl,-z,relro -Wl,--rosegment -Wl,--enable-new-dtags
+PROGS+=			t182lib
+PROGNAME.t182lib=	libt182.so.0
+LDFLAGS.t182lib+=	-shared -Wl,-soname,libt182.so.0 ${T182_LDFLAGS}
+t182lib.o: t182lib.c
+	${COMPILE.c} -fPIC ${.IMPSRC}
+LDFLAGS.test182+=	${T182_LDFLAGS} -Wl,-rpath,${BINDIR}
+LDADD.test182+=		${.OBJDIR}/t182lib
+DPADD.test182+=		t182lib
 .endif # ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"
 
 .if ${MACHINE_ARCH} == "i386"
