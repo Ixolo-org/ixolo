@@ -26,6 +26,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <sched.h>
 #include <semaphore.h>
 #include <signal.h>
 #include <stdint.h>
@@ -703,6 +704,55 @@ csem_pending(void *arg)
 	return NULL;			/* not cancelled */
 }
 
+static void *
+csem_racer(void *arg)
+{
+
+	csem_started = 1;
+	if (sem_wait(csem) == 0)
+		return (void *)10;	/* took the post */
+	return (void *)11;		/* failed, not cancelled */
+}
+
+/*
+ * A post and a cancel at about the same time, without waiting for the
+ * waiter to block: the waiter either takes the post or is cancelled, and the
+ * post is not lost when it is.  A cancel signal that comes before the IPC
+ * server hears of the process (PM's events) would leave it blocked.
+ */
+static void
+csem_race(void)
+{
+	pthread_t t;
+	void *rv;
+	int i, j;
+
+	signal(SIGALRM, timeout);
+	for (i = 0; i < 200; i++) {
+		csem_started = 0;
+		if (pthread_create(&t, NULL, csem_racer, NULL) != 0) e(70);
+		for (j = i % 5; j > 0; j--)
+			sched_yield();
+		alarm(10);
+		if (i & 1) {
+			if (pthread_cancel(t) != 0) e(71);
+			if (sem_post(csem) != 0) e(72);
+		} else {
+			if (sem_post(csem) != 0) e(72);
+			if (pthread_cancel(t) != 0) e(71);
+		}
+		if (pthread_join(t, &rv) != 0) e(73);
+		alarm(0);
+		if (rv == PTHREAD_CANCELED) {
+			if (sem_trywait(csem) != 0) e(74);	/* lost */
+		} else if (rv == (void *)10) {
+			if (sem_trywait(csem) != -1 || errno != EAGAIN)
+				e(75);
+		} else
+			e(76);
+	}
+}
+
 static void
 csem_check(void)
 {
@@ -736,11 +786,14 @@ csem_check(void)
 		if (pthread_cancel(t) != 0) e(51);
 		if (sem_post(csem) != 0) e(52);
 		csem_started = 2;
+		alarm(10);
 		if (pthread_join(t, &rv) != 0) e(53);
+		alarm(0);
 		if (rv != PTHREAD_CANCELED) e(54);
 		if (sem_getvalue(csem, &v) != 0 || v != 1) e(55);
 		if (sem_trywait(csem) != 0) e(56);
 	}
+	csem_race();
 }
 
 /* sem_wait() and sem_timedwait() are cancellation points on private,

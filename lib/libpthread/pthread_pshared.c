@@ -27,6 +27,10 @@
  */
 
 #include <sys/cdefs.h>
+
+/* Need to use libc-private names for atomic operations. */
+#include "../../common/lib/libc/atomic/atomic_op_namespace.h"
+
 #include <sys/sched.h>
 #include <lib.h>
 #include <minix/rs.h>

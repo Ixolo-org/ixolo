@@ -31,6 +31,9 @@ int _sys_mq_send(mqd_t, const char *, size_t, unsigned);
 ssize_t _sys_mq_receive(mqd_t, char *, size_t, unsigned *);
 int _sys___mq_timedsend50(mqd_t, const char *, size_t, unsigned, const struct timespec *);
 ssize_t _sys___mq_timedreceive50(mqd_t, char * __restrict, size_t, unsigned * __restrict, const struct timespec * __restrict);
+/* mq_open() and mq_close() are no cancellation points. */
+int _sys_open(const char *, int, ...);
+int _sys_close(int);
 
 #define MQ_DIR		"/var/mqueue/"
 
@@ -134,13 +137,13 @@ mq_open(const char *name, int oflag, ...)
 		/* Know whether we created the token: a new file may have the
 		 * inode number of an unlinked queue's.
 		 */
-		fd = open(path, oflag | O_EXCL, mode);
+		fd = _sys_open(path, oflag | O_EXCL, mode);
 		if (fd >= 0)
 			fresh = 1;
 		else if (errno != EEXIST || (oflag & O_EXCL))
 			return (mqd_t)-1;
 	}
-	if (fd < 0 && (fd = open(path, oflag & ~(O_CREAT | O_EXCL))) < 0)
+	if (fd < 0 && (fd = _sys_open(path, oflag & ~(O_CREAT | O_EXCL))) < 0)
 		return (mqd_t)-1;
 	if (ipc_endpt(&pt) != 0)
 		goto fail;
@@ -158,7 +161,7 @@ mq_open(const char *name, int oflag, ...)
 
 fail:
 	err = errno;
-	close(fd);
+	(void)_sys_close(fd);
 	if (fresh)
 		(void)unlink(path);
 	errno = err;
@@ -174,7 +177,7 @@ mq_close(mqd_t mqd)
 	/* POSIX: our notification registration on the queue goes too. */
 	if (mq_prepare(mqd, &m, -1, NULL, &pt) == 0)
 		(void)_syscall(pt, IPC_MQ_NOTIFY, &m);
-	return close(mqd);
+	return _sys_close(mqd);
 }
 
 int

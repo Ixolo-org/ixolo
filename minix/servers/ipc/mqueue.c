@@ -99,17 +99,19 @@ mq_init(void)
 	mq_timers_ready = 1;
 }
 
-/* Do we need PM's process events (blocked callers, registrations)? */
+/*
+ * Do we need PM's process events (any queue there, so for blocked callers
+ * and registrations)?  Never subscribe from a send or receive on: that would
+ * be too late for a signal or an exit PM is already handling for the caller
+ * (see pm/event.c and update_sub()).
+ */
 static void
 mq_update_sub(void)
 {
 	int i, want = 0;
 
-	for (i = 0; i < NR_PROCS && !want; i++)
-		if (mq_wait[i].op != OP_NONE)
-			want = 1;
 	for (i = 0; i < MQ_MAX && !want; i++)
-		if (mq_list[i].used && mq_list[i].nt_endpt != NONE)
+		if (mq_list[i].used)
 			want = 1;
 	update_mq_sub(want);
 }
@@ -268,7 +270,6 @@ mq_run(struct mq *mq)
 			progress = 1;
 		}
 	} while (progress);
-	mq_update_sub();
 }
 
 static void
@@ -288,7 +289,6 @@ mq_timeout(int arg)
 	}
 	w->timed = 0;				/* the timer is gone already */
 	mq_reply(w, ETIMEDOUT, 0, 0);
-	mq_update_sub();
 }
 
 /*
@@ -330,7 +330,6 @@ mq_block(message *m, struct mq *mq, int op)
 	if (w->timed)
 		set_timer(&w->tmr, ticks, mq_timeout,
 		    (int)_ENDPOINT_P(m->m_source));
-	mq_update_sub();
 	return SUSPEND;
 }
 
@@ -383,6 +382,7 @@ do_mq_open(message *m)
 		return r;
 	if ((r = mq_create(m, flags, dev, ino, lfd)) != OK)
 		(void)close(lfd);
+	mq_update_sub();		/* queues made or dropped */
 	return r;
 }
 
@@ -524,7 +524,6 @@ do_mq_notify(message *m)
 		/* Remove the caller's registration, if it has one. */
 		if (mq->nt_endpt == m->m_source)
 			mq->nt_endpt = NONE;
-		mq_update_sub();
 		return OK;
 	}
 
@@ -541,7 +540,6 @@ do_mq_notify(message *m)
 	mq->nt_pid = pid;
 	mq->nt_signo = signo;
 	mq->nt_value = m->m_lc_ipc_mqio.buf;
-	mq_update_sub();
 	return OK;
 }
 
@@ -587,5 +585,4 @@ mq_process_event(endpoint_t endpt, int has_exited)
 		for (i = 0; i < MQ_MAX; i++)
 			if (mq_list[i].used && mq_list[i].nt_endpt == endpt)
 				mq_list[i].nt_endpt = NONE;
-	mq_update_sub();
 }

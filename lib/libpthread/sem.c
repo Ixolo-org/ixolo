@@ -43,6 +43,10 @@ int	pthread__cond_timedwait_intr(pthread_cond_t *, pthread_mutex_t *,
 /* pthread_pshared.c: _syscall() as a cancellation point. */
 int	pthread__cp_syscall(endpoint_t, int, message *)
     __attribute__((__visibility__("hidden")));
+/* libc: open(2) and close(2) without the cancellation stubs, as sem_open()
+ * is no cancellation point. */
+int	_sys_open(const char *, int, ...);
+int	_sys_close(int);
 
 struct _sem_st {
 	unsigned int	sem_magic;
@@ -272,6 +276,9 @@ sem_timedwait(sem_t *sem, const struct timespec * __restrict abstime)
 
 	s = *sem;
 	(void)pthread_mutex_lock(&s->sem_lock);
+	/* No timeout is no valid one, as for a shared semaphore. */
+	if (s->sem_count == 0 && abstime == NULL)
+		error = EINVAL;
 	while (s->sem_count == 0 && error == 0) {
 		s->sem_nwaiters++;
 		pthread_cleanup_push(sem_wait_cancelled, s);
@@ -383,14 +390,14 @@ sem_open(const char *name, int oflag, ...)
 		}
 		/* Know whether we created the token: a new file may have the
 		 * inode number of an unlinked semaphore's. */
-		fd = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, mode);
+		fd = _sys_open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, mode);
 		if (fd >= 0)
 			fresh = 1;
 		else if (errno != EEXIST || (oflag & O_EXCL))
 			return SEM_FAILED;
 	}
 	/* POSIX: read and write permission are needed to use one. */
-	if (fd < 0 && (fd = open(path, O_RDWR | O_CLOEXEC)) < 0)
+	if (fd < 0 && (fd = _sys_open(path, O_RDWR | O_CLOEXEC)) < 0)
 		return SEM_FAILED;
 	/* The server finds the token through our descriptor (copyfd(2)). */
 	memset(&m, 0, sizeof(m));
@@ -399,7 +406,7 @@ sem_open(const char *name, int oflag, ...)
 	m.m_lc_ipc_psem.flags = (oflag & O_CREAT) ? IPC_PSEM_CREAT : 0;
 	if ((id = psem_call(IPC_PSEM_OPEN, &m)) < 0)
 		goto fail;
-	(void)close(fd);
+	(void)_sys_close(fd);
 	sem = SEM_SHARED(id, m.m_lc_ipc_psem.key);
 
 	(void)pthread_mutex_lock(&named_lock);
@@ -422,7 +429,7 @@ sem_open(const char *name, int oflag, ...)
 
 fail:
 	err = errno;
-	(void)close(fd);
+	(void)_sys_close(fd);
 	if (fresh)
 		(void)unlink(path);
 	errno = err;
