@@ -7,6 +7,14 @@ NOMAN=		yes
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-readobj
 
+# llvm-readobj.cpp includes Opts.inc, which tablegen generates from Opts.td
+# (as llvm-nm's).
+TABLEGEN_SRC=		Opts.td
+TABLEGEN_OUTPUT= \
+	Opts.inc|-gen-opt-parser-defs
+
+.include "${.PARSEDIR}/../../tablegen.mk"
+
 SRCS=	llvm-readobj.cpp \
 	ARMWinEHPrinter.cpp \
 	COFFDumper.cpp \
@@ -42,7 +50,10 @@ LLVM_LIBS+= \
 	Demangle
 
 LDADD+=	-lz
+# Not the host's /usr/lib/libz.a on a host build (see llvm-nm).
+.if !defined(HOSTPROG)
 DPADD+=	${LIBZ}
+.endif
 
 .include "${.PARSEDIR}/../../driver.mk"
 

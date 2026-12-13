@@ -562,6 +562,9 @@ std::unique_ptr<TargetInfo> AllocateTarget(const llvm::Triple &Triple,
                                                                         Opts);
     case llvm::Triple::NetBSD:
       return std::make_unique<NetBSDI386TargetInfo>(Triple, Opts);
+    case llvm::Triple::Minix:
+      return std::make_unique<MinixTargetInfo<X86_32TargetInfo>>(Triple,
+                                                                 Opts);
     case llvm::Triple::OpenBSD:
       return std::make_unique<OpenBSDI386TargetInfo>(Triple, Opts);
     case llvm::Triple::FreeBSD:
@@ -621,6 +624,9 @@ std::unique_ptr<TargetInfo> AllocateTarget(const llvm::Triple &Triple,
                                                                         Opts);
     case llvm::Triple::NetBSD:
       return std::make_unique<NetBSDTargetInfo<X86_64TargetInfo>>(Triple, Opts);
+    case llvm::Triple::Minix:
+      return std::make_unique<MinixTargetInfo<X86_64TargetInfo>>(Triple,
+                                                                 Opts);
     case llvm::Triple::OpenBSD:
       return std::make_unique<OpenBSDX86_64TargetInfo>(Triple, Opts);
     case llvm::Triple::FreeBSD:
