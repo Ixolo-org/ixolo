@@ -137,7 +137,7 @@ SUBDIR+= \
 	llvm-tblgen llvm-clang-tblgen .WAIT \
 	llvm-include .WAIT \
 	llvm-lib .WAIT \
-	llvm-clang llvm-lld llvm-ar llvm-nm llvm-objcopy
+	llvm-clang llvm-lld llvm-ar llvm-nm llvm-objcopy llvm-readobj
 # mcld stays dropped: it is gone upstream as of LLVM 13.  llvm-lld builds
 # ld.lld, which is the target linker (see LD in <bsd.own.mk>).
 .endif

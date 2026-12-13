@@ -698,6 +698,8 @@ _rtld(Elf_Addr *sp, Elf_Addr relocbase)
 	dbg(("doing copy relocations"));
 	if (_rtld_do_copy_relocations(_rtld_objmain) == -1)
 		_rtld_die();
+	if (_rtld_relro(_rtld_objmain) == -1)
+		_rtld_die();
 
 #if defined(__HAVE_TLS_VARIANT_I) || defined(__HAVE_TLS_VARIANT_II)
 	dbg(("initializing Thread Local Storage for main thread"));

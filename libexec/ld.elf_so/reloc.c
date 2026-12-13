@@ -107,8 +107,13 @@ _rtld_do_copy_relocations(const Obj_Entry *dstobj)
 {
 #ifndef RTLD_INHIBIT_COPY_RELOCS
 
-	/* COPY relocations are invalid elsewhere */
-	assert(!dstobj->isdynamic);
+	/*
+	 * Only the main program has them (this is called for it alone), a
+	 * position-independent one (ET_DYN, isdynamic) as a fixed one: the
+	 * addresses are relocbase-relative.  This used to assert a fixed
+	 * one, which no dynamic PIE survived.
+	 */
+	assert(dstobj->mainprog);
 
 	if (dstobj->rel != NULL) {
 		const Elf_Rel  *rel;
@@ -136,6 +141,65 @@ _rtld_do_copy_relocations(const Obj_Entry *dstobj)
 #endif /* RTLD_INHIBIT_COPY_RELOCS */
 
 	return (0);
+}
+
+/*
+ * Make an object's PT_GNU_RELRO part read-only, its relocations done.
+ */
+int
+_rtld_relro(const Obj_Entry *obj)
+{
+
+	if (obj->relro_size == 0)
+		return 0;
+	if (mprotect(obj->relro_page, obj->relro_size, PROT_READ) == -1) {
+		_rtld_error("%s: Cannot enforce relro: %s", obj->path,
+		    xstrerror(errno));
+		return -1;
+	}
+	return 0;
+}
+
+/*
+ * For text relocations: make an object's read-only segments writable
+ * (never writable and executable at once), or give them their own
+ * protection back.  Segment by segment: read-only data stays
+ * non-executable, and the gaps between segments inaccessible.
+ */
+static int
+_rtld_textrel_protect(const Obj_Entry *obj, bool writable)
+{
+	const Elf_Phdr *ph, *phlimit;
+	Elf_Addr start, end;
+	int prot;
+
+	phlimit = obj->phdr + obj->phsize / sizeof(obj->phdr[0]);
+	for (ph = obj->phdr; ph < phlimit; ph++) {
+		if (ph->p_type != PT_LOAD || (ph->p_flags & PF_W) ||
+		    ph->p_memsz == 0)
+			continue;
+		start = round_down((Elf_Addr)(uintptr_t)obj->relocbase +
+		    ph->p_vaddr);
+		end = round_up((Elf_Addr)(uintptr_t)obj->relocbase +
+		    ph->p_vaddr + ph->p_memsz);
+		if (writable)
+			prot = PROT_READ | PROT_WRITE;
+		else {
+			prot = 0;
+			if (ph->p_flags & PF_R)
+				prot |= PROT_READ;
+			if (ph->p_flags & PF_X)
+				prot |= PROT_EXEC;
+		}
+		if (mprotect((void *)(uintptr_t)start, end - start,
+		    prot) == -1) {
+			_rtld_error("%s: Cannot %s text segment: %s",
+			    obj->path, writable ? "write-enable" :
+			    "write-protect", xstrerror(errno));
+			return -1;
+		}
+	}
+	return 0;
 }
 
 /*
@@ -169,29 +233,14 @@ _rtld_relocate_objects(Obj_Entry *first, bool bind_now)
 		    (long)(obj->pltrellim - obj->pltrel),
 		    (long)(obj->pltrelalim - obj->pltrela)));
 
-		if (obj->textrel) {
-			/*
-			 * There are relocations to the write-protected text
-			 * segment.
-			 */
-			if (mprotect(obj->mapbase, obj->textsize,
-				PROT_READ | PROT_WRITE | PROT_EXEC) == -1) {
-				_rtld_error("%s: Cannot write-enable text "
-				    "segment: %s", obj->path, xstrerror(errno));
-				return -1;
-			}
-		}
+		/* There are relocations to the write-protected text. */
+		if (obj->textrel && _rtld_textrel_protect(obj, true) == -1)
+			return -1;
 		dbg(("doing non-PLT relocations"));
 		if (_rtld_relocate_nonplt_objects(obj) < 0)
 			ok = 0;
-		if (obj->textrel) {	/* Re-protected the text segment. */
-			if (mprotect(obj->mapbase, obj->textsize,
-				     PROT_READ | PROT_EXEC) == -1) {
-				_rtld_error("%s: Cannot write-protect text "
-				    "segment: %s", obj->path, xstrerror(errno));
-				return -1;
-			}
-		}
+		if (obj->textrel && _rtld_textrel_protect(obj, false) == -1)
+			return -1;
 		dbg(("doing lazy PLT binding"));
 		if (_rtld_relocate_plt_lazy(obj) < 0)
 			ok = 0;
@@ -222,6 +271,15 @@ _rtld_relocate_objects(Obj_Entry *first, bool bind_now)
 		/* Set the special PLTGOT entries. */
 		if (obj->pltgot != NULL)
 			_rtld_setup_pltgot(obj);
+
+		/*
+		 * Its RELRO part, which has .got.plt with -z now, has its
+		 * last write: read-only now.  The main program's waits for
+		 * its copy relocations (_rtld()), which may go to its
+		 * .bss.rel.ro.
+		 */
+		if (!obj->mainprog && _rtld_relro(obj) == -1)
+			return -1;
 	}
 
 	return 0;
