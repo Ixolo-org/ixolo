@@ -70,6 +70,7 @@ _rtld_digest_dynamic(const char *execname, Obj_Entry *obj)
 	Needed_Entry  **needed_tail = &obj->needed;
 	const Elf_Dyn  *dyn_soname = NULL;
 	const Elf_Dyn  *dyn_rpath = NULL;
+	const Elf_Dyn  *dyn_runpath = NULL;
 	bool		use_pltrel = false;
 	bool		use_pltrela = false;
 	Elf_Addr        relsz = 0, relasz = 0;
@@ -224,6 +225,16 @@ _rtld_digest_dynamic(const char *execname, Obj_Entry *obj)
 			dyn_rpath = dynp;
 			break;
 
+		case DT_RUNPATH:
+			/*
+			 * As DT_RPATH, which it overrides: this linker
+			 * already looks at LD_LIBRARY_PATH first and at an
+			 * object's paths only for its own dependencies, as
+			 * DT_RUNPATH has it.
+			 */
+			dyn_runpath = dynp;
+			break;
+
 		case DT_SONAME:
 			dyn_soname = dynp;
 			break;
@@ -314,9 +325,24 @@ _rtld_digest_dynamic(const char *execname, Obj_Entry *obj)
 			break;
 #endif
 #endif
+		case DT_FLAGS:
+			/* As DT_TEXTREL, DT_SYMBOLIC and DT_FLAGS_1's
+			 * DF_1_BIND_NOW, which a link may leave out. */
+			if (dynp->d_un.d_val & DF_TEXTREL)
+				obj->textrel = true;
+			if (dynp->d_un.d_val & DF_SYMBOLIC)
+				obj->symbolic = true;
+			if (dynp->d_un.d_val & DF_BIND_NOW)
+				obj->z_now = true;
+			break;
+
+		case DT_BIND_NOW:
+			obj->z_now = true;
+			break;
+
 		case DT_FLAGS_1:
-			obj->z_now =
-			    ((dynp->d_un.d_val & DF_1_BIND_NOW) != 0);
+			if (dynp->d_un.d_val & DF_1_BIND_NOW)
+				obj->z_now = true;
 			obj->z_nodelete =
 			    ((dynp->d_un.d_val & DF_1_NODELETE) != 0);
 			obj->z_initfirst =
@@ -358,6 +384,8 @@ _rtld_digest_dynamic(const char *execname, Obj_Entry *obj)
 		obj->fini = (Elf_Addr) obj->relocbase + fini;
 #endif
 
+	if (dyn_runpath != NULL)
+		dyn_rpath = dyn_runpath;
 	if (dyn_rpath != NULL) {
 		_rtld_add_paths(execname, &obj->rpaths, obj->strtab +
 		    dyn_rpath->d_un.d_val);
@@ -380,7 +408,9 @@ _rtld_digest_phdr(const Elf_Phdr *phdr, int phnum, caddr_t entry)
 	Obj_Entry      *obj;
 	const Elf_Phdr *phlimit = phdr + phnum;
 	const Elf_Phdr *ph;
+	const Elf_Phdr *relro = NULL;
 	int             nsegs = 0;
+	bool		text = false;
 	Elf_Addr	vaddr;
 
 	obj = _rtld_obj_new();
@@ -389,7 +419,7 @@ _rtld_digest_phdr(const Elf_Phdr *phdr, int phnum, caddr_t entry)
 		if (ph->p_type != PT_PHDR)
 			continue;
 
-		obj->phdr = (void *)(uintptr_t)ph->p_vaddr;
+		obj->phdr = phdr;
 		obj->phsize = ph->p_memsz;
 		obj->relocbase = (caddr_t)((uintptr_t)phdr - (uintptr_t)ph->p_vaddr);
 		dbg(("headers: phdr %p (%p) phsize %zu relocbase %p",
@@ -409,16 +439,21 @@ _rtld_digest_phdr(const Elf_Phdr *phdr, int phnum, caddr_t entry)
 			break;
 
 		case PT_LOAD:
-			assert(nsegs < 2);
 			if (nsegs == 0) {	/* First load segment */
 				obj->vaddrbase = round_down(vaddr);
 				obj->mapbase = (caddr_t)(uintptr_t)obj->vaddrbase;
+				text = true;
+			}
+			/* Text: the read-only ones up to the first
+			 * writable one, as in _rtld_map_object(). */
+			if (ph->p_flags & PF_W)
+				text = false;
+			if (text)
 				obj->textsize = round_up(vaddr + ph->p_memsz) -
 				    obj->vaddrbase;
-			} else {		/* Last load segment */
-				obj->mapsize = round_up(vaddr + ph->p_memsz) -
-				    obj->vaddrbase;
-			}
+			/* The last one ends the mapping. */
+			obj->mapsize = round_up(vaddr + ph->p_memsz) -
+			    obj->vaddrbase;
 			++nsegs;
 			dbg(("headers: %s %p phsize %" PRImemsz,
 			    "PT_LOAD", (void *)(uintptr_t)vaddr,
@@ -438,7 +473,7 @@ _rtld_digest_phdr(const Elf_Phdr *phdr, int phnum, caddr_t entry)
 			obj->tlssize = ph->p_memsz;
 			obj->tlsalign = ph->p_align;
 			obj->tlsinitsize = ph->p_filesz;
-			obj->tlsinit = (void *)(uintptr_t)ph->p_vaddr;
+			obj->tlsinit = (void *)(uintptr_t)vaddr;
 			dbg(("headers: %s %p phsize %" PRImemsz,
 			    "PT_TLS", (void *)(uintptr_t)vaddr,
 			     ph->p_memsz));
@@ -453,9 +488,32 @@ _rtld_digest_phdr(const Elf_Phdr *phdr, int phnum, caddr_t entry)
 			     ph->p_memsz));
 			break;
 #endif
+		case PT_GNU_RELRO:
+			relro = ph;
+			break;
 		}
 	}
-	assert(nsegs == 2);
+	/* Whole pages, inside one non-executable segment, as in
+	 * _rtld_map_object(). */
+	if (relro != NULL &&
+	    relro->p_vaddr <= ~(Elf_Addr)0 - relro->p_memsz &&
+	    round_down(relro->p_vaddr + relro->p_memsz) >
+	    round_down(relro->p_vaddr)) {
+		Elf_Addr relro_start = round_down(relro->p_vaddr);
+		Elf_Addr relro_end = round_down(relro->p_vaddr +
+		    relro->p_memsz);
+
+		for (ph = phdr; ph < phlimit; ++ph) {
+			if (ph->p_type == PT_LOAD && !(ph->p_flags & PF_X) &&
+			    relro_start >= round_down(ph->p_vaddr) &&
+			    relro_end <= round_up(ph->p_vaddr + ph->p_memsz)) {
+				obj->relro_page = obj->relocbase + relro_start;
+				obj->relro_size = relro_end - relro_start;
+				break;
+			}
+		}
+	}
+	assert(nsegs >= 1 && nsegs <= MAX_LOAD_SEGS);
 
 	obj->entry = entry;
 	return obj;
