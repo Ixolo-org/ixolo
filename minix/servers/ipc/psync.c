@@ -54,7 +54,6 @@ struct psyncwait {
 
 static struct psync psync_list[PSYNC_MAX];
 static struct psyncwait psync_wait[NR_PROCS];
-static int psync_nwaiting;		/* threads blocked here */
 static int psync_timers_ready;
 
 static void
@@ -69,12 +68,20 @@ psync_init(void)
 	psync_timers_ready = 1;
 }
 
-/* Do we need PM's process events (blocked callers)? */
+/*
+ * Do we need PM's process events (any object there)?  Never subscribe from
+ * do_psync_wait() on: that would be too late for a signal or an exit PM is
+ * already handling for the caller (see pm/event.c and update_sub()).
+ */
 static void
 psync_update_sub(void)
 {
+	int i, want = 0;
 
-	update_psync_sub(psync_nwaiting > 0);
+	for (i = 0; i < PSYNC_MAX && !want; i++)
+		if (psync_list[i].used)
+			want = 1;
+	update_psync_sub(want);
 }
 
 /* The id of an object: positive, and not that of an earlier one in the same
@@ -119,7 +126,6 @@ psync_unwait(struct psyncwait *w)
 		cancel_timer(&w->tmr);
 	TAILQ_REMOVE(&w->ps->waiters, w, link);
 	w->ps = NULL;
-	psync_nwaiting--;
 }
 
 static void
@@ -150,7 +156,6 @@ psync_timeout(int arg)
 	}
 	w->timed = 0;				/* the timer is gone already */
 	psync_reply(w, ETIMEDOUT);
-	psync_update_sub();
 }
 
 int
@@ -183,6 +188,7 @@ do_psync_init(message *m)
 	ps->used = 1;
 	ps->uid = uid;
 	ps->key = ipc_key64();
+	psync_update_sub();
 	memset(&m->m_lc_ipc_psync, 0, sizeof(m->m_lc_ipc_psync));
 	m->m_lc_ipc_psync.key = ps->key;		/* in the reply */
 	return psync_id(ps);
@@ -200,6 +206,7 @@ do_psync_destroy(message *m)
 		return EBUSY;
 	ps->used = 0;
 	ps->gen++;
+	psync_update_sub();
 	return OK;
 }
 
@@ -248,13 +255,11 @@ do_psync_wait(message *m)
 	w->endpt = m->m_source;
 	w->timed = (ticks > 0);
 	TAILQ_INSERT_TAIL(&ps->waiters, w, link);
-	psync_nwaiting++;
 	if (w->timed) {
 		w->dl = dl;
 		set_timer(&w->tmr, ticks, psync_timeout,
 		    (int)_ENDPOINT_P(m->m_source));
 	}
-	psync_update_sub();
 	return SUSPEND;
 }
 
@@ -281,8 +286,6 @@ do_psync_wake(message *m)
 			n++;
 		}
 	}
-	if (n > 0)
-		psync_update_sub();
 	return n;
 }
 
@@ -306,5 +309,4 @@ psync_process_event(endpoint_t endpt, int has_exited)
 		else
 			psync_reply(w, EINTR);
 	}
-	psync_update_sub();
 }
