@@ -47,7 +47,7 @@ newlocale(int mask, const char *name, locale_t src)
 	char head[_LOCALENAME_LEN_MAX * (_LC_LAST - 1)], *tail;
 	const char *tokens[_LC_LAST - 1];
 	_locale_set_t l;
-	int i, howmany, categories[_LC_LAST - 1];
+	int i;
 
 	if (name == NULL)
 		name = _C_LOCALE;
@@ -69,31 +69,28 @@ newlocale(int mask, const char *name, locale_t src)
 			}
 		}
 	} else {
+		/*
+		 * A composite name, as setlocale(LC_ALL, NULL) and
+		 * getlocalename_l(LC_ALL) give it: one name for each of
+		 * the categories, in order.  Each category in the mask
+		 * takes its own.
+		 */
 		*tail++ = '\0';
-		howmany = 0;
-		for (i = 1; i < _LC_LAST; ++i) {
-			if (mask & (1 << i))
-				categories[howmany++] = i;
+		for (i = 1; i < _LC_LAST - 2; ++i) {
+			tokens[i] = (const char *)tail;
+			tail = strchr(tail, '/');
+			if (tail == NULL)
+				goto invalid;
+			*tail++ = '\0';
 		}
-		if (howmany-- > 0) {
-			for (i = 1; i < howmany; ++i) {
-				tokens[i] = (const char *)tail;
-				tail = strchr(tokens[i], '/');
-				if (tail == NULL) {
-					free(dst);
-					return NULL;
-				}
-			}
-			tokens[howmany] = tail;
-			tail = strchr(tokens[howmany], '/');
-			if (tail != NULL) {
-				free(dst);
-				return NULL;
-			}
-			for (i = 0; i <= howmany; ++i) {
-				l = _find_category(categories[i]);
+		tokens[_LC_LAST - 2] = (const char *)tail;
+		if (strchr(tail, '/') != NULL)
+			goto invalid;
+		for (i = 1; i < _LC_LAST; ++i) {
+			if (mask & (1 << i)) {
+				l = _find_category(i);
 				_DIAGASSERT(l != NULL);
-				(*l)(tokens[i], dst);
+				(*l)(tokens[i - 1], dst);
 			}
 		}
 	}
@@ -104,4 +101,9 @@ newlocale(int mask, const char *name, locale_t src)
 		return NULL;
 	}
 	return (locale_t)dst;
+
+invalid:
+	free(dst);
+	errno = EINVAL;
+	return NULL;
 }

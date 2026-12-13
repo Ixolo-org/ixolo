@@ -147,6 +147,20 @@ test_getlocalename_l(void)
 	/* Of LC_C_LOCALE too, which is read-only. */
 	if ((name = getlocalename_l(LC_ALL, LC_C_LOCALE)) == NULL ||
 	    strcmp(name, "C") != 0) e(37);
+	/* A composite name needs one part for each category. */
+	errno = 0;
+	if (newlocale(LC_ALL_MASK, "C/C", (locale_t)0) != (locale_t)0 ||
+	    errno != EINVAL) e(41);
+	errno = 0;
+	if (newlocale(LC_ALL_MASK, "C/C/C/C/C/C/C", (locale_t)0) !=
+	    (locale_t)0 || errno != EINVAL) e(42);
+	if ((loc = newlocale(LC_ALL_MASK, "C/C/C/C/C/C", (locale_t)0)) ==
+	    (locale_t)0) e(43);
+	else {
+		if ((name = getlocalename_l(LC_ALL, loc)) == NULL ||
+		    strcmp(name, "C") != 0) e(43);
+		freelocale(loc);
+	}
 	/* One category changed: names for each, which setlocale() and
 	 * newlocale() take back.  If there is a locale other than C. */
 	if (setlocale(LC_CTYPE, "en_US.UTF-8") != NULL) {
@@ -163,6 +177,18 @@ test_getlocalename_l(void)
 				name = getlocalename_l(LC_CTYPE, loc);
 				if (name == NULL ||
 				    strcmp(name, "en_US.UTF-8") != 0) e(39);
+				freelocale(loc);
+			}
+			/* One category of it only: that one's own name. */
+			if ((loc = newlocale(LC_CTYPE_MASK, saved,
+			    LC_C_LOCALE)) == (locale_t)0) e(40);
+			else {
+				name = getlocalename_l(LC_CTYPE, loc);
+				if (name == NULL ||
+				    strcmp(name, "en_US.UTF-8") != 0) e(40);
+				name = getlocalename_l(LC_NUMERIC, loc);
+				if (name == NULL || strcmp(name, "C") != 0)
+					e(40);
 				freelocale(loc);
 			}
 		}
