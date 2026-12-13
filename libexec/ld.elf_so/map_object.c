@@ -71,8 +71,7 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 #endif
 	size_t		 phsize;
 	Elf_Phdr	*phlimit;
-	Elf_Phdr	*segs[MAX_LOAD_SEGS];
-	Elf_Phdr	 segbuf[MAX_LOAD_SEGS];	/* the header page goes */
+	Elf_Phdr	 segs[MAX_LOAD_SEGS];	/* copies: the header page goes */
 	int		 nsegs;
 	Elf_Addr	 relro_vaddr = 0;
 	size_t		 relro_memsz = 0;
@@ -188,10 +187,8 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 			break;
 
 		case PT_LOAD:
-			if (nsegs < MAX_LOAD_SEGS) {
-				segbuf[nsegs] = *phdr;
-				segs[nsegs] = &segbuf[nsegs];
-			}
+			if (nsegs < MAX_LOAD_SEGS)
+				segs[nsegs] = *phdr;
 			++nsegs;
 
 			dbg(("%s: %s %p phsize %" PRImemsz, obj->path, "PT_LOAD",
@@ -243,10 +240,31 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 		    nsegs, MAX_LOAD_SEGS);
 		goto bad;
 	}
-	/* Each in pages of its own, above the one before. */
-	for (i = 1; i < nsegs; i++) {
-		if (round_down(segs[i]->p_vaddr) <
-		    round_up(segs[i - 1]->p_vaddr + segs[i - 1]->p_memsz)) {
+	/*
+	 * Sane segments, each in pages of its own, above the one before:
+	 * nothing below may then map or protect outside the reservation.
+	 */
+	for (i = 0; i < nsegs; i++) {
+		if (segs[i].p_filesz > segs[i].p_memsz) {
+			_rtld_error("%s: segment %d filesz > memsz", path, i);
+			goto bad;
+		}
+		if (segs[i].p_vaddr > ~(Elf_Addr)0 - segs[i].p_memsz ||
+		    segs[i].p_vaddr + segs[i].p_memsz >
+		    ~(Elf_Addr)0 - (_rtld_pagesz - 1)) {
+			_rtld_error("%s: segment %d address overflow", path,
+			    i);
+			goto bad;
+		}
+		if (segs[i].p_filesz != 0 &&
+		    (segs[i].p_vaddr & (_rtld_pagesz - 1)) !=
+		    (segs[i].p_offset & (_rtld_pagesz - 1))) {
+			_rtld_error("%s: segment %d offset and address not "
+			    "congruent", path, i);
+			goto bad;
+		}
+		if (i > 0 && round_down(segs[i].p_vaddr) <
+		    round_up(segs[i - 1].p_vaddr + segs[i - 1].p_memsz)) {
 			_rtld_error("%s: overlapping or unordered segments",
 			    path);
 			goto bad;
@@ -270,16 +288,16 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 	 */
 
 #ifdef MAP_ALIGNED
-	base_alignment = segs[0]->p_align;
+	base_alignment = segs[0].p_align;
 #endif
-	base_offset = round_down(segs[0]->p_offset);
-	base_vaddr = round_down(segs[0]->p_vaddr);
-	base_vlimit = round_up(segs[nsegs - 1]->p_vaddr +
-	    segs[nsegs - 1]->p_memsz);
-	text_vlimit = round_up(segs[0]->p_vaddr + segs[0]->p_memsz);
-	for (i = 1; i < nsegs && !(segs[i]->p_flags & PF_W); i++)
-		text_vlimit = round_up(segs[i]->p_vaddr + segs[i]->p_memsz);
-	text_flags = protflags(segs[0]->p_flags);
+	base_offset = round_down(segs[0].p_offset);
+	base_vaddr = round_down(segs[0].p_vaddr);
+	base_vlimit = round_up(segs[nsegs - 1].p_vaddr +
+	    segs[nsegs - 1].p_memsz);
+	text_vlimit = round_up(segs[0].p_vaddr + segs[0].p_memsz);
+	for (i = 1; i < nsegs && !(segs[i].p_flags & PF_W); i++)
+		text_vlimit = round_up(segs[i].p_vaddr + segs[i].p_memsz);
+	text_flags = protflags(segs[0].p_flags);
 
 	obj->textsize = text_vlimit - base_vaddr;
 	obj->vaddrbase = base_vaddr;
@@ -299,14 +317,14 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 	obj->phdr_loaded = false;
 	for (i = 0; i < nsegs; i++) {
 		if (phdr_vaddr != EA_UNDEF &&
-		    segs[i]->p_vaddr <= phdr_vaddr &&
-		    segs[i]->p_memsz >= phdr_memsz) {
+		    segs[i].p_vaddr <= phdr_vaddr &&
+		    segs[i].p_memsz >= phdr_memsz) {
 			obj->phdr_loaded = true;
 			break;
 		}
-		if (segs[i]->p_offset <= ehdr->e_phoff &&
-		    segs[i]->p_memsz >= phsize) {
-			phdr_vaddr = segs[i]->p_vaddr + ehdr->e_phoff;
+		if (segs[i].p_offset <= ehdr->e_phoff &&
+		    segs[i].p_memsz >= phsize) {
+			phdr_vaddr = segs[i].p_vaddr + ehdr->e_phoff;
 			phdr_memsz = phsize;
 			obj->phdr_loaded = true;
 			break;
@@ -368,13 +386,15 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 	 * cleared, and anonymous memory for the rest of its bss.  The
 	 * gaps between segments are made inaccessible.
 	 */
-	prev_vlimit = round_up(segs[0]->p_vaddr + segs[0]->p_memsz);
+	prev_vlimit = round_up(segs[0].p_vaddr + segs[0].p_memsz);
 	for (i = 0; i < nsegs; i++) {
-		seg_offset = round_down(segs[i]->p_offset);
-		seg_vaddr = round_down(segs[i]->p_vaddr);
-		seg_vfile = round_up(segs[i]->p_vaddr + segs[i]->p_filesz);
-		seg_vlimit = round_up(segs[i]->p_vaddr + segs[i]->p_memsz);
-		seg_flags = protflags(segs[i]->p_flags);
+		seg_offset = round_down(segs[i].p_offset);
+		seg_vaddr = round_down(segs[i].p_vaddr);
+		/* All bss (no file part): no page of the file either. */
+		seg_vfile = segs[i].p_filesz != 0 ?
+		    round_up(segs[i].p_vaddr + segs[i].p_filesz) : seg_vaddr;
+		seg_vlimit = round_up(segs[i].p_vaddr + segs[i].p_memsz);
+		seg_flags = protflags(segs[i].p_flags);
 		seg_addr = mapbase + (seg_vaddr - base_vaddr);
 
 		if (i > 0) {
@@ -399,8 +419,9 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 
 #ifdef RTLD_LOADER
 		/* Clear any BSS in the last page of the file part. */
-		clear_vaddr = segs[i]->p_vaddr + segs[i]->p_filesz;
-		if (segs[i]->p_memsz > segs[i]->p_filesz &&
+		clear_vaddr = segs[i].p_vaddr + segs[i].p_filesz;
+		if (segs[i].p_filesz != 0 &&
+		    segs[i].p_memsz > segs[i].p_filesz &&
 		    (nclear = seg_vfile - clear_vaddr) > 0) {
 			if (!(seg_flags & PROT_WRITE)) {
 				_rtld_error("%s: bss in a read-only segment",
@@ -424,22 +445,38 @@ _rtld_map_object(const char *path, int fd, const struct stat *sb)
 		prev_vlimit = seg_vlimit;
 	}
 
-#if defined(__HAVE_TLS_VARIANT_I) || defined(__HAVE_TLS_VARIANT_II)
-	if (phtls != NULL)
-		obj->tlsinit = mapbase + tls_vaddr;
-#endif
-
 	obj->mapbase = mapbase;
 	obj->mapsize = mapsize;
 	obj->relocbase = mapbase - base_vaddr;
 
-	/* Read-only once relocated (_rtld_relro()): whole pages only, as
-	 * linkers align its end to a page so the data after it is not. */
-	if (relro_memsz != 0 &&
+#if defined(__HAVE_TLS_VARIANT_I) || defined(__HAVE_TLS_VARIANT_II)
+	if (phtls != NULL)
+		obj->tlsinit = obj->relocbase + tls_vaddr;
+#endif
+
+	/*
+	 * Read-only once relocated (_rtld_relro()): whole pages only, as
+	 * linkers align its end to a page so the data after it is not.
+	 * Only inside one non-executable segment: never protect anything
+	 * of another object, a gap or text.
+	 */
+	if (relro_memsz != 0 && relro_vaddr <= ~(Elf_Addr)0 - relro_memsz &&
 	    round_down(relro_vaddr + relro_memsz) > round_down(relro_vaddr)) {
-		obj->relro_page = obj->relocbase + round_down(relro_vaddr);
-		obj->relro_size = round_down(relro_vaddr + relro_memsz) -
-		    round_down(relro_vaddr);
+		Elf_Addr relro_start = round_down(relro_vaddr);
+		Elf_Addr relro_end = round_down(relro_vaddr + relro_memsz);
+
+		for (i = 0; i < nsegs; i++) {
+			if (relro_start >= round_down(segs[i].p_vaddr) &&
+			    relro_end <= round_up(segs[i].p_vaddr +
+			    segs[i].p_memsz) && !(segs[i].p_flags & PF_X)) {
+				obj->relro_page = obj->relocbase + relro_start;
+				obj->relro_size = relro_end - relro_start;
+				break;
+			}
+		}
+		if (obj->relro_size == 0)
+			dbg(("%s: PT_GNU_RELRO outside a data segment, "
+			    "ignored", obj->path));
 	}
 
 	if (obj->dynamic)
