@@ -480,7 +480,7 @@ public:
 // ToolChains/Minix.cpp).  __minix, which MINIX's headers and third-party code
 // test for, and as on NetBSD, which MINIX's libc comes from: __unix__ (not a
 // bare "unix", which would break identifiers of that name), and _REENTRANT
-// with -pthread.
+// with -pthread, and __float128 on x86.
 template <typename Target>
 class LLVM_LIBRARY_VISIBILITY MinixTargetInfo : public OSTargetInfo<Target> {
 protected:
@@ -491,12 +491,22 @@ protected:
     Builder.defineMacro("__unix__");
     if (Opts.POSIXThreads)
       Builder.defineMacro("_REENTRANT");
+    if (this->HasFloat128)
+      Builder.defineMacro("__FLOAT128__");
   }
 
 public:
   MinixTargetInfo(const llvm::Triple &Triple, const TargetOptions &Opts)
       : OSTargetInfo<Target>(Triple, Opts) {
     this->MCountName = "__mcount";
+    switch (Triple.getArch()) {
+    default:
+      break;
+    case llvm::Triple::x86:
+    case llvm::Triple::x86_64:
+      this->HasFloat128 = true;
+      break;
+    }
   }
 };
 
@@ -509,7 +519,7 @@ protected:
     // OpenBSD defines; list based off of gcc output
 
     Builder.defineMacro("__OpenBSD__");
-    Builder.defineMacro("__unix__");
+    DefineStd(Builder, "unix", Opts);
     if (Opts.POSIXThreads)
       Builder.defineMacro("_REENTRANT");
     if (this->HasFloat128)

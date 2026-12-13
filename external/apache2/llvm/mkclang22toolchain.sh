@@ -23,8 +23,10 @@
 #   EXTERNAL_TOOLCHAIN=OUTDIR sh build.sh -j16 -mamd64 -O ../build -U -u release
 #
 # Design notes (see the wrappers below):
-#  * COMPILE uses --target=x86_64-elf64-minix so the MINIX predefined macros and
-#    the (already MINIX-patched) libc++ 22 platform selection are correct.
+#  * COMPILE uses --target=x86_64-elf64-minix, and the predefined macros of the
+#    in-tree clang's MinixTargetInfo (__minix, __minix__, __unix__, _REENTRANT
+#    with -pthread): upstream clang has no MINIX target and predefines none of
+#    them for that triple, only __ELF__.
 #  * LINK uses --target=x86_64-unknown-netbsd: MINIX is a NetBSD derivative
 #    (identical crt names, libc layout, ld), and clang's NetBSD driver invokes ld
 #    DIRECTLY and honours -nodefaultlibs -- whereas its Minix driver delegates the
@@ -35,7 +37,9 @@
 #    driver says so).  A dynamic executable is therefore linked with
 #    --dynamic-linker=/usr/libexec/ld.elf_so, or it fails to exec on the target
 #    ("not found").  Only a dynamic executable: given that option, lld adds a
-#    PT_INTERP even to a -static link, and the program would then need it.
+#    PT_INTERP even to a -static (or -static-pie) link, and the program would
+#    then need it.  -Wl,-Bstatic does not count: it only picks the archives
+#    of the libraries after it, in a link that may still be dynamic.
 #  * -B<self> finds the in-tree binutils; -B<destdir>/usr/lib makes
 #    `clang --print-file-name=crtbeginS.o` resolve (the in-tree clang baked that
 #    path in; stock clang does not).
@@ -99,7 +103,7 @@ case "\${0##*/}" in
 *clang-cpp) mode=--driver-mode=cpp ;;
 *)          mode= ;;
 esac
-islink=yes; hassr=no; sr=; nostdinccxx=no; dynexe=yes
+islink=yes; hassr=no; sr=; nostdinccxx=no; dynexe=yes; reentrant=
 for a in "\$@"; do
 	case "\$a" in
 	-c|-S|-E|-fsyntax-only|-M|-MM|-dM|-dumpmachine|--version) islink=no ;;
@@ -107,7 +111,9 @@ for a in "\$@"; do
 	*.c|*.cc|*.cpp|*.cxx|*.C|*.s|*.S|*.i|*.ii|*.m|*.mm) islink=no ;;
 	--sysroot=*) sr=\${a#--sysroot=}; hassr=yes ;;
 	-nostdinc++) nostdinccxx=yes ;;
-	-static|-shared|-r|-Wl,-r|-Wl,-shared|-Wl,-Bshareable) dynexe=no ;;
+	-pthread) reentrant=-D_REENTRANT ;;
+	-static|-static-pie|-shared|-r|-Wl,-r|-Wl,-shared|-Wl,-Bshareable|\\
+	-Wl,--no-dynamic-linker) dynexe=no ;;
 	esac
 done
 sysroot=
@@ -122,6 +128,7 @@ cxxinc=
 [ "\${mode}" = "--driver-mode=g++" ] && [ "\$nostdinccxx" = no ] && [ -n "\$sr" ] && \\
 	cxxinc="-isystem \${sr}/usr/include/c++"
 exec "\$HOSTCLANG" \${mode} --target=x86_64-elf64-minix \\
+	-D__minix=3 -D__minix__=3 -D__unix__ \${reentrant} \\
 	-B"\${SELF}" -B"\${DESTROOT}/usr/lib" \${sysroot} \${cxxinc} "\$@"
 EOF
 chmod +x "$OUTDIR/bin/${TRIPLE}-clang"
@@ -140,12 +147,15 @@ for drv in gcc g++; do
 #!/bin/sh
 DIR=\$(CDPATH= cd -- "\$(dirname -- "\$0")" && pwd)
 dl=-Wl,--dynamic-linker=/usr/libexec/ld.elf_so
+sysroot=--sysroot=${DESTDIR}
 for a in "\$@"; do
 	case "\$a" in
-	-static|-shared|-r|-Wl,-r|-Wl,-shared|-Wl,-Bshareable) dl= ;;
+	-static|-static-pie|-shared|-r|-Wl,-r|-Wl,-shared|-Wl,-Bshareable|\\
+	-Wl,--no-dynamic-linker) dl= ;;
+	--sysroot=*) sysroot= ;;	# the caller's
 	esac
 done
-exec ${hostclang_path} ${mode} --target=x86_64-unknown-netbsd --sysroot=${DESTDIR} -B"\$DIR" -B"${DESTDIR}/usr/lib" \${dl} "\$@"
+exec ${hostclang_path} ${mode} --target=x86_64-unknown-netbsd \${sysroot} -B"\$DIR" -B"${DESTDIR}/usr/lib" \${dl} "\$@"
 EOF
 	chmod +x "$OUTDIR/bin/$drv"
 done
