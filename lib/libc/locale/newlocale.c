@@ -97,6 +97,8 @@ newlocale(int mask, const char *name, locale_t src)
 			}
 		}
 	}
+	/* Its name for getlocalename_l(LC_ALL), from its parts' names. */
+	(void)_generic_LC_ALL_setlocale(NULL, dst);
 	if (_setlocale_cache(dst, NULL)) {
 		free(dst);
 		return NULL;

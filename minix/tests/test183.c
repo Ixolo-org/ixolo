@@ -11,7 +11,9 @@
  *    locale;
  * 5. the Linux-style extended attribute calls of <sys/xattr.h>: a round
  *    trip through set, get, list and remove, with XATTR_CREATE and
- *    XATTR_REPLACE, where the file system has extended attributes;
+ *    XATTR_REPLACE, and names they refuse, where the file system has
+ *    extended attributes, and ENOTSUP where it has not (/tmp, tmpfs, if it
+ *    is mounted there);
  * 6. the main thread's stack as libpthread tells it (from AT_STACKBASE and
  *    RLIMIT_STACK): it holds a local variable of main(), and is as big as
  *    RLIMIT_STACK's soft limit.
@@ -19,6 +21,7 @@
 #include <sys/types.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/xattr.h>
 #include <dirent.h>
 #include <errno.h>
@@ -61,6 +64,11 @@ test_aligned_alloc(void)
 		}
 		if (((uintptr_t)p & (al - 1)) != 0) e(11);
 		memset(p, 0x5a, 3 * al);
+		free(p);
+	}
+	/* 0 bytes: a pointer that may be freed, still aligned. */
+	if ((p = aligned_alloc(4096, 0)) != NULL) {
+		if (((uintptr_t)p & 4095) != 0) e(14);
 		free(p);
 	}
 	errno = 0;
@@ -129,9 +137,36 @@ test_getlocalename_l(void)
 	else {
 		if ((name = getlocalename_l(LC_NUMERIC, loc)) == NULL ||
 		    strcmp(name, "C") != 0) e(33);
-		if (getlocalename_l(LC_ALL, loc) != NULL) e(34);
+		/* LC_ALL: one name for all of them, here all "C". */
+		if ((name = getlocalename_l(LC_ALL, loc)) == NULL ||
+		    strcmp(name, "C") != 0) e(34);
 		if (getlocalename_l(-1, loc) != NULL) e(35);
+		if (getlocalename_l(_LC_LAST, loc) != NULL) e(36);
 		freelocale(loc);
+	}
+	/* Of LC_C_LOCALE too, which is read-only. */
+	if ((name = getlocalename_l(LC_ALL, LC_C_LOCALE)) == NULL ||
+	    strcmp(name, "C") != 0) e(37);
+	/* One category changed: names for each, which setlocale() and
+	 * newlocale() take back.  If there is a locale other than C. */
+	if (setlocale(LC_CTYPE, "en_US.UTF-8") != NULL) {
+		char saved[256];
+
+		if ((name = getlocalename_l(LC_ALL, LC_GLOBAL_LOCALE)) ==
+		    NULL || strchr(name, '/') == NULL ||
+		    strlen(name) >= sizeof(saved)) e(38);
+		else {
+			strcpy(saved, name);
+			if ((loc = newlocale(LC_ALL_MASK, saved,
+			    (locale_t)0)) == (locale_t)0) e(39);
+			else {
+				name = getlocalename_l(LC_CTYPE, loc);
+				if (name == NULL ||
+				    strcmp(name, "en_US.UTF-8") != 0) e(39);
+				freelocale(loc);
+			}
+		}
+		(void)setlocale(LC_ALL, "C");
 	}
 }
 
@@ -139,6 +174,7 @@ static void
 test_xattr(void)
 {
 	char buf[64], list[256];
+	struct statvfs sv;
 	ssize_t n;
 	int fd, found;
 	char *p;
@@ -176,6 +212,20 @@ test_xattr(void)
 	errno = 0;
 	if (setxattr("t183_x", "t183", "x", 1, 0) != -1 || errno != ENOTSUP)
 		e(49);
+	/* Nor are system.security.* and system.trusted.*, the same as
+	 * security.* and trusted.*; a namespace without a name is invalid. */
+	errno = 0;
+	if (setxattr("t183_x", "system.security.x", "x", 1, 0) != -1 ||
+	    errno != ENOTSUP) e(56);
+	errno = 0;
+	if (setxattr("t183_x", "user.", "x", 1, 0) != -1 || errno != EINVAL)
+		e(57);
+	errno = 0;
+	if (getxattr("t183_x", "security.", buf, sizeof(buf)) != -1 ||
+	    errno != EINVAL) e(58);
+	/* A size and no buffer. */
+	errno = 0;
+	if (listxattr("t183_x", NULL, 16) != -1 || errno != EFAULT) e(59);
 
 	/* The list has it, with its prefix; its size first. */
 	if ((n = listxattr("t183_x", NULL, 0)) <= 0) e(50);
@@ -197,6 +247,27 @@ test_xattr(void)
 out:
 	close(fd);
 	(void)unlink("t183_x");
+
+	/* A file system without them says ENOTSUP (it used to be ENOSYS):
+	 * tmpfs, where it is mounted on /tmp. */
+	if (statvfs("/tmp", &sv) == 0 &&
+	    strcmp(sv.f_fstypename, "tmpfs") == 0) {
+		char path[64];
+
+		snprintf(path, sizeof(path), "/tmp/t183_x.%d", (int)getpid());
+		if ((fd = open(path, O_CREAT | O_RDWR, 0644)) < 0) {
+			e(66);
+			return;
+		}
+		errno = 0;
+		if (setxattr(path, "user.t183", "v", 1, 0) != -1 ||
+		    errno != ENOTSUP) e(67);
+		errno = 0;
+		if (getxattr(path, "user.t183", buf, sizeof(buf)) != -1 ||
+		    errno != ENOTSUP) e(68);
+		close(fd);
+		(void)unlink(path);
+	}
 }
 
 static void
