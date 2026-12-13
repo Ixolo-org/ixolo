@@ -10,7 +10,9 @@
  *
  * In a session of its own, on a pseudo-terminal: a child makes a group of
  * its own and exits; while it is a zombie, tcsetpgrp() to its group must
- * work, and once it has been waited for, fail with EPERM.
+ * work, and so must setpgid() of another child into it (a shell does that
+ * for the next command of a pipeline, whose first one may have exited
+ * already); once it has been waited for, both must fail with EPERM.
  */
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -24,12 +26,27 @@
 
 #include "common.h"
 
+/* A child of the session leader, in the session, that waits to be killed;
+ * -1 on failure. */
+static pid_t
+sleeper(void)
+{
+	pid_t pid;
+
+	if ((pid = fork()) == 0) {
+		for (;;)
+			pause();
+	}
+	return pid;
+}
+
 /* In the session leader: exit status 0, or the number of the check that
  * failed. */
 static int
 session(const char *slave)
 {
-	pid_t child;
+	siginfo_t si;
+	pid_t child, other;
 	int s, status;
 
 	if (setsid() == -1)
@@ -46,11 +63,14 @@ session(const char *slave)
 	}
 	(void)setpgid(child, child);		/* either one of us makes it */
 
-	/* Let it exit, and stay a zombie: waitpid() even with WNOHANG would
-	 * reap it. */
-	usleep(300000);
+	/* Let it exit, and stay a zombie: WNOWAIT leaves it to be waited
+	 * for. */
+	if (waitid(P_PID, child, &si, WEXITED | WNOWAIT) != 0 ||
+	    si.si_pid != child)
+		return 10;
 
-	/* tcsetpgrp() from the background is SIGTTOU: not to us. */
+	/* tcsetpgrp() to the zombie's group, in which it is alone.  The
+	 * second one, from the background, would be SIGTTOU: not to us. */
 	(void)signal(SIGTTOU, SIG_IGN);
 	if (tcsetpgrp(s, child) != 0)
 		return 5;
@@ -59,12 +79,31 @@ session(const char *slave)
 	if (tcsetpgrp(s, getpgrp()) != 0)
 		return 7;
 
+	/* setpgid() into the zombie's group, as a shell does for the next
+	 * command of a pipeline whose first one has exited already. */
+	if ((other = sleeper()) == -1)
+		return 11;
+	if (setpgid(other, child) != 0)
+		return 12;
+	if (kill(other, SIGKILL) != 0 || waitpid(other, &status, 0) != other)
+		return 13;
+
+	/* Waited for, its group is gone: for tcsetpgrp(), for setpgid(). */
 	if (waitpid(child, &status, 0) != child)
 		return 8;
 	errno = 0;
 	if (tcsetpgrp(s, child) != -1 || errno != EPERM)
 		return 9;
-	return 0;
+	if ((other = sleeper()) == -1)
+		return 14;
+	errno = 0;
+	if (setpgid(other, child) != -1 || errno != EPERM)
+		status = 15;
+	else
+		status = 0;
+	(void)kill(other, SIGKILL);
+	(void)waitpid(other, NULL, 0);
+	return status;
 }
 
 int
