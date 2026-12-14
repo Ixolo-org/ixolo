@@ -15,6 +15,7 @@
 #include <assert.h>
 #include <string.h>
 #include <sys/extattr.h>
+#include <sys/xattr.h>
 #include <sys/acl.h>
 #include <minix/callnr.h>
 #include "file.h"
@@ -133,7 +134,7 @@ static int req_listxattr(endpoint_t fs_e, ino_t inode_nr, int ns,
  *===========================================================================*/
 static int req_setxattr(endpoint_t fs_e, ino_t inode_nr, int ns,
 	const char *name, size_t namelen, endpoint_t proc_e, vir_bytes buf,
-	size_t len)
+	size_t len, int flags)
 {
   message m;
   cp_grant_id_t gname;
@@ -145,7 +146,9 @@ static int req_setxattr(endpoint_t fs_e, ino_t inode_nr, int ns,
   m.m_vfs_fs_setxattr.namespace = ns;
   m.m_vfs_fs_setxattr.name_len = namelen;
   m.m_vfs_fs_setxattr.value_len = len;
-  m.m_vfs_fs_setxattr.flags = 0;	/* BSD has no flags; reserved for Linux */
+  /* XATTR_CREATE/REPLACE (setxattr(2)), checked by the file server with
+   * the change: at once. */
+  m.m_vfs_fs_setxattr.flags = flags;
 
   gname = cpf_grant_direct(fs_e, (vir_bytes) name, namelen, CPF_READ);
   if (gname == GRANT_INVALID) panic("req_setxattr: cpf_grant_direct failed");
@@ -323,7 +326,7 @@ int do_extattr(void)
   char name[NAME_MAX + 1];
   vir_bytes nameaddr, dataaddr, pathaddr;
   size_t namelen, datalen, pathlen;
-  int r, op, isfd, follow, ns, vlock, writing, rfd;
+  int r, op, isfd, follow, ns, vlock, writing, rfd, xflags;
   endpoint_t proc_e = who_e;
 
   flp = NULL;
@@ -353,6 +356,7 @@ int do_extattr(void)
 	dataaddr = job_m_in.m_lc_vfs_extattr_fd.data;
 	datalen  = job_m_in.m_lc_vfs_extattr_fd.data_len;
 	ns       = job_m_in.m_lc_vfs_extattr_fd.namespace;
+	xflags   = job_m_in.m_lc_vfs_extattr_fd.flags;
 	follow   = TRUE;
 	pathaddr = 0;
 	pathlen  = 0;
@@ -365,8 +369,14 @@ int do_extattr(void)
 	dataaddr = job_m_in.m_lc_vfs_extattr.data;
 	datalen  = job_m_in.m_lc_vfs_extattr.data_len;
 	ns       = job_m_in.m_lc_vfs_extattr.namespace;
+	xflags   = job_m_in.m_lc_vfs_extattr.flags;
 	follow   = job_m_in.m_lc_vfs_extattr.follow;
   }
+  if (op != XA_SET)
+	xflags = 0;
+  else if ((xflags & ~(XATTR_CREATE | XATTR_REPLACE)) != 0 ||
+      xflags == (XATTR_CREATE | XATTR_REPLACE))
+	return(EINVAL);
 
   /* Copy in the attribute name (every operation except list names one). */
   if (op != XA_LIST) {
@@ -427,7 +437,7 @@ int do_extattr(void)
 		break;
 	case XA_SET:
 		r = req_setxattr(vp->v_fs_e, vp->v_inode_nr, ns, name, namelen,
-		    proc_e, dataaddr, datalen);
+		    proc_e, dataaddr, datalen, xflags);
 		break;
 	case XA_DELETE:
 		r = req_removexattr(vp->v_fs_e, vp->v_inode_nr, ns, name,

@@ -853,7 +853,7 @@ fsdriver_getxattr(const struct fsdriver * __restrict fdp,
 	ssize_t r;
 
 	if (fdp->fdr_getxattr == NULL)
-		return ENOSYS;
+		return ENOTSUP;	/* no extended attributes here */
 
 	if ((r = fsdriver_getname(m_in->m_source, m_in->m_vfs_fs_getxattr.grant_name,
 	    m_in->m_vfs_fs_getxattr.name_len, name, sizeof(name),
@@ -886,7 +886,7 @@ fsdriver_setxattr(const struct fsdriver * __restrict fdp,
 	int r;
 
 	if (fdp->fdr_setxattr == NULL)
-		return ENOSYS;
+		return ENOTSUP;	/* no extended attributes here */
 
 	if ((r = fsdriver_getname(m_in->m_source, m_in->m_vfs_fs_setxattr.grant_name,
 	    m_in->m_vfs_fs_setxattr.name_len, name, sizeof(name),
@@ -913,7 +913,7 @@ fsdriver_listxattr(const struct fsdriver * __restrict fdp,
 	ssize_t r;
 
 	if (fdp->fdr_listxattr == NULL)
-		return ENOSYS;
+		return ENOTSUP;	/* no extended attributes here */
 
 	data.endpt = m_in->m_source;
 	data.grant = m_in->m_vfs_fs_listxattr.grant;
@@ -940,7 +940,7 @@ fsdriver_removexattr(const struct fsdriver * __restrict fdp,
 	int r;
 
 	if (fdp->fdr_removexattr == NULL)
-		return ENOSYS;
+		return ENOTSUP;	/* no extended attributes here */
 
 	if ((r = fsdriver_getname(m_in->m_source,
 	    m_in->m_vfs_fs_removexattr.grant_name,

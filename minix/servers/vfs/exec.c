@@ -60,6 +60,8 @@ struct vfs_exec_info {
     char execname[PATH_MAX];		/* Full executable invocation */
     int vmfd;
     int vmfd_used;
+    vir_bytes stack_base;		/* Top of the stack region (ASLR moves
+					 * the frame down within it) */
 };
 
 static int patch_stack(struct vnode *vp, char stack[ARG_MAX],
@@ -434,6 +436,7 @@ int pm_exec(vir_bytes path, size_t path_len, vir_bytes frame, size_t frame_len,
    * region, now mapped, and tell PM, which starts the process at
    * stack_high - frame_len.  Multiples of 16 bytes keep the frame's
    * alignment. */
+  execi.stack_base = execi.args.stack_high;
   {
 	vir_bytes delta = (vir_bytes) (minix_rand32() %
 	    (ASLR_STACK_PAGES * PAGE_SIZE)) & ~(vir_bytes) 15;
@@ -592,6 +595,10 @@ static int stack_prepare_elf(struct vfs_exec_info *execi, char *frame, size_t *f
 	AUXINFO(aux_vec, AT_EUID, execi->args.new_uid);
 	AUXINFO(aux_vec, AT_EGID, execi->args.new_gid);
 	AUXINFO(aux_vec, AT_PAGESZ, PAGE_SIZE);
+	/* The top of the main thread's stack, which is RLIMIT_STACK's soft
+	 * limit big (getrlimit()): libpthread's pthread_getattr_np() and
+	 * the like give it from these two. */
+	AUXINFO(aux_vec, AT_STACKBASE, execi->stack_base);
 
 	if(execname_len < PMEF_EXECNAMELEN1) {
 		char *spacestart = (char *) aux_vec + 2 * sizeof(AuxInfo);

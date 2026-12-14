@@ -3917,7 +3917,9 @@ posix_memalign(void **memptr, size_t alignment, size_t size)
 			goto RETURN;
 		}
 
-		result = ipalloc(alignment, size);
+		/* MINIX: ipalloc() takes no 0 (it would round it to 0 and
+		 * hand out a 2-byte block whatever the alignment). */
+		result = ipalloc(alignment, size == 0 ? 1 : size);
 	}
 
 	if (result == NULL) {

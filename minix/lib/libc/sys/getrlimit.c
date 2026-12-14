@@ -27,10 +27,13 @@ int getrlimit(int resource, struct rlimit *rlp)
 			 * thread stack from RLIMIT_STACK's soft limit; returning
 			 * RLIM_INFINITY (as the other resources do) makes it try
 			 * to mmap an astronomically large per-thread stack, which
-			 * fails with ENOMEM and breaks pthread_create().  Use the
-			 * conventional 8 MB soft / 64 MB hard limits.
+			 * fails with ENOMEM and breaks pthread_create().  The soft
+			 * limit is the size of the main thread's stack, which VFS
+			 * maps that big (it gives its top as AT_STACKBASE, and
+			 * libpthread tells the main thread's stack from the two);
+			 * the hard one is the conventional 64 MB.
 			 */
-			rlp->rlim_cur = (rlim_t) 8 * 1024 * 1024;
+			rlp->rlim_cur = (rlim_t) DEFAULT_STACK_LIMIT;
 			rlp->rlim_max = (rlim_t) 64 * 1024 * 1024;
 			return 0;
 

@@ -104,15 +104,23 @@ int readdir_r(DIR * __restrict, struct dirent * __restrict,
 void seekdir(DIR *, long);
 long telldir(DIR *);
 #endif /* defined(_NETBSD_SOURCE) || defined(_XOPEN_SOURCE) */
+#if (_POSIX_C_SOURCE - 0) >= 200809L || defined(_NETBSD_SOURCE)
+#ifndef __LIBC12_SOURCE__
+/* POSIX.1-2008's: the comparison function takes struct dirent ** (the same
+ * ABI as the const void * of before). */
+DIR *fdopendir(int);
+int scandir(const char *, struct dirent ***,
+    int (*)(const struct dirent *),
+    int (*)(const struct dirent **, const struct dirent **))
+    __RENAME(__scandir30);
+int alphasort(const struct dirent **, const struct dirent **)
+    __RENAME(__alphasort30);
+#endif
+#endif /* (_POSIX_C_SOURCE - 0) >= 200809L || defined(_NETBSD_SOURCE) */
 #if defined(_NETBSD_SOURCE)
 #ifndef __LIBC12_SOURCE__
-DIR *fdopendir(int);
 DIR *__opendir2(const char *, int) __RENAME(__opendir230);
-int scandir(const char *, struct dirent ***,
-    int (*)(const struct dirent *), int (*)(const void *, const void *))
-    __RENAME(__scandir30);
 int getdents(int, char *, size_t) __RENAME(__getdents30);
-int alphasort(const void *, const void *) __RENAME(__alphasort30);
 #endif
 #endif /* defined(_NETBSD_SOURCE) */
 __END_DECLS

@@ -1045,8 +1045,9 @@ typedef struct {
 	size_t data_len;		/* size of value / buffer */
 	int namespace;			/* EXTATTR_NAMESPACE_* */
 	int follow;			/* 1: follow symlinks (file); 0: link */
+	int flags;			/* set: XATTR_CREATE/REPLACE, or 0 */
 
-	uint8_t pad[24];
+	uint8_t pad[20];
 } mess_lc_vfs_extattr;
 _ASSERT_MSG_SIZE(mess_lc_vfs_extattr);
 
@@ -1057,8 +1058,9 @@ typedef struct {
 	vir_bytes data;			/* value / list buffer */
 	size_t data_len;		/* size of value / buffer */
 	int namespace;			/* EXTATTR_NAMESPACE_* */
+	int flags;			/* set: XATTR_CREATE/REPLACE, or 0 */
 
-	uint8_t pad[32];
+	uint8_t pad[28];
 } mess_lc_vfs_extattr_fd;
 _ASSERT_MSG_SIZE(mess_lc_vfs_extattr_fd);
 
@@ -2454,7 +2456,7 @@ typedef struct {
 	cp_grant_id_t grant_value;	/* READ grant: value to store */
 	size_t value_len;		/* length of the value */
 	int namespace;			/* EXTATTR_NAMESPACE_* */
-	int flags;			/* reserved (XATTR_CREATE/REPLACE) */
+	int flags;			/* XATTR_CREATE/REPLACE, or 0 */
 
 	uint8_t data[24];
 } mess_vfs_fs_setxattr;
