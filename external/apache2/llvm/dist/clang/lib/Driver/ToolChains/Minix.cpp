@@ -69,6 +69,15 @@ void tools::minix::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   const ToolChain &TC = getToolChain();
   const Driver &D = TC.getDriver();
   ArgStringList CmdArgs;
+  // -pie: a dynamic position-independent executable (static PIEs are made
+  // with explicit flags, see share/mk/bsd.sys.mk).
+  const bool IsPIE =
+      Args.hasFlag(options::OPT_pie, options::OPT_no_pie, false) &&
+      !Args.hasArg(options::OPT_shared, options::OPT_static,
+                   options::OPT_r);
+  // -r: a relocatable object, no program: no interpreter, start files or
+  // libraries, as with NetBSD's driver.
+  const bool IsReloc = Args.hasArg(options::OPT_r);
 
   if (!D.SysRoot.empty())
     CmdArgs.push_back(Args.MakeArgString("--sysroot=" + D.SysRoot));
@@ -77,11 +86,13 @@ void tools::minix::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   if (Args.hasArg(options::OPT_static)) {
     CmdArgs.push_back("-Bstatic");
   } else {
+    if (IsPIE)
+      CmdArgs.push_back("-pie");
     if (Args.hasArg(options::OPT_rdynamic))
       CmdArgs.push_back("-export-dynamic");
     if (Args.hasArg(options::OPT_shared)) {
       CmdArgs.push_back("-Bshareable");
-    } else {
+    } else if (!IsReloc) {
       CmdArgs.push_back("-dynamic-linker");
       CmdArgs.push_back("/usr/libexec/ld.elf_so");
     }
@@ -106,11 +117,13 @@ void tools::minix::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     assert(Output.isNothing() && "Invalid output.");
   }
 
-  if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles)) {
+  if (!IsReloc &&
+      !Args.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles)) {
     if (!Args.hasArg(options::OPT_shared)) {
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crt0.o")));
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crti.o")));
-      CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crtbegin.o")));
+      CmdArgs.push_back(Args.MakeArgString(
+          TC.GetFilePath(IsPIE ? "crtbeginS.o" : "crtbegin.o")));
     } else {
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crti.o")));
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crtbeginS.o")));
@@ -120,10 +133,21 @@ void tools::minix::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   Args.addAllArgs(CmdArgs, {options::OPT_L, options::OPT_T_Group,
                             options::OPT_e, options::OPT_s, options::OPT_t,
                             options::OPT_Z_Flag, options::OPT_r});
+  // Where -lc and co. are, after the caller's -L: lld searches no directory
+  // by default, natively nor in a cross toolchain.  Only the sysroot's: the
+  // toolchain's own ../lib (a file path, for crt*.o) holds host libraries.
+  // i386's own (multilib) directory first, as in the file paths below.
+  if (!IsReloc && !Args.hasArg(options::OPT_nostdlib)) {
+    if (TC.getArch() == llvm::Triple::x86)
+      CmdArgs.push_back(
+          Args.MakeArgString("-L" + D.SysRoot + "/usr/lib/i386"));
+    CmdArgs.push_back(Args.MakeArgString("-L" + D.SysRoot + "/usr/lib"));
+  }
 
   AddLinkerInputs(TC, Inputs, Args, CmdArgs, JA);
 
-  if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs)) {
+  if (!IsReloc &&
+      !Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs)) {
     if (D.CCCIsCXX()) {
       if (TC.ShouldLinkCXXStdlib(Args))
         TC.AddCXXStdlibLibArgs(Args, CmdArgs);
@@ -134,8 +158,9 @@ void tools::minix::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-lc");
   }
 
-  if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles)) {
-    if (!Args.hasArg(options::OPT_shared))
+  if (!IsReloc &&
+      !Args.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles)) {
+    if (!Args.hasArg(options::OPT_shared) && !IsPIE)
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crtend.o")));
     else
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crtendS.o")));

@@ -75,6 +75,9 @@ LDADD.test177=	-lpthread
 LDADD.test178=	-lpthread
 LDSTATIC.test178= -static	# static with libpthread: see the test
 LDADD.test180=	-lpthread
+LDADD.test183=	-lpthread
+# POSIX.1-2008's scandir(3): a comparison function of the old type is an error.
+COPTS.test183.c+=	-Werror=incompatible-function-pointer-types
 # Static PIE: linked -static at image base 0 with no interpreter.
 # Under MKPIE != "no", <bsd.prog.mk> supplies the world's STATIC_PIE_*
 # compile/link flags (and libc.a is already -fPIE).  When MKPIE == "no",
@@ -149,13 +152,39 @@ MINIX_TESTS= \
 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 \
 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 \
 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160  \
-161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180
+161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 \
+183
 
 FILES += t84_h_nonexec.sh
 
 .if ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"
 MINIX_TESTS+= \
-181
+181 182
+
+# test182 and its libraries: linked as lld links by default, not as the base
+# system is (bsd.sys.mk's -z norelro, --no-rosegment, -z noseparate-code).
+# - libt182.so.0, needed, partial RELRO, with initialised TLS; at
+#   bsd.sys.mk's image base: a library whose first address is not 0;
+# - libt182dl.so.0, dlopen()ed, full RELRO (.got.plt under it), at 0;
+# - test182, a dynamic PIE, full RELRO, finding libt182 through a DT_RUNPATH,
+#   with initialised TLS and copy relocations, those of the library's
+#   read-only data into its own RELRO part (.bss.rel.ro).
+T182_LDFLAGS=	-Wl,-z,relro -Wl,--rosegment -Wl,-z,separate-code \
+		-Wl,--enable-new-dtags
+PROGS+=			t182lib t182dl
+PROGNAME.t182lib=	libt182.so.0
+LDFLAGS.t182lib+=	-shared -Wl,-soname,libt182.so.0 ${T182_LDFLAGS}
+t182lib.o: t182lib.c
+	${COMPILE.c} -fPIC ${.IMPSRC}
+PROGNAME.t182dl=	libt182dl.so.0
+LDFLAGS.t182dl+=	-shared -Wl,-soname,libt182dl.so.0 ${T182_LDFLAGS} \
+			-Wl,-z,now -Wl,--image-base=0
+t182dl.o: t182dl.c
+	${COMPILE.c} -fPIC ${.IMPSRC}
+COPTS.test182.c+=	-fPIE -fdirect-access-external-data -DT182DIR=\"${BINDIR}\"
+LDFLAGS.test182+=	${T182_LDFLAGS} -Wl,-z,now -Wl,-pie -Wl,-rpath,${BINDIR}
+LDADD.test182+=		${.OBJDIR}/t182lib
+DPADD.test182+=		t182lib
 .endif # ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"
 
 .if ${MACHINE_ARCH} == "i386"
@@ -199,7 +228,9 @@ PROGS+=		test63 mod
 .endif # ${MKPIC} == "yes"
 
 .for o in ${PROGS}
+.if ${o} != "t182lib" && ${o} != "t182dl"
 OBJS.${o} += common.o
+.endif
 .endfor
 
 .include "./arch/${MACHINE_ARCH}/Makefile.inc"

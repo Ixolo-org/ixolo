@@ -296,7 +296,14 @@ typedef struct Struct_Obj_Entry {
 	void		*exidx_start;
 	size_t		exidx_sz;
 #endif
+
+	/* PT_GNU_RELRO: made read-only once relocated (_rtld_relro()) */
+	caddr_t		relro_page;
+	size_t		relro_size;
 } Obj_Entry;
+
+/* The most PT_LOAD segments of an object: lld makes four by default. */
+#define	MAX_LOAD_SEGS	8
 
 typedef struct Struct_DoneList {
 	const Obj_Entry **objs;		/* Array of object pointers */
@@ -400,6 +407,7 @@ int _rtld_sysctl(const char *, void *, size_t *);
 /* reloc.c */
 int _rtld_do_copy_relocations(const Obj_Entry *);
 int _rtld_relocate_objects(Obj_Entry *, bool);
+int _rtld_relro(const Obj_Entry *);
 int _rtld_relocate_nonplt_objects(Obj_Entry *);
 int _rtld_relocate_plt_lazy(const Obj_Entry *);
 int _rtld_relocate_plt_objects(const Obj_Entry *);

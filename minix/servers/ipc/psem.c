@@ -70,14 +70,18 @@ psem_init(void)
 	psem_timers_ready = 1;
 }
 
-/* Do we need PM's process events (blocked callers)? */
+/*
+ * Do we need PM's process events (any semaphore there)?  Never subscribe
+ * from do_psem_wait() on: that would be too late for a signal or an exit
+ * PM is already handling for the caller (see pm/event.c and update_sub()).
+ */
 static void
 psem_update_sub(void)
 {
 	int i, want = 0;
 
-	for (i = 0; i < NR_PROCS && !want; i++)
-		if (psem_wait[i].ps != NULL)
+	for (i = 0; i < PSEM_MAX && !want; i++)
+		if (psem_list[i].used)
 			want = 1;
 	update_psem_sub(want);
 }
@@ -156,8 +160,10 @@ psem_alloc(unsigned int value, uid_t uid)
 				psem_free(&psem_list[i]);
 		for (i = 0; i < PSEM_MAX && psem_list[i].used; i++)
 			;
-		if (i == PSEM_MAX)
+		if (i == PSEM_MAX) {
+			psem_update_sub();
 			return NULL;
+		}
 	}
 	ps = &psem_list[i];
 	memset(ps, 0, sizeof(*ps));
@@ -167,6 +173,7 @@ psem_alloc(unsigned int value, uid_t uid)
 		ps->key = ipc_key64() & IPC_PSEM_KEY_MASK;
 	while (ps->key == 0);
 	ps->value = value;
+	psem_update_sub();
 	return ps;
 }
 
@@ -200,7 +207,6 @@ psem_timeout(int arg)
 	}
 	w->timed = 0;				/* the timer is gone already */
 	psem_reply(w, ETIMEDOUT);
-	psem_update_sub();
 }
 
 /*
@@ -280,6 +286,7 @@ do_psem_destroy(message *m)
 	if (psem_has_waiters(ps))
 		return EBUSY;			/* as on NetBSD */
 	psem_free(ps);
+	psem_update_sub();
 	return OK;
 }
 
@@ -342,7 +349,6 @@ do_psem_wait(message *m)
 	if (w->timed)
 		set_timer(&w->tmr, ticks, psem_timeout,
 		    (int)_ENDPOINT_P(m->m_source));
-	psem_update_sub();
 	return SUSPEND;
 }
 
@@ -365,7 +371,6 @@ do_psem_post(message *m)
 	}
 	if (best != NULL) {
 		psem_reply(best, OK);
-		psem_update_sub();
 		return OK;
 	}
 	if (ps->value >= INT_MAX)
@@ -407,5 +412,4 @@ psem_process_event(endpoint_t endpt, int has_exited)
 		} else
 			psem_reply(w, EINTR);
 	}
-	psem_update_sub();
 }

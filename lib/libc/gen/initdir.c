@@ -52,6 +52,15 @@ __RCSID("$NetBSD: initdir.c,v 1.3 2012/03/13 21:13:36 christos Exp $");
 
 #define	MAXITERATIONS	100
 
+/* alphasort() takes const struct dirent **, as POSIX has it; mergesort()
+ * passes const void *. */
+static int
+alphasort_cmp(const void *a, const void *b)
+{
+
+	return alphasort(__UNCONST(a), __UNCONST(b));
+}
+
 int
 _initdir(DIR *dirp, int fd, const char *name)
 {
@@ -201,7 +210,7 @@ retry:
 					 * This sort must be stable.
 					 */
 					mergesort(dpv, (size_t)n, sizeof(*dpv),
-					    alphasort);
+					    alphasort_cmp);
 
 					dpv[n] = NULL;
 					xp = NULL;

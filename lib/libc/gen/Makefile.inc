@@ -19,14 +19,14 @@ SRCS+=	_errno.c
 
 .if defined(__MINIX)
 # Unsupported by Minix.
-# 	closefrom.c confstr.c extattr.c \
+# 	closefrom.c extattr.c \
 #	pthread_atfork.c
 #
 # Not useful but portable
 #	disklabel.c
 
 SRCS+=	alarm.c alphasort.c arc4random.c assert.c asysctl.c \
-	basename.c clock.c closedir.c \
+	basename.c clock.c closedir.c confstr.c \
 	ctermid.c ctype_.c daemon.c \
 	dehumanize_number.c devname.c dirname.c err.c errx.c \
 	errc.c errlist.c errno.c execl.c execle.c execlp.c execv.c execvp.c \

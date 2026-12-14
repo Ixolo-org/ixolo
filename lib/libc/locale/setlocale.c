@@ -179,6 +179,9 @@ __setlocale(int category, const char *name)
 		return NULL;
 	loc = _current_locale();
 	result = (*sl)(name, loc);
+	/* Its name for getlocalename_l(LC_ALL) follows a changed part. */
+	if (category != LC_ALL && name != NULL && result != NULL)
+		(void)_generic_LC_ALL_setlocale(NULL, loc);
 	_setlocale_cache(loc, cache);
 	return __UNCONST(result);
 }
