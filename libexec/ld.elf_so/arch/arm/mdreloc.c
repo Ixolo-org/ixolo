@@ -168,9 +168,10 @@ _rtld_relocate_nonplt_objects(Obj_Entry *obj)
 			 * These are deferred until all other relocations have
 			 * been done.  All we do here is make sure that the
 			 * COPY relocation is not in a shared library.  They
-			 * are allowed only in executable files.
+			 * are allowed only in the main program, which may be
+			 * a PIE (ET_DYN) as well as a fixed executable.
 			 */
-			if (obj->isdynamic) {
+			if (!obj->mainprog) {
 				_rtld_error(
 			"%s: Unexpected R_COPY relocation in shared library",
 				    obj->path);
