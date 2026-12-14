@@ -258,6 +258,17 @@ _rtld_relocate_nonplt_objects(Obj_Entry *obj)
 #endif /* defined(__HAVE_TLS_VARIANT_I) || defined(__HAVE_TLS_VARIANT_II) */
 
 		case R_TYPE(COPY):
+			/*
+			 * Done by _rtld_do_copy_relocations() once everything
+			 * else is; here only make sure that it is in the main
+			 * program (a PIE or not), not in a shared library.
+			 */
+			if (!obj->mainprog) {
+				_rtld_error(
+			"%s: Unexpected R_COPY relocation in shared library",
+				    obj->path);
+				return -1;
+			}
 			rdbg(("COPY"));
 			break;
 
