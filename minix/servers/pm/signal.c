@@ -1236,12 +1236,14 @@ int
 orphaned_pgrp(pid_t pgrp, pid_t session)
 {
 /* POSIX: a process group is orphaned when no member has a parent in another
- * process group of the same session.
+ * process group of the same session.  Members that are exiting, zombies or
+ * already waited for (and being torn down) do not count.
  */
   struct mproc *t, *parent;
 
   for (t = &mproc[0]; t < &mproc[NR_PROCS]; t++) {
-	if ((t->mp_flags & (IN_USE | ZOMBIE | MP_LWP)) != IN_USE ||
+	if ((t->mp_flags & (IN_USE | ZOMBIE | TOLD_PARENT | EXITING |
+	    MP_LWP)) != IN_USE ||
 	    t->mp_procgrp != pgrp)
 		continue;
 	parent = process_of(&mproc[t->mp_parent]);
@@ -1830,14 +1832,19 @@ do_ttyjc(void)
 
   case TTYJC_SETFG:
 	/* tcsetpgrp(): only for the caller's controlling terminal, and to a
-	 * process group of its session.
+	 * process group of its session.  A zombie is still in its group
+	 * until it is waited for, as on NetBSD: a shell that makes a job's
+	 * group the foreground one may find the job already exited, on
+	 * another CPU, but not yet waited for, which only the shell does.
+	 * Once waited for it is not (TOLD_PARENT), though PM may still be
+	 * tearing it down (IN_USE until cleanup()).
 	 */
 	if (proc->mp_session != session)
 		return(ENOTTY);
 	if (pgrp <= 0)
 		return(EINVAL);
 	for (t = &mproc[0]; t < &mproc[NR_PROCS]; t++)
-		if ((t->mp_flags & (IN_USE | ZOMBIE)) == IN_USE &&
+		if ((t->mp_flags & (IN_USE | TOLD_PARENT)) == IN_USE &&
 		    t->mp_procgrp == pgrp && t->mp_session == session)
 			return(OK);
 	return(EPERM);

@@ -201,7 +201,7 @@ int do_setpgid(void)
 	target = caller;
   else {
 	target = find_proc(pid);
-	if (target == NULL || (target->mp_flags & ZOMBIE) ||
+	if (target == NULL || (target->mp_flags & (ZOMBIE | TOLD_PARENT)) ||
 	    process_of(&mproc[target->mp_parent]) != caller)
 		return(ESRCH);			/* not a child of ours */
 	target = process_of(target);
@@ -217,9 +217,12 @@ int do_setpgid(void)
   if (pgid == 0)
 	pgid = target->mp_pid;
   if (pgid != target->mp_pid) {
-	/* Joining a group: it must exist in the caller's session. */
+	/* Joining a group: it must exist in the caller's session.  A
+	 * zombie is still in its group until it is waited for, as for
+	 * tcsetpgrp() (do_ttyjc()): a pipeline's first command may have
+	 * exited before the shell puts the next one in its group. */
 	for (t = &mproc[0]; t < &mproc[NR_PROCS]; t++)
-		if ((t->mp_flags & (IN_USE | ZOMBIE)) == IN_USE &&
+		if ((t->mp_flags & (IN_USE | TOLD_PARENT)) == IN_USE &&
 		    t->mp_procgrp == pgid &&
 		    t->mp_session == caller->mp_session)
 			break;
@@ -374,12 +377,13 @@ do_set(void)
 	case PM_SETSID:
 	{
 		/* POSIX: not for a process group leader, nor if the caller's pid
-		 * names a process group already.
+		 * names a process group already (a zombie's too, not one
+		 * already waited for).
 		 */
 		struct mproc *leader = process_of(rmp), *t;
 
 		for (t = &mproc[0]; t < &mproc[NR_PROCS]; t++)
-			if ((t->mp_flags & IN_USE) &&
+			if ((t->mp_flags & (IN_USE | TOLD_PARENT)) == IN_USE &&
 			    t->mp_procgrp == leader->mp_pid)
 				return(EPERM);
 		set_process_ids(leader, leader->mp_pid, leader->mp_pid);
