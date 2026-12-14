@@ -1007,6 +1007,7 @@
 ./usr/man/man3/addr.3                                   minix-man
 ./usr/man/man3/addstr.3                                 minix-man
 ./usr/man/man3/alarm.3                                  minix-man
+./usr/man/man3/aligned_alloc.3                          minix-man
 ./usr/man/man3/alloca.3                                 minix-man
 ./usr/man/man3/allocaddrinfo.3                          minix-man
 ./usr/man/man3/alphasort.3                              minix-man
@@ -2018,6 +2019,7 @@
 ./usr/man/man3/getlastlogx.3                            minix-man
 ./usr/man/man3/getline.3                                minix-man
 ./usr/man/man3/getloadavg.3                             minix-man
+./usr/man/man3/getlocalename_l.3                        minix-man
 ./usr/man/man3/getmaxpartitions.3                       minix-man
 ./usr/man/man3/getmaxx.3                                minix-man
 ./usr/man/man3/getmaxy.3                                minix-man

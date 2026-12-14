@@ -1,0 +1,83 @@
+.\"	MINIX: getlocalename_l(3), POSIX.1-2024.
+.\"
+.Dd December 14, 2026
+.Dt GETLOCALENAME_L 3
+.Os
+.Sh NAME
+.Nm getlocalename_l
+.Nd name of a category of a locale
+.Sh LIBRARY
+.Lb libc
+.Sh SYNOPSIS
+.In locale.h
+.Ft const char *
+.Fn getlocalename_l "int category" "locale_t locale"
+.Sh DESCRIPTION
+The
+.Fn getlocalename_l
+function returns the name of the locale that
+.Fa category
+of
+.Fa locale
+is set to.
+.Fa locale
+is a locale object made by
+.Fn newlocale
+or
+.Fn duplocale ,
+or
+.Dv LC_GLOBAL_LOCALE
+for the locale of the whole program, as
+.Xr setlocale 3
+set it.
+.Pp
+.Fa category
+is one of
+.Dv LC_COLLATE ,
+.Dv LC_CTYPE ,
+.Dv LC_MONETARY ,
+.Dv LC_NUMERIC ,
+.Dv LC_TIME
+and
+.Dv LC_MESSAGES ,
+or
+.Dv LC_ALL
+for a name of the whole locale.
+That is a single name if every category has the same one, such as
+.Dq C ;
+otherwise it is the names of all six, in the order above, separated by
+slashes, such as
+.Dq C/en_US.UTF-8/C/C/C/C .
+Either can be given back to
+.Xr setlocale 3
+with
+.Dv LC_ALL ,
+or to
+.Fn newlocale ,
+to get the same locale again.
+.Sh RETURN VALUES
+The
+.Fn getlocalename_l
+function returns a pointer to the name, which must not be modified.
+It stays valid until the category is changed or the locale object is
+freed with
+.Fn freelocale ;
+for
+.Dv LC_GLOBAL_LOCALE ,
+until the next call to
+.Xr setlocale 3
+that changes it.
+.Pp
+If
+.Fa category
+is not one of those above, it returns
+.Dv NULL .
+.Sh SEE ALSO
+.Xr localeconv 3 ,
+.Xr nl_langinfo 3 ,
+.Xr setlocale 3
+.Sh STANDARDS
+The
+.Fn getlocalename_l
+function conforms to
+.St -p1003.1-2024 .
