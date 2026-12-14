@@ -32,6 +32,10 @@ CPPFLAGS.test74.c += -D_MINIX_SYSTEM=1
 
 COPTS.test9.c=	-O0
 COPTS.test37.c=	-O0
+# test45 makes its values with signed overflow (value++ past the maximum,
+# -value, value * base), which clang optimises on as undefined: ask for the
+# wrap-around it expects.
+COPTS.test45.c+=	-fwrapv
 COPTS.test53.c=	-O0
 COPTS.test68.c=	-O0
 
