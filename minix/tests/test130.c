@@ -66,7 +66,7 @@ test_basics(void)
 	if (write(p[1], "abc", 3) != 3) e(6);
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(7);
 	if (ev.ident != (uintptr_t)p[0] || ev.filter != EVFILT_READ) e(8);
-	if (ev.data != 3 || ev.udata != (intptr_t)0x1234) e(9);
+	if (ev.data != 3 || ev.udata != (void *)0x1234) e(9);
 	if (ev.flags & EV_EOF) e(10);
 	/* Still there (level-triggered). */
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(11);
@@ -614,6 +614,44 @@ test_sock_eof(void)
 	signal(SIGPIPE, old);
 }
 
+/* EV_SET(): each argument evaluated once; udata a pointer or a plain int. */
+static void
+test_ev_set(void)
+{
+	static int sentinel;
+	struct kevent ch[2], *kp, ev[2];
+	int kq, p[2], tag = 7, i, seen;
+
+	subtest = 11;
+	kp = ch;
+	EV_SET(kp++, 1, EVFILT_READ, EV_ADD, 0, 0, NULL);
+	EV_SET(kp++, 2, EVFILT_READ, EV_ADD, 0, 0, tag);
+	if (kp != ch + 2) e(200);
+	if (ch[0].ident != 1 || ch[1].ident != 2) e(201);
+	if (ch[1].udata != (void *)(intptr_t)7) e(202);
+
+	if ((kq = kqueue()) < 0) e(203);
+	if (pipe(p) != 0) e(204);
+	EV_SET(&ch[0], p[0], EVFILT_READ, EV_ADD, 0, 0, &sentinel);
+	EV_SET(&ch[1], p[1], EVFILT_WRITE, EV_ADD, 0, 0, tag);
+	if (kevent(kq, ch, 2, NULL, 0, &zero) != 0) e(205);
+	if (write(p[1], "x", 1) != 1) e(206);
+	if (kevent(kq, NULL, 0, ev, 2, &zero) != 2) e(207);
+	for (i = seen = 0; i < 2; i++) {
+		if (ev[i].ident == (uintptr_t)p[0]) {
+			if (ev[i].udata != &sentinel) e(208);
+			seen |= 1;
+		} else if (ev[i].ident == (uintptr_t)p[1]) {
+			if ((intptr_t)ev[i].udata != tag) e(209);
+			seen |= 2;
+		}
+	}
+	if (seen != 3) e(210);
+	close(p[0]);
+	close(p[1]);
+	close(kq);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -630,6 +668,7 @@ main(int argc, char **argv)
 	test_close_while_waiting();
 	test_vnode_notes();
 	test_sock_eof();
+	test_ev_set();
 
 	quit();
 	return 0;

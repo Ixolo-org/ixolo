@@ -53,7 +53,7 @@ struct knote {
   uint32_t kn_flags;		/* EV_* as given, minus actions */
   uint32_t kn_fflags;
   int64_t kn_data;
-  intptr_t kn_udata;
+  void *kn_udata;
   int kn_disabled;
   int kn_triggered;		/* EVFILT_USER */
   struct filp *kn_filp;		/* EVFILT_READ, _WRITE, _VNODE */

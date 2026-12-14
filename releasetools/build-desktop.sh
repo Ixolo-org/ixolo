@@ -357,7 +357,6 @@ build_glib() {
 	# meson; see external/glib/README.md.  Patch is -p0 from external/glib.
 	local s; s=$(extract glib)
 	( cd "$s" && apply_patch "$EXT/glib/patches/01-glib-minix.patch" )
-	( cd "$s" && apply_patch "$EXT/glib/patches/02-giounix-kqueue-udata.patch" )
 	( cd "$s" && apply_patch "$EXT/glib/patches/03-no-kqueue-filemonitor.patch" )
 	( cd "$s" && apply_patch "$EXT/glib/patches/04-gio-no-kqueue.patch" )
 	# Generate the meson cross file from the committed template (meson has no env

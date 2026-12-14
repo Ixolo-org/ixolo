@@ -46,25 +46,41 @@
 #define	EVFILT_USER		8U	/* user events (as NetBSD 10) */
 #define	EVFILT_SYSCOUNT		9U	/* number of filters */
 
-#define	EV_SET(kevp, a, b, c, d, e, f)					\
-do {									\
-	(kevp)->ident = (a);						\
-	(kevp)->filter = (b);						\
-	(kevp)->flags = (c);						\
-	(kevp)->fflags = (d);						\
-	(kevp)->data = (e);						\
-	(kevp)->udata = (f);						\
-} while (/* CONSTCOND */ 0)
-
-
 struct kevent {
 	uintptr_t	ident;		/* identifier for this event */
 	uint32_t	filter;		/* filter for event */
 	uint32_t	flags;		/* action flags for kqueue */
 	uint32_t	fflags;		/* filter flag value */
 	int64_t		data;		/* filter data value */
-	intptr_t	udata;		/* opaque user data identifier */
+	void		*udata;		/* opaque user data identifier (a
+					 * pointer, as on NetBSD 10, FreeBSD,
+					 * OpenBSD; the same ABI as the
+					 * intptr_t of before) */
 };
+
+/*
+ * As NetBSD 10's: an inline function, so each argument is evaluated once
+ * (callers pass kevp++), and udata may be given as a pointer or an integer
+ * of any size: through intptr_t, an integer of a pointer's size, it becomes
+ * a pointer without a warning, in C and in C++ (where a C-style cast does,
+ * also of nullptr).
+ */
+static __inline void
+_EV_SET(struct kevent *_kevp, uintptr_t _ident, uint32_t _filter,
+    uint32_t _flags, uint32_t _fflags, int64_t _data, void *_udata)
+{
+
+	_kevp->ident = _ident;
+	_kevp->filter = _filter;
+	_kevp->flags = _flags;
+	_kevp->fflags = _fflags;
+	_kevp->data = _data;
+	_kevp->udata = _udata;
+}
+
+#define	EV_SET(kevp, a, b, c, d, e, f)					\
+	_EV_SET((kevp), (uintptr_t)(a), (b), (c), (d), (e),		\
+	    (void *)(intptr_t)(f))
 
 /* actions */
 #define	EV_ADD		0x0001U		/* add event to kq (implies ENABLE) */
