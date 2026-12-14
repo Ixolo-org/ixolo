@@ -7,7 +7,10 @@ against this tree in November 2026:
 - David van Moolenbroek's TODO list: <https://wiki.minix3.org/doku.php?id=wishlist:david>
 - The general project list: <https://wiki.minix3.org/doku.php?id=wishlist:start>
 
-The rest are problems found while testing the installer in November 2026.
+The rest come from testing the installer (November 2026), from reviews and
+audits of the code, and from preparing the base system for pkgsrc (December
+2026). "Open bugs" lists known problems; the other sections are missing
+features, from small to long term.
 
 The roadmap on the web site (<https://www.ixolo.org/en/project/>) summarises
 this page. When you finish an item, move it to "Done" here and update the web
@@ -243,14 +246,47 @@ in November 2026 (see "Done"); the rest remain:
       plasma-workspace's interactiveconsole dev tool is skipped. *Future:* port
       ktexteditor (guard printing + text-to-speech).
 
-## Found while testing the installer (November 2026)
+- **Applications.** The desktop has Plasma's shell, a terminal and little
+  else. It needs the everyday applications: a file manager, an office suite,
+  an e-mail client, a web browser, image and document viewers, music and
+  video players, and video editing. NetBSD's pkgsrc (2026Q3, which
+  `pkgsrc-ng` follows) has most of the KDE ones, built for Qt 6 and KDE
+  Frameworks 6 like our Plasma:
+  - **Files and system:** Dolphin, Konsole, Ark, Filelight, KFind, K3b.
+  - **Office and productivity:** Kate, Okular, KCalc, Kontact with KMail,
+    KOrganizer and Akregator.
+  - **Graphics:** Gwenview, Krita, digiKam.
+  - **Multimedia:** Kdenlive, JuK, Dragon Player.
+  - **Education:** KStars, Marble.
 
-**IDE is very slow under QEMU.** With `-machine pc` the disk is on the
-emulated IDE controller (`at_wini`). There, writes run at about 270 KB/s and
-reads at about 4.5 MB/s, so an install takes hours. AHCI (`-machine q35`)
-writes at 12–15 MB/s. The cause hasn't been investigated. The ramdisk boots
-`at_wini` with `ata_no_dma=1`, so PIO with an interrupt per sector is the first
-suspect.
+  Not in pkgsrc: Spectacle (screenshots), Elisa (music), Haruna (video),
+  KDE Connect, Calligra and KWrite. For an office suite and a browser
+  the choices are harder:
+  - LibreOffice in pkgsrc needs GTK 3 and X11; LibreOffice's own Qt 6 backend
+    isn't offered there.
+  - Firefox and Thunderbird need Rust, which has no MINIX target.
+  - VLC is built with Qt 5, and OBS Studio too; GIMP and Inkscape need GTK 3,
+    Audacity needs wxGTK.
+
+  So the KDE applications come first, then a GTK 3 with its Wayland backend
+  (which would bring GIMP, Inkscape, Evince and, with X11 dropped,
+  LibreOffice). Rust comes last.
+
+  Two things to settle before porting any of them:
+  - pkgsrc has KDE Frameworks 6.29, Plasma 6.7 and KDE Gear 26.08. The desktop
+    built from `external/` has Plasma 6.3, so the applications should come
+    from pkgsrc together with the desktop itself (see "Packages" below).
+  - Qt and the KDE libraries have had to be linked statically, because
+    thread-local storage in shared libraries crashed. `ld.elf_so` has had
+    several TLS fixes since (#536). Check whether shared Qt works now,
+    because packages are built with shared libraries.
+
+## Open bugs
+
+Problems that are known and reproducible (or were seen at least once), as
+opposed to missing features.
+
+### Found while testing the installer (November 2026)
 
 **Intermittent stall at boot under host load.** Booting with `-smp 2`
 under KVM sometimes stops after the kernel's `BSP-pre-switch_to_user`
@@ -269,9 +305,6 @@ driver's DMA setup requires each vector element to be. Either the driver
 should split such an element into several PRD entries, or the file system
 should allocate its buffers contiguously.
 
-**`hw.ncpu` reports 8 with `-smp 2`.** The CPU count in sysctl doesn't
-match the number of CPUs started.
-
 **To do: validate `setup` end to end with MFS version 4.** This was flagged in
 [upstream issue #386](https://github.com/Stichting-MINIX-Research-Foundation/minix/issues/386)
 (December 2026). The author of another amd64 port, which also made MFS v4 its
@@ -282,6 +315,122 @@ and reboot from it: partition, `mkfs.mfs` (v4), mount, copy the sets, reboot,
 then `fsck.mfs`. Check every place in `setup` that detects or mounts a file
 system type, including re-running `setup` over an existing v4 disk, which
 exercises the detection path.
+
+
+### The installer's package bootstrap
+
+`setup` can install packages from the CD, but the scripts around it still
+expect the 2016 package tree:
+
+- `pkgin_cd` looks for `packages/$(uname -r)/$(uname -m)/All`. `uname -m` is
+  `amd64`, but the packages are filed under `uname -p`, `x86_64`, as `pkgin`
+  and `setup` expect.
+- `pkgin_sets` offers `binutils` and `python27`, which are gone; the current
+  developer set is `python313`, `cmake`, `ninja-build`, `meson` and
+  `pkgconf`.
+- `setup` copies only `pkgin`, `pkg_install` and `libarchive` into the new
+  system before running `pkg_add`. The 2026Q3 `pkgin` needs more packages
+  than that (`sqlite3`, `xz` and others), so the offline install of `pkgin`
+  fails.
+- `setup` writes the install CD's device (`/dev/c0d0p1`) into
+  `rc.package`. After a reboot from an NVMe or virtio disk that name belongs
+  to another device.
+
+### Known failures in the test suite
+
+These are the tests that `releasetools/qemutest.xfail` accepts as failing on
+amd64. Each is a real bug (or, for the last two, an out-of-date test), not a
+flaky test:
+
+- **test 45:** `strtoll()` at the 64-bit limit returns a value instead of
+  failing with `ERANGE`.
+- **test 53:** the 64-bit helper arithmetic gives wrong results.
+- **test 66:** signed division and remainder give wrong results.
+- **test 42:** `ptrace` attach (subtests 9 and 19).
+- **test 77:** the `d_type` and `stat` fields that ptyfs returns (subtest 7).
+- **test 75 (flaky):** `getrusage()` reports a user time of 0, because
+  accounting is per 60 Hz tick.
+- **test 31 (flaky):** writing to a FIFO sometimes fails with `EINVAL`.
+- **test 25 (flaky):** the access time doesn't always advance on a re-read
+  (`relatime` and the one-second clock).
+- **test 71 (flaky):** the storage hierarchy test sometimes hangs.
+- **testmfs:** the expected image checksum predates the MFS version 4
+  default.
+- **testisofs:** fails without a message; not investigated yet.
+
+### Found under load and in CI
+
+- **SQLite WAL mode can die with `SIGBUS` on SMP.** test131 failed this way
+  once in CI on 2 CPUs and passed 25 times out of 25 on one. A shared mapping
+  that one CPU changes while another uses it is the first suspect; see also
+  the batched TLB flush under "Performance".
+- **The IDE multi-buffer DMA path has no test of its own.** The at_wini DMA
+  rework of #526 was checked with raw `dd` reads and VirtualBox installs. Under
+  QEMU a single-buffer `dd` read falls back to PIO, so a `blocktest`
+  configuration for at_wini that sends several buffers per request is needed.
+
+## Performance
+
+Each of these needs a benchmark before and after; the designs are written up
+in the December 2026 review notes.
+
+**PCID.** The kernel detects PCID but flushes the whole TLB on every address
+space switch. The tag must belong to the address space (all threads of a
+process share it), with a small per-CPU cache of recently used tags and a
+generation count, so that no global allocator or cross-CPU flush is needed.
+
+**One TLB flush per range in VM.** `map_protect_range()`,
+`map_unmap_region()` and `map_proc_copy()` write one page table entry at a
+time, each with its own `SYS_VMCTL` and, on SMP, its own IPIs. A
+`VMCTL_FLUSH_RANGE` call made once per operation would cut that to one
+IPI per CPU. This is the largest expected gain for programs that call
+`mprotect()` often: JIT compilers, Qt, and jemalloc when it returns memory.
+
+**Keep the kernel lock when leaving idle.** A CPU that wakes from idle releases
+the big kernel lock and takes it again before it runs a process. Keeping it
+saves one round trip per wake-up; it changes lock timing, so the 8-CPU suite
+must pass before it goes in.
+
+## Packages (pkgsrc)
+
+Packages come from `Ixolo-org/pkgsrc-ng`, a thin branch of NetBSD's pkgsrc
+(2026Q3) with the MINIX changes on top. The base system already has what most
+packages need (the `ld.elf_so`, toolchain and libc work of #536 to #542). Still
+to do, roughly in order:
+
+- **Fix the installer's bootstrap** (see "Open bugs" above).
+- **Cross-build and publish the first two tiers**: the minimal set (`pkgin`,
+  `bmake`, `gmake`, `git`, `curl`, `vim`, `openssh`, `bash`) and the
+  developer set (`python313`, `perl`, `cmake`, `meson`, `ninja-build`,
+  `pkgconf` and others), check them in QEMU on an installed system, and put
+  the minimal set on the release CD.
+- **Sign the packages**, and have `pkg_install` accept only signed ones.
+- **Build the desktop from pkgsrc**, instead of from `external/` with
+  `releasetools/build-desktop.sh`. Today the desktop is built twice, in two
+  different ways.
+- **A native toolchain in the base sets.** `clang` is installed, but `lld`,
+  `ar`, `nm` and the other LLVM tools aren't in the set lists, so programs
+  can't be built on Ixolo itself without packages.
+- **Send our changes upstream**, to NetBSD's pkgsrc and to GNU
+  `config.guess`, so that the quarterly update from NetBSD stays about a day of
+  work.
+
+## POSIX and system interfaces
+
+Gaps that ports run into, found while preparing pkgsrc (December 2026):
+
+- **kqueue:** `EV_CLEAR` is not edge-triggered for every filter, and there is
+  no `EVFILT_SIGNAL` or `EVFILT_PROC`, and few `NOTE_*` flags.
+  `EVFILT_TIMER` takes milliseconds only.
+- **The path of the running program:** there is no `/proc/self/exe`, and no
+  `KERN_PROC_PATHNAME` in `sysctl`. Programs that find their own files next
+  to the executable need one of them.
+- **Time zones:** `zic` and the time zone files need checking against the
+  current TZif format.
+- **Named POSIX semaphores:** check their limits against what POSIX and
+  NetBSD give.
+- **W^X for JIT compilers:** there is no way to map the same memory twice,
+  once writable and once executable, which is how JITs live with W^X.
 
 ---
 
@@ -302,11 +451,34 @@ Done in November 2026:
 | `SEM_UNDO` for SysV semaphores | The IPC server keeps the adjustments per process, shared by its threads, and applies them on exit. Test 88d. |
 | GPT partition tables | libblockdriver reads the GPT when the MBR is only protective: up to four partitions, with the header and entry CRCs checked and a fallback to the backup header. |
 | Manual pages for `wlcompd`, `wlclient`, `fbcompd`, `wlprobe` and `wlcoreprobe` | |
+| `hw.ncpu` | #513: the number of CPUs that run, not the configured maximum. |
 | Desktop: correct pointer Y | `fbgui_read_mouse()`'s `dy` grows upward (the PS/2 device convention); `fbcompd` used `cy + dy` and ran the pointer upside down. It now matches `wlcompd`'s `cy - dy`. |
 | Desktop: right and middle mouse buttons | `fbgui_read_mouse()` decoded only button 1; it now reports all three (bits 0/1/2), and `wlcompd` forwards `BTN_LEFT`/`RIGHT`/`MIDDLE` to the focused client, so context menus work. |
 | Desktop: clipboard (`wl_data_device` selection) | `wlcompd` now offers a recorded selection to the focused client and forwards `wl_data_offer.receive` to the source, so copy/paste between clients works. Drag and drop is still ignored. |
 | Desktop: panels reserve space | `wlcompd` calls `layer_usable_area()` so a maximised window honours a panel's exclusive zone instead of covering it. |
 | Desktop: `fbcompd` robustness | Ignores `SIGPIPE` (a departing client can no longer kill it), and logs to stdout by default with an `O_NOFOLLOW` opt-in `FBCOMPD_LOG` instead of the unsafe fixed `/tmp/COMP`. |
+
+Done in December 2026:
+
+| Item | What changed |
+|------|--------------|
+| KDE Plasma on `wlcompd`, graphical login (`wlgreetd`) | #521. Log out, restart and shut down work from Plasma. Character devices can be `mmap()`ed, so the framebuffer is presented without copying. |
+| Install onto virtio-blk and NVMe disks | #522. |
+| Serial console login | #523: `init` no longer runs a second `getty` on a console redirected to a serial line. |
+| MFS version 4 | #524: `fsversion()`, `mount` and `printroot` recognise it. |
+| VirtualBox | #526: boots and installs with one or several CPUs. Fixed an interrupt storm on edge-triggered lines, the application processors' xAPIC mapping, and IDE DMA, whose descriptors had the wrong size on amd64. That last one is why IDE installs under QEMU took hours: QEMU rejected the DMA and fell back to slow PIO. |
+| Static PIE and address space randomisation | #519, #520, #534: the static programs are position independent and load at a random address. |
+| W^X | #525: no memory is writable and executable at once, in programs, services, the heap or the VM server's image. |
+| Firewall | #518: NAT and interface address tables in NPF. |
+| Security and SMP hardening | #529, from the POSIX/SMP audit. |
+| POSIX IPC objects | #530: process-shared semaphores, mutexes, condition variables and message queues have unguessable handles, per-user quotas and descriptor checks. Timed waits follow `clock_settime()`. |
+| Thread cancellation | #527, #531, #535: a thread is cancelled only before a call has done its work, as POSIX requires, and `sem_wait()` is a cancellation point. |
+| FPU and spinlocks | #532: the FPU is switched under the kernel lock, with a safe path if the restore fails. #533: a test-and-test-and-set spinlock. |
+| Shared libraries as `lld` lays them out | #536, #541: up to eight loadable segments, RELRO, `DT_RUNPATH`, `DT_FLAGS` and dynamic PIEs, so packages no longer need special linker flags. |
+| Toolchain | #537: clang has a MINIX target, `lld` is the default linker, and there are cross `readelf` and `ld`. |
+| libc | #538, #542: `confstr()`, `aligned_alloc()`, the POSIX `scandir()`, `getlocalename_l()`, extended attributes and `AT_STACKBASE`, with manual pages. |
+| Job control on SMP | #539: "Cannot set tty process group" on the first pipeline after login. PM no longer counted a zombie as a member of its process group. |
+| kqueue | #540: `udata` is a `void *`, as on NetBSD 10, so ports need no patch for it. |
 
 Done upstream before the fork: the socket API in VFS, setuid semantics, soft
 faults versus partial success, grant generation numbers, the IPC information
