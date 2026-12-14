@@ -503,7 +503,7 @@ unsigned bytes_ahead;           /* bytes beyond position for immediate use */
 	block++;
 	position_running += block_size;
 
-	thisblock = read_map(rip, (off_t) ex64lo(position_running), 1);
+	thisblock = read_map(rip, (off_t) position_running, 1);
 	if (thisblock != NO_BLOCK) {
 		r = lmfs_get_block_ino(&bp, dev, thisblock, PEEK, rip->i_num,
 		    position_running);
