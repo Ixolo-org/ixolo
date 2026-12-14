@@ -114,6 +114,10 @@ extern __dso_protected struct _locale	_lc_global_locale;
 #define LC_GLOBAL_LOCALE	(&_lc_global_locale)
 #endif /* _POSIX_SOURCE >= 200809 || _NETBSD_SOURCE */
 
+#if (_POSIX_C_SOURCE - 0) >= 202405L || defined(_NETBSD_SOURCE)
+const char	*getlocalename_l(int, locale_t);
+#endif
+
 #if defined(_NETBSD_SOURCE)
 #  ifndef _LIBC
 extern const struct _locale _lc_C_locale;

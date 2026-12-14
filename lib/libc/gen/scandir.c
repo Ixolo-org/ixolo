@@ -55,6 +55,13 @@ __RCSID("$NetBSD: scandir.c,v 1.27 2012/03/13 21:13:36 christos Exp $");
 #include <stdlib.h>
 #include <string.h>
 
+/* The old ABI's (compat) comparison function took const void *. */
+#ifdef __LIBC12_SOURCE__
+#define	COMPARARG	const void *
+#else
+#define	COMPARARG	const struct dirent **
+#endif
+
 /*
  * Compute an estimate of the number of entries in a directory based on
  * the file size. Returns the estimated number of entries or 0 on failure.
@@ -85,7 +92,7 @@ dirsize(int fd, size_t olen)
 int
 scandir(const char *dirname, struct dirent ***namelist,
     int (*selectfn)(const struct dirent *),
-    int (*dcomp)(const void *, const void *))
+    int (*dcomp)(COMPARARG, COMPARARG))
 {
 	struct dirent *d, *p, **names, **newnames;
 	size_t nitems, arraysz;
@@ -137,7 +144,8 @@ scandir(const char *dirname, struct dirent ***namelist,
 	}
 	(void)closedir(dirp);
 	if (nitems && dcomp != NULL)
-		qsort(names, nitems, sizeof(*names), dcomp);
+		qsort(names, nitems, sizeof(*names),
+		    (int (*)(const void *, const void *))dcomp);
 	*namelist = names;
 	_DIAGASSERT(__type_fit(int, nitems));
 	return (int)nitems;

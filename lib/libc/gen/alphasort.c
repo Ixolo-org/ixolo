@@ -44,11 +44,18 @@ __RCSID("$NetBSD: alphasort.c,v 1.2 2009/03/01 19:59:55 christos Exp $");
 #include <dirent.h>
 #include <string.h>
 
+/* The old ABI's (compat) took const void *. */
+#ifdef __LIBC12_SOURCE__
+#define	COMPARARG	const void *
+#else
+#define	COMPARARG	const struct dirent **
+#endif
+
 /*
  * Alphabetic order comparison routine for those who want it.
  */
 int
-alphasort(const void *d1, const void *d2)
+alphasort(COMPARARG d1, COMPARARG d2)
 {
 
 	_DIAGASSERT(d1 != NULL);

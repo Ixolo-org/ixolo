@@ -86,7 +86,8 @@ confstr(int name, char *buf, size_t len)
 			buf[len - 1] = '\0';
 			free(p);
 		}
-		return tlen + 1;
+		/* sysctl() counted the NUL already, as confstr() must. */
+		return tlen;
 	default:
 		errno = EINVAL;
 		return 0;
