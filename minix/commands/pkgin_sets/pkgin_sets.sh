@@ -1,8 +1,9 @@
 #!/bin/sh
 
-CORE_TOOLS="openssh vim curl"
-DEV_TOOLS="git-base bmake gmake binutils clang"
-EXTRA_TOOLS="bison groff perl python27"
+# clang and the binutils' work (lld, ar, nm...) come with the base system.
+CORE_TOOLS="openssh vim curl bash"
+DEV_TOOLS="git-base bmake gmake pkgconf cmake ninja-build meson"
+EXTRA_TOOLS="bison groff perl python313"
 
 cat <<START_EOT
 This script contains 3 sets of packages, you can install any of those

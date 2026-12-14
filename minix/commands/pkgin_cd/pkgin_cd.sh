@@ -4,7 +4,8 @@
 # the installation CD-ROM.
 
 RC=/usr/etc/rc.package
-CDPATH=packages/$(uname -r)/$(uname -m)/All
+# uname -p (x86_64), as setup(8) and pkgin use; uname -m is amd64.
+CDPATH=packages/$(uname -r)/$(uname -p)/All
 PACKSUM=pkg_summary.bz2
 
 # Run user rc script
@@ -13,14 +14,22 @@ then
 	. "$RC"
 fi
 
-# Mount CD
-if [ -n "$cddrive" ]
+# Mount the CD: first the device that setup(8) recorded, then the one
+# cdprobe(8) finds.  The recorded name can belong to another disk by now:
+# after installing onto NVMe or virtio, the disks are numbered differently
+# from when the CD was booted.
+if ! mount | grep -q ' on /mnt '
 then
-	if [ -z $(mount | grep 'on /mnt ') ]
-	then
-		echo "Mounting $cddrive on /mnt."
-		mount $cddrive /mnt
-	fi
+	for dev in $cddrive $(cdprobe 2>/dev/null)
+	do
+		mount $dev /mnt >/dev/null 2>&1 || continue
+		if [ -f /mnt/$CDPATH/$PACKSUM ]
+		then
+			echo "Mounted $dev on /mnt."
+			break
+		fi
+		umount /mnt
+	done
 fi
 
 # Find package summary
