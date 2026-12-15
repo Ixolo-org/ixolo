@@ -16,7 +16,9 @@ testLevel3=0
 testRockRidge=1
 
 ramdev=/dev/ram
-mp=/mnt
+# Its own mount point: /mnt may hold the test suite itself (releasetools/
+# qemutest.py runs it from a ramdisk mounted there).
+mp=$(pwd)/isofsmnt
 testdir=isofstest
 fsimage=isofsimage
 contents=CONTENTS
@@ -156,6 +158,7 @@ umount $ramdev >/dev/null 2>&1 || true
 umount $mp >/dev/null 2>&1 || true
 
 # mount it on a RAM disk
+mkdir -p $mp
 ramdisk $(expr $(wc -c < $fsimage) / 1024) $ramdev >/dev/null 2>&1
 cat < $fsimage > $ramdev
 mount -t isofs $ramdev $mp >/dev/null 2>&1
@@ -177,6 +180,7 @@ umount $ramdev >/dev/null 2>&1
 
 # cleanup
 rm -rf $testdir $fsimage $out1 $out2 $excludes
+rmdir $mp
 
 echo ok
 
