@@ -1,6 +1,8 @@
 #!/bin/sh
 
-# clang and the binutils' work (lld, ar, nm...) come with the base system.
+# The compiler (clang) and linker (ld.lld) come with the base system, in the
+# comp set; the package repository has no clang or binutils.  An image built
+# with MKLLVMCMDS=no (CI's) has no compiler, and none can be added here.
 CORE_TOOLS="openssh vim curl bash"
 DEV_TOOLS="git-base bmake gmake pkgconf cmake ninja-build meson"
 EXTRA_TOOLS="bison groff perl python313"
