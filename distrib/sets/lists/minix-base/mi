@@ -66,7 +66,7 @@
 ./dev                                                   minix-base
 ./dev/pts                                               minix-base
 ./etc                                                   minix-base
-./etc/X11/ctwm                                          minix-base
+./etc/X11/ctwm                                          minix-base      obsolete
 ./etc/boot.cfg.default                                  minix-base
 ./etc/csh.cshrc                                         minix-base
 ./etc/csh.login                                         minix-base
@@ -3925,7 +3925,7 @@
 ./usr/share/mk/bsd.sys.mk                               minix-base
 ./usr/share/mk/bsd.syscall.mk                           minix-base
 ./usr/share/mk/bsd.test.mk                              minix-base
-./usr/share/mk/bsd.x11.mk                               minix-base
+./usr/share/mk/bsd.x11.mk                               minix-base      obsolete
 ./usr/share/mk/minix.gcov.mk                            minix-base
 ./usr/share/mk/minix.service.mk                         minix-base
 ./usr/share/mk/sys.mk                                   minix-base

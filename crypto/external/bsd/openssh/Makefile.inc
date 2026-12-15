@@ -58,7 +58,8 @@ CPPFLAGS+=-DKRB5 -DHEIMDAL
 CPPFLAGS+=-DWITH_LDAP_PUBKEY
 .endif
 
-CPPFLAGS+=-DX11BASE=\"/usr/X11R7\"
+# xauth(1), for X11 forwarding, comes from pkgsrc if anywhere.
+CPPFLAGS+=-DX11BASE=\"/usr/pkg\"
 
 CPPFLAGS+=-DSUPPORT_UTMP -DSUPPORT_UTMPX
 CPPFLAGS+=-DLIBWRAP

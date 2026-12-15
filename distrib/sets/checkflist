@@ -51,12 +51,8 @@ allowextra=false
 allowmissing=false
 
 # handle args
-while getopts xybL:M:em ch; do
+while getopts ybL:M:em ch; do
 	case ${ch} in
-	x)
-		xargs="-x"
-		origin="./etc/X11 ./etc/fonts ./usr/X11R6 ./usr/X11R7"
-		;;
 	y)
 		xargs="-y"
 		origin="./etc/ext ./usr/ext"
@@ -79,11 +75,10 @@ while getopts xybL:M:em ch; do
 		;;
 	*)
 		cat 1>&2 <<USAGE
-Usage: ${prog} [-x|-y|-b|-L lists] [-M metalog] [-e] [-m]
-	-x		check only x11 lists
+Usage: ${prog} [-y|-b|-L lists] [-M metalog] [-e] [-m]
 	-y		check only extsrc lists
-	-b		check netbsd + x11 lists
-	-L base,x,ext	check specified lists
+	-b		check netbsd lists
+	-L base,ext	check specified lists
 	-M metalog	metalog file
 	-e		extra files are not considered an error
 	-m		missing files are not considered an error

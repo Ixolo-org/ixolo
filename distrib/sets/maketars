@@ -3,7 +3,7 @@
 # $NetBSD: maketars,v 1.84 2015/05/27 15:18:29 martin Exp $
 #
 # Make release tar files for some or all lists.  Usage:
-# maketars [-b] [-x] [-i installdir] [-a arch] [-m machine] [-s setsdir]
+# maketars [-b] [-i installdir] [-a arch] [-m machine] [-s setsdir]
 #	[-M metalog] [-N etcdir] [-F setlistsdir] [-d destdir]
 #	[-t tardir] [-U] [setname ...]
 #
@@ -36,12 +36,11 @@ preserve="-pe"
 usage()
 {
 	cat 1>&2 <<USAGE
-Usage: ${prog} [-L base,x,ext] [-b] [-x] [-y] [-i idir] [-a arch] [-m machine]
+Usage: ${prog} [-L base,ext] [-b] [-y] [-i idir] [-a arch] [-m machine]
 	    [-s setsdir] [-S] [-M metalog] [-N etcdir] [-F setlistdir]
 	    [-d dest] [-t targetdir] [setname ...]
 	-L base,x,ext	Make specified lists
-	-b		Make both netbsd and x11 lists
-	-x		Only make x11 lists
+	-b		Make netbsd lists
 		[Default: make netbsd lists]
 	-y		Only make extsrc lists
 		[Default: make netbsd lists]
@@ -68,7 +67,7 @@ msg()
 }
 
 # handle args
-while getopts L:bxyi:a:m:qs:F:SM:N:Ud:t: ch; do
+while getopts L:byi:a:m:qs:F:SM:N:Ud:t: ch; do
 	case ${ch} in
 	L)
 		save_IFS="${IFS}"
@@ -76,7 +75,6 @@ while getopts L:bxyi:a:m:qs:F:SM:N:Ud:t: ch; do
 		for _list in ${OPTARG}; do
 			case $_list in
 			base)	lists="${lists} ${nlists}" ;;
-			x)	lists="${lists} ${xlists}" ;;
 			ext)	lists="${lists} ${extlists}" ;;
 			esac
 		done
@@ -84,10 +82,7 @@ while getopts L:bxyi:a:m:qs:F:SM:N:Ud:t: ch; do
 		;;
 	# backward compat
 	b)
-		lists="${nlists} ${xlists}"
-		;;
-	x)
-		lists="${xlists}"
+		lists="${nlists}"
 		;;
 	y)
 		lists="${extlists}"

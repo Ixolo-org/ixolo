@@ -592,8 +592,6 @@ TOOL_M4=		${TOOLDIR}/bin/${_TOOL_PREFIX}m4
 TOOL_MACPPCFIXCOFF=	${TOOLDIR}/bin/${_TOOL_PREFIX}macppc-fixcoff
 TOOL_MAKEFS=		${TOOLDIR}/bin/${_TOOL_PREFIX}makefs
 TOOL_MAKEINFO=		${TOOLDIR}/bin/${_TOOL_PREFIX}makeinfo
-TOOL_MAKEKEYS=		${TOOLDIR}/bin/${_TOOL_PREFIX}makekeys
-TOOL_MAKESTRS=		${TOOLDIR}/bin/${_TOOL_PREFIX}makestrs
 TOOL_MAKEWHATIS=	${TOOLDIR}/bin/${_TOOL_PREFIX}makewhatis
 TOOL_MANDOC_ASCII=	${TOOLDIR}/bin/${_TOOL_PREFIX}mandoc -Tascii
 TOOL_MANDOC_HTML=	${TOOLDIR}/bin/${_TOOL_PREFIX}mandoc -Thtml
@@ -728,20 +726,6 @@ TOOL_M4=		m4
 TOOL_MACPPCFIXCOFF=	macppc-fixcoff
 TOOL_MAKEFS=		makefs
 TOOL_MAKEINFO=		makeinfo
-.if defined(__MINIX)
-# LSC: A full path has to be provided, as this is also used as a make
-#      target.
-TOOL_MAKEKEYS=		/usr/X11R7/bin/makekeys
-.else
-TOOL_MAKEKEYS=		makekeys
-.endif # defined(__MINIX)
-.if defined(__MINIX)
-# LSC: A full path has to be provided, as this is also used as a make
-#      target.
-TOOL_MAKESTRS=		/usr/X11R7/bin/makestrs
-.else
-TOOL_MAKESTRS=		makestrs
-.endif # defined(__MINIX)
 TOOL_MAKEWHATIS=	/usr/libexec/makewhatis
 TOOL_MANDOC_ASCII=	mandoc -Tascii
 TOOL_MANDOC_HTML=	mandoc -Thtml
@@ -1257,7 +1241,6 @@ MKCOMPAT?=	yes
 # Don't let this build where it really isn't supported.
 MKCOMPAT:=	no
 MKCOMPATTESTS:=	no
-MKCOMPATX11:=	no
 .endif
 
 .if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386" \
@@ -1333,7 +1316,6 @@ _MKVARS.yes= \
 	MKPF MKPIC MKPICINSTALL MKPICLIB MKPOSTFIX MKPROFILE \
 	MKRUMP \
 	MKSHARE MKSKEY MKSTATICLIB \
-	MKX11FONTS \
 	MKYP
 
 #MINIX-specific vars
@@ -1367,7 +1349,7 @@ MKKMOD=		no
 #
 _MKVARS.no= \
 	MKBSDGREP MKBSDTAR \
-	MKCATPAGES MKCOMPATTESTS MKCOMPATX11 MKCRYPTO_RC5 MKCTF MKDEBUG \
+	MKCATPAGES MKCOMPATTESTS MKCRYPTO_RC5 MKCTF MKDEBUG \
 	MKDEBUGLIB MKDTRACE MKEXTSRC MKGROFFHTMLDOC \
 	MKKYUA MKLLD MKLLDB MKLINT \
 	MKMANZ MKMCLINKER MKOBJDIRS \
@@ -1375,7 +1357,7 @@ _MKVARS.no= \
 	MKPIGZGZIP \
 	MKREPRO \
 	MKSOFTFLOAT MKSTRIPIDENT MKTPM \
-	MKUNPRIVED MKUPDATE MKX11 MKX11MOTIF MKZFS
+	MKUNPRIVED MKUPDATE MKZFS
 
 #MINIX-specific vars
 _MKVARS.no+= \
@@ -1394,40 +1376,6 @@ _MKVARS.no+= \
 ${var}?=	${${var}.${MACHINE_ARCH}:Uno}
 .endfor
 
-#
-# Which platforms build the xorg-server drivers (as opposed
-# to just Xnest and Xvfb.)
-#
-.if ${MACHINE} == "alpha"	|| \
-    ${MACHINE} == "amd64"	|| \
-    ${MACHINE} == "bebox"	|| \
-    ${MACHINE} == "cats"	|| \
-    ${MACHINE} == "dreamcast"	|| \
-    ${MACHINE} == "ews4800mips"	|| \
-    ${MACHINE} == "evbarm"	|| \
-    ${MACHINE} == "evbmips"	|| \
-    ${MACHINE} == "hp300"	|| \
-    ${MACHINE} == "hpcarm"	|| \
-    ${MACHINE} == "hpcmips"	|| \
-    ${MACHINE} == "hpcsh"	|| \
-    ${MACHINE} == "i386"	|| \
-    ${MACHINE} == "luna68k"	|| \
-    ${MACHINE} == "mac68k"	|| \
-    ${MACHINE} == "macppc"	|| \
-    ${MACHINE} == "netwinder"	|| \
-    ${MACHINE} == "newsmips"	|| \
-    ${MACHINE} == "prep"	|| \
-    ${MACHINE} == "ofppc"	|| \
-    ${MACHINE} == "sgimips"	|| \
-    ${MACHINE} == "shark"	|| \
-    ${MACHINE} == "sparc"	|| \
-    ${MACHINE} == "sparc64"	|| \
-    ${MACHINE} == "vax"		|| \
-    ${MACHINE} == "zaurus"
-MKXORG_SERVER?=yes
-.else
-MKXORG_SERVER?=no
-.endif
 
 #
 # Force some options off if their dependencies are off.
@@ -1623,103 +1571,6 @@ GZIP_N_FLAG?=		-n
 .endif
 TOOL_GZIP_N=		${TOOL_GZIP} ${GZIP_N_FLAG}
 
-#
-# Where X11 sources are and where it is installed to.
-#
-.if !defined(X11SRCDIR)
-.if exists(${NETBSDSRCDIR}/../xsrc)
-X11SRCDIR!=		cd "${NETBSDSRCDIR}/../xsrc" && pwd
-.else
-X11SRCDIR=		/usr/xsrc
-.endif
-.endif # !defined(X11SRCDIR)
-
-X11SRCDIR.local?=	${X11SRCDIR}/local
-X11ROOTDIR?=		/usr/X11R7
-X11BINDIR?=		${X11ROOTDIR}/bin
-X11ETCDIR?=		/etc/X11
-X11FONTDIR?=		${X11ROOTDIR}/lib/X11/fonts
-X11INCDIR?=		${X11ROOTDIR}/include
-X11LIBDIR?=		${X11ROOTDIR}/lib/X11
-X11MANDIR?=		${X11ROOTDIR}/man
-X11SHAREDIR?=		${X11ROOTDIR}/share
-X11USRLIBDIR?=		${X11ROOTDIR}/lib${MLIBDIR:D/${MLIBDIR}}
-
-#
-# New modular-xorg based builds
-#
-X11SRCDIRMIT?=		${X11SRCDIR}/external/mit
-.for _lib in \
-	FS ICE SM X11 XScrnSaver XTrap Xau Xcomposite Xcursor Xdamage \
-	Xdmcp Xevie Xext Xfixes Xfont Xft Xi Xinerama Xmu Xpresent Xpm \
-	Xrandr Xrender Xres Xt Xtst Xv XvMC Xxf86dga Xxf86misc Xxf86vm drm \
-	fontenc xkbfile xkbui Xaw Xfontcache pciaccess xcb \
-	pthread-stubs
-X11SRCDIR.${_lib}?=		${X11SRCDIRMIT}/lib${_lib}/dist
-.endfor
-
-.for _proto in \
-	xcmisc xext xf86bigfont bigreqs input kb x fonts fixes scrnsaver \
-	xinerama dri2 dri3 render resource record video xf86dga xf86misc \
-	xf86vidmode composite damage trap gl randr fontcache xf86dri \
-	present xcb-
-X11SRCDIR.${_proto}proto?=		${X11SRCDIRMIT}/${_proto}proto/dist
-.endfor
-
-.for _dir in \
-	xtrans fontconfig freetype evieext mkfontscale bdftopcf \
-	xkbcomp xorg-cf-files imake xorg-server xbiff xkeyboard-config \
-	xbitmaps appres xeyes xev xedit sessreg pixman \
-	beforelight bitmap editres makedepend fonttosfnt fslsfonts fstobdf \
-	glu glw mesa-demos MesaGLUT MesaLib MesaLib7 \
-	ico iceauth listres lndir \
-	luit xproxymanagementprotocol mkfontdir oclock proxymngr rgb \
-	rstart setxkbmap showfont smproxy twm viewres \
-	x11perf xauth xcalc xclipboard \
-	xclock xcmsdb xconsole xditview xdpyinfo xdriinfo xdm \
-	xfd xf86dga xfindproxy xfontsel xfwp xgamma xgc xhost xinit \
-	xkill xload xlogo xlsatoms xlsclients xlsfonts xmag xmessage \
-	xmh xmodmap xmore xman xprop xrandr xrdb xrefresh xset \
-	xsetmode xsetpointer xsetroot xsm xstdcmap xvidtune xvinfo \
-	xwininfo xwud xkbprint xkbevd \
-	xterm xwd xfs xfsinfo xtrap xkbutils xkbcomp \
-	xkeyboard-config xinput xcb-util xorg-docs \
-	font-adobe-100dpi font-adobe-75dpi font-adobe-utopia-100dpi \
-	font-adobe-utopia-75dpi font-adobe-utopia-type1 \
-	font-alias \
-	font-bh-100dpi font-bh-75dpi font-bh-lucidatypewriter-100dpi \
-	font-bh-lucidatypewriter-75dpi font-bh-ttf font-bh-type1 \
-	font-bitstream-100dpi font-bitstream-75dpi font-bitstream-type1 \
-	font-cursor-misc font-daewoo-misc font-dec-misc font-ibm-type1 \
-	font-isas-misc font-jis-misc font-misc-misc font-mutt-misc \
-	font-sony-misc font-util ttf-bitstream-vera encodings
-X11SRCDIR.${_dir}?=		${X11SRCDIRMIT}/${_dir}/dist
-.endfor
-
-.for _i in \
-	elographics keyboard mouse synaptics vmmouse void ws
-X11SRCDIR.xf86-input-${_i}?=	${X11SRCDIRMIT}/xf86-input-${_i}/dist
-.endfor
-
-.for _v in \
-	ag10e apm ark ast ati ati-kms chips cirrus crime \
-	geode glint i128 i740 igs imstt intel intel-old mach64 mga \
-	neomagic newport nsc nv nvxbox openchrome pnozz \
-	r128 radeonhd rendition \
-	s3 s3virge savage siliconmotion sis suncg14 \
-	suncg6 sunffb sunleo suntcx \
-	tdfx tga trident tseng vesa vga vmware wsfb xgi
-X11SRCDIR.xf86-video-${_v}?=	${X11SRCDIRMIT}/xf86-video-${_v}/dist
-.endfor
-
-# Only install the radeon firmware on DRM-happy systems.
-.if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
-MKRADEONFIRMWARE?=		yes
-.endif
-MKRADEONFIRMWARE?=		no
-
-X11DRI?=			yes
-X11LOADABLE?=			yes
 
 
 #

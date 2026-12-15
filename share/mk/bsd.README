@@ -142,10 +142,6 @@ MKCOMPATTESTS  	If "yes", build and install the NetBSD test suite when
 		building and installing src/compat.
 		Default: no
 
-MKCOMPATX11  	If "yes", build and install the X11 libraries when
-		building and installing src/compat.
-		Default: no
-
 MKCOMPLEX	If "no", don't build libm support for <complex.h>
 		Default: yes
 
@@ -235,8 +231,7 @@ MKSTRIPIDENT	Strip the RCS IDs from program binaries and shared libraries.
 		Default: no
 
 MKINET6		If "no", disables building of INET6 (IPv6) infrastructure
-		(libraries and support programs).  This option must not be
-		set to "no" if MKX11 is not "no".
+		(libraries and support programs).
 		Default: yes
 
 MKINFO		If "no", don't build or install Info documentation from
@@ -412,24 +407,6 @@ MKUPDATE 	If not "no", 'make install' only installs targets that are
 		more recently modified in the source directories that their
 		installed counterparts.
 		Default: no
-
-MKX11		If not "no", 'make build' also descends into 
-		src/external/mit/xorg to cross-build X11 and automatically
-		enables creation of X sets.
-		Default: no
-
-MKX11FONTS	If not "no", do not build or install the X fonts.  The xfont
-		set is still created but will be empty.
-		Default: yes
-
-MKX11MOTIF:	If "yes", build the native X11 libGLw with Motif stubs.  If
-		Motif is not installed in the default location /usr/pkg, the
-		location can be specified using the X11MOTIFPATH variable.
-		Default: no
-
-MKRADEONFIRMWARE If "no", install the /libdata/firmware/radeon directory,
-		which is necessary for the radeon DRM driver.
-		Default: yes on i386 and amd64, no elsewhere.
 
 MKYP		If "no", disables building of YP (NIS)
 		infrastructure (libraries and support programs).
@@ -648,31 +625,6 @@ NLSGRP		Native Language Support files group.  [wheel]
 NLSOWN		Native Language Support files owner.  [root]
 
 NLSMODE		Native Language Support files mode.  [${NONBINMODE}]
-
-X11SRCDIR	The path to the xsrc tree.  [${NETBSDSRCDIR}/../xsrc,
-		if that exists; otherwise /usr/xsrc]
-
-X11SRCDIR.local	The path to the local X11 src tree.  [${X11SRCDIR}/local]
-
-X11SRCDIR.lib<package>
-X11SRCDIR.<package>
-		The path to the xorg src tree for the specificed package>.
-		[${X11SRCDIR}/external/mit/xorg/<package>/dist]
-
-X11ROOTDIR	Root directory of the X11 installation.  [/usr/X11R6 or
-		[/usr/X11R7]
-
-X11BINDIR	X11 bin directory.  [${X11ROOTDIR}/bin]
-
-X11FONTDIR	X11 font directory.  [${X11ROOTDIR}/lib/X11/fonts]
-
-X11INCDIR	X11 include directory.  [${X11ROOTDIR}/include]
-
-X11LIBDIR	X11 lib/x11 (config) directory.  [${X11ROOTDIR}/lib/X11]
-
-X11MANDIR	X11 manual directory.  [${X11ROOTDIR}/man]
-
-X11USRLIBDIR	X11 library directory.  [${X11ROOTDIR}/lib]
 
 STRIPFLAG	The flag passed to the install program to cause the binary
 		to be stripped.  This is to be used when building your
@@ -1639,43 +1591,6 @@ DPADD		Additional dependencies for the program.  Usually used for
 
 		The following X-Windows libraries are predefined for DPADD:
 
-		LIBFS?=		${DESTDIR}/usr/X11R7/lib/libFS.a
-		LIBGL?=		${DESTDIR}/usr/X11R7/lib/libGL.a
-		LIBGLU?=	${DESTDIR}/usr/X11R7/lib/libGLU.a
-		LIBICE?=	${DESTDIR}/usr/X11R7/lib/libICE.a
-		LIBSM?=		${DESTDIR}/usr/X11R7/lib/libSM.a
-		LIBX11?=	${DESTDIR}/usr/X11R7/lib/libX11.a
-		LIBX11_XCB?=	${DESTDIR}/usr/X11R7/lib/libX11-xcb.a
-		LIBXTRAP?=	${DESTDIR}/usr/X11R7/lib/libXTrap.a
-		LIBXAU?=	${DESTDIR}/usr/X11R7/lib/libXau.a
-		LIBXAW?=	${DESTDIR}/usr/X11R7/lib/libXaw.a
-		LIBXCB?=	${DESTDIR}/usr/X11R7/lib/libxcb.a
-		LIBXDMCP?=	${DESTDIR}/usr/X11R7/lib/libXdmcp.a
-		LIBXEXT?=	${DESTDIR}/usr/X11R7/lib/libXext.a
-		LIBXFONT?=	${DESTDIR}/usr/X11R7/lib/libXfont.a
-		LIBXFT?=	${DESTDIR}/usr/X11R7/lib/libXft.a
-		LIBXI?=		${DESTDIR}/usr/X11R7/lib/libXi.a
-		LIBXINERAMA?=	${DESTDIR}/usr/X11R7/lib/libXinerama.a
-		LIBXMU?=	${DESTDIR}/usr/X11R7/lib/libXmu.a
-		LIBXMUU?=	${DESTDIR}/usr/X11R7/lib/libXmuu.a
-		LIBXPM?=	${DESTDIR}/usr/X11R7/lib/libXpm.a
-		LIBXRANDR?=	${DESTDIR}/usr/X11R7/lib/libXrandr.a
-		LIBXRENDER?=	${DESTDIR}/usr/X11R7/lib/libXrender.a
-		LIBXSS?=	${DESTDIR}/usr/X11R7/lib/libXss.a
-		LIBXT?=		${DESTDIR}/usr/X11R7/lib/libXt.a
-		LIBXTST?=	${DESTDIR}/usr/X11R7/lib/libXtst.a
-		LIBXV?=		${DESTDIR}/usr/X11R7/lib/libXv.a
-		LIBXXF86DGA?=	${DESTDIR}/usr/X11R7/lib/libXxf86dga.a
-		LIBXXF86MISC?=	${DESTDIR}/usr/X11R7/lib/libXxf86misc.a
-		LIBXXF86VM?=	${DESTDIR}/usr/X11R7/lib/libXxf86vm.a
-		LIBDPS?=	${DESTDIR}/usr/X11R7/lib/libdps.a
-		LIBFNTSTUBS?=	${DESTDIR}/usr/X11R7/lib/libfntstubs.a
-		LIBFONTCACHE?=	${DESTDIR}/usr/X11R7/lib/libfontcache.a
-		LIBFONTCONFIG?=	${DESTDIR}/usr/X11R7/lib/libfontconfig.a
-		LIBFONTENC?=	${DESTDIR}/usr/X11R7/lib/libfontenc.a
-		LIBFREETYPE?=	${DESTDIR}/usr/X11R7/lib/libfreetype.a
-		LIBLBXUTIL?=	${DESTDIR}/usr/X11R7/lib/liblbxutil.a
-		LIBXKBFILE?=	${DESTDIR}/usr/X11R7/lib/libxkbfile.a
 
 SHAREDSTRINGS	If defined, a new .c.o rule is used that results in shared
 		strings, using xstr(1). Note that this will not work with
@@ -1792,69 +1707,6 @@ SUBDIR		For all of the directories listed in ${SUBDIR}, the
 		.WAIT must complete before any subdirs after .WAIT are
 		started.  See make(1) for some caveats on use of .WAIT
 		and other special sources.
-
-
-=-=-=-=-=   bsd.x11.mk   =-=-=-=-=
-
-The include file <bsd.x11.mk> contains parameters and targets for
-cross-building X11 from ${X11SRCDIR.<package>}.  It should be included
-after the general Makefile contents but before the include files such as
-<bsd.prog.mk> and <bsd.lib.mk>.
-
-It provides the following targets:
-	.man.1 .man.3 .man.4 .man.5 .man.7:
-		If ${MAN} or ${PROG} is set and ${MKMAN} != "no",
-		these rules convert from X11's manual page source
-		into an mdoc.old source file.
-
-It sets the following variables:
-
-BINDIR			Set to ${X11BINDIR}.
-			To override, define after including <bsd.x11.mk>
-
-LIBDIR			Set to ${X11USRLIBDIR}.
-			To override, define after including <bsd.x11.mk>
-
-MANDIR			Set to ${X11MANDIR}.
-			To override, define after including <bsd.x11.mk>
-
-CPPFLAGS		Appended with definitions to include from
-			${DESTDIR}${X11INCDIR}
-
-LDFLAGS			Appended with definitions to link from
-			${DESTDIR}${X11USRLIBDIR}
-
-X11FLAGS.CONNECTION	Equivalent to X11's CONNECTION_FLAGS.
-
-X11FLAGS.EXTENSION	Equivalent to X11's EXT_DEFINES.
-
-X11FLAGS.LOADABLE	Equivalent to X11's LOADABLE.
-
-X11FLAGS.OS_DEFINES	Equivalent to X11's OS_DEFINES.
-
-X11FLAGS.SERVER		Equivalent to X11's ServerDefines.
-
-X11FLAGS.THREADLIB	Equivalent to X11's THREADS_DEFINES for libraries.
-
-X11FLAGS.THREADS	Equivalent to X11's THREADS_DEFINES.
-
-X11FLAGS.VERSION	cpp(1) definitions of OSMAJORVERSION and OSMINORVERSION.
-
-X11FLAGS.DIX		Equivalent to X11's DIX_DEFINES.
-
-X11TOOL_UNXCOMM		Commandline to convert `XCOMM' comments to `#'
-
-It uses the following variables:
-
-APPDEFS			List of app-default files to install.
-
-CPPSCRIPTS		List of files/scripts to run through cpp(1)
-			and then ${X11TOOL_UNXCOMM}.  The source files
-			have a `.cpp' suffix, the generated files do not.
-
-CPPSCRIPTFLAGS		Additional flags to cpp(1) when building CPPSCRIPTS.
-
-CPPSCRIPTFLAGS_<fn>	Additional flags to cpp(1) when building CPPSCRIPT <fn>.
 
 
 =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=

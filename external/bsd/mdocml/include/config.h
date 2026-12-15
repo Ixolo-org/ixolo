@@ -10,7 +10,7 @@
 #include <sys/types.h>
 
 #define MAN_CONF_FILE "/etc/man.conf"
-#define MANPATH_BASE "/usr/share/man:/usr/X11R6/man"
+#define MANPATH_BASE "/usr/share/man"
 #define MANPATH_DEFAULT "/usr/share/man:/usr/X11R6/man:/usr/local/man"
 #define OSENUM MANDOC_OS_NETBSD
 #define UTF8_LOCALE "en_US.UTF-8"

@@ -18,7 +18,7 @@
 #
 # Known limitations:
 #	 - Currently not all recovery policies are tested
-#	 - Running this test under X11 hangs the X server
+#	 - Running this test under a compositor (wlcompd, fbcompd) hangs it
 #	 - Live update tests do not test rollback situations
 #
 # To add a new policy, you have to do the following:
@@ -349,13 +349,13 @@ multi_lu_test_wrapper() {
 # main()
 #######################################################################
 main() {
-	local labels service_policies X11
+	local labels service_policies
 
-	# If there is a running X server, skip the input driver
-	if ps -ef | grep -v grep | grep -q /usr/X11R7/bin/X
+	# A compositor holds the input driver: restarting it hangs the compositor.
+	if ps -ef | grep -v grep | grep -q -E 'wlcompd|fbcompd'
 	then
-		echo "# This test can't be run while a Xserver is running"
-		echo "not ok # A Xserver is running"
+		echo "# This test can't be run while a compositor is running"
+		echo "not ok # A compositor is running"
 		exit 1
 	fi
 

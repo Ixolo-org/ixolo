@@ -63,18 +63,4 @@ CONFIGFILES+=	minixrc fbcompd wlcompd wlgreetd
 FILESDIR=	/etc/rc.d
 FILESMODE=	${BINMODE}
 
-.if !defined(__MINIX) # XXX needs testing first
-.if ${MKX11} != "no"
-CONFIGFILES+=	xdm xfs fccache
-FILESBUILD_xdm=	yes
-FILESBUILD_xfs=	yes
-FILESBUILD_fccache= yes
-.endif # !defined(__MINIX)
-
-.SUFFIXES: .in
-.in:
-	${_MKTARGET_CREATE}
-	${TOOL_SED} -e 's,@X11ROOTDIR@,${X11ROOTDIR},g' < ${.IMPSRC} > ${.TARGET}
-.endif
-
 .include <bsd.prog.mk>

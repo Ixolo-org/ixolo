@@ -20,9 +20,6 @@ MKEXTRAVARS= \
 	MKMANPAGES \
 	MKSLJIT \
 	MKSOFTFLOAT \
-	MKXORG \
-	MKXORG_SERVER \
-	MKRADEONFIRMWARE \
 	USE_INET6 \
 	USE_KERBEROS \
 	USE_LDAP \
@@ -54,13 +51,6 @@ COMPATARCHDIRS:=${ARCHDIR_SUBDIR:T}
 ARCHDIR_SUBDIR:=
 .include "${NETBSDSRCDIR}/sys/modules/arch/archdirs.mk"
 KMODARCHDIRS:=${ARCHDIR_SUBDIR:T}
-.endif
-
-.if ${MKX11} != "no"
-MKXORG:=yes
-# We have to force this off, because "MKX11" is still an option
-# that is in _MKVARS.
-MKX11:=no
 .endif
 
 .if (!empty(MACHINE_ARCH:Mearm*))

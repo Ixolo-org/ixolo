@@ -76,27 +76,10 @@
 ./dev/i4btrc1					base-obsolete		obsolete
 ./dev/log					base-sys-root
 ./etc						base-sys-root
-./etc/X11					base-x11-root
-./etc/X11/fs					base-x11-root
-./etc/X11/lbxproxy				base-x11-root
-./etc/X11/proxymngr				base-x11-root
-./etc/X11/rstart				base-x11-root
-./etc/X11/rstart/commands			base-x11-root
-./etc/X11/rstart/commands/x11r6			base-x11-root
-./etc/X11/rstart/contexts			base-x11-root
-./etc/X11/ctwm					base-x11-root
-./etc/X11/twm					base-x11-root
-./etc/X11/xdm					base-x11-root
-./etc/X11/xinit					base-x11-root
-./etc/X11/xserver				base-x11-root
-./etc/X11/xsm					base-x11-root
 ./etc/atf					base-atf-bin
 ./etc/cgd					base-sys-root
 ./etc/defaults					base-sys-root
 ./etc/disklabels				base-obsolete		obsolete
-./etc/fonts					base-x11-root
-./etc/fonts/conf.avail				base-x11-root
-./etc/fonts/conf.d				base-x11-root
 ./etc/iscsi					base-sysutil-root
 ./etc/kerberosIV				base-obsolete		obsolete
 ./etc/kerberosV					base-krb5-root
@@ -4721,7 +4704,6 @@
 ./usr/share/mk/bsd.sys.mk			base-mk-share		share
 ./usr/share/mk/bsd.syscall.mk			base-mk-share		share
 ./usr/share/mk/bsd.test.mk			base-mk-share		share
-./usr/share/mk/bsd.x11.mk			base-mk-share		share
 ./usr/share/mk/sys.mk				base-mk-share		share
 ./usr/share/ms					base-groff-share
 ./usr/share/nls					base-locale-share

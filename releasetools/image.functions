@@ -548,8 +548,6 @@ bundle_packages()
 usage()
 {
 	echo "Usage: $0 [options]"
-	echo "  -X xsrc       Build with X11 located in \"xsrc\""
-	echo "  -x            Add X11 sets to extraction list"
 	echo "  -b            Add ASR service binaries to the image"
 	echo "                (said binaries must be built beforehand)"
 	echo ""
@@ -567,18 +565,12 @@ usage()
 }
 
 # parse options
-while getopts "ixX:bh" c
+while getopts "ibh" c
 do
 	case "$c" in
 		i)	echo "This method of generating the ISO installation media is obsolete."
 			echo "Run ./releasetools/x86_cdimage.sh instead."
 			exit 1;;
-
-		x)	SETS="$SETS xbase xcomp xetc xfont xserver";;
-
-		X)	MKX11=yes
-			export MKX11
-			BUILDVARS="$BUILDVARS -X $OPTARG";;
 
 		b)      # bitcode build: increase partition sizes
 			ROOT_SIZE="$((${ROOT_SIZE} + 192*(2**20)))"

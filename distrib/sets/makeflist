@@ -15,8 +15,7 @@ usage()
 	cat 1>&2 <<USAGE
 Usage: ${0##*/} [-L base,x,ext] [-bxyo] [-a arch] [-m machine] [-s setsdir] [setname [...]]
 	-L base,x,ext	print specified lists
-	-b		print netbsd + x11 lists
-	-x		print make x11 lists
+	-b		print netbsd lists
 	-y		print make extsrc lists
 	-l		just list the selected set names, not the contents
 	-o		only match obsolete files
@@ -29,7 +28,7 @@ USAGE
 }
 
 # handle args
-while getopts L:bxloa:m:s: ch; do
+while getopts L:bloa:m:s: ch; do
 	case ${ch} in
 	L)
 		save_IFS="${IFS}"
@@ -37,7 +36,6 @@ while getopts L:bxloa:m:s: ch; do
 		for _list in ${OPTARG}; do
 			case $_list in
 			base)	lists="${lists} ${nlists}" ;;
-			x)	lists="${lists} ${xlists}" ;;
 			ext)	lists="${lists} ${extlists}" ;;
 			esac
 		done
@@ -45,10 +43,7 @@ while getopts L:bxloa:m:s: ch; do
 		;;
 	# backward compat
 	b)
-		lists="${nlists} ${xlists}"
-		;;
-	x)
-		lists="${xlists}"
+		lists="${nlists}"
 		;;
 	y)
 		lists="${extlists}"

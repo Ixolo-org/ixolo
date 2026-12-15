@@ -5,7 +5,6 @@
 # The following variables contain defaults for sets.subr functions and callers:
 #	setsdir			path to src/distrib/sets
 #	nlists			list of base sets
-#	xlists			list of x11 sets
 #	extlists		list of extsrc sets
 #	obsolete		controls if obsolete files are selected instead
 #	module			if != "no", enable MODULE sets
@@ -165,7 +164,6 @@ fi
 # LSC for Minix
 nlists="minix-base minix-comp minix-games minix-kernel minix-man $testset $debugset"
 #nlists="base comp $debugset etc games man misc $modset $testset text"
-xlists="xbase xcomp $xdebugset xetc xfont xserver"
 extlists="extbase extcomp extetc"
 
 OSRELEASE=$(${HOST_SH} ${NETBSDSRCDIR}/sys/conf/osrelease.sh -k)
@@ -264,8 +262,6 @@ SUBST="${SUBST};s#@MACHINE@#${MACHINE}#g"
 #	solaris			${MKDTRACE} != no or ${MKZFS} != no
 #	ssp			${HAVE_SSP} != no
 #	tpm			${MKTPM} != no
-#	xorg			${MKX11} != no
-#	xorg_server		${MKXORG_SERVER} != no
 #	yp			${MKYP} != no
 #	zfs			${MKZFS} != no
 #
@@ -304,8 +300,6 @@ list_set_files()
 			ignoredkeywords["compatfile"] = 1
 			ignoredkeywords["compattestdir"] = 1
 			ignoredkeywords["compattestfile"] = 1
-			ignoredkeywords["compatx11dir"] = 1
-			ignoredkeywords["compatx11file"] = 1
 			for (vi in needvars) {
 				nv = needvars[vi]
 				kw = tolower(nv)
@@ -327,11 +321,6 @@ list_set_files()
 					doingcompattests = 1;
 					compatdirkeywords["compattestdir"] = 1
 					compatfilekeywords["compattestfile"] = 1
-				}
-				if (wanted["compatx11"]) {
-					doingcompatx11 = 1;
-					compatdirkeywords["compatx11dir"] = 1
-					compatfilekeywords["compatx11file"] = 1
 				}
 			}
 

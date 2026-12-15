@@ -3,7 +3,7 @@
 # $NetBSD: makeobsolete,v 1.31 2009/12/05 15:56:25 cegger Exp $
 #
 # Print out the obsolete files for a set
-# Usage: makeobsolete [-b] [-x] [-a arch] [-m machine] [-s setsdir] \
+# Usage: makeobsolete [-b] [-a arch] [-m machine] [-s setsdir] \
 #    [-t target] [setname ...]
 #
 
@@ -18,8 +18,7 @@ usage()
 	cat 1>&2 <<USAGE
 Usage: ${0##*/} [-a arch] [-m machine] [-s setsdir] [setname ...]
 	-L base,x,ext	make specified lists
-	-b		make netbsd + x11 lists
-	-x 		only make x11 lists
+	-b		make netbsd lists
 	-y 		only make extsrc lists
 	-a arch		set arch (e.g, m68k, mips, powerpc)	[${MACHINE_ARCH}]
 	-m machine	set machine (e.g, amiga, i386, macppc)	[${MACHINE}]
@@ -30,7 +29,7 @@ USAGE
 	exit 1
 }
 
-while getopts L:bxya:m:s:t: ch; do
+while getopts L:bya:m:s:t: ch; do
 	case ${ch} in
 	L)
 		save_IFS="${IFS}"
@@ -38,7 +37,6 @@ while getopts L:bxya:m:s:t: ch; do
 		for _list in ${OPTARG}; do
 			case $_list in
 			base)	lists="${lists} ${nlists}" ;;
-			x)	lists="${lists} ${xlists}" ;;
 			ext)	lists="${lists} ${extlists}" ;;
 			esac
 		done
@@ -46,10 +44,7 @@ while getopts L:bxya:m:s:t: ch; do
 		;;
 	# backward compat
 	b)
-		lists="${nlists} ${xlists}"
-		;;
-	x)
-		lists="${xlists}"
+		lists="${nlists}"
 		;;
 	y)
 		lists="${extlists}"
