@@ -170,6 +170,11 @@ bash releasetools/x86_cdimage.sh
 ```
 
 The build produces `minix_amd64.iso` in the current directory. The image
+installs the toolchain (`clang`, `ld`, `ar`, `nm`, `strip`...; the comp set),
+and the image scripts refuse sets without it. A quicker build with
+`-V MKLLVMCMDS=no` leaves the on-target toolchain out (CI does that): add
+`ALLOW_NO_COMPILER=yes` to make a test image from it.
+The image
 files keep their `minix_*` names; see [`docs/NAMING.md`](docs/NAMING.md).
 To include the LXQt desktop in the image, see
 [`releasetools/DESKTOP.md`](releasetools/DESKTOP.md) (`MKDESKTOP=yes`).

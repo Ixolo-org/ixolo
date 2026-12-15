@@ -82,9 +82,11 @@ jobs:
           sh build.sh -m amd64 -U -u -j${JOBS} -O ${OBJ} -V MKLLVMCMDS=no release
 
       - name: Build the ISO
+        # A test image: the release above has no on-target toolchain, which
+        # the image scripts refuse unless told so.
         run: |
           OBJ=${OBJ} UEFI=no CREATE_IMAGE_ONLY=1 IMG=minix_amd64.iso \
-            bash releasetools/amd64_cdimage.sh
+            ALLOW_NO_COMPILER=yes bash releasetools/amd64_cdimage.sh
 
       - name: Upload ISO
         uses: actions/upload-artifact@v4

@@ -98,9 +98,49 @@ add_ca_certs()
 # spec files are put in WORK_DIR, the file system created in ROOT_DIR
 #
 # $1 : sets to extract
+#
+# A release ships the toolchain: an image installs the comp set, and that set
+# must have the compiler, the linker and the binutils.  A build with
+# MKLLVMCMDS=no (CI's, quick test builds) leaves them out; its images are for
+# testing only, and must say so with ALLOW_NO_COMPILER=yes.
+#
+check_compiler_set()
+{
+	local comp=${SETS_DIR}/minix-comp.tgz list missing f
+
+	if [ "${ALLOW_NO_COMPILER:-no}" = "yes" ]
+	then
+		return 0
+	fi
+	if [ ! -e ${comp} ]
+	then
+		echo "Missing ${comp}: an image without the comp set has no compiler."
+		echo "Set ALLOW_NO_COMPILER=yes for a test image."
+		exit 1
+	fi
+	list=$(${CROSS_TOOLS}/nbpax -zf ${comp})
+	missing=""
+	for f in clang clang++ ld.lld ld ar ranlib nm strip objcopy objdump \
+	    readelf size strings
+	do
+		echo "${list}" | grep -qx "\./usr/bin/$f" || missing="${missing} $f"
+	done
+	if [ -n "${missing}" ]
+	then
+		echo "${comp} has no${missing}."
+		echo "Release images ship the toolchain: build without"
+		echo "MKLLVMCMDS=no, or set ALLOW_NO_COMPILER=yes for a test image."
+		exit 1
+	fi
+}
+
 build_workdir()
 {
 	mkdir -p ${ROOT_DIR}
+
+	case " $1 " in
+	*" minix-comp "*)	check_compiler_set ;;
+	esac
 
 	# Don't do anything if we don't use sets
 	if [ -n "$1" ]
@@ -141,6 +181,9 @@ build_workdir()
 #
 workdir_add_sets()
 {
+	# setup installs every set bundled here, minix-comp included.
+	check_compiler_set
+
 	# Add sets to the root
 	mkdir -p ${ROOT_DIR}/usr/${ARCH}/binary/sets;
 	add_dir_spec "usr/${ARCH}" extra.sets
