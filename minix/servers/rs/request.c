@@ -693,6 +693,19 @@ int do_update(message *m_ptr)
       }
   }
 
+#if defined(__x86_64__)
+  /* No second VM instance on amd64 yet.  Making one preallocates page tables
+   * for all of VM's address space, which on i386 is 1024 directory entries
+   * and on amd64 the whole user half; and VM's boot mappings there are the
+   * kernel's page tables, which VM cannot hand over.  The running VM
+   * panicked half-way, with RS waiting on it: the whole system hung.
+   */
+  if(!prepare_only && rp->r_pub->endpoint == VM_PROC_NR) {
+      printf("RS: live update of VM is not supported on amd64\n");
+      return ENOSYS;
+  }
+#endif
+
   /* Prepare-only update for RS is not supported. */
   if(prepare_only && rp->r_pub->endpoint == RS_PROC_NR) {
       printf("RS: prepare-only update for RS is not supported\n");
