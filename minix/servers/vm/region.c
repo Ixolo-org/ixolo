@@ -891,8 +891,13 @@ int map_pin_memory(struct vmproc *vmp)
 	/* Scan all memory regions. */
 	pt_assert(&vmp->vm_pt);
 	while((vr = region_get_iter(&iter))) {
-		/* Make sure region is mapped to physical memory and writable.*/
-		r = map_handle_memory(vmp, vr, 0, vr->length, 1, NULL, 0, 0);
+		/* Make sure the region is mapped to physical memory, writable
+		 * if the region is.  A read-only region (the text of a
+		 * write-protected image, a new VM instance's among them) is
+		 * faulted in for reading: map_pf refuses a write to it.
+		 */
+		r = map_handle_memory(vmp, vr, 0, vr->length,
+		    !!(vr->flags & VR_WRITABLE), NULL, 0, 0);
 		if(r != OK) {
 		    panic("map_pin_memory: map_handle_memory failed: %d", r);
 		}
