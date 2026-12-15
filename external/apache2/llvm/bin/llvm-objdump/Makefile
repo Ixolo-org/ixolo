@@ -3,14 +3,22 @@
 PROG_CXX=	llvm-objdump
 NOMAN=		yes
 
+# Also the system's objdump.
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-objdump ${BINDIR}/objdump
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-objdump
 
 SRCS=	llvm-objdump.cpp \
 	COFFDump.cpp \
+	DXContainerDump.cpp \
 	ELFDump.cpp \
 	MachODump.cpp \
+	OffloadDump.cpp \
 	SourcePrinter.cpp \
 	WasmDump.cpp \
 	XCOFFDump.cpp

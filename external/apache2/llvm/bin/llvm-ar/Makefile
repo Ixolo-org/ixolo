@@ -3,6 +3,14 @@
 PROG_CXX=	llvm-ar
 NOMAN=		yes
 
+# Also the system's ar and ranlib: llvm-ar is ranlib when run as ranlib.
+# Not for the host tool built from this Makefile (tools/llvm-ar).
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-ar ${BINDIR}/ar \
+	${BINDIR}/llvm-ar ${BINDIR}/ranlib
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-ar

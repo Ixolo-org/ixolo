@@ -10,8 +10,10 @@
 ./etc/mtree                                             minix-comp
 ./etc/mtree/set.minix-comp                              minix-comp
 ./usr                                                   minix-comp
+./usr/bin/ar                                            minix-comp      llvm,llvmcmds
 ./usr/bin/c++                                           minix-comp      gcccmds
 ./usr/bin/c++                                           minix-comp      llvm,llvmcmds
+./usr/bin/c++filt                                       minix-comp      llvm,llvmcmds
 ./usr/bin/cc                                            minix-comp      gcccmds
 ./usr/bin/cc                                            minix-comp      llvm,llvmcmds
 ./usr/bin/clang++                                       minix-comp      llvm,llvmcmds
@@ -27,8 +29,27 @@
 ./usr/bin/info                                          minix-comp
 ./usr/bin/infokey                                       minix-comp
 ./usr/bin/install-info                                  minix-comp
+./usr/bin/ld                                            minix-comp      llvm,llvmcmds
+./usr/bin/ld.lld                                        minix-comp      llvm,llvmcmds
+./usr/bin/llvm-ar                                       minix-comp      llvm,llvmcmds
+./usr/bin/llvm-cxxfilt                                  minix-comp      llvm,llvmcmds
+./usr/bin/llvm-nm                                       minix-comp      llvm,llvmcmds
+./usr/bin/llvm-objcopy                                  minix-comp      llvm,llvmcmds
+./usr/bin/llvm-objdump                                  minix-comp      llvm,llvmcmds
+./usr/bin/llvm-readobj                                  minix-comp      llvm,llvmcmds
+./usr/bin/llvm-size                                     minix-comp      llvm,llvmcmds
+./usr/bin/llvm-strings                                  minix-comp      llvm,llvmcmds
+./usr/bin/llvm-symbolizer                               minix-comp      llvm,llvmcmds
 ./usr/bin/llvm-tblgen                                   minix-comp      llvm,llvmcmds
 ./usr/bin/makeinfo                                      minix-comp
+./usr/bin/nm                                            minix-comp      llvm,llvmcmds
+./usr/bin/objcopy                                       minix-comp      llvm,llvmcmds
+./usr/bin/objdump                                       minix-comp      llvm,llvmcmds
+./usr/bin/ranlib                                        minix-comp      llvm,llvmcmds
+./usr/bin/readelf                                       minix-comp      llvm,llvmcmds
+./usr/bin/size                                          minix-comp      llvm,llvmcmds
+./usr/bin/strings                                       minix-comp      llvm,llvmcmds
+./usr/bin/strip                                         minix-comp      llvm,llvmcmds
 ./usr/include                                           minix-comp
 ./usr/include/a.out.h                                   minix-comp
 ./usr/include/aio.h                                     minix-comp

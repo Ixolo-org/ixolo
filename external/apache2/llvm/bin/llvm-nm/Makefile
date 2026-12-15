@@ -3,6 +3,13 @@
 PROG_CXX=	llvm-nm
 NOMAN=		yes
 
+# Also the system's nm.
+# Not for the host tool built from this Makefile (tools/llvm-nm).
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-nm ${BINDIR}/nm
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-nm

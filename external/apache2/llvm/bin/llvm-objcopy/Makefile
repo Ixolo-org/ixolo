@@ -6,6 +6,15 @@
 PROG_CXX=	llvm-objcopy
 NOMAN=		yes
 
+# Also the system's objcopy and strip: llvm-objcopy is strip when run as
+# strip.
+# Not for the host tool built from this Makefile (tools/llvm-objcopy).
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-objcopy ${BINDIR}/objcopy \
+	${BINDIR}/llvm-objcopy ${BINDIR}/strip
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-objcopy
