@@ -11,7 +11,10 @@ CPPFLAGS+=-DHAVE_CONFIG_H -DNETBSD -DHAVE_SSL
 CPPFLAGS+=-DSYSCONFDIR='"/etc"'
 .else
 CPPFLAGS+=-DSYSCONFDIR='"/usr/pkg/etc"'
-CPPFLAGS+=-DDEF_LOG_DIR='"/usr/pkg/var/db/pkg"'
+# The package database: where pkgsrc's own pkg_install (which pkgin runs)
+# keeps it, and NetBSD's base since 9.0.  Two databases would let each
+# pkg_install think the other's packages are not installed.
+CPPFLAGS+=-DDEF_LOG_DIR='"/usr/pkg/pkgdb"'
 CPPFLAGS+=-DOPSYS_NAME='"Minix"'
 .endif # !defined(__MINIX)
 
