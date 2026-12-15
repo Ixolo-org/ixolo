@@ -11,7 +11,6 @@ HERE=${.CURDIR}/arch/i386
 
 SRCS+=  \
         get_randomness.c \
-        getidle.c \
         ser_putc.c \
         spin.c \
         sys_eniop.c \

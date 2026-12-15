@@ -64,7 +64,6 @@ int abs_deadline_ns(int realtime, int64_t sec, long nsec, u64_t *due);
 int tickdelay(clock_t ticks);
 int tsc_calibrate(void);
 u32_t sys_hz(void);
-double getidle(void);
 void util_stacktrace(void);
 int micro_delay(u32_t micros);
 u32_t tsc_64_to_micros(u64_t tsc);
