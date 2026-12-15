@@ -34,7 +34,7 @@ SUBDIR=	at backup \
 	oomprobe cxxprobe sockprobe localeprobe \
 	wlcompd wlclient wlgreetd \
 	writeisofs fetch \
-	zmodem pkgin_cd pkgin_all pkgin_sets \
+	zmodem pkgin_bootstrap pkgin_cd pkgin_all pkgin_sets \
 	worldstone updateboot update_asr update_bootcfg \
 	atnormalize dosread fdisk loadfont \
 	autopart part partition playwave  \

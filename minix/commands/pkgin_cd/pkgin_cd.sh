@@ -4,8 +4,10 @@
 # the installation CD-ROM.
 
 RC=/usr/etc/rc.package
-# uname -p (x86_64), as setup(8) and pkgin use; uname -m is amd64.
-CDPATH=packages/$(uname -r)/$(uname -p)/All
+# The packages' ABI version (ixolo-0.1) and uname -p (x86_64; uname -m is
+# amd64), as setup(8) and pkgin use.
+ABI=$(sed -n 's/^IXOLO_PKG_ABI=//p' /etc/os-release)
+CDPATH=packages/$ABI/$(uname -p)/All
 PACKSUM=pkg_summary.bz2
 
 # Run user rc script

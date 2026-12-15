@@ -683,7 +683,7 @@ pkg_closure()
 	echo $found
 }
 
-PACKAGES_DIR="/packages/$(uname -r)/$(uname -p)/All"
+PACKAGES_DIR="/packages/$(sed -n 's/^IXOLO_PKG_ABI=//p' /etc/os-release)/$(uname -p)/All"
 if [ -e "$PACKAGES_DIR" ]
 then
 	echo "Installing pkgin..."
@@ -701,7 +701,8 @@ then
 	cddrive=$(mount | grep ' on / ' | cut -f1 -d' ')
 	echo "cddrive=$cddrive" >>/mnt/usr/etc/rc.package
 else
-	echo "Package dir not found, skipping pkgin installation..."
+	echo "There are no packages on the CD: after booting the new system,"
+	echo "run pkgin_bootstrap to install pkgin from the network."
 fi
 
 if [ "$nohome" = 0 ]; then

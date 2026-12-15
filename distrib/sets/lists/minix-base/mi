@@ -551,6 +551,7 @@
 ./usr/bin/pcap-config                                   minix-base
 ./usr/bin/ping                                          minix-base      obsolete
 ./usr/bin/pkgin_all                                     minix-base
+./usr/bin/pkgin_bootstrap                               minix-base
 ./usr/bin/pkgin_cd                                      minix-base
 ./usr/bin/pkgin_sets                                    minix-base
 ./usr/bin/playwave                                      minix-base
