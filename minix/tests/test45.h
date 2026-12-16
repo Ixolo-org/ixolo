@@ -80,8 +80,9 @@ static void GLUE(test, TYPE_FUNC)(void)
 	}
 
 	/* check 0x8000.... and 0x7fff.... */
-	value = 0;
-	value = ((~value) << 1) >> 1;
+	/* The largest value of TYPE: for a signed TYPE, shifting ~value
+	 * gave -1 again, and the boundary was never tested. */
+	value = (TYPE) ((~(TYPEU) 0) >> 1);
 	for (i = 0; i < 0x10000; i++)
 	{
 		/* test current value */

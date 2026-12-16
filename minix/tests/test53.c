@@ -215,7 +215,7 @@ static void testdiv(void)
 #if TIMED
 	struct timeval tvstart, tvend;
 
-	printf("i=0x%.8x%.8x; j=0x%.8x%.8x\n", 
+	printf("i=0x%.8lx%.8lx; j=0x%.8lx%.8lx\n", 
 		ex64hi(i), ex64lo(i), 
 		ex64hi(j), ex64lo(j));
 	fflush(stdout);
@@ -241,7 +241,7 @@ static void testdiv(void)
 		tvend.tv_sec -= 1;
 		tvend.tv_usec += 1000000;
 	}
-	printf("q=0x%.8x%.8x; r=0x%.8x%.8x; time=%d.%.6d\n", 
+	printf("q=0x%.8lx%.8lx; r=0x%.8lx%.8lx; time=%d.%.6d\n", 
 		ex64hi(q), ex64lo(q), 
 		ex64hi(r), ex64lo(r), 
 		tvend.tv_sec, tvend.tv_usec);

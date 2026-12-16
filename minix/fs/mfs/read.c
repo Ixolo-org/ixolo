@@ -92,11 +92,11 @@ ssize_t fs_readwrite(ino_t ino_nr, struct fsdriver_data *data, size_t nrbytes,
 	  if (call != FSC_WRITE) {
 		  bytes_left = f_size - position;
 		  if (position >= f_size) break;	/* we are beyond EOF */
-		  if (chunk > (unsigned int) bytes_left) chunk = bytes_left;
+		  if ((off_t) chunk > bytes_left) chunk = (size_t) bytes_left;
 	  }
 	  
 	  /* Read or write 'chunk' bytes. */
-	  r = rw_chunk(rip, ((u64_t)((unsigned long)position)), off, chunk,
+	  r = rw_chunk(rip, (u64_t) position, off, chunk,
 		nrbytes, call, data, cum_io, block_size, &completed);
 
 	  if (r != OK) break;
@@ -401,7 +401,8 @@ unsigned bytes_ahead;		/* bytes beyond position for immediate use */
 # define BLOCKS_MINIMUM		32
   int r, scale, read_q_size;
   unsigned int blocks_ahead, fragment, block_size;
-  block_t block, blocks_left;
+  block_t block;
+  u64_t blocks_left;
   off_t ind1_pos;
   dev_t dev;
   struct buf *bp;
@@ -447,8 +448,16 @@ unsigned bytes_ahead;		/* bytes beyond position for immediate use */
    * indirect blocks (but don't call read_map!).
    */
 
-  blocks_left = (block_t) (rip->i_size-(off_t)position+(block_size-1)) /
-								block_size;
+  /* In 64 bits: MFS4 files can be larger than 4 GiB, and a count truncated
+   * to 32 bits can be 0, which would wrap blocks_ahead below and overrun
+   * read_q.  The block asked for is always read, even at end of file.
+   */
+  blocks_left = 0;
+  if (rip->i_size > (off_t) position)
+	blocks_left = ((u64_t) (rip->i_size - (off_t) position) +
+	    (block_size - 1)) / block_size;
+  if (blocks_left < 1)
+	blocks_left = 1;
 
   /* Go for the first indirect block if we are in its neighborhood. */
   scale = rip->i_sp->s_log_zone_size;
