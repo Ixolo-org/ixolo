@@ -93,6 +93,16 @@ LLVM_LIBS+= \
 	IRReader \
 	AsmParser
 
+# The target LLVM has the AMDGPU back end, and the tool initialises every
+# target it has; the host LLVM has no AMDGPU (see ../../lib/Makefile).
+.if !defined(HOSTPROG)
+LLVM_LIBS+= \
+	AMDGPUAsmParser \
+	AMDGPUMCTargetDesc \
+	AMDGPUTargetInfo \
+	AMDGPUUtils
+.endif
+
 .include "${.PARSEDIR}/../../link.mk"
 
 .include <bsd.prog.mk>
