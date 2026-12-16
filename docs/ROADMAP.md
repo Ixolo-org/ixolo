@@ -350,6 +350,9 @@ flaky test:
 - **test 66:** signed division and remainder give wrong results.
 - **test 42:** `ptrace` attach (subtests 9 and 19).
 - **test 77:** the `d_type` and `stat` fields that ptyfs returns (subtest 7).
+- **test 51:** `swapcontext()` doesn't give each context its own FPU
+  rounding mode (subtests 9 and 10). The test was not built on amd64 until
+  the i386 port was removed.
 - **test 75 (flaky):** `getrusage()` reports a user time of 0, because
   accounting is per 60 Hz tick.
 - **test 31 (flaky):** writing to a FIFO sometimes fails with `EINVAL`.
