@@ -447,13 +447,13 @@ unsigned bytes_ahead;		/* bytes beyond position for immediate use */
    * indirect blocks (but don't call read_map!).
    */
 
-  blocks_left = (block_t) (rip->i_size-ex64lo(position)+(block_size-1)) /
+  blocks_left = (block_t) (rip->i_size-(off_t)position+(block_size-1)) /
 								block_size;
 
   /* Go for the first indirect block if we are in its neighborhood. */
   scale = rip->i_sp->s_log_zone_size;
   ind1_pos = (off_t) rip->i_ndzones * (block_size << scale);
-  if ((off_t) ex64lo(position) <= ind1_pos && rip->i_size > ind1_pos) {
+  if ((off_t) position <= ind1_pos && rip->i_size > ind1_pos) {
 	blocks_ahead++;
 	blocks_left++;
   }
@@ -480,7 +480,7 @@ unsigned bytes_ahead;		/* bytes beyond position for immediate use */
 	block++;
 	position_running += block_size;
 
-	thisblock = read_map(rip, (off_t) ex64lo(position_running), 1);
+	thisblock = read_map(rip, (off_t) position_running, 1);
 	if (thisblock != NO_BLOCK) {
 		r = lmfs_get_block_ino(&bp, dev, thisblock, PEEK, rip->i_num,
 		    position_running);
