@@ -421,6 +421,7 @@ void read_inode_susp(struct inode_dir_entry *i,
 	rrii_data.d_mode = i->i_node->i_stat.st_mode;
 	rrii_data.uid    = SYS_UID;
 	rrii_data.gid    = SYS_GID;
+	rrii_data.nlink  = i->i_node->i_stat.st_nlink;
 	rrii_data.rdev   = NO_DEV;
 	rrii_data.file_id_rrip[0] = '\0';
 	rrii_data.slink_rrip[0]   = '\0';
@@ -463,6 +464,10 @@ void read_inode_susp(struct inode_dir_entry *i,
 	i->i_node->i_stat.st_mode = rrii_data.d_mode;
 	i->i_node->i_stat.st_uid  = rrii_data.uid;
 	i->i_node->i_stat.st_gid  = rrii_data.gid;
+	/* The PX entry has the link count; a directory has two or more.  Without
+	 * one (or with 0) it stays 1, which means "not known". */
+	if (rrii_data.nlink != 0)
+		i->i_node->i_stat.st_nlink = rrii_data.nlink;
 	i->i_node->i_stat.st_rdev = rrii_data.rdev;
 }
 

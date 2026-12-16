@@ -155,8 +155,9 @@ int parse_susp_rock_ridge(struct rrii_dir_record *dir, char *buffer)
 
 	if ((susp_signature[0] == 'P') && (susp_signature[1] == 'X') &&
 	    (susp_length >= 36) && (susp_version >= 1)) {
-		/* POSIX file mode, UID and GID. */
+		/* POSIX file mode, links, UID and GID. */
 		dir->d_mode = *((u32_t*)(buffer + 4));
+		dir->nlink = *((u32_t*)(buffer + 12));
 		dir->uid = *((u32_t*)(buffer + 20));
 		dir->gid = *((u32_t*)(buffer + 28));
 

@@ -32,6 +32,7 @@ struct rrii_dir_record {
 	mode_t d_mode;          /* file mode */
 	uid_t uid;              /* user ID of the file's owner */
 	gid_t gid;              /* group ID of the file's group */
+	nlink_t nlink;          /* number of links */
 	dev_t rdev;             /* device major/minor */
 
 	char file_id_rrip[ISO9660_RRIP_MAX_FILE_ID_LEN];        /* file name */
