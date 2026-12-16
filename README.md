@@ -99,7 +99,7 @@ Highlights:
   removed), host clang 22 as the cross compiler, NetBSD 10 host-tools sync,
   C++ ATF and `kyua-cli` tests re-enabled.
 - **Test coverage** — New ATF tests for `dup2`, libc string functions, the
-  ISC event timer library, `hgfs`, `cd9660`, and PM `ptrace`.
+  ISC event timer library, `cd9660`, and PM `ptrace`.
 
 For the full change log, see [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
