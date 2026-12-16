@@ -40,7 +40,6 @@ LDFLAGS+=	-static -Wl,-m,elf_i386
 MBR_LDFLAGS=	-Wl,--image-base=0
 AFLAGS+=	--target=i586-elf32-minix
 MBR_INTEGRATED_AS=	yes
-AFLAGS.gptmbr.S=	# keep integrated-as (gptmbr/Makefile no longer forces GNU as)
 .endif
 
 BUILDSYMLINKS+=	$S/arch/i386/include	machine \
@@ -54,7 +53,6 @@ LOADADDR=	0x8800
 
 .if !defined(MBR_INTEGRATED_AS)
 AFLAGS.mbr.S= ${${ACTIVE_CC} == "clang":?:}
-AFLAGS.gpt.S= ${${ACTIVE_CC} == "clang":?:}
 .endif
 
 .if defined(__MINIX)
