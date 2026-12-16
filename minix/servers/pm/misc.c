@@ -35,9 +35,7 @@ struct utsname uts_val = {
   "noname",		/* node/network name */
   OS_RELEASE,		/* O.S. release (e.g. 3.3.0) */
   OS_VERSION,		/* O.S. version (e.g. Minix 3.3.0 (GENERIC)) */
-#if defined(__i386__)
-  "i386",		/* machine (cpu) type */
-#elif defined(__arm__)
+#if   defined(__arm__)
   "evbarm",		/* machine (cpu) type */
 #elif defined(__x86_64__) || defined(__amd64__)
   "x86_64",		/* machine (cpu) type */
@@ -47,9 +45,7 @@ struct utsname uts_val = {
 };
 
 static char *uts_tbl[] = {
-#if defined(__i386__)
-  "i386",		/* architecture */
-#elif defined(__arm__)
+#if   defined(__arm__)
   "evbarm",		/* architecture */
 #elif defined(__x86_64__) || defined(__amd64__)
   "x86_64",		/* architecture */

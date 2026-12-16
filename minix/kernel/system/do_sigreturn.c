@@ -35,7 +35,7 @@ int do_sigreturn(struct proc * caller, message * m_ptr)
 		 (vir_bytes)&sc, sizeof(struct sigcontext))) != OK)
 	return r;
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
   /* The context comes from the process, so check what it says before it
    * steers the return to user mode: the kernel entry method decides between
    * SYSRET/SYSEXIT and IRET, and anything else panics restore_user_context.
@@ -48,11 +48,6 @@ int do_sigreturn(struct proc * caller, message * m_ptr)
 	return EINVAL;
 #endif
 
-#if defined(__i386__)
-  /* Restore user bits of psw from sc, maintain system bits from proc. */
-  sc.sc_eflags  =  (sc.sc_eflags & X86_FLAGS_USER) |
-                (rp->p_reg.psw & ~X86_FLAGS_USER);
-#endif
 
 #if defined(__x86_64__)
   /* Restore user bits of rflags from sc, maintain system bits from proc. */
@@ -60,21 +55,6 @@ int do_sigreturn(struct proc * caller, message * m_ptr)
                 (rp->p_reg.psw & ~X86_FLAGS_USER);
 #endif
 
-#if defined(__i386__)
-  /* Write back registers we allow to be restored, i.e.
-   * not the segment ones.
-   */
-  rp->p_reg.di = sc.sc_edi;
-  rp->p_reg.si = sc.sc_esi;
-  rp->p_reg.fp = sc.sc_ebp;
-  rp->p_reg.bx = sc.sc_ebx;
-  rp->p_reg.dx = sc.sc_edx;
-  rp->p_reg.cx = sc.sc_ecx;
-  rp->p_reg.retreg = sc.sc_eax;
-  rp->p_reg.pc = sc.sc_eip;
-  rp->p_reg.psw = sc.sc_eflags;
-  rp->p_reg.sp = sc.sc_esp;
-#endif
 
 #if defined(__x86_64__)
   /* Write back registers we allow to be restored, i.e. not the segment ones. */
@@ -123,7 +103,7 @@ int do_sigreturn(struct proc * caller, message * m_ptr)
 
   if(sc.sc_magic != SC_MAGIC) { printf("kernel sigreturn: corrupt signal context\n"); }
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
   if (sc.sc_flags & MF_FPU_INITIALIZED)
   {
 	memcpy(rp->p_seg.fpu_state, &sc.sc_fpu_state, FPU_XFP_SIZE);

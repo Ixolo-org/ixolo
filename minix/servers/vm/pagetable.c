@@ -88,7 +88,7 @@ static u64_t vm_physmap_pml4_entry = 0;
 #endif /* __arm__ / __x86_64__ */
 #endif
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 static pte_t global_bit = 0;
 #endif
 
@@ -682,7 +682,7 @@ int vm_addrok(void *vir, int writeflag)
 		return 0;
 	}
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	if(writeflag &&
 		!(PT_DIR(pt, pde) & ARCH_VM_PTE_RW)) {
 		printf("addr not ok: pde %ld present but pde unwritable\n", pde);
@@ -702,7 +702,7 @@ int vm_addrok(void *vir, int writeflag)
 		return 0;
 	}
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	if(writeflag &&
 		!(PT_PT(pt, pde)[pte] & ARCH_VM_PTE_RW)) {
 		printf("addr not ok: pde %ld / pte %ld present but unwritable\n",
@@ -770,7 +770,7 @@ static int pt_ptalloc(pt_t *pt, long pde, u32_t flags)
 	 * The PDE is always 'present,' 'writable,' and 'user accessible,'
 	 * relying on the PTE for protection.
 	 */
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	/* PTF_WRITECOMBINE is a per-page (leaf) attribute; it must not reach a
 	 * page-directory entry, where its real bit would mean big-page (PS). */
 	PT_DIR(pt, pde) = (pt_phys & ARCH_VM_ADDR_MASK)
@@ -874,7 +874,7 @@ static const char *ptestr(pte_t pte)
 		return "not present";
 	}
 	str[0] = '\0';
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	FLAG(ARCH_VM_PTE_RW, "W");
 #elif defined(__arm__)
 	if(pte & ARCH_VM_PTE_RO) {
@@ -884,7 +884,7 @@ static const char *ptestr(pte_t pte)
 	}
 #endif
 	FLAG(ARCH_VM_PTE_USER, "U");
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	FLAG(I386_VM_PWT, "PWT");
 	FLAG(I386_VM_PCD, "PCD");
 	FLAG(I386_VM_ACC, "ACC");
@@ -981,7 +981,7 @@ int pt_ptmap(struct vmproc *src_vmp, struct vmproc *dst_vmp)
 	/* Transfer mapping to the page directory. */
 	viraddr = (vir_bytes) pt->pt_dir;
 	physaddr = pt->pt_dir_phys & ARCH_VM_ADDR_MASK;
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	if((r=pt_writemap(dst_vmp, &dst_vmp->vm_pt, viraddr, physaddr, VM_PAGE_SIZE,
 		ARCH_VM_PTE_PRESENT | ARCH_VM_PTE_USER | ARCH_VM_PTE_RW,
 #elif defined(__arm__)
@@ -1004,7 +1004,7 @@ int pt_ptmap(struct vmproc *src_vmp, struct vmproc *dst_vmp)
 
 		/* Transfer mapping to the page table. */
 		viraddr = (vir_bytes) PT_PT(pt, pde);
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 		physaddr = PT_DIR(pt, pde) & ARCH_VM_ADDR_MASK;
 #elif defined(__arm__)
 		physaddr = PT_DIR(pt, pde) & ARCH_VM_PDE_MASK;
@@ -1047,7 +1047,7 @@ int pt_writable(struct vmproc *vmp, vir_bytes v)
 
 	entry = PT_PT(pt, pde)[pte];
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	return((entry & PTF_WRITE) ? 1 : 0);
 #elif defined(__arm__)
 	return((entry & ARCH_VM_PTE_RO) ? 0 : 1);
@@ -1211,7 +1211,7 @@ int pt_writemap(struct vmproc * vmp,
 		assert(PT_PT(pt, pde));
 
 		if(writemapflags & (WMF_WRITEFLAGSONLY|WMF_FREE)) {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 			physaddr = PT_PT(pt, pde)[pte] & ARCH_VM_ADDR_MASK;
 #elif defined(__arm__)
 			physaddr = PT_PT(pt, pde)[pte] & ARM_VM_PTE_MASK;
@@ -1223,7 +1223,7 @@ int pt_writemap(struct vmproc * vmp,
 		}
 
 		/* Entry we will write. */
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 		entry = (physaddr & ARCH_VM_ADDR_MASK) |
 			(flags & ~(PTF_NOEXEC | PTF_WRITECOMBINE));
 		if(flags & PTF_NOEXEC)
@@ -1245,11 +1245,11 @@ int pt_writemap(struct vmproc * vmp,
 		if(verify) {
 			pte_t maskedentry;
 			maskedentry = PT_PT(pt, pde)[pte];
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 			maskedentry &= ~(I386_VM_ACC|I386_VM_DIRTY);
 #endif
 			/* Verify pagetable entry. */
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 			if(entry & ARCH_VM_PTE_RW) {
 				/* If we expect a writable page, allow a readonly page. */
 				maskedentry |= ARCH_VM_PTE_RW;
@@ -1263,7 +1263,7 @@ int pt_writemap(struct vmproc * vmp,
 #endif
 			if(maskedentry != entry) {
 				printf("pt_writemap: mismatch: ");
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 				if((entry & ARCH_VM_ADDR_MASK) !=
 					(maskedentry & ARCH_VM_ADDR_MASK)) {
 #elif defined(__arm__)
@@ -1341,7 +1341,7 @@ int pt_checkrange(pt_t *pt, vir_bytes v,  size_t bytes,
 			return EFAULT;
 		}
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 		if(write && !(PT_PT(pt, pde)[pte] & ARCH_VM_PTE_RW)) {
 #elif defined(__arm__)
 		if(write && (PT_PT(pt, pde)[pte] & ARCH_VM_PTE_RO)) {
@@ -1506,7 +1506,7 @@ void pt_allocate_kernel_mapped_pagetables(void)
 		memset(pdm->page_directories, 0, VM_PAGE_SIZE);
 		pdm->phys = ph;
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 		pdm->val = (ph & ARCH_VM_ADDR_MASK) |
 			ARCH_VM_PDE_PRESENT | ARCH_VM_PTE_RW;
 #elif defined(__arm__)
@@ -1545,7 +1545,7 @@ void pt_init(void)
 #endif
 	static pte_t currentpagedir[ARCH_VM_DIR_ENTRIES];
 	int m = kernel_boot_info.kern_mod;
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	int global_bit_ok = 0;
 	u32_t mypdbr; /* CR3 / PML4 phys (low 32b; tables always live below 4 GB) */
 #elif defined(__arm__)
@@ -1617,7 +1617,7 @@ void pt_init(void)
 		reservedqueue_add(spare_pagequeue, v, ph);
         }
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	/* global bit and 4MB pages available? */
 	global_bit_ok = _cpufeature(_CPUF_I386_PGE);
 	bigpage_ok = _cpufeature(_CPUF_I386_PSE);
@@ -1650,7 +1650,7 @@ void pt_init(void)
 			kern_mappings[pindex].flags =
 				ARCH_VM_PTE_PRESENT;
 			if(flags & VMMF_UNCACHED)
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 				kern_mappings[pindex].flags |= PTF_NOCACHE;
 #elif defined(__arm__)
 				kern_mappings[pindex].flags |= ARM_VM_PTE_DEVICE;
@@ -1671,7 +1671,7 @@ void pt_init(void)
 				kern_mappings[pindex].flags |= ARCH_VM_PTE_RO;
 #endif
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 			if(flags & VMMF_GLO)
 				kern_mappings[pindex].flags |= I386_VM_GLOBAL;
 #endif
@@ -1739,13 +1739,7 @@ void pt_init(void)
 		panic("vm pt_new failed");
 
 	/* Get our current pagedir so we can see it. */
-#if defined(__i386__)
-	if(sys_vmctl_get_pdbr(SELF, &mypdbr) != OK)
-		panic("VM: sys_vmctl_get_pdbr failed");
-	if(sys_vircopy(NONE, mypdbr, SELF,
-		(vir_bytes) currentpagedir, VM_PAGE_SIZE, 0) != OK)
-		panic("VM: sys_vircopy failed");
-#elif defined(__arm__)
+#if   defined(__arm__)
 	if(sys_vmctl_get_pdbr(SELF, &myttbr) != OK)
 		panic("VM: sys_vmctl_get_pdbr failed");
 	if(sys_vircopy(NONE, myttbr, SELF,
@@ -1772,7 +1766,7 @@ void pt_init(void)
 			panic("pt_ptalloc failed");
 		assert(PT_DIR(newpt, p) & ARCH_VM_PDE_PRESENT);
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 		ptaddr_kern = entry & ARCH_VM_ADDR_MASK;
 		ptaddr_us = PT_DIR(newpt, p) & ARCH_VM_ADDR_MASK;
 #elif defined(__arm__)
@@ -1862,7 +1856,7 @@ int pt_bind(pt_t *pt, struct vmproc *who)
 	assert(pdeslot < ARCH_VM_PT_ENTRIES / pages_per_pagedir);
 	assert(pagedir_pde >= 0);
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	phys = pt->pt_dir_phys & ARCH_VM_ADDR_MASK;
 #elif defined(__arm__)
 	phys = pt->pt_dir_phys & ARM_VM_PTE_MASK;
@@ -1871,7 +1865,7 @@ int pt_bind(pt_t *pt, struct vmproc *who)
 	assert(!(pt->pt_dir_phys % ARCH_PAGEDIR_SIZE));
 
 	/* Update "page directory pagetable." */
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	pdm->page_directories[pdeslot] =
 		phys | ARCH_VM_PDE_PRESENT|ARCH_VM_PTE_RW;
 #elif defined(__arm__)
@@ -1892,7 +1886,7 @@ int pt_bind(pt_t *pt, struct vmproc *who)
 	 * in its address space.
 	 */
 	pdes = (void *)(uintptr_t)(pagedir_pde*ARCH_BIG_PAGE_SIZE +
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 			pdeslot * VM_PAGE_SIZE);
 #elif defined(__arm__)
 			pdeslot * ARCH_PAGEDIR_SIZE);
@@ -1984,10 +1978,7 @@ int pt_mapkernel(pt_t *pt)
 
 	/* Actually mapping in kernel */
 	while(mapped < kern_size) {
-# if defined(__i386__)
-		PT_DIR(pt, kern_pde) = addr | ARCH_VM_PDE_PRESENT |
-			ARCH_VM_BIGPAGE | ARCH_VM_PTE_RW | global_bit;
-# elif defined(__arm__)
+# if   defined(__arm__)
 		PT_DIR(pt, kern_pde) = (addr & ARM_VM_SECTION_MASK)
 			| ARM_VM_SECTION
 			| ARM_VM_SECTION_DOMAIN

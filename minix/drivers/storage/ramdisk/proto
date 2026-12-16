@@ -2,7 +2,7 @@ boot
 0 0
 d--755 0 0
 	bin d--755 0 0
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 		cdprobe ---755 0 0 cdprobe
 #endif
 		sysenv ---755 0 0 sysenv
@@ -18,19 +18,16 @@ d--755 0 0
 		minix-service ---755 0 0 minix-service
 	$
 	service d--755 0 0
-#ifdef __i386__
-		floppy ---755 0 0 floppy
-#endif
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 		ahci ---755 0 0 ahci
 		at_wini ---755 0 0 at_wini
 #endif
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 #if RAMDISK_INC_ACPI == 1
 		acpi ---755 0 0 acpi
 #endif
 #endif
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 		pci ---755 0 0 pci
 		pckbd ---755 0 0 pckbd
 		isofs ---755 0 0 isofs

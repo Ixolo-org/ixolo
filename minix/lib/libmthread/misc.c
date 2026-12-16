@@ -116,37 +116,6 @@ void mthread_stats(void)
  *===========================================================================*/
 void mthread_stacktrace(mthread_thread_t t)
 {
-#ifdef __i386__ /* stacktrace only implemented on x86 */
-  unsigned long bp, hbp, pc;
-  mthread_tcb_t *tcb;
-  ucontext_t *ctx;
-
-  tcb = mthread_find_tcb(t);
-  ctx = &tcb->m_context;
-
-  if (t != MAIN_THREAD && ctx->uc_stack.ss_size == 0)
-	return; /* no stack, no stacktrace */
-
-  printf("thread %d: ", t);
-
-  bp = _UC_MACHINE_EBP(ctx);
-
-  while (bp) {
-	pc = ((unsigned long *) bp)[1];
-	hbp = ((unsigned long *) bp)[0];
-
-	printf("0x%lx ", (unsigned long) pc);
-
-	if (hbp != 0 && hbp <= bp) {
-		pc = -1;
-		printf("0x%lx ", (unsigned long) pc);
-		break;
-	}
-	bp = hbp;
-  }
-
-  printf("\n");
-#endif
 }
 
 /*===========================================================================*

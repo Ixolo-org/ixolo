@@ -31,7 +31,7 @@ int do_sigsend(struct proc * caller, message * m_ptr)
   static struct sigframe_sigcontext fr;
   struct sigframe_sigcontext *frp;
   int proc_nr, r, onaltstack;
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
   reg_t new_fp;
 #endif
 
@@ -93,43 +93,6 @@ int do_sigsend(struct proc * caller, message * m_ptr)
   memset(&fr, 0, sizeof(fr));
   fr.sf_scp = &frp->sf_sc;
 
-#if defined(__i386__)
-  fr.sf_sc.sc_gs = rp->p_reg.gs;
-  fr.sf_sc.sc_fs = rp->p_reg.fs;
-  fr.sf_sc.sc_es = rp->p_reg.es;
-  fr.sf_sc.sc_ds = rp->p_reg.ds;
-  fr.sf_sc.sc_edi = rp->p_reg.di;
-  fr.sf_sc.sc_esi = rp->p_reg.si;
-  fr.sf_sc.sc_ebp = rp->p_reg.fp;
-  fr.sf_sc.sc_ebx = rp->p_reg.bx;
-  fr.sf_sc.sc_edx = rp->p_reg.dx;
-  fr.sf_sc.sc_ecx = rp->p_reg.cx;
-  fr.sf_sc.sc_eax = rp->p_reg.retreg;
-  fr.sf_sc.sc_eip = rp->p_reg.pc;
-  fr.sf_sc.sc_cs = rp->p_reg.cs;
-  fr.sf_sc.sc_eflags = rp->p_reg.psw;
-  fr.sf_sc.sc_esp = rp->p_reg.sp;
-  fr.sf_sc.sc_ss = rp->p_reg.ss;
-  fr.sf_fp = rp->p_reg.fp;
-  fr.sf_signum = smsg.sm_signo;
-  new_fp = (reg_t) &frp->sf_fp;
-  fr.sf_scpcopy = fr.sf_scp;
-  fr.sf_ra_sigreturn = smsg.sm_sigreturn;
-  fr.sf_ra= rp->p_reg.pc;
-
-  fr.sf_sc.trap_style = rp->p_seg.p_kern_trap_style;
-
-  if (fr.sf_sc.trap_style == KTS_NONE) {
-  	printf("do_sigsend: sigsend an unsaved process\n");
-	return EINVAL;
-  }
-
-  if (proc_used_fpu(rp)) {
-	/* save the FPU context before saving it to the sig context */
-	save_fpu(rp);
-	memcpy(&fr.sf_sc.sc_fpu_state, rp->p_seg.fpu_state, FPU_XFP_SIZE);
-  }
-#endif
 
 #if defined(__x86_64__)
   fr.sf_sc.sc_gs = rp->p_reg.gs;
@@ -271,9 +234,7 @@ int do_sigsend(struct proc * caller, message * m_ptr)
   rp->p_reg.sp = (reg_t) frp;
   rp->p_reg.pc = (reg_t) smsg.sm_sighandler;
 
-#if defined(__i386__)
-  rp->p_reg.fp = new_fp;
-#elif defined(__x86_64__)
+#if   defined(__x86_64__)
   /* Link the frame pointer to the saved context and pass the handler its
    * arguments in registers, per the amd64 calling convention:
    * %rdi = signum, %rsi = code, %rdx = pointer to the sigcontext.

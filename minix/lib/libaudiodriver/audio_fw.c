@@ -47,10 +47,6 @@ static int init_buffers(sub_dev_t *sub_dev_ptr);
 static int get_started(sub_dev_t *sub_dev_ptr);
 static int io_ctl_length(int io_request);
 static special_file_t* get_special_file(int minor_dev_nr);
-#if defined(__i386__)
-static void tell_dev(vir_bytes buf, size_t size, int pci_bus,
-	int pci_dev, int pci_func);
-#endif
 
 static char io_ctl_buf[IOCPARM_MASK];
 static int irq_hook_id = 0;	/* id of irq hook at the kernel */
@@ -752,58 +748,8 @@ static void data_to_user(sub_dev_t *sub_dev_ptr)
 
 static int init_buffers(sub_dev_t *sub_dev_ptr)
 {
-#if defined(__i386__)
-	char *base;
-	size_t size;
-	unsigned left;
-	u32_t i;
-	phys_bytes ph;
-
-	/* allocate dma buffer space */
-	size= sub_dev_ptr->DmaSize + 64 * 1024;
-	base= alloc_contig(size, AC_ALIGN64K|AC_LOWER16M, &ph);
-	if (!base) {
-		printf("%s: failed to allocate dma buffer for a channel\n", 
-				drv.DriverName);
-		return EIO;
-	}
-	sub_dev_ptr->DmaBuf= base;
-
-	tell_dev((vir_bytes)base, size, 0, 0, 0);
-
-	/* allocate extra buffer space */
-	if (!(sub_dev_ptr->ExtraBuf = malloc(sub_dev_ptr->NrOfExtraBuffers * 
-					sub_dev_ptr->DmaSize / 
-					sub_dev_ptr->NrOfDmaFragments))) {
-		printf("%s failed to allocate extra buffer for a channel\n", 
-				drv.DriverName);
-		return EIO;
-	}
-
-	sub_dev_ptr->DmaPtr = sub_dev_ptr->DmaBuf;
-	i = sys_umap(SELF, VM_D, (vir_bytes) base, (phys_bytes) size,
-			&(sub_dev_ptr->DmaPhys));
-
-	if (i != OK) {
-		return EIO;
-	}
-
-	if ((left = dma_bytes_left(sub_dev_ptr->DmaPhys)) < 
-			(unsigned int)sub_dev_ptr->DmaSize) {
-		/* First half of buffer crosses a 64K boundary,
-		 * can't DMA into that */
-		sub_dev_ptr->DmaPtr += left;
-		sub_dev_ptr->DmaPhys += left;
-	}
-	/* write the physical dma address and size to the device */
-	drv_set_dma(sub_dev_ptr->DmaPhys, 
-			sub_dev_ptr->DmaSize, sub_dev_ptr->Nr);
-	return OK;
-
-#else /* !defined(__i386__) */
 	printf("%s: init_buffers() failed, CHIP != INTEL", drv.DriverName);
 	return EIO;
-#endif /* defined(__i386__) */
 }
 
 
@@ -828,41 +774,3 @@ static special_file_t* get_special_file(int minor_dev_nr) {
 	return NULL;
 }
 
-#if defined(__i386__)
-static void tell_dev(vir_bytes buf, size_t size, int pci_bus,
-                     int pci_dev, int pci_func)
-{
-	int r;
-	endpoint_t dev_e;
-	message m;
-
-	r= ds_retrieve_label_endpt("amddev", &dev_e);
-	if (r != OK)
-	{
-#if 0
-		printf("tell_dev: ds_retrieve_label_endpt failed for 'amddev': %d\n",
-			r);
-#endif
-		return;
-	}
-
-	m.m_type= IOMMU_MAP;
-	m.m2_i1= pci_bus;
-	m.m2_i2= pci_dev;
-	m.m2_i3= pci_func;
-	m.m2_l1= buf;
-	m.m2_l2= size;
-
-	r= ipc_sendrec(dev_e, &m);
-	if (r != OK)
-	{
-		printf("tell_dev: ipc_sendrec to %d failed: %d\n", dev_e, r);
-		return;
-	}
-	if (m.m_type != OK)
-	{
-		printf("tell_dev: dma map request failed: %d\n", m.m_type);
-		return;
-	}
-}
-#endif

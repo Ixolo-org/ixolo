@@ -364,18 +364,6 @@ static int m_char_open(devminor_t minor, int access, endpoint_t user_endpt)
   /* Check if the minor device number is ok. */
   if (minor < 0 || minor >= NR_DEVS || m_is_block(minor)) return ENXIO;
 
-#if defined(__i386__)
-  if (minor == MEM_DEV)
-  {
-	int r = sys_enable_iop(user_endpt);
-	if (r != OK)
-	{
-		printf("m_char_open: sys_enable_iop failed for %d: %d\n",
-			user_endpt, r);
-		return r;
-	}
-  }
-#endif
 
   openct[minor]++;
 
