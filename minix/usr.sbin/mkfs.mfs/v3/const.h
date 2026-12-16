@@ -6,6 +6,7 @@
 #define NR_TZONES      10	/* total # zone numbers in a V2 inode */
 
 #define MIN_BLOCK_SIZE		1024
+#define MAX_BLOCK_SIZE		32768	/* s_block_size is 16 bits */
 #define DEFAULT_BLOCK_SIZE	4096
 
 /* The type of sizeof may be (unsigned) long.  Use the following macro for

@@ -84,7 +84,7 @@ ssize_t fs_readwrite(ino_t ino_nr, struct fsdriver_data *data, size_t nrbytes,
   cum_io = 0;
   /* Split the transfer into chunks that don't span two blocks. */
   while (nrbytes > 0) {
-	  off = ((unsigned int) position) % block_size; /* offset in blk*/
+	  off = (size_t) (position % block_size);	/* offset in blk */
 	  chunk = block_size - off;
 	  if (chunk > nrbytes)
 		chunk = nrbytes;
@@ -312,7 +312,7 @@ int opportunistic;		/* if nonzero, only use cache for metadata */
 	b = (block_t) z << scale;
 	ASSERT(rip->i_dev != NO_DEV);
 	index = (int) (excess/nr_indirects);
-	if ((unsigned int) index > rip->i_nindirs)
+	if ((unsigned int) index >= rip->i_nindirs)
 		return(NO_BLOCK);	/* Can't go beyond double indirects */
 	bp = get_block(rip->i_dev, b, iomode); /* get double indirect block */
 	if (bp == NULL)

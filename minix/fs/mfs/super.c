@@ -327,8 +327,13 @@ int read_super(struct super_block *sp)
    */
   assert(version == V3 || version == V4);
   sp->s_block_size = (unsigned short) conv2(native,(int) sp->s_block_size);
-  if (sp->s_block_size < PAGE_SIZE) {
- 	return EINVAL;
+  /* Blocks are a power of two from a page to 32 KB: byte offsets within a
+   * block are taken with % and the cache reads a block as at most 20 pages.
+   */
+  if (sp->s_block_size < PAGE_SIZE || sp->s_block_size > MFS_MAX_BLOCK_SIZE ||
+      (sp->s_block_size & (sp->s_block_size - 1)) != 0) {
+	printf("MFS: unsupported block size %u\n", sp->s_block_size);
+	return EINVAL;
   }
   if (version == V4 && (sp->s_feature_incompat & MFS_INCOMPAT_WIDE_INODE)) {
 	sp->s_inode_size = V4_INODE_SIZE;

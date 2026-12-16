@@ -268,6 +268,11 @@ main(int argc, char *argv[])
   if (block_size > MAX_BLOCK_SIZE)
 	errx(4, "block size must be at most %d bytes", MAX_BLOCK_SIZE);
 #endif
+  /* MFS takes offsets within a block with %, and the cache splits a block
+   * into pages: only a power of two works.
+   */
+  if (block_size & (block_size - 1))
+	errx(4, "block size must be a power of two");
   /* A V4 (-4) file system uses the 128-byte d4 inode; V3 the 64-byte one. */
   inode_size = v4flag ? (int) usizeof(struct inode4) : (int) INODE_SIZE;
   if(block_size%inode_size)

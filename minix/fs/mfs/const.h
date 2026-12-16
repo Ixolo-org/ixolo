@@ -56,6 +56,9 @@
 				 MFS_INCOMPAT_XATTR_BLOCK)
 #define MFS_RO_COMPAT_SUPPORTED	0
 
+/* The largest block size: s_block_size is 16 bits, and a power of two. */
+#define MFS_MAX_BLOCK_SIZE	32768
+
 /* Miscellaneous constants */
 #define NO_BIT   ((bit_t) 0)	/* returned by alloc_bit() to signal failure */
 
