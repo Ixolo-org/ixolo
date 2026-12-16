@@ -12,5 +12,4 @@
 75 flaky    # getrusage: ru_utime rounds to 0 under HZ=60 tick accounting (T2)
 31 flaky    # mkfifo: FIFO write() intermittently EINVAL (T2)
 25 flaky    # open/close: expects atime to advance across a re-read; relatime + 1 s clock (T2)
-mfs         # expected mkfs.mfs image sha1 predates the MFS4 default (test debt)
 isofs       # directory mtimes differ from the source tree (isofs reads another timestamp for directories than isoinfo shows)
