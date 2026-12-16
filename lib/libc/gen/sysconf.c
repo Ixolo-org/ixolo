@@ -56,6 +56,7 @@ __RCSID("$NetBSD: sysconf.c,v 1.36 2013/12/19 19:11:50 rmind Exp $");
 #include <signal.h>
 #ifdef __minix
 #include <minix/config.h>
+#include <minix/ipc.h>
 #endif
 
 #ifdef __weak_alias
@@ -453,10 +454,10 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 		return _POSIX_TIMER_MAX;
 	case _SC_DELAYTIMER_MAX:
 		return INT_MAX;
-	/* No limit on semaphores: a process-private one is only memory,
-	 * and a shared one fails with ENOSPC when the IPC server is full. */
+	/* A process-private semaphore is only memory; the shared ones a
+	 * user other than root may have are the binding limit. */
 	case _SC_SEM_NSEMS_MAX:
-		return -1;
+		return IPC_PSEM_UID_MAX;
 	/* What librt's aio.c implements, with threads. */
 	case _SC_ASYNCHRONOUS_IO:
 		return _POSIX_ASYNCHRONOUS_IO;
