@@ -1436,6 +1436,7 @@ void test_reattach()
 {
   pid_t pid;
   int r, status, count;
+  struct sigaction sa;
 
   subtest = 19;
 
@@ -1449,7 +1450,13 @@ void test_reattach()
 
   WRITE(0);
 
-  signal(SIGALRM, dummy_handler);
+  /* The alarm must interrupt waitpid() below: no SA_RESTART, which
+   * signal() sets (BSD semantics), and which wait() now honours.
+   */
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = dummy_handler;
+  sigemptyset(&sa.sa_mask);
+  if (sigaction(SIGALRM, &sa, NULL) != 0) my_e(30);
   alarm(1);
 
   /* Start tracing system calls. We don't know how many there will be until
