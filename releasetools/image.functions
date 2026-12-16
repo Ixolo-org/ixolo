@@ -571,7 +571,7 @@ while getopts "ixX:bh" c
 do
 	case "$c" in
 		i)	echo "This method of generating the ISO installation media is obsolete."
-			echo "Run ./releasetools/x86_cdimage.sh instead."
+			echo "Run ./releasetools/amd64_cdimage.sh instead."
 			exit 1;;
 
 		x)	SETS="$SETS xbase xcomp xetc xfont xserver";;

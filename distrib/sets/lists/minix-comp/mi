@@ -1268,7 +1268,7 @@
 ./usr/include/minix/gcov.h                              minix-comp
 ./usr/include/minix/gpio.h                              minix-comp
 ./usr/include/minix/hash.h                              minix-comp
-./usr/include/minix/hgfs.h                              minix-comp
+./usr/include/minix/hgfs.h                              minix-comp      obsolete
 ./usr/include/minix/i2c.h                               minix-comp
 ./usr/include/minix/i2cdriver.h                         minix-comp
 ./usr/include/minix/if.h                                minix-comp
@@ -1318,7 +1318,7 @@
 ./usr/include/minix/usb.h                               minix-comp
 ./usr/include/minix/usb_ch9.h                           minix-comp
 ./usr/include/minix/vbox.h                              minix-comp
-./usr/include/minix/vboxfs.h                            minix-comp
+./usr/include/minix/vboxfs.h                            minix-comp      obsolete
 ./usr/include/minix/vboxif.h                            minix-comp
 ./usr/include/minix/vboxtype.h                          minix-comp
 ./usr/include/minix/vfsif.h                             minix-comp
@@ -2046,7 +2046,7 @@
 ./usr/lib/bc/libform.a                                  minix-comp      bitcode
 ./usr/lib/bc/libfsdriver.a                              minix-comp      bitcode
 ./usr/lib/bc/libgcc_s.a                                 minix-comp      bitcode
-./usr/lib/bc/libhgfs.a                                  minix-comp      bitcode
+./usr/lib/bc/libhgfs.a                                  minix-comp      bitcode,obsolete
 ./usr/lib/bc/libinputdriver.a                           minix-comp      bitcode
 ./usr/lib/bc/libintl.a                                  minix-comp      bitcode
 ./usr/lib/bc/libisc.a                                   minix-comp      bitcode
@@ -2086,8 +2086,8 @@
 ./usr/lib/bc/libtimers.a                                minix-comp      bitcode
 ./usr/lib/bc/libusb.a                                   minix-comp      bitcode
 ./usr/lib/bc/libutil.a                                  minix-comp      bitcode
-./usr/lib/bc/libvassert.a                               minix-comp      bitcode
-./usr/lib/bc/libvboxfs.a                                minix-comp      bitcode
+./usr/lib/bc/libvassert.a                               minix-comp      bitcode,obsolete
+./usr/lib/bc/libvboxfs.a                                minix-comp      bitcode,obsolete
 ./usr/lib/bc/libvirtio.a                                minix-comp      bitcode
 ./usr/lib/bc/libvtreefs.a                               minix-comp      bitcode
 ./usr/lib/bc/libwrap.a                                  minix-comp      bitcode

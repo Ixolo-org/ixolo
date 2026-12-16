@@ -109,7 +109,6 @@ LDADD.test107=	-lpthread
 LDADD.test109=	-lpthread
 
 # Some have an extra file
-OBJS.test57=	test57loop.o
 OBJS.test56+=   common-socket.o
 OBJS.test80+=   common-socket.o
 OBJS.test81+=   common-socket.o
@@ -149,8 +148,8 @@ CPPFLAGS.test94.c += -DNO_INET6
 MINIX_TESTS= \
  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 \
 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 \
-41 42 43 44 45 46    48 49 50    52 53 54 55 56    58 59 60 \
-61       64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 \
+41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56    58 59 60 \
+61 62    64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 \
 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 \
 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 \
 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 \
@@ -191,10 +190,6 @@ LDADD.test182+=		${.OBJDIR}/t182lib
 DPADD.test182+=		t182lib
 .endif # ${MACHINE_ARCH} == "x86_64" && ${MKPIC} != "no"
 
-.if ${MACHINE_ARCH} == "i386"
-MINIX_TESTS+= \
-47 51 57 62
-.endif #  ${MACHINE_ARCH} == "i386"
 
 .for t in ${MINIX_TESTS}
 PROGS+= test${t}
@@ -207,9 +202,6 @@ SCRIPTS+= run check-install testinterp.sh testsh1.sh testsh2.sh testmfs.sh \
 	  testisofs.sh testvnd.sh testkyua.sh testrelpol.sh testrmib.sh \
 	  testnpfdeps.sh testnpf.sh
 
-# test57loop.S is not linked into the .bcl file.
-# This way, we can link it in when linking the final binary
-LDADD.test57+= ${${USE_BITCODE:Uno} != "no":? test57loop.o -Wl,-allow-multiple-definition:}
 
 .if ${MKPIC} == "yes"
 # Build them as dynamic executables by default if shared libraries
