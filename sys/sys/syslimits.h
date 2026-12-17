@@ -35,7 +35,9 @@
 #define _SYS_SYSLIMITS_H_
 
 #if defined(__minix)
-#define OPEN_MAX 255
+/* Descriptors per process.  FD_SETSIZE in <sys/fd_set.h> matches it, so that
+ * select(2) and poll(2) work for every descriptor a process may have. */
+#define OPEN_MAX 1024
 #endif /* !defined(__minix) */
 
 #include <sys/featuretest.h>

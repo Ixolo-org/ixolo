@@ -18,6 +18,11 @@
  * A single-threaded process owns one of these; the threads of a multithreaded
  * process all point fp_fd at the leader's, sharing one fd namespace (POSIX).
  * fd_refcnt counts the sharers; the table is torn down on the last one. */
+/* fd_cloexec_set and fd_reserved hold a bit for every descriptor. */
+#if FD_SETSIZE < OPEN_MAX
+#error "FD_SETSIZE must be at least OPEN_MAX"
+#endif
+
 EXTERN struct filedesc {
   int fd_refcnt;		/* number of fproc slots sharing this table */
   struct vnode *fd_wd;		/* working directory; NULL during reboot */
