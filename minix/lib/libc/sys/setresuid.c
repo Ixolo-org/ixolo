@@ -2,6 +2,7 @@
 #include "namespace.h"
 #include <lib.h>
 
+#include <errno.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -35,6 +36,50 @@ setresgid(gid_t rgid, gid_t egid, gid_t sgid)
 {
 
 	return setres(PM_SETRESGID, rgid, egid, sgid);
+}
+
+/*
+ * setreuid(2), setregid(2): set the real and effective user or group id; -1
+ * leaves one unchanged.  Built on setresuid(), with the POSIX rule for the
+ * saved id: it becomes the new effective id when the real id is set, or when
+ * the effective id is set to other than the real id.  A user other than the
+ * super-user may set the real id only to the real or the effective one, and
+ * the effective id to the real, effective or saved one.
+ */
+static int
+setre(int call, int root, uint32_t r, uint32_t e, uint32_t cr, uint32_t ce)
+{
+	uint32_t s;
+
+	if (!root && r != (uint32_t)-1 && r != cr && r != ce) {
+		errno = EPERM;
+		return -1;
+	}
+	s = (uint32_t)-1;
+	if (r != (uint32_t)-1 || (e != (uint32_t)-1 && e != cr))
+		s = (e != (uint32_t)-1) ? e : ce;
+	return setres(call, r, e, s);
+}
+
+int
+setreuid(uid_t ruid, uid_t euid)
+{
+	uid_t r, e;
+
+	if (getresuid(&r, &e, NULL) < 0)
+		return -1;
+	return setre(PM_SETRESUID, e == 0, ruid, euid, r, e);
+}
+
+int
+setregid(gid_t rgid, gid_t egid)
+{
+	gid_t r, e;
+
+	if (getresgid(&r, &e, NULL) < 0)
+		return -1;
+	/* As in PM, the super-user is the one with effective user id 0. */
+	return setre(PM_SETRESGID, geteuid() == 0, rgid, egid, r, e);
 }
 
 /*
