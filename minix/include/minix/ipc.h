@@ -473,9 +473,12 @@ _ASSERT_MSG_SIZE(mess_lc_ipc_mqio);
 #define IPC_PSEM_CREAT	0x2	/* open: O_CREAT */
 #define IPC_PSEM_TRY	0x4	/* wait: do not block (sem_trywait) */
 #define IPC_PSEM_TIMED	0x8	/* wait: give up at the timeout */
-/* A semaphore's id is at most 9 bits and its key IPC_PSEM_KEY_BITS, so that
- * both fit in a sem_t, a pointer, with a tag bit. */
-#define IPC_PSEM_KEY_BITS ((int)(sizeof(void *) * 8) - 10)
+/* A semaphore's id is at most IPC_PSEM_ID_BITS bits and its key
+ * IPC_PSEM_KEY_BITS, so that both fit in a sem_t, a pointer, with a tag bit.
+ * A user other than root may have IPC_PSEM_UID_MAX semaphores. */
+#define IPC_PSEM_ID_BITS 12
+#define IPC_PSEM_KEY_BITS ((int)(sizeof(void *) * 8) - 1 - IPC_PSEM_ID_BITS)
+#define IPC_PSEM_UID_MAX 1024
 #define IPC_PSEM_KEY_MASK ((((uint64_t)1) << IPC_PSEM_KEY_BITS) - 1)
 typedef struct {
 	uint64_t	dev;		/* unlink: token file device */

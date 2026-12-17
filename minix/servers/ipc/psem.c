@@ -19,6 +19,13 @@
  * lives until sem_unlink(), then until its slot is needed while nobody is
  * blocked on it; an unnamed one until sem_destroy().
  *
+ * The server keeps a descriptor for a named semaphore's token only while the
+ * token has its name: once unlinked, the semaphore is known by its id alone,
+ * and a new token may have the old one's inode number.  So the descriptors
+ * the server may hold (OPEN_MAX, shared with the message queues) bound only
+ * the named semaphores that still have a name, not those a program unlinks
+ * as soon as it has them open (Python's multiprocessing does).
+ *
  * As for psync.c, a semaphore has a random key besides its id (the slot),
  * which every call but open and unlink must give, and a user other than
  * root has at most PSEM_UID_MAX of them.
@@ -27,9 +34,12 @@
 
 #include <limits.h>
 
-#define PSEM_MAX	256		/* semaphores in the system (id: 9 bits) */
-#define PSEM_UID_MAX	(PSEM_MAX / 4)	/* semaphores of one user but root */
-#define PSEM_NAMED_MAX	128		/* named ones: a descriptor each */
+/* Semaphores in the system: ids 1 to PSEM_MAX. */
+#define PSEM_MAX	((1 << IPC_PSEM_ID_BITS) - 1)
+#define PSEM_UID_MAX	IPC_PSEM_UID_MAX /* of one user but root */
+/* Named ones with a name: a descriptor each, of the server's OPEN_MAX (255),
+ * which the message queues (MQ_MAX: 64) share. */
+#define PSEM_NAMED_MAX	176
 
 struct psem {
 	int		used;
@@ -37,7 +47,8 @@ struct psem {
 	int		unlinked;
 	uint64_t	dev;		/* named: the token file */
 	uint64_t	ino;
-	int		lfd;		/* named: ours for it, pins its inode */
+	int		lfd;		/* named, not unlinked: ours for it, pins
+					 * its inode; else -1 */
 	uint64_t	key;		/* random, IPC_PSEM_KEY_BITS */
 	uid_t		uid;		/* the creator's, for PSEM_UID_MAX */
 	unsigned int	value;		/* at most INT_MAX: sem_getvalue() */
@@ -128,9 +139,42 @@ psem_free(struct psem *ps)
 {
 
 	assert(!psem_has_waiters(ps));
-	if (ps->named)
+	if (ps->named && ps->lfd >= 0)
 		(void)close(ps->lfd);
 	memset(ps, 0, sizeof(*ps));
+}
+
+/* A named semaphore's token has lost its name: from now on the semaphore is
+ * known by its id only, and its token's inode may go to a new file. */
+static void
+psem_forget_name(struct psem *ps)
+{
+
+	assert(ps->named);
+	ps->unlinked = 1;
+	if (ps->lfd >= 0)
+		(void)close(ps->lfd);
+	ps->lfd = -1;
+	ps->dev = ps->ino = 0;
+}
+
+/* The named semaphores that still have a name, after letting go of those
+ * whose token has lost it (removed by other means than sem_unlink()). */
+static int
+psem_named_count(void)
+{
+	int i, n;
+
+	for (i = n = 0; i < PSEM_MAX; i++) {
+		if (!psem_list[i].used || !psem_list[i].named ||
+		    psem_list[i].unlinked)
+			continue;
+		if (ipc_token_unlinked(psem_list[i].lfd))
+			psem_forget_name(&psem_list[i]);
+		else
+			n++;
+	}
+	return n;
 }
 
 /* A free slot, making room if need be: unlinked named semaphores that nobody
@@ -167,6 +211,7 @@ psem_alloc(unsigned int value, uid_t uid)
 	}
 	ps = &psem_list[i];
 	memset(ps, 0, sizeof(*ps));
+	ps->lfd = -1;
 	ps->used = 1;
 	ps->uid = uid;
 	do
@@ -231,7 +276,8 @@ do_psem_open(message *m)
 		return EACCES;
 	}
 	for (i = named = 0, ps = NULL; i < PSEM_MAX; i++) {
-		if (!psem_list[i].used || !psem_list[i].named)
+		if (!psem_list[i].used || !psem_list[i].named ||
+		    psem_list[i].unlinked)
 			continue;
 		named++;
 		if (psem_list[i].dev == dev && psem_list[i].ino == ino)
@@ -246,7 +292,8 @@ do_psem_open(message *m)
 		r = ENOENT;
 	else if (m->m_lc_ipc_psem.value > INT_MAX)
 		r = EINVAL;
-	else if (named >= PSEM_NAMED_MAX ||
+	else if ((named >= PSEM_NAMED_MAX &&
+	    psem_named_count() >= PSEM_NAMED_MAX) ||
 	    (ps = psem_alloc(m->m_lc_ipc_psem.value,
 	    getnuid(m->m_source))) == NULL)
 		r = ENOSPC;
@@ -301,8 +348,9 @@ do_psem_unlink(message *m)
 		if (psem_list[i].used && psem_list[i].named &&
 		    psem_list[i].dev == m->m_lc_ipc_psem.dev &&
 		    psem_list[i].ino == m->m_lc_ipc_psem.ino &&
+		    !psem_list[i].unlinked &&
 		    ipc_token_unlinked(psem_list[i].lfd))
-			psem_list[i].unlinked = 1;	/* lives on while used */
+			psem_forget_name(&psem_list[i]); /* lives on while used */
 	return OK;
 }
 

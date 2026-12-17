@@ -244,12 +244,11 @@ test_pshared(void)
 	if (n == -1 ? errno != 0 : n < _POSIX_SEM_NSEMS_MAX) e(15);
 }
 
-#define UID_MAX_SEMS	64		/* PSEM_UID_MAX in the IPC server */
-
 static void
 test_keys(void)
 {
-	sem_t s, forged, many[UID_MAX_SEMS + 4];
+	sem_t s, forged, *many;
+	long max;
 	int i, n, v;
 
 	subtest = 4;
@@ -266,11 +265,20 @@ test_keys(void)
 	if (fork() == 0) {
 		/* The test runs as bin, unless run by hand as root. */
 		if (getuid() == 0 && setuid(1234) != 0) e(7);
-		for (n = 0; n < UID_MAX_SEMS + 4; n++)
+		/* The per-user limit, PSEM_UID_MAX in the IPC server. */
+		if ((max = sysconf(_SC_SEM_NSEMS_MAX)) <= 0) {
+			e(12);
+			_exit(1);
+		}
+		if ((many = calloc(max + 4, sizeof(*many))) == NULL) {
+			e(13);
+			_exit(1);
+		}
+		for (n = 0; n < max + 4; n++)
 			if (sem_init(&many[n], 1, 0) != 0)
 				break;
 		/* bin may have a few left over by other tests. */
-		if (n > UID_MAX_SEMS || n < UID_MAX_SEMS - 8) e(8);
+		if (n > max || n < max - 8) e(8);
 		if (errno != ENOSPC) e(9);
 		for (i = 0; i < n; i++)
 			if (sem_destroy(&many[i]) != 0) e(10);
