@@ -50,6 +50,49 @@ then
 	bomb "mounted a file system with 12288-byte blocks"
 fi
 
+# 3. Large files (MFS_INCOMPAT_LARGE): mkfs.mfs sets the feature, which adds
+# triple indirect blocks.  At 4 KB blocks a file may then end at
+# (7 + 1024 + 1024^2 + 1024^3) * 4096 bytes, just over 4 TiB; it used to end
+# at (7 + 1024 + 1024^2) * 4096, just over 4 GiB.
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+set -- `dd if=$ramdev bs=1 skip=1064 count=1 2>/dev/null | od -An -tx1`
+[ $(( 0x$1 & 8 )) -ne 0 ] || bomb "mkfs.mfs did not set the large-file feature (incompat 0x$1)"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+used0=`df -k $mp | tail -1 | awk '{ print $3 }'`
+max=4402345701376
+offsets="0 4299190271 4299190272 5368709120 107374182400 1099511627776 $((max - 1))"
+for off in $offsets
+do
+	printf X | dd of=$mp/big bs=1 seek=$off conv=notrunc >/dev/null 2>&1 ||
+		bomb "cannot write at offset $off"
+done
+if printf X | dd of=$mp/big bs=1 seek=$max conv=notrunc >/dev/null 2>&1
+then bomb "wrote past the largest file size"
+fi
+[ "`ls -l $mp/big | awk '{ print $5 }'`" = "$max" ] || bomb "wrong size `ls -l $mp/big`"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+fsck.mfs $ramdev </dev/null >$mp.fsck 2>&1
+if grep -i -E "zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck.mfs found problems"
+fi
+rm -f $mp.fsck
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot remount"
+for off in $offsets
+do
+	[ "`dd if=$mp/big bs=1 skip=$off count=1 2>/dev/null`" = X ] ||
+		bomb "lost the byte at offset $off"
+done
+# A hole reads as zeroes, also through all three levels.
+[ "`dd if=$mp/big bs=1 skip=2199023255552 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n'`" = 00 ] ||
+	bomb "a hole did not read as zero"
+# Truncating frees every block (and skips the holes rather than visiting
+# a billion zones).
+: >$mp/big || bomb "cannot truncate"
+rm -f $mp/big
+used1=`df -k $mp | tail -1 | awk '{ print $3 }'`
+[ "$used0" = "$used1" ] || bomb "blocks in use: $used0 before, $used1 after"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+
 rmdir $mp
 echo ok
 exit 0

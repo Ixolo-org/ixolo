@@ -31,155 +31,105 @@ off_t position;			/* file address to be mapped */
 zone_t new_zone;		/* zone # to be inserted */
 int op;				/* special actions */
 {
-/* Write a new zone into an inode.
+/* Write a new zone into an inode, creating the indirect blocks on the way.
  *
  * If op includes WMAP_FREE, free the data zone corresponding to that position
- * in the inode ('new_zone' is ignored then). Also free the indirect block
- * if that was the last entry in the indirect block.
- * Also free the double indirect block if that was the last entry in the
- * double indirect block.
+ * in the inode ('new_zone' is ignored then), and free each indirect block on
+ * the way whose last entry that was, from the bottom up.
  */
-  int scale, ind_ex = 0, new_ind, new_dbl, 
-        zones, nr_indirects, single, zindex, ex;
-  zone_t z, z1, z2 = NO_ZONE, old_zone;
-  register block_t b;
-  long excess, zone;
-  struct buf *bp_dindir = NULL, *bp = NULL;
+  unsigned int idx[MFS_MAX_LEVELS];
+  struct buf *bp[MFS_MAX_LEVELS];	/* the indirect blocks on the path */
+  zone_t z[MFS_MAX_LEVELS];		/* ... and their zone numbers */
+  int scale, slot, levels, k, r, fresh;
+  int changed[MFS_MAX_LEVELS], freed[MFS_MAX_LEVELS];
+  zone_t old_zone, nz;
+  u64_t zone;
 
   IN_MARKDIRTY(rip);
   scale = rip->i_sp->s_log_zone_size;		/* for zone-block conversion */
-  	/* relative zone # to insert */
-  zone = (position/rip->i_sp->s_block_size) >> scale;
-  zones = rip->i_ndzones;	/* # direct zones in the inode */
-  nr_indirects = rip->i_nindirs;/* # indirect zones per indirect block */
+  zone = ((u64_t) position / rip->i_sp->s_block_size) >> scale;
+  if ((r = map_path(rip, zone, &slot, &levels, idx)) != OK)
+	return(r);
 
   /* Is 'position' to be found in the inode itself? */
-  if (zone < zones) {
-	zindex = (int) zone;	/* we need an integer here */
-	if(rip->i_zone[zindex] != NO_ZONE && (op & WMAP_FREE)) {
-		free_zone(rip->i_dev, rip->i_zone[zindex]);
-		rip->i_zone[zindex] = NO_ZONE;
-	} else {
-		rip->i_zone[zindex] = new_zone;
+  if (levels == 0) {
+	if (rip->i_zone[slot] != NO_ZONE && (op & WMAP_FREE)) {
+		free_zone(rip->i_dev, rip->i_zone[slot]);
+		rip->i_zone[slot] = NO_ZONE;
+	} else if (!(op & WMAP_FREE)) {
+		rip->i_zone[slot] = new_zone;
 	}
 	return(OK);
   }
 
-  /* It is not in the inode, so it must be single or double indirect. */
-  excess = zone - zones;	/* first Vx_NR_DZONES don't count */
-  new_ind = FALSE;
-  new_dbl = FALSE;
-
-  if (excess < nr_indirects) {
-	/* 'position' can be located via the single indirect block. */
-	z1 = rip->i_zone[zones];	/* single indirect zone */
-	single = TRUE;
-  } else {
-	/* 'position' can be located via the double indirect block. */
-	if ( (z2 = z = rip->i_zone[zones+1]) == NO_ZONE &&
-	    !(op & WMAP_FREE)) {
-		/* Create the double indirect block. */
-		if ( (z = alloc_zone(rip->i_dev, rip->i_zone[0])) == NO_ZONE)
+  /* Go down the indirect blocks, creating missing ones unless freeing.
+   * bp[k] is the indirect block at depth k, z[k] its zone; the pointer to it
+   * is i_zone[slot] (k == 0) or entry idx[k-1] of bp[k-1].
+   */
+  for (k = 0; k < levels; k++) {
+	nz = (k == 0) ? rip->i_zone[slot] : rd_indir(bp[k-1], (int) idx[k-1]);
+	fresh = FALSE;
+	if (nz == NO_ZONE) {
+		if (op & WMAP_FREE) {
+			/* Nothing is mapped below here: nothing to free. */
+			while (--k >= 0) put_block(bp[k]);
+			return(OK);
+		}
+		if ((nz = alloc_zone(rip->i_dev, rip->i_zone[0])) == NO_ZONE) {
+			while (--k >= 0) put_block(bp[k]);
 			return(err_code);
-		rip->i_zone[zones+1] = z;
-		new_dbl = TRUE;	/* set flag for later */
-	}
-
-	/* 'z' is zone number for double indirect block, either old
-	 * or newly created.
-	 * If there wasn't one and WMAP_FREE is set, 'z' is NO_ZONE.
-	 */
-	excess -= nr_indirects;	/* single indirect doesn't count */
-	ind_ex = (int) (excess / nr_indirects);
-	excess = excess % nr_indirects;
-	if (ind_ex >= nr_indirects) return(EFBIG);
-
-	if(z == NO_ZONE && (op & WMAP_FREE)) {
-		/* WMAP_FREE and no double indirect block - then no
-		 * single indirect block either.
-		 */
-		z1 = NO_ZONE;
-	} else {
-		b = (block_t) z << scale;
-		bp_dindir = get_block(rip->i_dev, b,
-			(new_dbl?NO_READ:NORMAL));
-		if (new_dbl) zero_block(bp_dindir, ZB_META);
-		z1 = rd_indir(bp_dindir, ind_ex);
-	}
-	single = FALSE;
-  }
-
-  /* z1 is now single indirect zone, or NO_ZONE; 'excess' is index.
-   * We have to create the indirect zone if it's NO_ZONE. Unless
-   * we're freeing (WMAP_FREE).
-   */
-  if (z1 == NO_ZONE && !(op & WMAP_FREE)) {
-	z1 = alloc_zone(rip->i_dev, rip->i_zone[0]);
-	if (single)
-		rip->i_zone[zones] = z1; /* update inode w. single indirect */
-	else
-		wr_indir(bp_dindir, ind_ex, z1);	/* update dbl indir */
-
-	new_ind = TRUE;
-	/* If double ind, it is dirty. */
-	if (bp_dindir != NULL) MARKDIRTY(bp_dindir);
-	if (z1 == NO_ZONE) {
-		/* Release dbl indirect blk. */
-		put_block(bp_dindir);
-		return(err_code);	/* couldn't create single ind */
-	}
-  }
-
-  /* z1 is indirect block's zone number (unless it's NO_ZONE when we're
-   * freeing).
-   */
-  if(z1 != NO_ZONE) {
-  	ex = (int) excess;			/* we need an int here */
-	b = (block_t) z1 << scale;
-	bp = get_block(rip->i_dev, b, (new_ind ? NO_READ : NORMAL) );
-	if (new_ind) zero_block(bp, ZB_META);
-	if(op & WMAP_FREE) {
-		if((old_zone = rd_indir(bp, ex)) != NO_ZONE) {
-			free_zone(rip->i_dev, old_zone);
-			wr_indir(bp, ex, NO_ZONE);
 		}
-
-		/* Last reference in the indirect block gone? Then
-		 * free the indirect block.
-		 */
-		if(empty_indir(bp, rip->i_sp)) {
-			free_zone(rip->i_dev, z1);
-			z1 = NO_ZONE;
-			/* Update the reference to the indirect block to
-			 * NO_ZONE - in the double indirect block if there
-			 * is one, otherwise in the inode directly.
-			 */
-			if(single) {
-				rip->i_zone[zones] = z1;
-			} else {
-				wr_indir(bp_dindir, ind_ex, z1);
-				MARKDIRTY(bp_dindir);
-			}
+		if (k == 0) {
+			rip->i_zone[slot] = nz;
+		} else {
+			wr_indir(bp[k-1], (int) idx[k-1], nz);
+			MARKDIRTY(bp[k-1]);
 		}
-	} else {
-		wr_indir(bp, ex, new_zone);
+		fresh = TRUE;
 	}
-	/* z1 equals NO_ZONE only when we are freeing up the indirect block. */
-	if(z1 != NO_ZONE) MARKDIRTY(bp);
-	put_block(bp);
+	z[k] = nz;
+	bp[k] = get_block(rip->i_dev, (block_t) nz << scale,
+		fresh ? NO_READ : NORMAL);
+	if (fresh) {
+		zero_block(bp[k], ZB_META);
+		MARKDIRTY(bp[k]);
+	}
   }
 
-  /* If the single indirect block isn't there (or was just freed),
-   * see if we have to keep the double indirect block, if any.
-   * If we don't have to keep it, don't bother writing it out.
+  k = levels - 1;			/* the block that maps the data zone */
+  if (!(op & WMAP_FREE)) {
+	wr_indir(bp[k], (int) idx[k], new_zone);
+	MARKDIRTY(bp[k]);
+	for (; k >= 0; k--) put_block(bp[k]);
+	return(OK);
+  }
+
+  /* Free the data zone, then each indirect block left empty, bottom up.  A
+   * block is marked dirty only at the end and only if it was kept: a freed
+   * one must never be journalled and written back, since the same transaction
+   * may hand its zone out again, as file data.
    */
-  if(z1 == NO_ZONE && !single && z2 != NO_ZONE &&
-     empty_indir(bp_dindir, rip->i_sp)) {
-	free_zone(rip->i_dev, z2);
-	rip->i_zone[zones+1] = NO_ZONE;
+  for (k = 0; k < levels; k++) changed[k] = freed[k] = FALSE;
+  k = levels - 1;
+  if ((old_zone = rd_indir(bp[k], (int) idx[k])) != NO_ZONE) {
+	free_zone(rip->i_dev, old_zone);
+	wr_indir(bp[k], (int) idx[k], NO_ZONE);
+	changed[k] = TRUE;
   }
-
-  put_block(bp_dindir);			/* release double indirect blk */
+  for (; k >= 0 && empty_indir(bp[k], rip->i_sp); k--) {
+	free_zone(rip->i_dev, z[k]);
+	freed[k] = TRUE;
+	if (k == 0) {
+		rip->i_zone[slot] = NO_ZONE;
+	} else {
+		wr_indir(bp[k-1], (int) idx[k-1], NO_ZONE);
+		changed[k-1] = TRUE;
+	}
+  }
+  for (k = levels - 1; k >= 0; k--) {
+	if (changed[k] && !freed[k]) MARKDIRTY(bp[k]);
+	put_block(bp[k]);
+  }
 
   return(OK);
 }

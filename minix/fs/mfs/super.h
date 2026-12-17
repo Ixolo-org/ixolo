@@ -65,6 +65,12 @@ EXTERN struct super_block {
   off_t s_max_filesize;		/* effective max file size: s_max_size for
 				 * V2/V3 (32-bit), or the zone-addressing
 				 * capacity for a V4 wide-inode FS (>2 GB) */
+  u32_t s_imap_nblocks;		/* blocks in the inode bit map */
+  u32_t s_zmap_nblocks;		/* blocks in the zone bit map: the 16-bit
+				 * on-disk counts, or the 32-bit ones of
+				 * MFS_INCOMPAT_LARGE */
+  int s_nlevels;		/* levels of indirect blocks: 2, or 3 with
+				 * MFS_INCOMPAT_LARGE (triple indirect) */
   u32_t s_journal_start;	/* first journal block (V4 INCOMPAT_JOURNAL) */
   u32_t s_journal_blocks;	/* journal length in blocks, 0 = no journal */
   zone_t s_firstdatazone;	/* number of first data zone (big) */

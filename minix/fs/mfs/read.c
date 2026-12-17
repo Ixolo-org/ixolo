@@ -262,6 +262,91 @@ int *completed;			/* number of bytes copied */
 
 
 /*===========================================================================*
+ *				map_path				     *
+ *===========================================================================*/
+int map_path(rip, zone, slot, levels, idx)
+struct inode *rip;		/* inode whose zones are mapped */
+u64_t zone;			/* zone number within the file */
+int *slot;			/* out: index into i_zone[] */
+int *levels;			/* out: indirect blocks to go through (0-3) */
+unsigned int idx[MFS_MAX_LEVELS];	/* out: index into each of them */
+{
+/* Find where a file's zone is mapped: in the inode itself (levels 0), or
+ * through one, two or three levels of indirect blocks, starting at i_zone[slot]
+ * and taking entry idx[0] of the first indirect block, idx[1] of the next, and
+ * so on.  Return EFBIG past the last level the file system has.
+ */
+  u64_t n, span;
+  int l, k;
+
+  if (zone < (u64_t) rip->i_ndzones) {
+	*slot = (int) zone;
+	*levels = 0;
+	return(OK);
+  }
+  zone -= rip->i_ndzones;
+  n = (u64_t) rip->i_nindirs;
+  span = n;
+  for (l = 1; l <= rip->i_sp->s_nlevels; l++) {
+	if (zone < span) {
+		*slot = rip->i_ndzones + l - 1;
+		*levels = l;
+		for (k = l - 1; k >= 0; k--) {
+			idx[k] = (unsigned int) (zone % n);
+			zone /= n;
+		}
+		return(OK);
+	}
+	zone -= span;
+	span *= n;
+  }
+  return(EFBIG);
+}
+
+
+/*===========================================================================*
+ *				map_next				     *
+ *===========================================================================*/
+u64_t map_next(rip, zone)
+struct inode *rip;		/* inode whose zones are mapped */
+u64_t zone;			/* zone number within the file */
+{
+/* Return the first zone at or after 'zone' that may be mapped: past every
+ * zone under a missing indirect block.  This lets a truncate of a large sparse
+ * file skip its holes rather than visit each zone.
+ */
+  unsigned int idx[MFS_MAX_LEVELS];
+  int slot, levels, k, j;
+  u64_t n, span, off;
+  struct buf *bp;
+  zone_t z;
+
+  if (map_path(rip, zone, &slot, &levels, idx) != OK || levels == 0)
+	return(zone);
+  n = (u64_t) rip->i_nindirs;
+  z = rip->i_zone[slot];
+  for (k = 0; ; k++) {
+	if (z == NO_ZONE) {
+		/* Nothing under this pointer: n^(levels-k) zones, of which
+		 * 'zone' is at offset 'off'. */
+		span = 1;
+		off = 0;
+		for (j = k; j < levels; j++) {
+			span *= n;
+			off = off * n + idx[j];
+		}
+		return(zone - off + span);
+	}
+	if (k == levels)
+		return(zone);
+	bp = get_block(rip->i_dev, (block_t) z, NORMAL);
+	z = rd_indir(bp, (int) idx[k]);
+	put_block(bp);
+  }
+}
+
+
+/*===========================================================================*
  *				read_map				     *
  *===========================================================================*/
 block_t read_map(rip, position, opportunistic)
@@ -272,67 +357,35 @@ int opportunistic;		/* if nonzero, only use cache for metadata */
 /* Given an inode and a position within the corresponding file, locate the
  * block (not zone) number in which that position is to be found and return it.
  */
-
+  unsigned int idx[MFS_MAX_LEVELS];
+  int scale, boff, slot, levels, k, iomode;
+  u64_t block_pos, zone;
   struct buf *bp;
   zone_t z;
-  int scale, boff, index, zind;
-  unsigned int dzones, nr_indirects;
-  block_t b;
-  unsigned long excess, zone, block_pos;
-  int iomode;
 
   iomode = opportunistic ? PEEK : NORMAL;
 
   scale = rip->i_sp->s_log_zone_size;	/* for block-zone conversion */
-  block_pos = position/rip->i_sp->s_block_size;	/* relative blk # in file */
+  block_pos = (u64_t) position / rip->i_sp->s_block_size; /* blk # in file */
   zone = block_pos >> scale;	/* position's zone */
   boff = (int) (block_pos - (zone << scale) ); /* relative blk # within zone */
-  dzones = rip->i_ndzones;
-  nr_indirects = rip->i_nindirs;
 
-  /* Is 'position' to be found in the inode itself? */
-  if (zone < dzones) {
-	zind = (int) zone;	/* index should be an int */
-	z = rip->i_zone[zind];
+  if (map_path(rip, zone, &slot, &levels, idx) != OK)
+	return(NO_BLOCK);	/* past the last level of indirect blocks */
+
+  /* Follow the inode's zone and then 'levels' indirect blocks. */
+  z = rip->i_zone[slot];
+  for (k = 0; k < levels; k++) {
 	if (z == NO_ZONE) return(NO_BLOCK);
-	b = (block_t) ((z << scale) + boff);
-	return(b);
-  }
-
-  /* It is not in the inode, so it must be single or double indirect. */
-  excess = zone - dzones;	/* first Vx_NR_DZONES don't count */
-
-  if (excess < nr_indirects) {
-	/* 'position' can be located via the single indirect block. */
-	z = rip->i_zone[dzones];
-  } else {
-	/* 'position' can be located via the double indirect block. */
-	if ( (z = rip->i_zone[dzones+1]) == NO_ZONE) return(NO_BLOCK);
-	excess -= nr_indirects;			/* single indir doesn't count*/
-	b = (block_t) z << scale;
 	ASSERT(rip->i_dev != NO_DEV);
-	index = (int) (excess/nr_indirects);
-	if ((unsigned int) index >= rip->i_nindirs)
-		return(NO_BLOCK);	/* Can't go beyond double indirects */
-	bp = get_block(rip->i_dev, b, iomode); /* get double indirect block */
+	bp = get_block(rip->i_dev, (block_t) z << scale, iomode);
 	if (bp == NULL)
 		return NO_BLOCK;		/* peeking failed */
-	z = rd_indir(bp, index);		/* z= zone for single*/
-	put_block(bp);				/* release double ind block */
-	excess = excess % nr_indirects;		/* index into single ind blk */
+	z = rd_indir(bp, (int) idx[k]);
+	put_block(bp);
   }
-
-  /* 'z' is zone num for single indirect block; 'excess' is index into it. */
   if (z == NO_ZONE) return(NO_BLOCK);
-  b = (block_t) z << scale;			/* b is blk # for single ind */
-  bp = get_block(rip->i_dev, b, iomode);	/* get single indirect block */
-  if (bp == NULL)
-	return NO_BLOCK;			/* peeking failed */
-  z = rd_indir(bp, (int) excess);		/* get block pointed to */
-  put_block(bp);				/* release single indir blk */
-  if (z == NO_ZONE) return(NO_BLOCK);
-  b = (block_t) ((z << scale) + boff);
-  return(b);
+  return((block_t) ((z << scale) + boff));
 }
 
 struct buf *get_block_map(register struct inode *rip, u64_t position)

@@ -36,7 +36,7 @@ bit_t origin;			/* number of bit to start searching at */
   block_t start_block;		/* first bit block */
   block_t block;
   bit_t map_bits;		/* how many bits are there in the bit map? */
-  short bit_blocks;		/* how many blocks are there in the bit map? */
+  u32_t bit_blocks;		/* how many blocks are there in the bit map? */
   unsigned word, bcount;
   struct buf *bp;
   bitchunk_t *wptr, *wlim, k;
@@ -48,11 +48,11 @@ bit_t origin;			/* number of bit to start searching at */
   if (map == IMAP) {
 	start_block = START_BLOCK;
 	map_bits = (bit_t) (sp->s_ninodes + 1);
-	bit_blocks = sp->s_imap_blocks;
+	bit_blocks = sp->s_imap_nblocks;
   } else {
-	start_block = START_BLOCK + sp->s_imap_blocks;
+	start_block = START_BLOCK + sp->s_imap_nblocks;
 	map_bits = (bit_t) (sp->s_zones - (sp->s_firstdatazone - 1));
-	bit_blocks = sp->s_zmap_blocks;
+	bit_blocks = sp->s_zmap_nblocks;
   }
 
   /* Figure out where to start the bit search (depends on 'origin'). */
@@ -126,7 +126,7 @@ bit_t bit_returned;		/* number of bit to insert into the map */
   if (map == IMAP) {
 	start_block = START_BLOCK;
   } else {
-	start_block = START_BLOCK + sp->s_imap_blocks;
+	start_block = START_BLOCK + sp->s_imap_nblocks;
   }
   block = bit_returned / FS_BITS_PER_BLOCK(sp->s_block_size);
   word = (bit_returned % FS_BITS_PER_BLOCK(sp->s_block_size))
@@ -321,6 +321,25 @@ int read_super(struct super_block *sp)
 	sp->s_journal_blocks = 0;
   }
 
+  /* Bit map sizes and indirect levels.  MFS_INCOMPAT_LARGE keeps 32-bit bit
+   * map block counts in two more reserved words, since the 16-bit on-disk
+   * fields stop at 32767 blocks (about 4 TiB of zones at 4 KB blocks), and
+   * adds a third level of indirect blocks through the inode's tenth zone.
+   */
+  if (sp->s_feature_incompat & MFS_INCOMPAT_LARGE) {
+	if (!(sp->s_feature_incompat & MFS_INCOMPAT_WIDE_INODE)) {
+		printf("MFS: large-file feature without wide inodes\n");
+		return EINVAL;
+	}
+	sp->s_imap_nblocks = (u32_t) conv4(native, sp->s_v4_reserved[2]);
+	sp->s_zmap_nblocks = (u32_t) conv4(native, sp->s_v4_reserved[3]);
+	sp->s_nlevels = 3;
+  } else {
+	sp->s_imap_nblocks = (sp->s_imap_blocks > 0) ? sp->s_imap_blocks : 0;
+	sp->s_zmap_nblocks = (sp->s_zmap_blocks > 0) ? sp->s_zmap_blocks : 0;
+	sp->s_nlevels = 2;
+  }
+
   /* Calculate some other numbers that depend on the version here too, to
    * hide some of the differences.  A V4 FS with the WIDE_INODE feature uses
    * the 128-byte d4_inode; otherwise (V3, or a plain V4) the 64-byte d2_inode.
@@ -350,7 +369,7 @@ int read_super(struct super_block *sp)
    * large to fit, and compute it on the fly.
    */
   if (sp->s_firstdatazone_old == 0) {
-	offset = START_BLOCK + sp->s_imap_blocks + sp->s_zmap_blocks;
+	offset = START_BLOCK + sp->s_imap_nblocks + sp->s_zmap_nblocks;
 	offset += (sp->s_ninodes + sp->s_inodes_per_block - 1) /
 		sp->s_inodes_per_block;
 
@@ -380,12 +399,16 @@ int read_super(struct super_block *sp)
   /* Effective maximum file size.  V2/V3 (and a plain V4) use the 32-bit
    * on-disk d2_size, so the limit is s_max_size (<= 2 GB).  A V4 wide-inode
    * FS stores a 64-bit d4_size, so the real limit is the zone-addressing
-   * capacity: direct + single-indirect + double-indirect zones.
+   * capacity: direct + single-indirect + double-indirect zones, and triple-
+   * indirect ones with MFS_INCOMPAT_LARGE (4 TiB at 4 KB blocks).
    */
-  if (sp->s_inode_size == V4_INODE_SIZE)
-	sp->s_max_filesize = (off_t)((off_t) sp->s_ndzones + sp->s_nindirs +
-		(off_t) sp->s_nindirs * sp->s_nindirs) * sp->s_block_size;
-  else
+  if (sp->s_inode_size == V4_INODE_SIZE) {
+	off_t n = (off_t) sp->s_nindirs;
+	off_t zones = (off_t) sp->s_ndzones + n + n * n;
+	if (sp->s_nlevels == 3)
+		zones += n * n * n;
+	sp->s_max_filesize = zones * sp->s_block_size;
+  } else
 	sp->s_max_filesize = (off_t) sp->s_max_size;
 
   sp->s_isearch = 0;		/* inode searches initially start at 0 */
@@ -394,7 +417,7 @@ int read_super(struct super_block *sp)
   sp->s_native  = native;
 
   /* Make a few basic checks to see if super block looks reasonable. */
-  if (sp->s_imap_blocks < 1 || sp->s_zmap_blocks < 1
+  if (sp->s_imap_nblocks < 1 || sp->s_zmap_nblocks < 1
 				|| sp->s_ninodes < 1 || sp->s_zones < 1
 				|| sp->s_firstdatazone <= 4
 				|| sp->s_firstdatazone >= sp->s_zones

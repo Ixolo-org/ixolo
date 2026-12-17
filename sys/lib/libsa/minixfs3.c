@@ -501,6 +501,17 @@ read_sblock(struct open_file *f, struct mfs_sblock *fs)
 	else
 		fs->mfs_inode_size = INODE_SIZE;
 
+	if (fs->mfs_magic == SUPER_V4 &&
+	    (fs->mfs_feature_incompat & MFS_INCOMPAT_LARGE)) {
+		fs->mfs_imap_nblocks = fs2h32(fs->mfs_v4_reserved[2]);
+		fs->mfs_zmap_nblocks = fs2h32(fs->mfs_v4_reserved[3]);
+	} else {
+		fs->mfs_imap_nblocks = (fs->mfs_imap_blocks > 0) ?
+		    fs->mfs_imap_blocks : 0;
+		fs->mfs_zmap_nblocks = (fs->mfs_zmap_blocks > 0) ?
+		    fs->mfs_zmap_blocks : 0;
+	}
+
 	if (fs->mfs_block_size < MINBSIZE)
 		return EINVAL;
 	if ((fs->mfs_block_size % 512) != 0)
@@ -516,7 +527,7 @@ read_sblock(struct open_file *f, struct mfs_sblock *fs)
 	 */
 	if (fs->mfs_firstdatazone_old == 0) {
 		block_t offset;
-		offset = START_BLOCK + fs->mfs_imap_blocks + fs->mfs_zmap_blocks;
+		offset = START_BLOCK + fs->mfs_imap_nblocks + fs->mfs_zmap_nblocks;
 		offset += (fs->mfs_ninodes + fs->mfs_inodes_per_block - 1) /
 				fs->mfs_inodes_per_block;
 
@@ -527,7 +538,7 @@ read_sblock(struct open_file *f, struct mfs_sblock *fs)
 		fs->mfs_firstdatazone = (zone_t) fs->mfs_firstdatazone_old;
 	}
 
-	if (fs->mfs_imap_blocks < 1 || fs->mfs_zmap_blocks < 1
+	if (fs->mfs_imap_nblocks < 1 || fs->mfs_zmap_nblocks < 1
 			|| fs->mfs_ninodes < 1 || fs->mfs_zones < 1
 			|| fs->mfs_firstdatazone <= 4
 			|| fs->mfs_firstdatazone >= fs->mfs_zones

@@ -119,11 +119,15 @@ struct mfs_sblock {
 	uint32_t  mfs_feature_compat;	/* unknown bit: ignore */
 	uint32_t  mfs_feature_incompat;	/* unknown bit: do not mount (WIDE_INODE) */
 	uint32_t  mfs_feature_ro_compat;/* unknown bit: mount read-only */
+	uint32_t  mfs_v4_reserved[5];	/* [2], [3]: 32-bit bit map block counts
+					 * with MFS_INCOMPAT_LARGE */
 
   /* The following items are only used when the super_block is in memory,
    * mfs_inodes_per_block must be the firs one (see SBSIZE)
    */
 	unsigned mfs_inodes_per_block;	/* precalculated from magic number */
+	uint32_t mfs_imap_nblocks;	/* bit map sizes in blocks: the 16-bit */
+	uint32_t mfs_zmap_nblocks;	/* fields, or the 32-bit ones (LARGE) */
 	unsigned mfs_inode_size;	/* on-disk inode size: 64 (V2/V3/plain V4)
 					 * or 128 (V4 with WIDE_INODE) */
 	zone_t   mfs_firstdatazone;	/* number of first data zone (big) */
@@ -144,6 +148,9 @@ struct mfs_sblock {
  * journal and xattr features do not change how a regular file is read.
  */
 #define MFS_INCOMPAT_WIDE_INODE	0x00000001 /* 128-byte d4 inode */
+#define MFS_INCOMPAT_LARGE	0x00000008 /* 32-bit bit map counts (and triple
+					    * indirect blocks, which the small
+					    * files the loader reads never use) */
 
 #define ROOT_INODE	((uint32_t) 1)	/* inode number for root directory */
 #define SUPER_BLOCK_OFF (1024)		/* bytes offset */
@@ -170,7 +177,7 @@ struct mfs_sblock {
 
 #define	ino_to_fsba(fs, x)						\
 	(((x) - 1) / (fs)->mfs_inodes_per_block +			\
-	START_BLOCK + (fs)->mfs_imap_blocks + (fs)->mfs_zmap_blocks)
+	START_BLOCK + (fs)->mfs_imap_nblocks + (fs)->mfs_zmap_nblocks)
 #define	ino_to_fsbo(fs, x)	(((x) - 1) % (fs)->mfs_inodes_per_block)
 
 /*
