@@ -726,6 +726,13 @@ int main(int argc, char **argv)
    */
   request = parse_arguments(argc, argv, &rss_flags);
 
+  /* Requests without a config file (update self, -config none) use the
+   * structure as it is: start from zero, not from whatever is on the stack.
+   * Stack garbage in rss_flags turned self updates into batch updates that
+   * were scheduled and never started.
+   */
+  memset(&config, 0, sizeof(config));
+
   /* Arguments seem fine. Try to perform the request. Only valid requests 
    * should end up here. The default is used for not yet supported requests. 
    */
@@ -753,7 +760,6 @@ int main(int argc, char **argv)
 
       if (req_config) {
 	assert(progname);
-	memset(&config, 0, sizeof(config));
       	if(!parse_config(progname, custom_config_file, req_config, &config))
 		errx(1, "couldn't parse config");
 	assert(config.rs_start.rss_priority < NR_SCHED_QUEUES);

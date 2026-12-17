@@ -398,10 +398,21 @@ main() {
 	fi
 
 	multi_lu_labels=""
+
+	# RS refuses to live update VM on amd64: no second VM instance there.
+	case $(uname -m) in
+	amd64|x86_64)	vm_lu=no ;;
+	*)		vm_lu=yes ;;
+	esac
 	for service in ${services}
 	do
 		label=$(basename ${service})
 		service_policies=$(grep policies ${service}|cut -d: -f2)
+		if [ "x${label}" = "xvm" -a ${vm_lu} = no ]
+		then
+			echo "# skipping ${label} :: live update (not on amd64)"
+			continue
+		fi
 		if echo "${service_policies}" | grep -q "[a-zA-Z]"
 		then
 			echo "# testing ${label} :: live update+rollback"
@@ -424,9 +435,15 @@ main() {
 	done
 
 	multi_lu_test_wrapper ${multi_lu_labels} || exit 1
-	multi_lu_test_wrapper ${multi_lu_labels} vm || exit 1
+	if [ ${vm_lu} = yes ]
+	then
+		multi_lu_test_wrapper ${multi_lu_labels} vm || exit 1
+	fi
 	multi_lu_test_wrapper ${multi_lu_labels} rs || exit 1
-	multi_lu_test_wrapper ${multi_lu_labels} vm rs || exit 1
+	if [ ${vm_lu} = yes ]
+	then
+		multi_lu_test_wrapper ${multi_lu_labels} vm rs || exit 1
+	fi
 
 	echo ok
 	exit 0
