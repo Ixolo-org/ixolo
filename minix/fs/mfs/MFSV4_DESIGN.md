@@ -82,6 +82,22 @@ superblock lives at offset 1024 within a ≥4 KB block, so there is ample room.
   u32_t  s_v4_reserved[5];      /* reserved; must be zero */
 ```
 
+With `RO_COMPAT_SBX`, an extension follows `s_v4_reserved` (superblock
+offsets; the superblock is at byte 1024 of the device):
+
+```
+  68   s_uuid[16]        random (version 4) UUID, set by mkfs.mfs
+  84   s_backup_block    block holding a copy of the superblock: the last
+                         block of the file system, marked in use
+  88   s_sbx_reserved[8] must be zero
+  120  s_sb_csum         CRC-32C of bytes 0-119; recomputed on every write
+```
+
+MFS refuses to mount a superblock whose checksum does not match and names
+the backup; `fsck.mfs -b N` copies the backup at block N over it.  It is a
+ro_compat feature because an older MFS zeroes everything past the fields it
+knows when it writes the superblock.
+
 On read: if `s_magic != SUPER_V4`, the four V4 fields are zeroed in core.
 On write: V3 volumes carry zeroes here (harmless; beyond an old driver's read
 window). V4 volumes carry their real masks.
@@ -137,6 +153,8 @@ INCOMPAT   (unknown ⇒ refuse mount)
 
 RO_COMPAT  (unknown ⇒ mount read-only)
   0x0001  HASHDIR      hashed/indexed directories           (future)
+  0x0002  SBX          superblock extension (below): UUID, backup
+                       superblock, CRC-32C
 
 COMPAT     (unknown ⇒ ignore, mount RW)
   0x0001  DIR_INDEX_HINT  advisory directory index hints    (future)

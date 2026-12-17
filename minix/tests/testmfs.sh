@@ -1,8 +1,8 @@
 #!/bin/sh
 
 # expected sha1sum of the FS image
-# MFS version 4 (the mkfs.mfs default), with large files and nanoseconds.
-expect=9afd64235ff2fb259bff7ef07d5a1f1f84afe2f5
+# MFS version 4 (the mkfs.mfs default), with large files, nanoseconds and the superblock extension.
+expect=322309867896b3d3d21f38122c53b4e0a7c33a52
 
 set -e
 

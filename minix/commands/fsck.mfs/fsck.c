@@ -49,6 +49,8 @@
 #include "mfs/inode.h"
 #include "mfs/type.h"
 #include "mfs/mfsdir.h"
+#include "mfs/crc32c.h"
+#include <stddef.h>
 #include <minix/fslib.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -62,6 +64,7 @@ unsigned int fs_version = 2, block_size = 0;
 int inode_size = 64;		/* on-disk inode size: 64 (d2) or 128 (d4) */
 int wide_inode = 0;		/* nonzero: V4 FS with the 128-byte d4 inode */
 int large_fs = 0;		/* nonzero: V4 FS with MFS_INCOMPAT_LARGE */
+long restore_from = -1;		/* -b: block of the backup superblock */
 u32_t n_imap, n_zmap;		/* bit map sizes in blocks: the 16-bit fields,
 				 * or the 32-bit ones of MFS_INCOMPAT_LARGE */
 
@@ -193,6 +196,8 @@ void lpr(char *fmt, long cnt, char *s, char *p);
 bit_nr getnumber(char *s);
 char **getlist(char ***argv, char *type);
 void lsuper(void);
+static int sb_has_sbx(struct super_block *s);
+static u32_t sb_csum(struct super_block *s);
 #define SUPER_GET	0
 #define SUPER_PUT	1
 void rw_super(int mode);
@@ -406,7 +411,7 @@ int nlcr;
 void devopen()
 {
   if ((dev = open(fsck_device,
-    (repair || markdirty) ? O_RDWR : O_RDONLY)) < 0) {
+    (repair || markdirty || restore_from >= 0) ? O_RDWR : O_RDONLY)) < 0) {
 	perror(fsck_device);
 	fatal("couldn't open device to fsck");
   }
@@ -569,7 +574,16 @@ void lsuper()
 	if (input(buf, 80)) sb.s_max_size = atol(buf);
 	printf("block size    = %d", sb.s_block_size);
 	if (input(buf, 80)) sb.s_block_size = atol(buf);
+	if (sb_has_sbx(&sb)) {
+		int k;
+		printf("uuid          = ");
+		for (k = 0; k < 16; k++)
+			printf("%02x%s", sb.s_uuid[k],
+			    (k == 3 || k == 5 || k == 7 || k == 9) ? "-" : "");
+		printf("\nbackup block  = %u\n", sb.s_backup_block);
+	}
 	if (yes("ok now")) {
+		if (sb_has_sbx(&sb)) sb.s_sb_csum = sb_csum(&sb);
 		devwrite(0, OFFSET_SUPER_BLOCK, (char *) &sb, sizeof(sb));
 		return;
 	}
@@ -581,13 +595,55 @@ void lsuper()
 }
 
 /* Get the super block from either disk or user.  Do some initial checks. */
+/* The superblock extension (MFS_RO_COMPAT_SBX) carries a CRC-32C of the
+ * superblock up to the checksum field. */
+static int sb_has_sbx(struct super_block *s)
+{
+  return(s->s_magic == SUPER_V4 && (s->s_feature_ro_compat & MFS_RO_COMPAT_SBX));
+}
+
+static u32_t sb_csum(struct super_block *s)
+{
+  return(mfs_crc32c(s, offsetof(struct super_block, s_sb_csum)));
+}
+
+/* -b: copy the backup superblock at block 'bno' over the primary one.  The
+ * block size is not known yet: try each one, and take the copy that has the
+ * V4 magic, that block size, that backup location and a good checksum. */
+static void restore_super(long bno)
+{
+  struct super_block b;
+  unsigned bs;
+
+  for (bs = 4096; bs <= 32768; bs <<= 1) {
+	if (lseek(dev, (off_t) bno * bs, SEEK_SET) < 0 ||
+	    read(dev, &b, sizeof(b)) != sizeof(b))
+		continue;
+	if (b.s_magic != SUPER_V4 || b.s_block_size != bs ||
+	    !sb_has_sbx(&b) || b.s_backup_block != (u32_t) bno ||
+	    b.s_sb_csum != sb_csum(&b))
+		continue;
+	if (lseek(dev, OFFSET_SUPER_BLOCK, SEEK_SET) < 0 ||
+	    write(dev, &b, sizeof(b)) != sizeof(b))
+		fatal("couldn't write the restored super block");
+	printf("restored the super block from block %ld (%u-byte blocks)\n",
+		bno, bs);
+	changed = 1;
+	return;
+  }
+  fatal("no valid backup super block at that block number");
+}
+
 void rw_super(int put)
 {
+  if(put != SUPER_PUT && restore_from >= 0)
+	restore_super(restore_from);
   if(lseek(dev, OFFSET_SUPER_BLOCK, SEEK_SET) < 0) {
   	perror("lseek");
   	fatal("couldn't seek to super block.");
   }
   if(put == SUPER_PUT)  {
+    if (sb_has_sbx(&sb)) sb.s_sb_csum = sb_csum(&sb);
     if(write(dev, &sb, sizeof(sb)) != sizeof(sb)) {
   	fatal("couldn't write super block.");
     }
@@ -595,6 +651,11 @@ void rw_super(int put)
   }
   if(read(dev, &sb, sizeof(sb)) != sizeof(sb)) {
   	fatal("couldn't read super block.");
+  }
+  if (sb_has_sbx(&sb) && sb.s_sb_csum != sb_csum(&sb)) {
+	printf("super block checksum mismatch; \"fsck_mfs -b %u %s\" "
+	    "restores the backup\n", sb.s_backup_block, fsck_device);
+	fatal("bad super block");
   }
   if (listsuper) lsuper();
   if (sb.s_magic == SUPER_MAGIC) fatal("Cannot handle V1 file systems");
@@ -1760,6 +1821,10 @@ char *f, **clist, **ilist, **zlist;
 	for (jz = js; jz < js + jn && jz < (zone_nr) sb.s_zones; jz++)
 		setbit(zmap, (bit_nr) (jz - FIRST + 1));
   }
+  /* So does the backup superblock. */
+  if (sb_has_sbx(&sb) && sb.s_backup_block >= FIRST &&
+      sb.s_backup_block < (zone_nr) sb.s_zones)
+	setbit(zmap, (bit_nr) (sb.s_backup_block - FIRST + 1));
   chkmap(zmap, spec_zmap, (bit_nr) FIRST - 1, BLK_ZMAP, N_ZMAP, "zone");
   chkcount();
   chkmap(imap, spec_imap, (bit_nr) 0, BLK_IMAP, N_IMAP, "inode");
@@ -1825,6 +1890,10 @@ char **argv;
 		    case 'r':	repair ^= 1;	break;
 		    case 'l':	listing ^= 1;	break;
 		    case 's':	listsuper ^= 1;	break;
+		    case 'b':
+			if (*argv == NULL) badflag = 1;
+			else restore_from = strtol(*argv++, NULL, 10);
+			break;
 		    case 'f':	break;
 		    default:
 			printf("%s: unknown flag '%s'\n", prog, arg);
@@ -1838,7 +1907,7 @@ char **argv;
 		devgiven = 1;
 	}
   if (!devgiven || badflag) {
-	printf("Usage: fsck [-dyfpacilrsz] file\n");
+	printf("Usage: fsck [-dyfpacilrsz] [-b backup-block] file\n");
 	exit(FSCK_EXIT_USAGE);
   }
   return(0);

@@ -34,6 +34,7 @@
 #include "type.h"
 #include "mfsdir.h"
 #include "super.h"
+#include <stddef.h>
 
 #define INODE_MAP	START_BLOCK
 /* inode zone indexes pointing to single and double indirect zones */
@@ -95,11 +96,13 @@ char *progname;
 uint64_t fs_offset_bytes, fs_offset_blocks, written_fs_size = 0;
 
 time_t current_time;
+int reproducible;		/* -T or -d: the same input makes the same image */
 char *zero;
 unsigned char *umap_array;	/* bit map tells if block read yet */
 size_t umap_array_elements;
 block_t zone_map;		/* where is zone map? (depends on # inodes) */
 unsigned long imap_nblocks, zmap_nblocks;	/* bit map sizes in blocks */
+zone_t backup_zone;		/* copy of the superblock (SBX), 0 = none */
 #ifndef MFS_STATIC_BLOCK_SIZE
 size_t block_size;
 #else
@@ -238,6 +241,7 @@ main(int argc, char *argv[])
    * identical. First you set the time of the mkfs binary to what you
    * want, then go.
    */
+  reproducible = Tflag || dflag;
   if(Tflag) {
     if(dflag)
 	errx(1, "-T and -d both specify a time and so are mutually exclusive");
@@ -361,6 +365,20 @@ main(int argc, char *argv[])
 		inodes = fssize.inocount;
 		blocks += blocks*extra_space_percent/100;
 		inodes += inodes*extra_space_percent/100;
+		/* A V4 file system ends in the journal (1/64 of it, 64 to
+		 * 8192 blocks) and the backup superblock: room for them too,
+		 * or the files would run into them. */
+		if (v4flag) {
+			block_t jb = 0;
+#ifdef MFS_INCOMPAT_JOURNAL
+			if (jflag) {
+				jb = (blocks + 1) / 63 + 2;	/* slack: it is 1/64 of the total */
+				if (jb < 64) jb = 64;
+				if (jb > 8192) jb = 8192;
+			}
+#endif
+			blocks += jb + 1;
+		}
 /* XXX is it OK to write on stdout? Use warn() instead? Also consider using verbose */
 		fprintf(stderr, "dynamically sized filesystem: %u blocks, %u inodes\n",
 		    (unsigned int) blocks, (unsigned int) inodes);
@@ -637,6 +655,53 @@ bitmapsize(bit_t nr_bits, size_t blk_size)
   return(nr_blocks);
 }
 
+/* CRC-32C, as minix/fs/mfs/crc32c.h computes it for the superblock. */
+static uint32_t
+crc32c(const void *buf, size_t len)
+{
+  const unsigned char *p = buf;
+  uint32_t crc = 0xFFFFFFFFU;
+  unsigned int k;
+
+  while (len--) {
+	crc ^= *p++;
+	for (k = 0; k < 8; k++)
+		crc = (crc >> 1) ^ (0x82F63B78U & (~(crc & 1) + 1));
+  }
+  return crc ^ 0xFFFFFFFFU;
+}
+
+/* A random (version 4) UUID, from /dev/urandom, or the time and pid if
+ * that cannot be read.  A reproducible image (-T, -d) gets one derived from
+ * its time and size instead, so that the same input makes the same bytes. */
+static void
+make_uuid(uint8_t uuid[16], zone_t zones, ino_t inodes)
+{
+  int i, ufd = -1;
+
+  if (reproducible) {
+	uint32_t seed[4], w;
+
+	for (i = 0; i < 4; i++) {
+		seed[0] = (uint32_t) current_time;
+		seed[1] = (uint32_t) zones;
+		seed[2] = (uint32_t) inodes;
+		seed[3] = (uint32_t) i;
+		w = crc32c(seed, sizeof(seed));
+		memcpy(uuid + 4 * i, &w, 4);
+	}
+  } else if ((ufd = open("/dev/urandom", O_RDONLY)) < 0 ||
+      read(ufd, uuid, 16) != 16) {
+	srandom((unsigned) time(NULL) ^ (unsigned) getpid());
+	for (i = 0; i < 16; i++)
+		uuid[i] = (uint8_t) random();
+  }
+  if (ufd >= 0)
+	close(ufd);
+  uuid[6] = (uuid[6] & 0x0f) | 0x40;	/* version 4 */
+  uuid[8] = (uuid[8] & 0x3f) | 0x80;	/* RFC 4122 variant */
+}
+
 /*================================================================
  *                 super  -  construct a superblock
  *===============================================================*/
@@ -730,6 +795,14 @@ super(zone_t zones, ino_t inodes)
 #endif
 	/* MFS4 baseline uses the 128-byte wide inode (Phase 1). */
 	sup->s_feature_incompat = MFS_INCOMPAT_WIDE_INODE;
+#ifdef MFS_RO_COMPAT_SBX
+	/* The superblock extension: a random UUID, a backup copy of the
+	 * superblock in the last zone, and a CRC-32C (computed last). */
+	sup->s_feature_ro_compat |= MFS_RO_COMPAT_SBX;
+	make_uuid(sup->s_uuid, zones, inodes);
+	backup_zone = zones - 1;
+	sup->s_backup_block = (uint32_t) backup_zone << zone_shift;
+#endif
 #ifdef MFS_COMPAT_NSEC
 	/* Nanoseconds of the times, in the wide inode. */
 	sup->s_feature_compat |= MFS_COMPAT_NSEC;
@@ -748,7 +821,8 @@ super(zone_t zones, ino_t inodes)
 		journal_nblk = (uint32_t) (zones / 64);
 		if(journal_nblk < 64) journal_nblk = 64;
 		if(journal_nblk > 8192) journal_nblk = 8192;
-		if(journal_nblk >= zones - sup->s_firstdatazone) {
+		/* The backup superblock (SBX) takes the last zone. */
+		if(journal_nblk >= zones - 1 - sup->s_firstdatazone) {
 			/* The journal does not fit.  If the journal was asked
 			 * for explicitly, that is an error; if it is only on by
 			 * default, fall back to a journal-less (but still V4)
@@ -759,7 +833,7 @@ super(zone_t zones, ino_t inodes)
 			    "creating without one");
 			jflag = 0;
 		} else {
-			journal_zone = (zone_t) (zones - journal_nblk);
+			journal_zone = (zone_t) (zones - 1 - journal_nblk);
 			sup->s_feature_incompat |= MFS_INCOMPAT_JOURNAL;
 			sup->s_v4_reserved[0] = (uint32_t) journal_zone;
 			sup->s_v4_reserved[1] = journal_nblk;
@@ -800,8 +874,17 @@ super(zone_t zones, ino_t inodes)
 #endif
   }
 
+#ifdef MFS_RO_COMPAT_SBX
+  if (sup->s_feature_ro_compat & MFS_RO_COMPAT_SBX)
+	sup->s_sb_csum = crc32c(sup, offsetof(struct super_block, s_sb_csum));
+#endif
   mkfs_seek((off_t) SUPER_BLOCK_BYTES, SEEK_SET);
   mkfs_write(buf, SUPER_BLOCK_BYTES);
+  if (backup_zone != 0) {
+	/* The backup holds the same bytes at the start of its block. */
+	mkfs_seek((uint64_t) backup_zone * zone_size, SEEK_SET);
+	mkfs_write(buf, block_size);
+  }
 
   /* Clear maps and inodes.  Write the zeroes in large chunks rather than one
    * block at a time: on a multi-GB V4 file system the inode table is tens of
@@ -832,6 +915,8 @@ super(zone_t zones, ino_t inodes)
   zone_map = INODE_MAP + imap_nblocks;
 
   insert_bit(zone_map, 0);	/* bit zero must always be allocated */
+  if (backup_zone != 0)
+	insert_bit(zone_map, backup_zone - zoff);	/* backup superblock */
   insert_bit((block_t) INODE_MAP, 0);	/* inode zero not used but
 					 * must be allocated */
 
@@ -843,7 +928,7 @@ super(zone_t zones, ino_t inodes)
 	void *jblk;
 	struct mfs_journal_super *jsb;
 
-	for (z = journal_zone; z < (zone_t) zones; z++)
+	for (z = journal_zone; z < journal_zone + journal_nblk; z++)
 		insert_bit(zone_map, z - zoff);
 
 	if ((jblk = alloc_block()) == NULL)
@@ -1347,6 +1432,14 @@ alloc_zone(void)
   z = next_zone++;
   b = z << zone_shift;
   if (b > nrblocks - zone_per_block)
+	pexit("File system not big enough for all the files");
+  /* The journal and the backup superblock sit at the end of the file system:
+   * files must stop short of them. */
+#ifdef MFS_INCOMPAT_JOURNAL
+  if (jflag && z >= journal_zone)
+	pexit("File system not big enough for all the files and the journal");
+#endif
+  if (backup_zone != 0 && z >= backup_zone)
 	pexit("File system not big enough for all the files");
   for (i = 0; i < zone_per_block; i++)
 	put_block(b + i, zero);	/* give an empty zone */
