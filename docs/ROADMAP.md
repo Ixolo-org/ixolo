@@ -391,6 +391,13 @@ flaky test:
   once in CI on 2 CPUs and passed 25 times out of 25 on one. A shared mapping
   that one CPU changes while another uses it is the first suspect; see also
   the batched TLB flush under "Performance".
+- **`ld.lld` can crash when it runs from file data not yet written back.**
+  With the `minix-comp` set just unpacked onto a fresh MFS disk, the first
+  link segfaulted in `ld.lld` 3 runs in 5; with a `sync` before it, it
+  passed 2 runs in 2, and later links never failed. So executing or mapping
+  a file whose pages are still dirty in the cache can give the process
+  wrong contents. The VM/file-cache handover of dirty blocks is the first
+  suspect; it may share a cause with the SQLite `SIGBUS` above.
 - **The IDE multi-buffer DMA path has no test of its own.** The at_wini DMA
   rework of #526 was checked with raw `dd` reads and VirtualBox installs. Under
   QEMU a single-buffer `dd` read falls back to PIO, so a `blocktest`
