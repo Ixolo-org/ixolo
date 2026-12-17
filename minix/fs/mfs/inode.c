@@ -397,6 +397,13 @@ int update_atime(struct inode *rip)
  */
   time_t now;
 
+  /* A modification not yet stamped (update_times() fills in the times
+   * later) makes the mtime or ctime "now", later than any atime.  Comparing
+   * with the old times instead skipped the atime of a read right after a
+   * write whenever the last access was later than the last modification.
+   */
+  if (rip->i_update & (MTIME | CTIME))
+	return(TRUE);
   if (rip->i_atime <= rip->i_mtime || rip->i_atime <= rip->i_ctime)
 	return(TRUE);
   now = clock_time(NULL);

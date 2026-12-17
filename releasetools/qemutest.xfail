@@ -7,10 +7,8 @@
 # Baseline taken 2026-09-25 on devel (PR #361).  See the roadmap doc for the
 # track each one belongs to.
 
-42:120      # ptrace: attach subtests 9 and 19 fail (T5); it hung the kernel until SYSCALL cleared TF
 71:600 flaky   # storage hierarchy: 2-3 min under KVM when it works, but hangs intermittently (T3); TCG bound in qemutest-tcg.xfail
 75 flaky    # getrusage: ru_utime rounds to 0 under HZ=60 tick accounting (T2)
 31 flaky    # mkfifo: FIFO write() intermittently EINVAL (T2)
 25 flaky    # open/close: expects atime to advance across a re-read; relatime + 1 s clock (T2)
-mfs         # expected mkfs.mfs image sha1 predates the MFS4 default (test debt)
 isofs       # directory mtimes differ from the source tree (isofs reads another timestamp for directories than isoinfo shows)

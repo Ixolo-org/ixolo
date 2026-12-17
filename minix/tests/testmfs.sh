@@ -1,7 +1,8 @@
 #!/bin/sh
 
 # expected sha1sum of the FS image
-expect=98bcafa04cb1eb75b7add6c95eb587c37f5050e0
+# MFS version 4 (the mkfs.mfs default) since 9a55f0fb92.
+expect=b5c6819c907afa1898b4d78aeb2f9d39596456b5
 
 set -e
 
