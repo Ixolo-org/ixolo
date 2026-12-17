@@ -625,3 +625,18 @@ int journal_maybe_commit(void)
 
   return(OK);
 }
+
+/*===========================================================================*
+ *				journal_commit_if_full			     *
+ *===========================================================================*/
+void journal_commit_if_full(void)
+{
+/* Called inside a request that frees a great deal (a truncate of a large
+ * file): commit before the running transaction outgrows the block-number
+ * buffer, which would end in the unjournalled fallback of journal_commit().
+ * The request is then not atomic, so this is only for work whose steps are
+ * safe on their own: the orphan list finishes an interrupted truncate.
+ */
+  if (jr.active && jr.txn_count >= jr.txn_max / 2)
+	(void) journal_commit();
+}

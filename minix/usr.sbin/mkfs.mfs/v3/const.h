@@ -26,6 +26,7 @@
 #define MFS_INCOMPAT_LARGE	0x00000008 /* triple indirect, 32-bit bit map counts */
 #define MFS_COMPAT_NSEC		0x00000002 /* nanoseconds in the wide inode */
 #define MFS_RO_COMPAT_SBX	0x00000002 /* UUID, backup superblock, CRC-32C */
+#define MFS_RO_COMPAT_ORPHAN	0x00000004 /* orphan list (empty at mkfs time) */
 #define MFS_JOURNAL_MAGIC	0x314c4a4dUL	/* "MJL1" */
 
 /* Miscellaneous constants */

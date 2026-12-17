@@ -237,6 +237,8 @@ register struct inode *rip;	/* pointer to inode to be released */
 			free_zone(rip->i_dev, (zone_t) rip->i_xattr_zone);
 			rip->i_xattr_zone = NO_ZONE;
 		}
+		/* Off the orphan list in the same transaction as the free. */
+		orphan_remove(rip);
 		rip->i_mode = I_NOT_ALLOC;     /* clear I_TYPE field */
 		IN_MARKDIRTY(rip);
 		free_inode(rip->i_dev, rip->i_num);
@@ -304,6 +306,7 @@ struct inode *alloc_inode(dev_t dev, mode_t bits, uid_t uid, gid_t gid)
 	rip->i_sp = sp;			/* pointer to super block */
 	rip->i_flags = 0;		/* no inode flags yet (V4) */
 	rip->i_xattr_zone = NO_ZONE;	/* no extended attributes yet (V4) */
+	rip->i_orphan_next = 0;		/* not on the orphan list */
 	{
 		struct timespec now;
 
@@ -498,6 +501,7 @@ int norm;			/* TRUE = do not swap bytes; FALSE = swap */
 	rip->i_mtime   = (time_t) conv4(norm,dip->d2_mtime);
 	rip->i_atime_ns = rip->i_mtime_ns = 0;	/* V2/V3: whole seconds */
 	rip->i_ctime_ns = rip->i_crtime_ns = 0;
+	rip->i_orphan_next = 0;			/* V2/V3: no orphan list */
 	rip->i_crtime  = 0;		/* d2 has no birth time */
 	rip->i_flags   = 0;		/* d2 has no inode flags */
 	rip->i_xattr_zone = NO_ZONE;	/* d2 has no extended attributes */
@@ -562,6 +566,8 @@ int norm;			/* TRUE = do not swap bytes; FALSE = swap */
 		rip->i_atime_ns = rip->i_mtime_ns = 0;
 		rip->i_ctime_ns = rip->i_crtime_ns = 0;
 	}
+	rip->i_orphan_next = (rip->i_sp->s_feature_ro_compat &
+	    MFS_RO_COMPAT_ORPHAN) ? (u32_t) conv4(norm, dip->d4_orphan_next) : 0;
 	rip->i_ndzones = V2_NR_DZONES;
 	rip->i_nindirs = V2_INDIRECTS(rip->i_sp->s_block_size);
 	for (i = 0; i < V2_NR_TZONES; i++)
@@ -590,8 +596,9 @@ int norm;			/* TRUE = do not swap bytes; FALSE = swap */
 		dip->d4_atime_ns = dip->d4_mtime_ns = 0;
 		dip->d4_ctime_ns = dip->d4_crtime_ns = 0;
 	}
-	for (i = 0; i < 2; i++)
-		dip->d4_reserved[i] = 0;
+	dip->d4_orphan_next = (rip->i_sp->s_feature_ro_compat &
+	    MFS_RO_COMPAT_ORPHAN) ? (u32_t) conv4(norm, rip->i_orphan_next) : 0;
+	dip->d4_reserved[0] = 0;
   }
 }
 

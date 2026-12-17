@@ -127,7 +127,9 @@ V4 replaces the 64-byte `d2_inode` with a 128-byte `d4_inode` (selected by the
   108  d4_mtime_ns      u32_t    COMPAT_NSEC; 0 without it
   112  d4_ctime_ns      u32_t
   116  d4_crtime_ns     u32_t
-  120  d4_reserved[2]   u32_t    reserved; must be zero
+  120  d4_orphan_next   u32_t    next inode on the orphan list (ORPHAN);
+                                 0xFFFFFFFF at the end, 0 = not on it
+  124  d4_reserved[1]   u32_t    reserved; must be zero
   128  (end)
 ```
 
@@ -155,6 +157,8 @@ RO_COMPAT  (unknown ⇒ mount read-only)
   0x0001  HASHDIR      hashed/indexed directories           (future)
   0x0002  SBX          superblock extension (below): UUID, backup
                        superblock, CRC-32C
+  0x0004  ORPHAN       orphan list: head in s_v4_reserved[4]
+                       (s_orphan_head), next in d4_orphan_next
 
 COMPAT     (unknown ⇒ ignore, mount RW)
   0x0001  DIR_INDEX_HINT  advisory directory index hints    (future)
@@ -230,6 +234,22 @@ Per phase, in QEMU on amd64:
 * xattr storage layout (inline vs dedicated zone) — deferred to its phase.
 * Journaling scope (metadata-only, ordered) — deferred; the `JOURNAL` incompat
   bit reserves the design space.
+
+### Orphan list (RO_COMPAT_ORPHAN)
+
+An inode is on the list while there is work left on it that a crash must not
+lose: it has no links but is not freed yet (deleted while still open), or it
+is being truncated.  unlink() adds it when the last link goes, and put_inode()
+removes it in the transaction that frees it.  A truncate sets the new size,
+adds the inode, frees the tail (committing the journal on the way when the
+transaction nears the journal's 8192-block buffer) and removes it.  The head
+lives in the superblock, which these updates write through the journal (not
+write_super(), which flushes everything); mount rereads the superblock after a
+journal replay.  At a read-write mount, after replay, MFS finishes each listed
+inode: one without links is freed, one with links loses everything past its
+size.  fsck.mfs counts the listed inodes and their zones as in use.  It is a
+ro_compat feature because an older MFS would free a listed inode without
+unlinking it from the list.
 
 ## 9. December 2026 plan
 

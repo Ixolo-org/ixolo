@@ -216,6 +216,54 @@ mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount the restored superblock"
 [ "`sbbyte 1092 16`" = "$uuid2" ] || bomb "the restore changed the UUID"
 umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
 
+# 8. Orphan list (MFS_RO_COMPAT_ORPHAN): a file deleted while open stays on
+# the list (head at superblock +64) until its last close.  A copy of the
+# device taken at that moment is what a crash would leave: fsck_mfs must
+# accept it, and mounting it must free the file.
+sbhead() { set -- `dd if=$ramdev bs=1 skip=1088 count=4 2>/dev/null | od -An -tu4`; expr "$1" + 0; }	# od pads with zeros
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+f=`sbbyte 1068 1`
+[ $(( 0x$f & 4 )) -ne 0 ] || bomb "mkfs.mfs did not set the orphan list (ro_compat 0x$f)"
+[ "`sbhead`" = 0 ] || bomb "a new file system has orphans"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+used0=`df -k $mp | tail -1 | awk '{ print $3 }'`
+dd if=/dev/zero of=$mp/o bs=65536 count=32 >/dev/null 2>&1 || bomb "cannot write"
+sleep 1000 <$mp/o &
+holder=$!
+sleep 1
+rm $mp/o || bomb "cannot remove"
+sync
+[ "`sbhead`" != 0 ] || bomb "a file deleted while open is not on the orphan list"
+dd if=$ramdev of=mfs4crash.img bs=65536 >/dev/null 2>&1 || bomb "cannot copy the device"
+kill $holder; wait $holder 2>/dev/null
+sync
+[ "`sbhead`" = 0 ] || bomb "the last close left the file on the orphan list"
+[ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] || bomb "the last close did not free the file"
+# A truncate puts the inode on the list while it frees, then takes it off.
+dd if=/dev/zero of=$mp/t bs=65536 count=32 >/dev/null 2>&1 || bomb "cannot write"
+: >$mp/t || bomb "cannot truncate"
+rm $mp/t
+sync
+[ "`sbhead`" = 0 ] || bomb "a truncate left the file on the orphan list"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+# The "crash": put the copy back.
+dd if=mfs4crash.img of=$ramdev bs=65536 >/dev/null 2>&1 || bomb "cannot restore the copy"
+rm -f mfs4crash.img
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+grep "orphaned inode" $mp.fsck >/dev/null || { cat $mp.fsck; bomb "fsck_mfs did not see the orphan"; }
+if grep -i -E "zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems with an orphan pending"
+fi
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount the crashed copy"
+[ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] || bomb "mounting did not free the orphan"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+[ "`sbhead`" = 0 ] || bomb "the orphan list is not empty after recovery"
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems after recovery"
+fi
+rm -f $mp.fsck
+
 rmdir $mp
 echo ok
 exit 0

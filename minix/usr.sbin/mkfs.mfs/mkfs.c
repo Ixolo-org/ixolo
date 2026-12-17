@@ -799,6 +799,9 @@ super(zone_t zones, ino_t inodes)
 	/* The superblock extension: a random UUID, a backup copy of the
 	 * superblock in the last zone, and a CRC-32C (computed last). */
 	sup->s_feature_ro_compat |= MFS_RO_COMPAT_SBX;
+#ifdef MFS_RO_COMPAT_ORPHAN
+	sup->s_feature_ro_compat |= MFS_RO_COMPAT_ORPHAN;	/* empty list */
+#endif
 	make_uuid(sup->s_uuid, zones, inodes);
 	backup_zone = zones - 1;
 	sup->s_backup_block = (uint32_t) backup_zone << zone_shift;
