@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 #include <minix/minlib.h>
 #endif
 
@@ -77,7 +77,7 @@ next_rt_step(void)
 	return 1;
 }
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 /*
  * May userland read the time off the TSC between ticks?  Only if the TSC runs
  * at one rate, on every CPU and in every power state: CPUID says so of an
@@ -182,7 +182,7 @@ int timer_int_handler(void)
 
 	if (cpu_is_bsp(cpuid)) {
 		kclock_write_begin();
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 		if (kclockinfo.tsc_hz != 0)
 			read_tsc_64(&kclockinfo.tick_tsc);
 #endif
@@ -402,7 +402,7 @@ int boot_cpu_init_timer(unsigned freq)
 	if (init_local_timer(freq))
 		return -1;
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	init_user_tsc();
 #endif
 

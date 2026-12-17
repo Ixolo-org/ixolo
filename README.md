@@ -99,7 +99,7 @@ Highlights:
   removed), host clang 22 as the cross compiler, NetBSD 10 host-tools sync,
   C++ ATF and `kyua-cli` tests re-enabled.
 - **Test coverage** — New ATF tests for `dup2`, libc string functions, the
-  ISC event timer library, `hgfs`, `cd9660`, and PM `ptrace`.
+  ISC event timer library, `cd9660`, and PM `ptrace`.
 
 For the full change log, see [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
@@ -163,10 +163,6 @@ For the best experience, run Ixolo inside a virtual machine.
 # A fresh object directory needs the `tools` step; later builds can add -u.
 sh build.sh -c clang-22 -j16 -mamd64 -O ../build -U tools release
 OBJ=../build bash releasetools/amd64_cdimage.sh
-
-# i386 (the original upstream target)
-sh build.sh -j4 -mi386 -O ../obj.i386 -U release
-bash releasetools/x86_cdimage.sh
 ```
 
 The build produces `minix_amd64.iso` in the current directory. The image
@@ -217,9 +213,6 @@ qemu-system-x86_64 --enable-kvm -cpu host \
     -kernel ../build/minix/kernel/kernel \
     -append "bootcd=1 cdproberoot=1" \
     -cdrom minix_amd64.iso
-
-# i386
-qemu-system-i386 --enable-kvm -m 256 -cdrom minix_i386.iso
 
 # amd64 HDD image
 qemu-system-x86_64 --enable-kvm -cpu host -m 256 -hda minix_amd64.img

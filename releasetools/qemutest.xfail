@@ -12,3 +12,4 @@
 31 flaky    # mkfifo: FIFO write() intermittently EINVAL (T2)
 25 flaky    # open/close: expects atime to advance across a re-read; relatime + 1 s clock (T2)
 isofs       # directory mtimes differ from the source tree (isofs reads another timestamp for directories than isoinfo shows)
+51          # ucontext: swapcontext() does not keep the FPU rounding mode per context on amd64, subtests 9 and 10

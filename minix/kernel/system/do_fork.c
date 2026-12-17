@@ -128,10 +128,7 @@ int do_fork(struct proc * caller, message * m_ptr)
   /* Nor any unread fault record left by the slot's previous owner. */
   ksig_fault[proc_nr(rpc) + NR_TASKS].kf_sig = 0;
 
-#if defined(__i386__)
-  rpc->p_seg.p_cr3 = 0;
-  rpc->p_seg.p_cr3_v = NULL;
-#elif defined(__arm__)
+#if   defined(__arm__)
   rpc->p_seg.p_ttbr = 0;
   rpc->p_seg.p_ttbr_v = NULL;
 #endif

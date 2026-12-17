@@ -138,25 +138,7 @@ int do_trace(struct proc * caller, message * m_ptr)
 	     tr_addr > sizeof(struct stackframe_s) - sizeof(reg_t))
 		return(EFAULT);
 	i = (int) tr_addr;
-#if defined(__i386__)
-	/* Altering segment registers might crash the kernel when it
-	 * tries to load them prior to restarting a process, so do
-	 * not allow it.
-	 */
-	if (i == (int) &((struct proc *) 0)->p_reg.cs ||
-	    i == (int) &((struct proc *) 0)->p_reg.ds ||
-	    i == (int) &((struct proc *) 0)->p_reg.es ||
-	    i == (int) &((struct proc *) 0)->p_reg.gs ||
-	    i == (int) &((struct proc *) 0)->p_reg.fs ||
-	    i == (int) &((struct proc *) 0)->p_reg.ss)
-		return(EFAULT);
-
-	if (i == (int) &((struct proc *) 0)->p_reg.psw)
-		/* only selected bits are changeable */
-		SETPSW(rp, tr_data);
-	else
-		*(reg_t *) ((char *) &rp->p_reg + i) = (reg_t) tr_data;
-#elif defined(__x86_64__)
+#if   defined(__x86_64__)
 	/* As on i386, the segment registers stay out of reach: the four
 	 * 16-bit selectors share the first word, then cs and ss.
 	 */

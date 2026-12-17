@@ -604,26 +604,4 @@ void _ddekit_thread_wakeup_sleeping()
  ****************************************************************************/
 void _ddekit_print_backtrace(ddekit_thread_t *th)
 {
-#if defined(__i386)
-	unsigned long bp, pc, hbp;				
-
-	ddekit_printf("%s: ", th->name);
-
-	bp =	th->ctx.uc_mcontext.__gregs[_REG_EBP];
-	while (bp) {							
-		pc  = ((unsigned long *)bp)[1];				
-		hbp = ((unsigned long *)bp)[0];
-
-		ddekit_printf("0x%lx ", (unsigned long) pc);
-
-		if (hbp != 0 && hbp <= bp) {	
-			pc = -1;	
-			ddekit_printf("0x%lx ", (unsigned long) pc);
-			break;					
-		}						
-		bp= hbp;					
-	}
-
-	ddekit_printf("\n");
-#endif
 }

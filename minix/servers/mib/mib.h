@@ -6,9 +6,6 @@
 #include <machine/vmparam.h>
 #include <assert.h>
 
-#if defined(__i386__)
-#include "kernel/arch/i386/include/archconst.h"
-#endif
 
 /*
  * The following setting toggles the existence of the minix.test subtree.  For

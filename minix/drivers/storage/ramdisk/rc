@@ -29,54 +29,6 @@ rdrcv() {
 
 rdrcv "RDRC: ENTER ramdisk rc, arch=`sysenv arch 2>&1`"
 
-if [ X`sysenv arch` = Xi386 ]
-then	if [ -e $ACPI -a -n "`sysenv acpi`" ]
-	then
-		minix-service -c up $ACPI
-	fi
-	minix-service -c up /service/pci -dev /dev/pci
-
-	minix-service -c up /service/input -dev /dev/kbdmux
-	minix-service -c up /service/pckbd || :
-
-	# Start procfs so we can access /proc/pci
-	mount -t procfs none /proc >/dev/null
-
-	# Do we want to use the virtio block device?
-	# If not specified, default to yes if the device is found.
-	if sysenv virtio_blk >/dev/null
-	then	virtio_blk="`sysenv virtio_blk`"
-        elif	grep '^[^ ]* [^ ]* 1AF4:1001[^ ]* ' /proc/pci >/dev/null
-	then	echo "virtio_blk not set, defaulting to using found virtio device."
-		virtio_blk=yes
-        fi
-
-	# Auto-detect an AHCI/SATA controller (PCI base/sub/prog-if class
-	# 01/06/01, shown as "1/6/1/..." in /proc/pci) so a single boot entry
-	# works on both q35 (AHCI) and i440fx/-machine pc (legacy IDE) without an
-	# explicit ahci= boot option.  An explicit ahci=yes/no still wins.
-	# `sysenv ahci` exits non-zero when the ahci env var is unset (the
-	# auto-detect default).  Guard it so `set -e` doesn't abort rc here
-	# (same gotcha as `sysenv verbose` above); empty means "probe below".
-	ahci_opt="`sysenv ahci 2>/dev/null || true`"
-	if [ -z "$ahci_opt" ] && grep -E '^[^ ]+ 1/6/1/' /proc/pci >/dev/null 2>&1
-	then	ahci_opt=yes
-	fi
-
-	minix-service -cn up /service/floppy -dev /dev/fd0
-	if [ X"$ahci_opt" = Xyes ] && [ -x /service/ahci ]
-	then
-		minix-service -c up /service/ahci -dev /dev/c0d0 -label ahci_0 -args instance=0
-	elif [ X"$virtio_blk" = Xyes ]
-	then
-		minix-service -c up /service/virtio_blk -dev /dev/c0d0 -label virtio_blk_0 -args instance=0
-	else
-		minix-service -c up /service/at_wini -dev /dev/c0d0 -label at_wini_0
-		minix-service -cr up /service/at_wini -dev /dev/c1d0 -label at_wini_1 -args instance=1 2>/dev/null || :
-	fi
-	umount /proc >/dev/null
-fi
-
 if [ X`sysenv arch` = Xearm ]
 then	echo Starting the mmc driver
 	minix-service -c up /service/mmc -dev /dev/c0d0

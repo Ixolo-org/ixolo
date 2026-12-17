@@ -11,7 +11,7 @@ INCS+=	acpi.h audio_fw.h bitmap.h \
 	debug.h devio.h devman.h dmap.h \
 	driver.h drivers.h drvlib.h ds.h \
 	endpoint.h fb.h fsdriver.h fslib.h gpio.h gcov.h hash.h \
-	hgfs.h i2c.h i2cdriver.h if.h input.h inputdriver.h \
+	i2c.h i2cdriver.h if.h input.h inputdriver.h \
 	ioctl.h ipc.h ipc_filter.h ipcconst.h \
 	keymap.h log.h mmio.h mthread.h minlib.h \
 	netdriver.h optset.h padconf.h partition.h pci_msix.h portio.h \
@@ -21,7 +21,7 @@ INCS+=	acpi.h audio_fw.h bitmap.h \
 	sys_config.h sysctl.h sysinfo.h \
 	syslib.h sysutil.h timers.h type.h \
 	u64.h usb.h usb_ch9.h vbox.h \
-	vboxfs.h vboxif.h vboxtype.h vm.h \
+	vboxif.h vboxtype.h vm.h \
 	vfsif.h vtreefs.h libminixfs.h \
 	virtio.h
 

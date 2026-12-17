@@ -158,11 +158,6 @@ USETOOLS?=	never
 .  endif # ${USETOOLS:Uno} != "yes"
 
 .  if !defined(HOSTPROG) && !defined(HOSTLIB)
-# LSC FIXME: Override MACHINE as the native minix host make command will set 
-#            it to i686.
-.    if ${MACHINE_ARCH} == "i386"
-       MACHINE:= i386
-.    endif
 # LSC FIXME: On a native ARM system MACHINE_ARCH is earmv7 instead of earm...
 .    if !empty(MACHINE_ARCH:Mearm*)
        MACHINE_ARCH:= earm
@@ -1339,7 +1334,7 @@ _MKVARS.yes= \
 #MINIX-specific vars
 _MKVARS.yes+= \
 	MKSYSDEBUG MKLIVEUPDATE MKLLVMCMDS
-.if (${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "x86_64")
+.if ${MACHINE_ARCH} == "x86_64"
 _MKVARS.yes+= \
 	MKWATCHDOG MKACPI MKAPIC MKDEBUGREG MKINSTALLBOOT MKPCI
 .endif

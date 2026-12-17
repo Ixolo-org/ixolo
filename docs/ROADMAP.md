@@ -48,10 +48,6 @@ when they are sent, and the target must not be able to ignore them.
 calls a service may make (`system.conf`). PM and VFS calls have no such
 filter, so any service can make any POSIX call.
 
-**Deduplicate the x86 kernel.** `minix/kernel/arch/x86_64` started as a copy
-of `arch/i386`, and most of it (page tables, interrupt setup, the APIC and
-ACPI code) is still the same. Move the shared code into `arch/x86`.
-
 **Honour the MADT interrupt source overrides.** In APIC mode the kernel
 programs every IRQ below 16 as ISA, edge-triggered and active-high
 (`set_irq_redir_low()` in `minix/kernel/arch/x86_64/apic.c`), and it doesn't
@@ -149,6 +145,12 @@ place for them, next to semaphores and shared memory.
 **Document the driver libraries.** `libblockdriver`, `libchardriver`,
 `libfsdriver`, `libinputdriver`, `libnetdriver` and `libsockdriver` have no
 documentation beyond their source.
+
+**Start the printer and VirtualBox drivers on amd64.** `/usr/etc/rc` started
+`printer` and, when the VirtualBox guest device (80EE:CAFE) is present,
+`vbox` (time sync) only when `sysenv arch` was `i386`, so on amd64 neither
+has ever started. That dead block went with the i386 port; both drivers
+still build. Start them on amd64 once each has been tested there.
 
 ## Debugging
 
@@ -348,6 +350,9 @@ flaky test:
 - **test 66:** signed division and remainder give wrong results.
 - **test 42:** `ptrace` attach (subtests 9 and 19).
 - **test 77:** the `d_type` and `stat` fields that ptyfs returns (subtest 7).
+- **test 51:** `swapcontext()` doesn't give each context its own FPU
+  rounding mode (subtests 9 and 10). The test was not built on amd64 until
+  the i386 port was removed.
 - **test 75 (flaky):** `getrusage()` reports a user time of 0, because
   accounting is per 60 Hz tick.
 - **test 31 (flaky):** writing to a FIFO sometimes fails with `EINVAL`.

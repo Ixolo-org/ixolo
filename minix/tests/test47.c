@@ -18,12 +18,9 @@ int max_error = 4;
 
 static void signal_handler(int signum)
 {
-	struct sigframe_sigcontext *sigframe;
-	
-	/* report signal */
-	sigframe = (struct sigframe_sigcontext *) ((char *) &signum - 
-		(char *) &((struct sigframe_sigcontext *) NULL)->sf_signum);
-	printf("Signal %d at 0x%x\n", signum, sigframe->sf_scp->sc_eip);
+	/* report signal (its address came from the i386 signal frame, found
+	 * through the address of the stack-passed argument: not on amd64) */
+	printf("Signal %d\n", signum);
 	
 	/* count as error */
 	e(0);

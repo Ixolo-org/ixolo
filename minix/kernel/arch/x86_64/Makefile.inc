@@ -139,7 +139,7 @@ SRCS+=	printf.c subr_prf.c _cpufeature.c _cpuid.S get_bp.S read_tsc.S
 # Remaining helper objects from directories that cannot be added to .PATH
 # safely because of conflicting filenames.  atoi.o and the basic string/quad
 # objects already have source rules above for the unpaged build.
-get_randomness.o: ${NETBSDSRCDIR}/minix/lib/libsys/arch/i386/get_randomness.c
+get_randomness.o: ${NETBSDSRCDIR}/minix/lib/libsys/arch/x86_64/get_randomness.c
 read_tsc_64.o:	${NETBSDSRCDIR}/minix/lib/libc/gen/read_tsc_64.c
 memcmp.o:	${NETBSDSRCDIR}/common/lib/libc/arch/x86_64/string/memcmp.S
 strcat.o:	${NETBSDSRCDIR}/common/lib/libc/arch/x86_64/string/strcat.S

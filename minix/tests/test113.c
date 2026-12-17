@@ -143,7 +143,7 @@ test_user(void)
 	if (ptrace(T_GETUSER, pid, (void *)1, 0) != -1 || errno != EFAULT)
 		e(11);
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	/* The segment registers cannot be changed. */
 	if (ptrace(T_SETUSER, pid, (void *)PREG(cs), 0) != -1 ||
 	    errno != EFAULT) e(4);
@@ -160,7 +160,7 @@ test_user(void)
 	    (long)0x0000800000000000ULL) != -1 || errno != EFAULT) e(8);
 #endif
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	/* A new pc and sp take effect: the child resumes in landed(), on a
 	 * stack laid out as if landed() had been called.
 	 */
