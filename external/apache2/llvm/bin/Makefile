@@ -8,6 +8,17 @@ SUBDIR=	clang \
 	tblgen \
 	llvm-symbolizer
 
+# The system's binutils (ar, nm, strip...): see each Makefile's LINKS.
+SUBDIR+= \
+	llvm-ar \
+	llvm-cxxfilt \
+	llvm-nm \
+	llvm-objcopy \
+	llvm-objdump \
+	llvm-readobj \
+	llvm-size \
+	llvm-strings
+
 .if defined(LLVM_DEVELOPER)
 SUBDIR+= \
 	bugpoint \
@@ -16,12 +27,10 @@ SUBDIR+= \
 	clang-rename \
 	llc \
 	lli \
-	llvm-ar \
 	llvm-as \
 	llvm-bcanalyzer \
 	llvm-cov \
 	llvm-cxxdump \
-	llvm-cxxfilt \
 	llvm-diff \
 	llvm-dis \
 	llvm-dwarfdump \
@@ -29,12 +38,7 @@ SUBDIR+= \
 	llvm-extract \
 	llvm-link \
 	llvm-mc \
-	llvm-nm \
-	llvm-objdump \
 	llvm-profdata \
-	llvm-readobj \
-	llvm-size \
-	llvm-strings \
 	llvm-xray \
 	opt \
 	sancov \

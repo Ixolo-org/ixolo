@@ -3,6 +3,13 @@
 PROG_CXX=	llvm-nm
 NOMAN=		yes
 
+# Also the system's nm.
+# Not for the host tool built from this Makefile (tools/llvm-nm).
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-nm ${BINDIR}/nm
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-nm
@@ -85,6 +92,16 @@ LLVM_LIBS+= \
 	DebugInfoDWARF \
 	IRReader \
 	AsmParser
+
+# The target LLVM has the AMDGPU back end, and the tool initialises every
+# target it has; the host LLVM has no AMDGPU (see ../../lib/Makefile).
+.if !defined(HOSTPROG)
+LLVM_LIBS+= \
+	AMDGPUAsmParser \
+	AMDGPUMCTargetDesc \
+	AMDGPUTargetInfo \
+	AMDGPUUtils
+.endif
 
 .include "${.PARSEDIR}/../../link.mk"
 
