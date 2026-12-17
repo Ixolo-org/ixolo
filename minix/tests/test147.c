@@ -266,8 +266,14 @@ test_keys(void)
 		/* The test runs as bin, unless run by hand as root. */
 		if (getuid() == 0 && setuid(1234) != 0) e(7);
 		/* The per-user limit, PSEM_UID_MAX in the IPC server. */
-		if ((max = sysconf(_SC_SEM_NSEMS_MAX)) <= 0) e(12);
-		if ((many = calloc(max + 4, sizeof(*many))) == NULL) e(13);
+		if ((max = sysconf(_SC_SEM_NSEMS_MAX)) <= 0) {
+			e(12);
+			_exit(1);
+		}
+		if ((many = calloc(max + 4, sizeof(*many))) == NULL) {
+			e(13);
+			_exit(1);
+		}
 		for (n = 0; n < max + 4; n++)
 			if (sem_init(&many[n], 1, 0) != 0)
 				break;

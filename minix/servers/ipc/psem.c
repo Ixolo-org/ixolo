@@ -211,6 +211,7 @@ psem_alloc(unsigned int value, uid_t uid)
 	}
 	ps = &psem_list[i];
 	memset(ps, 0, sizeof(*ps));
+	ps->lfd = -1;
 	ps->used = 1;
 	ps->uid = uid;
 	do
