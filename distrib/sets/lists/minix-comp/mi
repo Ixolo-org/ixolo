@@ -8,7 +8,7 @@
 .                                                       minix-comp
 ./etc                                                   minix-comp
 ./etc/mtree                                             minix-comp
-./etc/mtree/set.	minix-comp                              minix-comp
+./etc/mtree/set.minix-comp                              minix-comp
 ./usr                                                   minix-comp
 ./usr/bin/ar                                            minix-comp      llvm,llvmcmds
 ./usr/bin/c++                                           minix-comp      gcccmds
@@ -4225,4 +4225,4 @@
 ./var                                                   minix-comp
 ./var/db                                                minix-comp
 ./var/db/obsolete                                       minix-comp
-./var/db/obsolete/	minix-comp                            minix-comp
+./var/db/obsolete/minix-comp                            minix-comp

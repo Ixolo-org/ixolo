@@ -120,7 +120,7 @@ check_compiler_set()
 	fi
 	list=$(${CROSS_TOOLS}/nbpax -zf ${comp})
 	missing=""
-	for f in clang clang++ ld.lld ld ar ranlib nm strip objcopy objdump \
+	for f in clang clang++ ld.lld ld ar ranlib nm strip objcopy objdump c++filt \
 	    readelf size strings
 	do
 		echo "${list}" | grep -qx "\./usr/bin/$f" || missing="${missing} $f"
