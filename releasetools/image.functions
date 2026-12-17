@@ -503,16 +503,16 @@ bundle_packages()
 		PACKAGES=$1
 	fi
 
-	DESTPACKAGES="usr/packages/$RELEASE_VERSION/$ARCH/All"
+	DESTPACKAGES="usr/packages/$PKG_ABI/$PKG_ARCH/All"
 	RELEASEPACKAGE="${ROOT_DIR}/$DESTPACKAGES"
 	index=pkg_summary
 
 	# create directories
 	mkdir -p $RELEASEPACKAGE
 	add_dir_spec "usr/packages" extra.pkgsrc
-	add_dir_spec "usr/packages/$RELEASE_VERSION" extra.pkgsrc
-	add_dir_spec "usr/packages/$RELEASE_VERSION/$ARCH" extra.pkgsrc
-	add_dir_spec "usr/packages/$RELEASE_VERSION/$ARCH/All" extra.pkgsrc
+	add_dir_spec "usr/packages/$PKG_ABI" extra.pkgsrc
+	add_dir_spec "usr/packages/$PKG_ABI/$PKG_ARCH" extra.pkgsrc
+	add_dir_spec "usr/packages/$PKG_ABI/$PKG_ARCH/All" extra.pkgsrc
 	add_link_spec "packages" "usr/packages" extra.pkgsrc
 	for pkgprefix in $PACKAGES
 	do

@@ -652,19 +652,57 @@ case "$hash" in
 *)	echo "FAILED TO SET THE ROOT PASSWORD: run passwd after booting."
 esac
 
-PACKAGES_DIR="/packages/$(uname -r)/$(uname -p)/All"
+# The package files in $PACKAGES_DIR that the package file $1 needs, itself
+# included: pkg_add(1) in the new system can only use what we copy into it.
+pkg_closure()
+{
+	todo="$1"
+	found=""
+	while [ -n "$todo" ]
+	do
+		set -- $todo
+		f=$1
+		shift
+		todo="$*"
+		case " $found " in
+		*" $f "*) continue ;;
+		esac
+		found="$found $f"
+		for dep in $(pkg_info -q -n "$f")
+		do
+			for c in "$PACKAGES_DIR"/*.tgz
+			do
+				if pkg_admin pmatch "$dep" "$(basename "$c" .tgz)"
+				then
+					todo="$todo $c"
+					break
+				fi
+			done
+		done
+	done
+	echo $found
+}
+
+PACKAGES_DIR="/packages/$(sed -n 's/^IXOLO_PKG_ABI=//p' /etc/os-release)/$(uname -p)/All"
 if [ -e "$PACKAGES_DIR" ]
 then
 	echo "Installing pkgin..."
-	sh -c "cp $PACKAGES_DIR/pkgin-* $PACKAGES_DIR/pkg_install-* $PACKAGES_DIR/libarchive-* /mnt/tmp &&
-	 chroot /mnt pkg_add /tmp/pkgin-*"
-	rm -f /mnt/tmp/*
+	mkdir -p /mnt/tmp/packages
+	pkgs=$(pkg_closure "$(ls "$PACKAGES_DIR"/pkgin-*.tgz | head -1)")
+	if [ -n "$pkgs" ] && cp $pkgs /mnt/tmp/packages &&
+	    chroot /mnt env PKG_PATH=/tmp/packages \
+	    pkg_add /tmp/packages/$(basename "$(echo $pkgs | cut -d' ' -f1)")
+	then	:
+	else	echo "FAILED TO INSTALL PKGIN: install it with pkg_add after booting."
+	fi
+	rm -rf /mnt/tmp/packages
 
 	# Save name of CD drive
 	cddrive=$(mount | grep ' on / ' | cut -f1 -d' ')
 	echo "cddrive=$cddrive" >>/mnt/usr/etc/rc.package
 else
-	echo "Package dir not found, skipping pkgin installation..."
+	echo "There are no packages on the CD: after booting the new system,"
+	echo "run pkgin_bootstrap to install pkgin from the network."
 fi
 
 if [ "$nohome" = 0 ]; then
