@@ -13,6 +13,7 @@ set -e
 
 ABI=$(sed -n 's/^IXOLO_PKG_ABI=//p' /etc/os-release 2>/dev/null)
 URL=${1:-https://github.com/Ixolo-org/pkgsrc-ng/releases/download/packages-$ABI-$(uname -p)}
+URL=${URL%/}
 
 case "$URL" in
 -*)	echo "Usage: $0 [repository URL]" >&2
@@ -129,9 +130,10 @@ done
 
 # pkgin's repository is the one it came from.
 CONF=/usr/pkg/etc/pkgin/repositories.conf
-if [ -f $CONF ] && ! grep -qx "$URL" $CONF
+if [ -f "$CONF" ] && ! grep -qx "$URL" "$CONF"
 then
-	{ grep '^#' $CONF; echo "$URL"; } >$CONF.new && mv $CONF.new $CONF
+	{ grep '^#' "$CONF" || true; echo "$URL"; } >"$CONF.new"
+	mv "$CONF.new" "$CONF"
 fi
 
 echo "pkgin is installed; its repository is $URL."
