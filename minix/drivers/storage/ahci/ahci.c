@@ -92,8 +92,10 @@
  * to 4MB. This limit has been chosen for a number of reasons:
  * - The size that can be specified in a Physical Region Descriptor (PRD) is
  *   limited to 4MB for AHCI. Limiting the total transfer size to at most this
- *   size implies that no I/O vector element needs to be split up across PRDs.
- *   This means that the maximum number of needed PRDs can be predetermined.
+ *   size implies that no I/O vector element needs to be split up across PRDs
+ *   for its size.  An element that is not physically contiguous is still
+ *   split, one PRD per contiguous part; should the table run out of entries,
+ *   the transfer is cut short at a sector boundary (see setup_prdt()).
  * - The limit is below what can be transferred in a single ATA request, namely
  *   64k sectors (i.e., at least 32MB). This means that transfer requests need
  *   never be split up into smaller chunks, reducing implementation complexity.
@@ -1054,7 +1056,7 @@ static int sum_iovec(struct port_state *ps, endpoint_t endpt,
  *				setup_prdt				     *
  *===========================================================================*/
 static int setup_prdt(struct port_state *ps, endpoint_t endpt,
-	iovec_s_t *iovec, int nr_req, vir_bytes size, vir_bytes lead,
+	iovec_s_t *iovec, int nr_req, vir_bytes *sizep, vir_bytes lead,
 	int write, prd_t *prdt)
 {
 	/* Convert (the first part of) an I/O vector to a Physical Region
@@ -1063,65 +1065,109 @@ static int setup_prdt(struct port_state *ps, endpoint_t endpt,
 	 * sector-aligned; leading and trailing local buffers may have to be
 	 * used for padding as appropriate. Return the number of PRD entries,
 	 * or a negative error code.
+	 *
+	 * A buffer need not be physically contiguous: each physically
+	 * contiguous part of it gets a PRD entry of its own.  If the table runs
+	 * out of entries, the transfer is cut short at a sector boundary, and
+	 * *sizep is lowered to what the table describes.
 	 */
-	struct vumap_vir vvec[NR_PRDS];
-	size_t bytes, trail;
-	int i, r, pcount, nr_prds = 0;
+	struct vumap_vir vvec;
+	vir_bytes size, done, bytes, off, cut;
+	size_t trail;
+	int i, r, pcount, first, nr_prds = 0;
+
+	size = *sizep;
+
+	/* A buffer for the data we don't want: the lead at its start, the
+	 * trail after that.  Each is less than a sector, and the buffer must
+	 * not move once a PRD points into it.  (Only a lead used to allocate
+	 * it, and a trail alone pointed at whatever pad_phys held.)
+	 */
+	if (lead > 0 || (lead + size) % ps->sector_size != 0) {
+		if ((r = port_get_padbuf(ps, 2 * ps->sector_size)) != OK)
+			return r;
+	}
 
 	if (lead > 0) {
-		/* Allocate a buffer for the data we don't want. */
-		if ((r = port_get_padbuf(ps, ps->sector_size)) != OK)
-			return r;
-
 		prdt[nr_prds].vp_addr = ps->pad_phys;
 		prdt[nr_prds].vp_size = lead;
 		nr_prds++;
 	}
+	first = nr_prds;
+
+	/* Get the physical addresses of the given buffers, one physically
+	 * contiguous part at a time.  Keep one entry for the trailing pad.
+	 */
+	done = 0;
+	for (i = 0; i < nr_req && done < size; i++) {
+		bytes = MIN(iovec[i].iov_size, size - done);
+
+		if (endpt == SELF)
+			vvec.vv_addr = (vir_bytes) iovec[i].iov_grant;
+		else
+			vvec.vv_grant = iovec[i].iov_grant;
+		vvec.vv_size = bytes;
+
+		for (off = 0; off < bytes; ) {
+			if (nr_prds == NR_PRDS - 1)
+				break;
+
+			pcount = 1;
+			if ((r = sys_vumap(endpt, &vvec, 1, off,
+			    write ? VUA_READ : VUA_WRITE, &prdt[nr_prds],
+			    &pcount)) != OK) {
+				dprintf(V_ERR, ("%s: unable to map memory from "
+					"%d (%d)\n", ahci_portname(ps), endpt,
+					r));
+				return r;
+			}
+			assert(pcount == 1);
+			assert(prdt[nr_prds].vp_size > 0 &&
+			    prdt[nr_prds].vp_size <= bytes - off);
+
+			/* Word-aligned: the sizes are (sum_iovec()), and a
+			 * part ends at a page boundary or at the buffer's end.
+			 */
+			if (prdt[nr_prds].vp_addr & 1) {
+				dprintf(V_ERR, ("%s: bad physical address from "
+					"%d\n", ahci_portname(ps), endpt));
+				return EINVAL;
+			}
+
+			off += prdt[nr_prds].vp_size;
+			nr_prds++;
+		}
+		done += off;
+		if (off < bytes)
+			break;		/* out of entries */
+	}
+
+	if (done < size) {
+		/* Out of entries: transfer what the table holds, down to a
+		 * sector boundary.  The trailing pad is then not needed.
+		 */
+		cut = (lead + done) % ps->sector_size;
+		if (lead + done - cut <= lead) {
+			dprintf(V_ERR, ("%s: too fragmented a buffer from %d\n",
+				ahci_portname(ps), endpt));
+			return EINVAL;
+		}
+		done -= cut;
+		while (cut > 0) {
+			assert(nr_prds > first);
+			if (prdt[nr_prds - 1].vp_size > cut) {
+				prdt[nr_prds - 1].vp_size -= cut;
+				cut = 0;
+			} else {
+				cut -= prdt[nr_prds - 1].vp_size;
+				nr_prds--;
+			}
+		}
+		*sizep = size = done;
+	}
 
 	/* The sum of lead, size, trail has to be sector-aligned. */
 	trail = (ps->sector_size - (lead + size)) % ps->sector_size;
-
-	/* Get the physical addresses of the given buffers. */
-	for (i = 0; i < nr_req && size > 0; i++) {
-		bytes = MIN(iovec[i].iov_size, size);
-
-		if (endpt == SELF)
-			vvec[i].vv_addr = (vir_bytes) iovec[i].iov_grant;
-		else
-			vvec[i].vv_grant = iovec[i].iov_grant;
-
-		vvec[i].vv_size = bytes;
-
-		size -= bytes;
-	}
-
-	pcount = i;
-
-	if ((r = sys_vumap(endpt, vvec, i, 0, write ? VUA_READ : VUA_WRITE,
-			&prdt[nr_prds], &pcount)) != OK) {
-		dprintf(V_ERR, ("%s: unable to map memory from %d (%d)\n",
-			ahci_portname(ps), endpt, r));
-		return r;
-	}
-
-	assert(pcount > 0 && pcount <= i);
-
-	/* Make sure all buffers are physically contiguous and word-aligned. */
-	for (i = 0; i < pcount; i++) {
-		if (vvec[i].vv_size != prdt[nr_prds].vp_size) {
-			dprintf(V_ERR, ("%s: non-contiguous memory from %d\n",
-				ahci_portname(ps), endpt));
-			return EINVAL;
-		}
-
-		if (prdt[nr_prds].vp_addr & 1) {
-			dprintf(V_ERR, ("%s: bad physical address from %d\n",
-				ahci_portname(ps), endpt));
-			return EINVAL;
-		}
-
-		nr_prds++;
-	}
 
 	if (trail > 0) {
 		assert(nr_prds < NR_PRDS);
@@ -1194,10 +1240,13 @@ static ssize_t port_transfer(struct port_state *ps, u64_t pos, u64_t eof,
 	}
 
 	/* Create a vector of physical addresses and sizes for the transfer. */
-	nr_prds = r = setup_prdt(ps, endpt, iovec, nr_req, size, lead, write,
+	nr_prds = r = setup_prdt(ps, endpt, iovec, nr_req, &size, lead, write,
 		prdt);
 
 	if (r < 0) return r;
+
+	/* A very fragmented buffer may have cut the transfer short. */
+	count = (lead + size + ps->sector_size - 1) / ps->sector_size;
 
 	/* Perform the actual transfer. */
 	cmd = port_find_cmd(ps);
