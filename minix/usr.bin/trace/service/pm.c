@@ -183,6 +183,9 @@ pm_setresid_out(struct trace_proc * proc, const message * m_out)
 	put_value(proc, "rid", "%d", (int)m_out->m_lc_pm_setresid.rid);
 	put_value(proc, "eid", "%d", (int)m_out->m_lc_pm_setresid.eid);
 	put_value(proc, "sid", "%d", (int)m_out->m_lc_pm_setresid.sid);
+	/* setreuid and setregid use the same call with a flag */
+	if (m_out->m_lc_pm_setresid.flags & PM_SETRESID_RE)
+		put_field(proc, "flags", "PM_SETRESID_RE");
 
 	return CT_DONE;
 }

@@ -118,9 +118,19 @@ set_resid(struct mproc *rmp, uint32_t *realp, uint32_t *effp, uint32_t *savp)
  * at 'realp', 'effp' and 'savp' to those in the request; (uid_t)-1 keeps one.
  * The super-user may set any id; others only an id they already have, real,
  * effective or saved.  All three change, or none.
+ *
+ * With PM_SETRESID_RE this is setreuid() or setregid() instead, done here so
+ * the check and the update see the same ids: others may set the real id only
+ * to the real or effective one, and the saved id (the request's is ignored)
+ * becomes the new effective id when the real id is set, or when the effective
+ * id is set to other than the old real id.
  */
-  uint32_t ids[3], cur[3];
+  uint32_t ids[3], cur[3], flags;
   int i, j;
+
+  flags = m_in.m_lc_pm_setresid.flags;
+  if (flags & ~PM_SETRESID_RE)
+	return(EINVAL);
 
   ids[0] = m_in.m_lc_pm_setresid.rid;
   ids[1] = m_in.m_lc_pm_setresid.eid;
@@ -129,6 +139,17 @@ set_resid(struct mproc *rmp, uint32_t *realp, uint32_t *effp, uint32_t *savp)
   cur[1] = *effp;
   cur[2] = *savp;
 
+  if (flags & PM_SETRESID_RE) {
+	if (rmp->mp_effuid != SUPER_USER && ids[0] != (uint32_t)-1 &&
+	    ids[0] != cur[0] && ids[0] != cur[1])
+		return(EPERM);
+	ids[2] = (uint32_t)-1;
+	if (ids[0] != (uint32_t)-1 ||
+	    (ids[1] != (uint32_t)-1 && ids[1] != cur[0]))
+		ids[2] = (ids[1] != (uint32_t)-1) ? ids[1] : cur[1];
+  }
+
+  /* The effective id, and a derived saved id, follow the setresuid() rule. */
   if (rmp->mp_effuid != SUPER_USER) {
 	for (i = 0; i < 3; i++) {
 		if (ids[i] == (uint32_t)-1)

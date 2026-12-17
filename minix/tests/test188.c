@@ -12,7 +12,10 @@
 #include <sys/wait.h>
 #include <errno.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
+
+#include <lib.h>
 
 #include "common.h"
 
@@ -53,7 +56,7 @@ child(void (*f)(void))
 		if (setresgid(0, 0, 0) != 0) e(91);
 		if (setresuid(0, 0, 0) != 0) e(92);
 		f();
-		exit(errct);
+		exit(errct > 255 ? 255 : errct);	/* the status has 8 bits */
 	}
 	if (waitpid(pid, &status, 0) != pid) e(93);
 	if (!WIFEXITED(status)) e(94);
@@ -131,6 +134,70 @@ t_gid(void)
 	gids(B, A, A, 16);
 }
 
+/* Not the super-user, from (A, B, C): a refused call changes nothing, and
+ * setting the real id, even to itself, moves the saved id. */
+static void
+t_real_moves_saved(void)
+{
+
+	subtest = 5;
+	if (setresuid(A, B, C) != 0) e(1);
+	if (setreuid(B, 9999) != -1 || errno != EPERM) e(2);
+	uids(A, B, C, 3);		/* the allowed half did not happen */
+	if (setreuid(A, -1) != 0) e(6);
+	uids(A, B, B, 7);
+}
+
+/* Not the super-user, from (A, B, C): the effective id may be the saved one,
+ * and then the saved id is that, too. */
+static void
+t_effective_from_saved(void)
+{
+
+	subtest = 6;
+	if (setresuid(A, B, C) != 0) e(1);
+	if (setreuid(-1, C) != 0) e(2);
+	uids(A, C, C, 3);
+}
+
+/* setregid() with the saved-id rules, not the super-user. */
+static void
+t_gid_saved(void)
+{
+
+	subtest = 7;
+	if (setresgid(A, B, C) != 0) e(1);
+	if (setresuid(A, A, A) != 0) e(2);
+	if (setregid(C, -1) != -1 || errno != EPERM) e(3);
+	gids(A, B, C, 4);
+	if (setregid(-1, C) != 0) e(7);
+	gids(A, C, C, 8);
+	if (setregid(A, 9999) != -1 || errno != EPERM) e(11);
+	gids(A, C, C, 12);
+}
+
+/* PM refuses flags it does not know, for root and for others alike. */
+static void
+t_bad_flags(void)
+{
+	message m;
+	int i;
+
+	subtest = 8;
+	for (i = 0; i < 2; i++) {
+		if (i == 1 && setresuid(A, A, A) != 0) e(1);
+		memset(&m, 0, sizeof(m));
+		m.m_lc_pm_setresid.rid = B;
+		m.m_lc_pm_setresid.eid = B;
+		m.m_lc_pm_setresid.sid = B;
+		m.m_lc_pm_setresid.flags = 0x80000000U;
+		if (_syscall(PM_PROC_NR, PM_SETRESUID, &m) != -1 ||
+		    errno != EINVAL) e(2);
+		if (i == 0) uids(0, 0, 0, 3);
+		else uids(A, A, A, 3);
+	}
+}
+
 int
 main(int argc, char **argv)
 {
@@ -145,6 +212,10 @@ main(int argc, char **argv)
 	child(t_swap);
 	child(t_real_from_saved);
 	child(t_gid);
+	child(t_real_moves_saved);
+	child(t_effective_from_saved);
+	child(t_gid_saved);
+	child(t_bad_flags);
 	quit();
 	return 0;
 }
