@@ -283,6 +283,28 @@ in November 2026 (see "Done"); the rest remain:
     several TLS fixes since (#536). Check whether shared Qt works now,
     because packages are built with shared libraries.
 
+- **Graphics acceleration (low priority).** Nothing drives a GPU: the
+  display is the framebuffer (`minix/drivers/video/fb`, or the UEFI one), and
+  `wlcompd` composites in software over `wl_shm`. (The AMDGPU libraries that
+  `llvm-ar` and `llvm-nm` link are LLVM's code generator for AMD GPUs, not a
+  driver.) A real AMD GPU needs a kernel driver (Linux's amdgpu, through a
+  Linux-compatibility layer as NetBSD's and FreeBSD's ports do), DRM/KMS,
+  libdrm, Mesa's radeonsi, and EGL/GBM buffers in `wlcompd` and Qt. The
+  cheaper steps first, each useful on its own:
+  1. **Mesa with llvmpipe:** OpenGL on the CPU, through LLVM's x86 back end,
+     which the base system ships. This gives applications GL and EGL with no
+     driver at all.
+  2. **A DRM/KMS interface and libdrm** for the framebuffer alone (a "simple
+     KMS" device): mode setting and dumb buffers, so Mesa, `wlcompd` and Qt
+     use the interface a GPU driver will later provide.
+  3. **virtio-gpu under QEMU:** a small device for which to write the first
+     DRM driver, with 2D first and 3D (virgl) later.
+  4. **A real GPU:** amdgpu or i915, once the Linux-compatibility layer
+     exists.
+
+  The system's priority is servers (databases, web servers and the like);
+  this comes after them, together with the work on the desktop's interfaces.
+
 ## Open bugs
 
 Problems that are known and reproducible (or were seen at least once), as
