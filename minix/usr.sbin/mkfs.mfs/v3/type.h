@@ -30,7 +30,8 @@ struct inode4 {
   uint32_t i4_flags;
   uint32_t i4_xattr_zone;
   uint32_t i4_zone[NR_TZONES];
-  uint32_t i4_reserved[6];
+  uint32_t i4_atime_ns, i4_mtime_ns, i4_ctime_ns, i4_crtime_ns; /* ns */
+  uint32_t i4_reserved[2];
 };
 
 #endif

@@ -141,6 +141,40 @@ then
 	bomb "mounted a file system with a zone map of 0xffffffff blocks"
 fi
 
+# 6. Nanosecond times (MFS_COMPAT_NSEC): kept in the inode, across a
+# remount, and copied by touch -r.  touch sets the current time; without a
+# TSC the clock moves in ticks, so the fraction may be zero now and then:
+# try a few times.
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+set -- `dd if=$ramdev bs=1 skip=1060 count=1 2>/dev/null | od -An -tx1`
+[ $(( 0x$1 & 2 )) -ne 0 ] || bomb "mkfs.mfs did not set the nanosecond feature (compat 0x$1)"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+tries=0
+while :
+do
+	touch $mp/t || bomb "cannot touch"
+	m1=`stat -f '%.9Fm' $mp/t`
+	case "$m1" in
+	*.000000000) ;;
+	*.?????????) break ;;
+	*) bomb "stat printed no nanoseconds: $m1" ;;
+	esac
+	tries=$((tries + 1))
+	[ $tries -lt 10 ] || bomb "mtime always has whole seconds: $m1"
+	sleep 1
+done
+b1=`stat -f '%.9FB' $mp/t`
+case "$b1" in
+*.000000000) bomb "birth time has whole seconds: $b1" ;;
+esac
+touch -r $mp/t $mp/u || bomb "touch -r failed"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot remount"
+[ "`stat -f '%.9Fm' $mp/t`" = "$m1" ] || bomb "mtime $m1 became `stat -f '%.9Fm' $mp/t`"
+[ "`stat -f '%.9FB' $mp/t`" = "$b1" ] || bomb "birth time $b1 became `stat -f '%.9FB' $mp/t`"
+[ "`stat -f '%.9Fm' $mp/u`" = "$m1" ] || bomb "touch -r gave `stat -f '%.9Fm' $mp/u`, not $m1"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+
 rmdir $mp
 echo ok
 exit 0

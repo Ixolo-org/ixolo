@@ -27,6 +27,10 @@ EXTERN struct inode {
   time_t i_mtime;		/* when was file data last changed */
   time_t i_ctime;		/* when was inode itself changed */
   time_t i_crtime;		/* when was the file created (V4 only; 0 on V3) */
+  long i_atime_ns;		/* nanoseconds of the four times (V4 with */
+  long i_mtime_ns;		/* MFS_COMPAT_NSEC; 0 otherwise) */
+  long i_ctime_ns;
+  long i_crtime_ns;
   u32_t i_flags;		/* inode flags (V4 only; 0 on V3) */
   u32_t i_xattr_zone;		/* zone holding xattrs (V4 only; 0 = none) */
   u32_t i_zone[V2_NR_TZONES]; /* zone numbers for direct, ind, and dbl ind */
