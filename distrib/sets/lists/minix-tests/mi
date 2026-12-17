@@ -307,6 +307,7 @@
 ./usr/tests/minix-posix/testisofs                       minix-tests
 ./usr/tests/minix-posix/testkyua                        minix-tests
 ./usr/tests/minix-posix/testmfs                         minix-tests
+./usr/tests/minix-posix/testmfs4                        minix-tests
 ./usr/tests/minix-posix/testnpf                         minix-tests
 ./usr/tests/minix-posix/testnpfdeps                     minix-tests
 ./usr/tests/minix-posix/testrelpol                      minix-tests
