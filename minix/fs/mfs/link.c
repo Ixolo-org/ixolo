@@ -566,13 +566,18 @@ off_t start, end;		/* range of bytes to free (end uninclusive) */
 		zerozone_half(rip, end, FIRST_HALF, zone_size);
 
 	/* Now completely free the completely unused zones.
-	 * write_map() will free unused (double) indirect
-	 * blocks too. Converting the range to zone numbers avoids
-	 * overflow on p when doing e.g. 'p += zone_size'.
+	 * write_map() will free unused indirect blocks too.
+	 * Converting the range to zone numbers avoids overflow on p
+	 * when doing e.g. 'p += zone_size'.  map_next() skips the
+	 * zones under missing indirect blocks: a sparse file of
+	 * terabytes has few blocks to free but billions of zones.
 	 */
 	e = end/zone_size;
 	if(end == rip->i_size && (end % zone_size)) e++;
 	for(p = nextblock(start, zone_size)/zone_size; p < e; p ++) {
+		p = (off_t) map_next(rip, (u64_t) p);
+		if (p >= e)
+			break;
 		if((r = write_map(rip, p*zone_size, NO_ZONE, WMAP_FREE)) != OK)
 			return(r);
 	}

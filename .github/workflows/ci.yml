@@ -58,7 +58,7 @@ jobs:
           path: |
             obj.amd64/tooldir.Linux-x86_64
             obj.amd64/tools
-          key: tooldir-${{ runner.os }}-${{ hashFiles('build.sh', 'tools/**', 'share/mk/**', 'external/apache2/llvm/**', 'usr.bin/make/**') }}
+          key: tooldir-${{ runner.os }}-${{ hashFiles('build.sh', 'tools/**', 'share/mk/**', 'external/apache2/llvm/**', 'usr.bin/make/**', 'minix/usr.sbin/mkfs.mfs/**', 'minix/commands/partition/**', 'minix/usr.bin/toproto/**') }}
 
       - name: Build the cross toolchain
         if: steps.tooldir.outputs.cache-hit != 'true'

@@ -61,6 +61,9 @@
 unsigned int fs_version = 2, block_size = 0;
 int inode_size = 64;		/* on-disk inode size: 64 (d2) or 128 (d4) */
 int wide_inode = 0;		/* nonzero: V4 FS with the 128-byte d4 inode */
+int large_fs = 0;		/* nonzero: V4 FS with MFS_INCOMPAT_LARGE */
+u32_t n_imap, n_zmap;		/* bit map sizes in blocks: the 16-bit fields,
+				 * or the 32-bit ones of MFS_INCOMPAT_LARGE */
 
 #define BITSHIFT	  5	/* = log2(#bits(int)) */
 
@@ -117,9 +120,10 @@ struct m_inode {
 #define FIRST		((zone_nr) sb.s_firstdatazone)	/* as the name says */
 
 /* # blocks of each type */
-#define N_IMAP		(sb.s_imap_blocks)
-#define N_ZMAP		(sb.s_zmap_blocks)
+#define N_IMAP		(n_imap)
+#define N_ZMAP		(n_zmap)
 #define N_ILIST		((sb.s_ninodes+INODES_PER_BLOCK-1) / INODES_PER_BLOCK)
+#define MAX_BMAP_BLOCKS	((u32_t) (((u64_t) UINT32_MAX / (block_size * 8)) + 1))
 #define N_DATA		(sb.s_zones - FIRST)
 
 /* Block address of each type */
@@ -605,8 +609,13 @@ void rw_super(int put)
   	 * not understand rather than misreading it.  See mfs/MFSV4_DESIGN.md. */
   	if (sb.s_feature_incompat &
   	    ~(u32_t)(MFS_INCOMPAT_WIDE_INODE | MFS_INCOMPAT_JOURNAL |
-  	    MFS_INCOMPAT_XATTR_BLOCK))
+  	    MFS_INCOMPAT_XATTR_BLOCK | MFS_INCOMPAT_LARGE))
   		fatal("fsck.mfs: MFS4 file system uses unsupported incompat features");
+  	if (sb.s_feature_incompat & MFS_INCOMPAT_LARGE) {
+  		if (!(sb.s_feature_incompat & MFS_INCOMPAT_WIDE_INODE))
+  			fatal("large-file feature without wide inodes");
+  		large_fs = 1;
+  	}
   	fs_version = 3;
   	block_size = sb.s_block_size;
   	if (sb.s_feature_incompat & MFS_INCOMPAT_WIDE_INODE) {
@@ -618,8 +627,20 @@ void rw_super(int put)
   }
   if (sb.s_ninodes <= 0) fatal("no inodes");
   if (sb.s_zones <= 0) fatal("no zones");
-  if (sb.s_imap_blocks <= 0) fatal("no imap");
-  if (sb.s_zmap_blocks <= 0) fatal("no zmap");
+  if (large_fs) {
+	n_imap = sb.s_v4_reserved[2];
+	n_zmap = sb.s_v4_reserved[3];
+  } else {
+	n_imap = (sb.s_imap_blocks > 0) ? sb.s_imap_blocks : 0;
+	n_zmap = (sb.s_zmap_blocks > 0) ? sb.s_zmap_blocks : 0;
+  }
+  if (N_IMAP == 0) fatal("no imap");
+  if (N_ZMAP == 0) fatal("no zmap");
+  if (block_size < 1024 || (block_size & (block_size - 1)) != 0)
+	fatal("bad block size");
+  /* No more bit map blocks than a 32-bit bit number can address. */
+  if (N_IMAP > MAX_BMAP_BLOCKS || N_ZMAP > MAX_BMAP_BLOCKS)
+	fatal("bit map too large");
   if (sb.s_firstdatazone != 0 && sb.s_firstdatazone <= 4)
 	fatal("first data zone too small");
   if (sb.s_log_zone_size < 0) fatal("zone size < block size");
@@ -639,26 +660,34 @@ void chksuper()
   if (sb.s_magic != SUPER_V2 && sb.s_magic != SUPER_V3 &&
   	sb.s_magic != SUPER_V4)
   	fatal("bad magic number in super block");
-  if (sb.s_imap_blocks < n) {
-  	printf("need %d bocks for inode bitmap; only have %d\n",
-  		n, sb.s_imap_blocks);
+  if (N_IMAP < (u32_t) n) {
+  	printf("need %d bocks for inode bitmap; only have %u\n",
+  		n, N_IMAP);
   	fatal("too few imap blocks");
   }
-  if (sb.s_imap_blocks != n) {
+  if (N_IMAP != (u32_t) n) {
 	pr("warning: expected %d imap_block%s", n, "", "s");
-	printf(" instead of %d\n", sb.s_imap_blocks);
+	printf(" instead of %u\n", N_IMAP);
   }
   n = bitmapsize((bit_t) sb.s_zones, block_size);
-  if (sb.s_zmap_blocks < n) fatal("too few zmap blocks");
-  if (sb.s_zmap_blocks != n) {
+  if (N_ZMAP < (u32_t) n) fatal("too few zmap blocks");
+  if (N_ZMAP != (u32_t) n) {
 	pr("warning: expected %d zmap_block%s", n, "", "s");
-	printf(" instead of %d\n", sb.s_zmap_blocks);
+	printf(" instead of %u\n", N_ZMAP);
   }
   if (sb.s_log_zone_size >= 8 * sizeof(block_nr))
 	fatal("log_zone_size too large");
   if (sb.s_log_zone_size > 8) printf("warning: large log_zone_size (%d)\n",
 	       sb.s_log_zone_size);
-  sb.s_firstdatazone = (BLK_ILIST + N_ILIST + SCALE - 1) >> sb.s_log_zone_size;
+  {
+	/* In 64 bits: the 32-bit sum can wrap on a corrupt superblock. */
+	u64_t fdz = ((u64_t) BLK_IMAP + N_IMAP + N_ZMAP +
+		((u64_t) sb.s_ninodes + INODES_PER_BLOCK - 1) / INODES_PER_BLOCK +
+		SCALE - 1) >> sb.s_log_zone_size;
+	if (fdz >= sb.s_zones)
+		fatal("inode table larger than the file system");
+	sb.s_firstdatazone = (zone_t) fdz;
+  }
   if (sb.s_firstdatazone_old != 0) {
 	if (sb.s_firstdatazone_old >= sb.s_zones)
 		fatal("first data zone too large");
@@ -1315,6 +1344,7 @@ off_t pos;
       case 0:	printf("DATA");	break;
       case 1:	printf("SINGLE INDIRECT");	break;
       case 2:	printf("DOUBLE INDIRECT");	break;
+      case 3:	printf("TRIPLE INDIRECT");	break;
       default:	printf("VERY INDIRECT");
   }
   printf(", pos = %lld)\n", (long long)pos);
@@ -1424,8 +1454,20 @@ int chkfile(ino_t ino, d_inode *ip)
   off_t pos = 0;
 
   ok = chkzones(ino, ip, &pos, &ip->i_zone[0], NR_DZONE_NUM, 0);
-  for (i = NR_DZONE_NUM, level = 1; i < NR_ZONE_NUMS; i++, level++)
+  for (i = NR_DZONE_NUM, level = 1; i < NR_ZONE_NUMS; i++, level++) {
+	/* The last zone (triple indirect) is only in use with
+	 * MFS_INCOMPAT_LARGE; MFS ignores it otherwise. */
+	if (level == 3 && !large_fs) {
+		if (ip->i_zone[i] != NO_ZONE) {
+			printf("triple indirect zone %u in use in ",
+				ip->i_zone[i]);
+			printpath(2, 1);
+			ok = 0;
+		}
+		break;
+	}
 	ok &= chkzones(ino, ip, &pos, &ip->i_zone[i], 1, level);
+  }
   return(ok);
 }
 
@@ -1639,6 +1681,8 @@ void printtotal()
   pr("%8u    Data zone%s\n",		  ztype[0],	 "",   "s");
   pr("%8u    Single indirect zone%s\n",	  ztype[1],	 "",   "s");
   pr("%8u    Double indirect zone%s\n",	  ztype[2],	 "",   "s");
+  if (large_fs)
+	pr("%8u    Triple indirect zone%s\n",	  ztype[3],	 "",   "s");
 */
   lpr("%8ld    Free zone%s\n", nfreezone, "", "s");
 }

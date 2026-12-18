@@ -50,6 +50,97 @@ then
 	bomb "mounted a file system with 12288-byte blocks"
 fi
 
+# 3. Large files (MFS_INCOMPAT_LARGE): mkfs.mfs sets the feature, which adds
+# triple indirect blocks.  At 4 KB blocks a file may then end at
+# (7 + 1024 + 1024^2 + 1024^3) * 4096 bytes, just over 4 TiB; it used to end
+# at (7 + 1024 + 1024^2) * 4096, just over 4 GiB.
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+set -- `dd if=$ramdev bs=1 skip=1064 count=1 2>/dev/null | od -An -tx1`
+[ $(( 0x$1 & 8 )) -ne 0 ] || bomb "mkfs.mfs did not set the large-file feature (incompat 0x$1)"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+used0=`df -k $mp | tail -1 | awk '{ print $3 }'`
+max=4402345701376
+offsets="0 4299190271 4299190272 5368709120 107374182400 1099511627776 $((max - 1))"
+for off in $offsets
+do
+	printf X | dd of=$mp/big bs=1 seek=$off conv=notrunc >/dev/null 2>&1 ||
+		bomb "cannot write at offset $off"
+done
+if printf X | dd of=$mp/big bs=1 seek=$max conv=notrunc >/dev/null 2>&1
+then bomb "wrote past the largest file size"
+fi
+[ "`ls -l $mp/big | awk '{ print $5 }'`" = "$max" ] || bomb "wrong size `ls -l $mp/big`"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 || {
+	cat $mp.fsck
+	bomb "fsck_mfs failed"
+}
+if grep -i -E "zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems"
+fi
+rm -f $mp.fsck
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot remount"
+for off in $offsets
+do
+	[ "`dd if=$mp/big bs=1 skip=$off count=1 2>/dev/null`" = X ] ||
+		bomb "lost the byte at offset $off"
+done
+# A hole reads as zeroes, also through all three levels.
+[ "`dd if=$mp/big bs=1 skip=2199023255552 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n'`" = 00 ] ||
+	bomb "a hole did not read as zero"
+# Truncating frees every block (and skips the holes rather than visiting
+# a billion zones).
+: >$mp/big || bomb "cannot truncate"
+rm -f $mp/big
+used1=`df -k $mp | tail -1 | awk '{ print $3 }'`
+[ "$used0" = "$used1" ] || bomb "blocks in use: $used0 before, $used1 after"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+
+# 4. Running out of space part way down a new path of indirect blocks must
+# not leave the ones made on the way allocated.  Leave exactly three blocks
+# free, then write where a data block and three new indirect blocks are
+# needed: the data block and two indirect blocks fit, the third does not.
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot remount for ENOSPC"
+# A file of one block uses one zone and no indirect block: make three,
+# fill the rest, then delete the three.
+for i in 1 2 3
+do
+	dd if=/dev/zero of=$mp/pad$i bs=4096 count=1 >/dev/null 2>&1 ||
+		bomb "cannot write pad$i"
+done
+dd if=/dev/zero of=$mp/fill bs=4096 >/dev/null 2>&1
+rm -f $mp/pad1 $mp/pad2 $mp/pad3
+free=`df -k $mp | tail -1 | awk '{ print int($4 / 4) }'`
+[ "$free" = 3 ] || bomb "cannot leave three blocks free ($free)"
+used0=`df -k $mp | tail -1 | awk '{ print $3 }'`
+if printf X | dd of=$mp/big bs=1 seek=1099511627776 conv=notrunc >/dev/null 2>&1
+then bomb "wrote with no room for the indirect blocks"
+fi
+rm -f $mp/big
+used1=`df -k $mp | tail -1 | awk '{ print $3 }'`
+[ "$used0" = "$used1" ] || bomb "ENOSPC leaked blocks: $used0 before, $used1 after"
+rm -f $mp/fill
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount after ENOSPC"
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 || {
+	cat $mp.fsck
+	bomb "fsck_mfs failed after ENOSPC"
+}
+if grep -i -E "zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems after ENOSPC"
+fi
+rm -f $mp.fsck
+
+# 5. MFS_INCOMPAT_LARGE keeps 32-bit bit map counts in s_v4_reserved[2..3]
+# (bytes 1024 + 56 and + 60).  A zone map count of 0xffffffff is corrupt:
+# it must not mount (it used to make mount count four billion blocks).
+printf '\377\377\377\377' | dd of=$ramdev bs=1 seek=1084 count=4 conv=notrunc \
+	>/dev/null 2>&1 || bomb "cannot patch the zone map count"
+if mount -r $ramdev $mp >/dev/null 2>&1
+then
+	umount $ramdev >/dev/null 2>&1
+	bomb "mounted a file system with a zone map of 0xffffffff blocks"
+fi
+
 rmdir $mp
 echo ok
 exit 0

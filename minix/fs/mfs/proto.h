@@ -107,6 +107,9 @@ int fs_mapwrite(ino_t ino_nr, size_t nrbytes, off_t position);
 ssize_t fs_readwrite(ino_t ino_nr, struct fsdriver_data *data, size_t bytes,
 	off_t pos, int call);
 block_t read_map(struct inode *rip, off_t pos, int opportunistic);
+int map_path(struct inode *rip, u64_t zone, int *slot, int *levels,
+	unsigned int idx[MFS_MAX_LEVELS]);
+u64_t map_next(struct inode *rip, u64_t zone);
 struct buf *get_block_map(register struct inode *rip, u64_t position);
 zone_t rd_indir(struct buf *bp, int index);
 ssize_t fs_getdents(ino_t ino_nr, struct fsdriver_data *data, size_t bytes,

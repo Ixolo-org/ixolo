@@ -43,6 +43,11 @@
 #define MFS_INCOMPAT_WIDE_INODE	0x00000001 /* 128-byte d4_inode (Phase 1) */
 #define MFS_INCOMPAT_JOURNAL	0x00000002 /* metadata journal (future) */
 #define MFS_INCOMPAT_XATTR_BLOCK 0x00000004 /* per-inode extended-attribute zone */
+#define MFS_INCOMPAT_LARGE	0x00000008 /* triple indirect blocks (files past
+					    * 4 GiB at 4 KB blocks) and 32-bit
+					    * bitmap block counts in
+					    * s_v4_reserved[2..3] (volumes past
+					    * 4 TiB); needs WIDE_INODE */
 
 #define MFS_RO_COMPAT_HASHDIR	0x00000001 /* hashed directories (future) */
 
@@ -53,11 +58,14 @@
  * read-only.  Each later phase adds its bit here.
  */
 #define MFS_INCOMPAT_SUPPORTED	(MFS_INCOMPAT_WIDE_INODE | MFS_INCOMPAT_JOURNAL | \
-				 MFS_INCOMPAT_XATTR_BLOCK)
+				 MFS_INCOMPAT_XATTR_BLOCK | MFS_INCOMPAT_LARGE)
 #define MFS_RO_COMPAT_SUPPORTED	0
 
 /* The largest block size: s_block_size is 16 bits, and a power of two. */
 #define MFS_MAX_BLOCK_SIZE	32768
+
+/* At most this many levels of indirect blocks (triple with MFS_INCOMPAT_LARGE). */
+#define MFS_MAX_LEVELS		3
 
 /* Miscellaneous constants */
 #define NO_BIT   ((bit_t) 0)	/* returned by alloc_bit() to signal failure */

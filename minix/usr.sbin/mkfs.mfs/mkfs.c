@@ -99,6 +99,7 @@ char *zero;
 unsigned char *umap_array;	/* bit map tells if block read yet */
 size_t umap_array_elements;
 block_t zone_map;		/* where is zone map? (depends on # inodes) */
+unsigned long imap_nblocks, zmap_nblocks;	/* bit map sizes in blocks */
 #ifndef MFS_STATIC_BLOCK_SIZE
 size_t block_size;
 #else
@@ -671,18 +672,27 @@ super(zone_t zones, ino_t inodes)
 #else
 #define BIGGERBLOCKS "Please use MinixFS V3 for an FS of this size."
 #endif
-  sup->s_imap_blocks = nb = bitmapsize(1 + inodes, block_size);
-  /* Checks for an overflow: nb is uint32_t while s_imap_blocks is of type
-   * int16_t */
-  if(sup->s_imap_blocks != nb) {
-	errx(1, "too many inode bitmap blocks.\n" BIGGERBLOCKS);
+  imap_nblocks = bitmapsize(1 + inodes, block_size);
+  zmap_nblocks = bitmapsize(zones, block_size);
+  sup->s_imap_blocks = imap_nblocks;
+  sup->s_zmap_blocks = zmap_nblocks;
+#ifdef MFS_INCOMPAT_LARGE
+  if (v4flag) {
+	/* V4 keeps 32-bit counts (MFS_INCOMPAT_LARGE, set below).  The 16-bit
+	 * fields hold them too when they fit, 0 when they don't. */
+	if (sup->s_imap_blocks != (int) imap_nblocks) sup->s_imap_blocks = 0;
+	if (sup->s_zmap_blocks != (int) zmap_nblocks) sup->s_zmap_blocks = 0;
+  } else
+#endif
+  {
+	/* Checks for an overflow: the counts are uint32_t while the fields
+	 * are int16_t */
+	if(sup->s_imap_blocks != (int) imap_nblocks)
+		errx(1, "too many inode bitmap blocks.\n" BIGGERBLOCKS);
+	if(sup->s_zmap_blocks != (int) zmap_nblocks)
+		errx(1, "too many block bitmap blocks.\n" BIGGERBLOCKS);
   }
-  sup->s_zmap_blocks = nb = bitmapsize(zones, block_size);
-  /* Idem here check for overflow */
-  if(nb != sup->s_zmap_blocks) {
-	errx(1, "too many block bitmap blocks.\n" BIGGERBLOCKS);
-  }
-  inode_offset = START_BLOCK + sup->s_imap_blocks + sup->s_zmap_blocks;
+  inode_offset = START_BLOCK + imap_nblocks + zmap_nblocks;
   inodeblks = (inodes + inodes_per_block - 1) / inodes_per_block;
   initblks = inode_offset + inodeblks;
   sup->s_firstdatazone_old = nb =
@@ -720,6 +730,12 @@ super(zone_t zones, ino_t inodes)
 #endif
 	/* MFS4 baseline uses the 128-byte wide inode (Phase 1). */
 	sup->s_feature_incompat = MFS_INCOMPAT_WIDE_INODE;
+#ifdef MFS_INCOMPAT_LARGE
+	/* Triple indirect blocks and 32-bit bit map block counts. */
+	sup->s_feature_incompat |= MFS_INCOMPAT_LARGE;
+	sup->s_v4_reserved[2] = (uint32_t) imap_nblocks;
+	sup->s_v4_reserved[3] = (uint32_t) zmap_nblocks;
+#endif
 #ifdef MFS_INCOMPAT_JOURNAL
 	if(jflag) {
 		/* Reserve a journal of zones/64 blocks (64..8192) at the end
@@ -773,7 +789,7 @@ super(zone_t zones, ino_t inodes)
 	    "\tmaximum file size\t%12d\n"
 	    "\tmagic number\t\t%#12X\n",
 	    sup->s_ninodes, sup->s_zones,
-	    sup->s_imap_blocks, sup->s_zmap_blocks, sup->s_firstdatazone,
+	    (int) imap_nblocks, (int) zmap_nblocks, sup->s_firstdatazone,
 	    sup->s_log_zone_size, sup->s_max_size, sup->s_magic);
 #ifdef MFS_SUPER_BLOCK_SIZE
 	fprintf(stderr, "\tblock size\t\t%12d\n", sup->s_block_size);
@@ -809,7 +825,7 @@ super(zone_t zones, ino_t inodes)
   next_zone = sup->s_firstdatazone;
   next_inode = 1;
 
-  zone_map = INODE_MAP + sup->s_imap_blocks;
+  zone_map = INODE_MAP + imap_nblocks;
 
   insert_bit(zone_map, 0);	/* bit zero must always be allocated */
   insert_bit((block_t) INODE_MAP, 0);	/* inode zero not used but

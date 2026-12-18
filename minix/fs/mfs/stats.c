@@ -19,7 +19,7 @@ int map;			/* IMAP (inode map) or ZMAP (zone map) */
   block_t start_block;		/* first bit block */
   block_t block;
   bit_t map_bits;		/* how many bits are there in the bit map? */
-  short bit_blocks;		/* how many blocks are there in the bit map? */
+  u32_t bit_blocks;		/* how many blocks are there in the bit map? */
   bit_t origin;			/* number of bit to start searching at */
   unsigned word, bcount;
   struct buf *bp;
@@ -32,12 +32,12 @@ int map;			/* IMAP (inode map) or ZMAP (zone map) */
   if (map == IMAP) {
     start_block = START_BLOCK;
     map_bits = (bit_t) (sp->s_ninodes + 1);
-    bit_blocks = sp->s_imap_blocks;
+    bit_blocks = sp->s_imap_nblocks;
     origin = sp->s_isearch;
   } else {
-    start_block = START_BLOCK + sp->s_imap_blocks;
+    start_block = START_BLOCK + sp->s_imap_nblocks;
     map_bits = (bit_t) (sp->s_zones - (sp->s_firstdatazone - 1));
-    bit_blocks = sp->s_zmap_blocks;
+    bit_blocks = sp->s_zmap_nblocks;
     origin = sp->s_zsearch;
   }
 
