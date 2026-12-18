@@ -301,6 +301,7 @@ do_set(void)
   int ngroups;
   uid_t uid;
   gid_t gid;
+  gid_t groups[NGROUPS_MAX];
 
   memset(&m, 0, sizeof(m));
 
@@ -404,16 +405,19 @@ do_set(void)
 		if (ngroups > 0 && m_in.m_lc_pm_groups.ptr == 0)
 			return(EFAULT);
 
+		/* Check the whole list before changing any of it: a failed
+		 * call must leave the groups as they were.
+		 */
 		r = sys_datacopy(who_e, m_in.m_lc_pm_groups.ptr, SELF,
-			     (vir_bytes) rmp->mp_sgroups,
-			     ngroups * sizeof(gid_t));
+			     (vir_bytes) groups, ngroups * sizeof(gid_t));
 		if (r != OK)
 			return(r);
 
 		for (i = 0; i < ngroups; i++) {
-			if (rmp->mp_sgroups[i] > GID_MAX)
+			if (groups[i] > GID_MAX)
 				return(EINVAL);
 		}
+		memcpy(rmp->mp_sgroups, groups, ngroups * sizeof(gid_t));
 		for (i = ngroups; i < NGROUPS_MAX; i++) {
 			rmp->mp_sgroups[i] = 0;
 		}
