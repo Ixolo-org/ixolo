@@ -108,6 +108,7 @@ struct m_inode {
   off_t i_size;
   time_t i_atime, i_mtime, i_ctime, i_crtime;
   u32_t i_ns[4];	/* nanoseconds of those (V4 wide inode), kept as is */
+  u32_t i_orphan_next;	/* next on the orphan list (V4), kept as is */
   u32_t i_flags;
   u32_t i_xattr_zone;
   zone_t i_zone[V2_NR_TZONES];
@@ -809,6 +810,7 @@ void read_inode(ino_t ino, struct m_inode *ip)
 	ip->i_ns[1] = d4.d4_mtime_ns;
 	ip->i_ns[2] = d4.d4_ctime_ns;
 	ip->i_ns[3] = d4.d4_crtime_ns;
+	ip->i_orphan_next = d4.d4_orphan_next;
 	ip->i_flags = d4.d4_flags;
 	ip->i_xattr_zone = d4.d4_xattr_zone;
 	for (k = 0; k < V2_NR_TZONES; k++) ip->i_zone[k] = d4.d4_zone[k];
@@ -825,6 +827,7 @@ void read_inode(ino_t ino, struct m_inode *ip)
 	ip->i_ctime = (time_t) d2.d2_ctime;
 	ip->i_crtime = 0;
 	ip->i_ns[0] = ip->i_ns[1] = ip->i_ns[2] = ip->i_ns[3] = 0;
+	ip->i_orphan_next = 0;
 	ip->i_flags = 0;
 	ip->i_xattr_zone = 0;
 	for (k = 0; k < V2_NR_TZONES; k++) ip->i_zone[k] = d2.d2_zone[k];
@@ -853,6 +856,7 @@ void write_inode(ino_t ino, struct m_inode *ip)
 	d4.d4_mtime_ns = ip->i_ns[1];
 	d4.d4_ctime_ns = ip->i_ns[2];
 	d4.d4_crtime_ns = ip->i_ns[3];
+	d4.d4_orphan_next = ip->i_orphan_next;
 	d4.d4_flags = ip->i_flags;
 	d4.d4_xattr_zone = ip->i_xattr_zone;
 	for (k = 0; k < V2_NR_TZONES; k++) d4.d4_zone[k] = ip->i_zone[k];
@@ -1447,6 +1451,81 @@ off_t pos;
   return(1);
 }
 
+/* Count a zone, and every zone under it if it is an indirect block of the
+ * given level, as in use: for the inodes on the orphan list, which no
+ * directory reaches (or not past their size).  A zone already counted is left
+ * alone; MFS frees these at the next read-write mount.
+ */
+static void mark_orphan_zone(zone_nr zno, int level)
+{
+  zone_nr indirect[CINDIR];
+  bit_nr bit;
+  long offset;
+  int i;
+
+  if (zno == NO_ZONE) return;
+  if (zno < FIRST || zno >= sb.s_zones) {
+	printf("orphan list: out-of-range zone %u\n", (unsigned) zno);
+	return;
+  }
+  bit = (bit_nr) zno - FIRST + 1;
+  if (!bitset(zmap, bit)) {
+	setbit(zmap, bit);
+	nfreezone--;
+  }
+  if (level == 0) return;
+  for (offset = 0; offset < NR_INDIRECTS * (long) ZONE_NUM_SIZE;
+      offset += INDCHUNK) {
+	devread(ztob(zno), offset, (char *) indirect, INDCHUNK);
+	for (i = 0; i < CINDIR; i++)
+		mark_orphan_zone(indirect[i], level - 1);
+  }
+}
+
+/* Walk the orphan list (MFS_RO_COMPAT_ORPHAN): files deleted while open and
+ * truncates that were cut short.  Their inodes and zones are in use until
+ * MFS finishes them at the next read-write mount, so count them as such.
+ */
+static void chkorphans(void)
+{
+  struct m_inode m;
+  u32_t ino, n = 0;
+  int k, level;
+
+  if (sb.s_magic != SUPER_V4 ||
+      !(sb.s_feature_ro_compat & MFS_RO_COMPAT_ORPHAN))
+	return;
+  for (ino = sb.s_orphan_head; ino != 0 && ino != ORPHAN_TAIL;
+      ino = m.i_orphan_next) {
+	if (ino > sb.s_ninodes || n++ > sb.s_ninodes) {
+		printf("bad orphan list (inode %u)\n", ino);
+		return;
+	}
+	read_inode((ino_t) ino, &m);
+	if (m.i_mode == I_NOT_ALLOC) {
+		printf("orphan list names free inode %u\n", ino);
+		return;
+	}
+	if (!bitset(imap, (bit_nr) ino)) {
+		setbit(imap, (bit_nr) ino);
+		nfreeinode--;
+	}
+	if (m.i_xattr_zone != NO_ZONE)
+		mark_orphan_zone((zone_nr) m.i_xattr_zone, 0);
+	if ((m.i_mode & I_TYPE) == I_BLOCK_SPECIAL ||
+	    (m.i_mode & I_TYPE) == I_CHAR_SPECIAL)
+		continue;
+	for (k = 0; k < NR_ZONE_NUMS; k++) {
+		level = (k < NR_DZONE_NUM) ? 0 : k - NR_DZONE_NUM + 1;
+		if (level == 3 && !large_fs) break;
+		mark_orphan_zone(m.i_zone[k], level);
+	}
+  }
+  if (n > 0)
+	printf("%u orphaned inode%s: MFS finishes %s at the next "
+	    "read-write mount\n", n, n == 1 ? "" : "s", n == 1 ? "it" : "them");
+}
+
 /* Check an indirect zone by checking all of its entries.
  * The zone is split up into chunks to not allocate too much stack.
  */
@@ -1811,6 +1890,7 @@ char *f, **clist, **ilist, **zlist;
 
   getcount();
   chktree();
+  chkorphans();
   /* The journal occupies zones that are allocated on disk but referenced by no
    * inode; mark them in the computed map so the bitmap check does not flag
    * them.  See mfs/JOURNAL_DESIGN.md. */

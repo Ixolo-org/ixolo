@@ -49,8 +49,10 @@ EXTERN struct super_block {
   u32_t s_feature_compat;	/* unknown bit: ignore (mount r/w) */
   u32_t s_feature_incompat;	/* unknown bit: do not mount */
   u32_t s_feature_ro_compat;	/* unknown bit: mount read-only */
-  u32_t s_v4_reserved[5];	/* [0..1] journal (INCOMPAT_JOURNAL); [2..3] bit
-				 * map block counts (INCOMPAT_LARGE); [4] zero */
+  u32_t s_v4_reserved[4];	/* [0..1] journal (INCOMPAT_JOURNAL); [2..3] bit
+				 * map block counts (INCOMPAT_LARGE) */
+  u32_t s_orphan_head;		/* first inode of the orphan list, 0 = empty
+				 * (RO_COMPAT_ORPHAN) */
 
   /* The superblock extension, valid with MFS_RO_COMPAT_SBX only (zero
    * otherwise).  s_sb_csum stays the last on-disk field: it covers the

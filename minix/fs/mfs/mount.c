@@ -46,6 +46,16 @@ int fs_mount(dev_t dev, unsigned int flags, struct fsdriver_node *root_node,
 		bdev_close(fs_dev);
 		return(r);
 	}
+	/* The replay wrote to the device directly, and the superblock itself
+	 * is journalled (its orphan list head): drop what the cache holds and
+	 * read the superblock again. */
+	lmfs_invalidate(fs_dev);
+	superblock.s_dev = fs_dev;
+	if((r = read_super(&superblock)) != OK) {
+		superblock.s_dev = NO_DEV;
+		bdev_close(fs_dev);
+		return(r);
+	}
   }
 
   /* clean check: if rw and not clean, switch to readonly.  A journalled FS was
@@ -108,6 +118,10 @@ int fs_mount(dev_t dev, unsigned int flags, struct fsdriver_node *root_node,
 
   /* Activate journaling for a read/write journalled mount. */
   journal_init(&superblock, fs_dev);
+
+  /* Finish deleting the files that were deleted while open, and the
+   * truncates that were interrupted, when the system went down. */
+  orphan_recover(&superblock);
 
   /* Root inode properties */
   root_node->fn_ino_nr = root_ip->i_num;

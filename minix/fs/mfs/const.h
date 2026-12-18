@@ -50,6 +50,10 @@
 					    * 4 TiB); needs WIDE_INODE */
 
 #define MFS_RO_COMPAT_HASHDIR	0x00000001 /* hashed directories (future) */
+#define MFS_RO_COMPAT_ORPHAN	0x00000004 /* orphan list: s_orphan_head and the
+					    * inode's d4_orphan_next.  An older
+					    * MFS would free listed inodes without
+					    * unlinking them: it may only read. */
 #define MFS_RO_COMPAT_SBX	0x00000002 /* superblock extension: UUID, backup
 					    * superblock, CRC-32C.  An older MFS
 					    * would zero it when writing the
@@ -67,7 +71,10 @@
  */
 #define MFS_INCOMPAT_SUPPORTED	(MFS_INCOMPAT_WIDE_INODE | MFS_INCOMPAT_JOURNAL | \
 				 MFS_INCOMPAT_XATTR_BLOCK | MFS_INCOMPAT_LARGE)
-#define MFS_RO_COMPAT_SUPPORTED	(MFS_RO_COMPAT_SBX)
+#define MFS_RO_COMPAT_SUPPORTED	(MFS_RO_COMPAT_SBX | MFS_RO_COMPAT_ORPHAN)
+
+/* i_orphan_next of the last inode on the orphan list (0 = not on it). */
+#define ORPHAN_TAIL		((u32_t) 0xFFFFFFFF)
 
 /* The largest block size: s_block_size is 16 bits, and a power of two. */
 #define MFS_MAX_BLOCK_SIZE	32768

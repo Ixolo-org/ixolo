@@ -40,7 +40,8 @@ typedef struct {		/* V4 disk inode, 128 bytes */
   u32_t d4_mtime_ns;		/* MFS_COMPAT_NSEC; zero without it */
   u32_t d4_ctime_ns;
   u32_t d4_crtime_ns;
-  u32_t d4_reserved[2];		/* reserved; must be zero */
+  u32_t d4_orphan_next;		/* next inode on the orphan list (ORPHAN) */
+  u32_t d4_reserved[1];		/* reserved; must be zero */
 } d4_inode;
 
 #endif

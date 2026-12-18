@@ -37,6 +37,7 @@ int fs_rename(ino_t old_dir_nr, char *old_name, ino_t new_dir_nr,
 	char *new_name);
 int fs_unlink(ino_t dir_nr, char *name, int call);
 int truncate_inode(struct inode *rip, off_t len);
+int truncate_tail(struct inode *rip, off_t start, off_t end);
 
 /* misc.c */
 void fs_sync(void);
@@ -72,9 +73,15 @@ void journal_stop(void);
 void journal_track(u32_t block);
 void journal_track_data(u32_t block);
 int journal_commit(void);
+void journal_commit_if_full(void);
 int journal_maybe_commit(void);
 void journal_crash_test(void);
 int journal_crashed(void);
+
+/* orphan.c */
+void orphan_add(struct inode *rip);
+void orphan_remove(struct inode *rip);
+void orphan_recover(struct super_block *sp);
 
 /* dirhash.c */
 void dirhash_build(struct inode *rip);

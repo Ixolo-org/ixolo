@@ -259,6 +259,11 @@ char file_name[MFS_NAME_MAX];	/* name of file to be removed */
 	rip->i_nlinks--;	/* entry deleted from parent's dir */
 	rip->i_update |= CTIME;
 	IN_MARKDIRTY(rip);
+	/* No links left: the inode is freed at its last close, which may come
+	 * much later (it may still be open), or never if the system crashes
+	 * first.  The orphan list remembers it until then. */
+	if (rip->i_nlinks == NO_LINK)
+		orphan_add(rip);
   }
 
   put_inode(rip);
@@ -504,10 +509,23 @@ off_t newsize;			/* inode must become this size */
   if (newsize > rip->i_sp->s_max_filesize)	/* don't let inode grow too big */
 	return(EFBIG);
 
-  /* Free the actual space if truncating. */
+  /* Free the actual space if truncating.  The new size goes first, with the
+   * inode on the orphan list, so that a crash in the middle (a large truncate
+   * spans several journal commits) leaves the inode where mount finishes it:
+   * everything past its size is freed.  An inode without links stays listed
+   * until put_inode() frees it.
+   */
   if (newsize < rip->i_size) {
-  	if ((r = freesp_inode(rip, newsize, rip->i_size)) != OK)
-  		return(r);
+	off_t oldsize = rip->i_size;
+
+	orphan_add(rip);
+	rip->i_size = newsize;
+	IN_MARKDIRTY(rip);
+	r = truncate_tail(rip, newsize, oldsize);
+	if (rip->i_nlinks != NO_LINK)
+		orphan_remove(rip);
+	if (r != OK)
+		return(r);
   }
 
   /* Clear the rest of the last zone if expanding. */
@@ -587,6 +605,47 @@ off_t start, end;		/* range of bytes to free (end uninclusive) */
   rip->i_update |= CTIME | MTIME;
   IN_MARKDIRTY(rip);
 
+  return(OK);
+}
+
+
+/*===========================================================================*
+ *				truncate_tail				     *
+ *===========================================================================*/
+int truncate_tail(rip, start, end)
+register struct inode *rip;	/* inode to cut short */
+off_t start;			/* its size now */
+off_t end;			/* the old size, or more: free up to here */
+{
+/* Free everything from byte 'start' of the file up to 'end': zero the rest of
+ * the block that holds 'start', and free every zone after it.  Unlike
+ * freesp_inode(), this does not stop at i_size, which the caller has already
+ * set to 'start'.  map_next() skips holes; a transaction about to outgrow the
+ * journal's buffer is committed on the way, and the orphan list makes the
+ * steps in between safe.
+ */
+  off_t p, e, zone_size;
+  int r;
+
+  if (end <= start)
+	return(OK);
+  zone_size = (off_t) rip->i_sp->s_block_size << rip->i_sp->s_log_zone_size;
+
+  if (start % zone_size)
+	zerozone_half(rip, start, LAST_HALF, (int) zone_size);
+
+  e = end / zone_size + ((end % zone_size) ? 1 : 0);
+  for (p = nextblock(start, (int) zone_size) / zone_size; p < e; p++) {
+	p = (off_t) map_next(rip, (u64_t) p);
+	if (p >= e)
+		break;
+	if ((r = write_map(rip, p * zone_size, NO_ZONE, WMAP_FREE)) != OK)
+		return(r);
+	journal_commit_if_full();
+  }
+
+  rip->i_update |= CTIME | MTIME;
+  IN_MARKDIRTY(rip);
   return(OK);
 }
 
