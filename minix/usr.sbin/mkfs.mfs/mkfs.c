@@ -730,6 +730,10 @@ super(zone_t zones, ino_t inodes)
 #endif
 	/* MFS4 baseline uses the 128-byte wide inode (Phase 1). */
 	sup->s_feature_incompat = MFS_INCOMPAT_WIDE_INODE;
+#ifdef MFS_COMPAT_NSEC
+	/* Nanoseconds of the times, in the wide inode. */
+	sup->s_feature_compat |= MFS_COMPAT_NSEC;
+#endif
 #ifdef MFS_INCOMPAT_LARGE
 	/* Triple indirect blocks and 32-bit bit map block counts. */
 	sup->s_feature_incompat |= MFS_INCOMPAT_LARGE;

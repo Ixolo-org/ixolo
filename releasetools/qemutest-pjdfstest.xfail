@@ -3,10 +3,6 @@
 # 2026-09-26: 184 of 238 scripts pass.  Remove a script here in the change
 # that fixes it; XPASS fails the run.
 
-# MFS keeps whole-second timestamps: sub-second times read back as 0.
-utimensat/08.t
-
-
 # Long path handling: components and targets past the MFS limits do not
 # fail with ENAMETOOLONG the way POSIX expects.
 link/01.t

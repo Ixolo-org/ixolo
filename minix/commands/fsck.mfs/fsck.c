@@ -104,6 +104,7 @@ struct m_inode {
   gid_t i_gid;
   off_t i_size;
   time_t i_atime, i_mtime, i_ctime, i_crtime;
+  u32_t i_ns[4];	/* nanoseconds of those (V4 wide inode), kept as is */
   u32_t i_flags;
   u32_t i_xattr_zone;
   zone_t i_zone[V2_NR_TZONES];
@@ -743,6 +744,10 @@ void read_inode(ino_t ino, struct m_inode *ip)
 	ip->i_mtime = (time_t) d4.d4_mtime;
 	ip->i_ctime = (time_t) d4.d4_ctime;
 	ip->i_crtime = (time_t) d4.d4_crtime;
+	ip->i_ns[0] = d4.d4_atime_ns;
+	ip->i_ns[1] = d4.d4_mtime_ns;
+	ip->i_ns[2] = d4.d4_ctime_ns;
+	ip->i_ns[3] = d4.d4_crtime_ns;
 	ip->i_flags = d4.d4_flags;
 	ip->i_xattr_zone = d4.d4_xattr_zone;
 	for (k = 0; k < V2_NR_TZONES; k++) ip->i_zone[k] = d4.d4_zone[k];
@@ -758,6 +763,7 @@ void read_inode(ino_t ino, struct m_inode *ip)
 	ip->i_mtime = (time_t) d2.d2_mtime;
 	ip->i_ctime = (time_t) d2.d2_ctime;
 	ip->i_crtime = 0;
+	ip->i_ns[0] = ip->i_ns[1] = ip->i_ns[2] = ip->i_ns[3] = 0;
 	ip->i_flags = 0;
 	ip->i_xattr_zone = 0;
 	for (k = 0; k < V2_NR_TZONES; k++) ip->i_zone[k] = d2.d2_zone[k];
@@ -782,6 +788,10 @@ void write_inode(ino_t ino, struct m_inode *ip)
 	d4.d4_mtime = ip->i_mtime;
 	d4.d4_ctime = ip->i_ctime;
 	d4.d4_crtime = ip->i_crtime;
+	d4.d4_atime_ns = ip->i_ns[0];
+	d4.d4_mtime_ns = ip->i_ns[1];
+	d4.d4_ctime_ns = ip->i_ns[2];
+	d4.d4_crtime_ns = ip->i_ns[3];
 	d4.d4_flags = ip->i_flags;
 	d4.d4_xattr_zone = ip->i_xattr_zone;
 	for (k = 0; k < V2_NR_TZONES; k++) d4.d4_zone[k] = ip->i_zone[k];

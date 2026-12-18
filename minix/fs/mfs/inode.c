@@ -17,6 +17,7 @@
  */
 
 #include "fs.h"
+#include <sys/time.h>
 #include "buf.h"
 #include "inode.h"
 #include "super.h"
@@ -303,7 +304,14 @@ struct inode *alloc_inode(dev_t dev, mode_t bits, uid_t uid, gid_t gid)
 	rip->i_sp = sp;			/* pointer to super block */
 	rip->i_flags = 0;		/* no inode flags yet (V4) */
 	rip->i_xattr_zone = NO_ZONE;	/* no extended attributes yet (V4) */
-	rip->i_crtime = clock_time(NULL); /* birth time (V4; ignored on V3) */
+	{
+		struct timespec now;
+
+		/* Birth time (V4; ignored on V3). */
+		rip->i_crtime = clock_time(&now);
+		rip->i_crtime_ns = (sp->s_feature_compat & MFS_COMPAT_NSEC) ?
+		    now.tv_nsec : 0;
+	}
 
 	/* Fields not cleared already are cleared in wipe_inode().  They have
 	 * been put there because truncate() needs to clear the same fields if
@@ -370,16 +378,28 @@ register struct inode *rip;	/* pointer to inode to be read/written */
  * released, update_times() may be called to actually fill in the times.
  */
 
-  time_t cur_time;
+  struct timespec now;
   struct super_block *sp;
 
   sp = rip->i_sp;		/* get pointer to super block. */
   if (sp->s_rd_only) return;	/* no updates for read-only file systems */
 
-  cur_time = clock_time(NULL);
-  if (rip->i_update & ATIME) rip->i_atime = cur_time;
-  if (rip->i_update & CTIME) rip->i_ctime = cur_time;
-  if (rip->i_update & MTIME) rip->i_mtime = cur_time;
+  (void) clock_time(&now);
+  /* Without MFS_COMPAT_NSEC the disk keeps whole seconds: so does stat. */
+  if (!(sp->s_feature_compat & MFS_COMPAT_NSEC))
+	now.tv_nsec = 0;
+  if (rip->i_update & ATIME) {
+	rip->i_atime = now.tv_sec;
+	rip->i_atime_ns = now.tv_nsec;
+  }
+  if (rip->i_update & CTIME) {
+	rip->i_ctime = now.tv_sec;
+	rip->i_ctime_ns = now.tv_nsec;
+  }
+  if (rip->i_update & MTIME) {
+	rip->i_mtime = now.tv_sec;
+	rip->i_mtime_ns = now.tv_nsec;
+  }
   rip->i_update = 0;		/* they are all up-to-date now */
 }
 
@@ -476,6 +496,8 @@ int norm;			/* TRUE = do not swap bytes; FALSE = swap */
 	rip->i_atime   = (time_t) conv4(norm,dip->d2_atime);
 	rip->i_ctime   = (time_t) conv4(norm,dip->d2_ctime);
 	rip->i_mtime   = (time_t) conv4(norm,dip->d2_mtime);
+	rip->i_atime_ns = rip->i_mtime_ns = 0;	/* V2/V3: whole seconds */
+	rip->i_ctime_ns = rip->i_crtime_ns = 0;
 	rip->i_crtime  = 0;		/* d2 has no birth time */
 	rip->i_flags   = 0;		/* d2 has no inode flags */
 	rip->i_xattr_zone = NO_ZONE;	/* d2 has no extended attributes */
@@ -496,6 +518,12 @@ int norm;			/* TRUE = do not swap bytes; FALSE = swap */
 	for (i = 0; i < V2_NR_TZONES; i++)
 		dip->d2_zone[i] = (zone_t) conv4(norm, (long) rip->i_zone[i]);
   }
+}
+
+/* A stored nanosecond count above 999999999 is damage: read it as 0. */
+static long ns_ok(long ns)
+{
+  return((ns >= 0 && ns < 1000000000L) ? ns : 0);
 }
 
 /*===========================================================================*
@@ -525,6 +553,15 @@ int norm;			/* TRUE = do not swap bytes; FALSE = swap */
 	rip->i_ctime   = (time_t) conv8(norm, (u64_t) dip->d4_ctime);
 	rip->i_crtime  = (time_t) conv8(norm, (u64_t) dip->d4_crtime);
 	rip->i_xattr_zone = (u32_t) conv4(norm, (long) dip->d4_xattr_zone);
+	if (rip->i_sp->s_feature_compat & MFS_COMPAT_NSEC) {
+		rip->i_atime_ns = ns_ok(conv4(norm, (long) dip->d4_atime_ns));
+		rip->i_mtime_ns = ns_ok(conv4(norm, (long) dip->d4_mtime_ns));
+		rip->i_ctime_ns = ns_ok(conv4(norm, (long) dip->d4_ctime_ns));
+		rip->i_crtime_ns = ns_ok(conv4(norm, (long) dip->d4_crtime_ns));
+	} else {
+		rip->i_atime_ns = rip->i_mtime_ns = 0;
+		rip->i_ctime_ns = rip->i_crtime_ns = 0;
+	}
 	rip->i_ndzones = V2_NR_DZONES;
 	rip->i_nindirs = V2_INDIRECTS(rip->i_sp->s_block_size);
 	for (i = 0; i < V2_NR_TZONES; i++)
@@ -544,7 +581,16 @@ int norm;			/* TRUE = do not swap bytes; FALSE = swap */
 	dip->d4_xattr_zone = (u32_t) conv4(norm, (long) rip->i_xattr_zone);
 	for (i = 0; i < V2_NR_TZONES; i++)
 		dip->d4_zone[i] = (zone_t) conv4(norm, (long) rip->i_zone[i]);
-	for (i = 0; i < 6; i++)
+	if (rip->i_sp->s_feature_compat & MFS_COMPAT_NSEC) {
+		dip->d4_atime_ns = (u32_t) conv4(norm, rip->i_atime_ns);
+		dip->d4_mtime_ns = (u32_t) conv4(norm, rip->i_mtime_ns);
+		dip->d4_ctime_ns = (u32_t) conv4(norm, rip->i_ctime_ns);
+		dip->d4_crtime_ns = (u32_t) conv4(norm, rip->i_crtime_ns);
+	} else {
+		dip->d4_atime_ns = dip->d4_mtime_ns = 0;
+		dip->d4_ctime_ns = dip->d4_crtime_ns = 0;
+	}
+	for (i = 0; i < 2; i++)
 		dip->d4_reserved[i] = 0;
   }
 }

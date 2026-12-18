@@ -36,7 +36,11 @@ typedef struct {		/* V4 disk inode, 128 bytes */
   u32_t d4_flags;		/* inode flags (chflags: immutable, ...) */
   u32_t d4_xattr_zone;		/* zone holding xattrs, 0 = none (future) */
   zone_t d4_zone[V2_NR_TZONES];	/* block nums for direct, ind, and dbl ind */
-  u32_t d4_reserved[6];		/* reserved; must be zero */
+  u32_t d4_atime_ns;		/* nanoseconds of the four times, with */
+  u32_t d4_mtime_ns;		/* MFS_COMPAT_NSEC; zero without it */
+  u32_t d4_ctime_ns;
+  u32_t d4_crtime_ns;
+  u32_t d4_reserved[2];		/* reserved; must be zero */
 } d4_inode;
 
 #endif

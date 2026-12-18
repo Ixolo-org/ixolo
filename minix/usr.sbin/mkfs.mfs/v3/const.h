@@ -24,6 +24,7 @@
 #define MFS_INCOMPAT_WIDE_INODE	0x00000001 /* 128-byte d4_inode */
 #define MFS_INCOMPAT_JOURNAL	0x00000002 /* metadata journal */
 #define MFS_INCOMPAT_LARGE	0x00000008 /* triple indirect, 32-bit bit map counts */
+#define MFS_COMPAT_NSEC		0x00000002 /* nanoseconds in the wide inode */
 #define MFS_JOURNAL_MAGIC	0x314c4a4dUL	/* "MJL1" */
 
 /* Miscellaneous constants */

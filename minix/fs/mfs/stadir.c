@@ -64,9 +64,15 @@ int fs_stat(ino_t ino_nr, struct stat *statbuf)
   statbuf->st_gid = rip->i_gid;
   statbuf->st_rdev = (s ? (dev_t)rip->i_zone[0] : NO_DEV);
   statbuf->st_size = rip->i_size;
-  statbuf->st_atime = rip->i_atime;
-  statbuf->st_mtime = rip->i_mtime;
-  statbuf->st_ctime = rip->i_ctime;
+  statbuf->st_atimespec.tv_sec = rip->i_atime;
+  statbuf->st_atimespec.tv_nsec = rip->i_atime_ns;
+  statbuf->st_mtimespec.tv_sec = rip->i_mtime;
+  statbuf->st_mtimespec.tv_nsec = rip->i_mtime_ns;
+  statbuf->st_ctimespec.tv_sec = rip->i_ctime;
+  statbuf->st_ctimespec.tv_nsec = rip->i_ctime_ns;
+  /* Birth time is kept on V4 wide inodes; elsewhere it is 0 (unknown). */
+  statbuf->st_birthtimespec.tv_sec = rip->i_crtime;
+  statbuf->st_birthtimespec.tv_nsec = rip->i_crtime_ns;
   statbuf->st_flags = rip->i_flags;	/* V4 file flags; 0 on V1/V2/V3 */
   statbuf->st_blksize = lmfs_fs_block_size();
   statbuf->st_blocks = estimate_blocks(rip);

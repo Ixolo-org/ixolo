@@ -52,6 +52,10 @@
 #define MFS_RO_COMPAT_HASHDIR	0x00000001 /* hashed directories (future) */
 
 #define MFS_COMPAT_DIR_INDEX_HINT 0x00000001 /* advisory dir hints (future) */
+#define MFS_COMPAT_NSEC		0x00000002 /* nanoseconds of atime, mtime, ctime
+					    * and birth time in the wide inode.
+					    * An older MFS reads whole seconds
+					    * and writes the nanoseconds as 0. */
 
 /* Feature bits this driver understands.  A V4 FS with an incompat bit outside
  * this set is refused; with a ro_compat bit outside this set is forced
