@@ -537,9 +537,13 @@ int journal_commit(void)
   jr.batch_ops = 0;		/* a new batch starts after this commit */
 
   /* Flush dirty in-core inodes into their cache blocks; this MARKDIRTYs (and
-   * so journal_track()s) the inode blocks. */
+   * so journal_track()s) the inode blocks.  That includes inodes nobody holds
+   * any more: put_inode() drops i_count to 0 before it truncates and frees an
+   * unlinked inode, and a commit in the middle of that truncate must carry the
+   * inode's shrunk zone list along with the zones it frees, or recovery frees
+   * them a second time.  Free slots have i_num == NO_ENTRY. */
   for (rip = &inode[0]; rip < &inode[NR_INODES]; rip++)
-	if (rip->i_count > 0 && IN_ISDIRTY(rip)) rw_inode(rip, WRITING);
+	if (rip->i_num != NO_ENTRY && IN_ISDIRTY(rip)) rw_inode(rip, WRITING);
 
   /* data=ordered: force this transaction's file data to its home location
    * before the metadata is committed, so committed metadata never references

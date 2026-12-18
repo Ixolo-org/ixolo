@@ -264,6 +264,54 @@ then cat $mp.fsck; bomb "fsck_mfs found problems after recovery"
 fi
 rm -f $mp.fsck
 
+# 9. A damaged orphan list must not take MFS down.  The superblock extension
+# is turned off first (its checksum would refuse the edited superblock), then
+# the head is pointed at an inode that is not an orphan: a free one (freeing
+# it again panicked), a device (its zone 0 is the device number, not a
+# block), and the root.  Each mount must finish, leave the list empty and
+# the file system clean.
+sethead() {	# inode number (< 65536): the new list head
+	f=`sbbyte 1068 1`
+	printf "\\`printf %03o $(( 0x$f & ~2 ))`" |
+	    dd of=$ramdev bs=1 seek=1068 count=1 conv=notrunc >/dev/null 2>&1 ||
+	    bomb "cannot clear the superblock extension"
+	printf "\\`printf %03o $(( $1 & 255 ))`\\`printf %03o $(( $1 >> 8 ))`\\000\\000" |
+	    dd of=$ramdev bs=1 seek=1088 count=4 conv=notrunc >/dev/null 2>&1 ||
+	    bomb "cannot set the orphan list head"
+	[ "`sbhead`" = $1 ] || bomb "the orphan list head is `sbhead`, not $1"
+}
+badlist() {	# what: mount, check the list is gone and fsck is clean
+	mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount with $1 on the orphan list"
+	[ -d $mp ] && ls $mp >/dev/null || bomb "unusable after $1 on the orphan list"
+	umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+	[ "`sbhead`" = 0 ] || bomb "$1 left on the orphan list (head `sbhead`)"
+	/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
+	    { cat $mp.fsck; bomb "fsck_mfs failed after $1 on the orphan list"; }
+	if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+	then cat $mp.fsck; bomb "fsck_mfs found problems after $1 on the orphan list"
+	fi
+}
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+sethead 5
+badlist "a free inode"
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+# Data around the zone the device number would name, should it be freed.
+dd if=/dev/zero of=$mp/f bs=65536 count=32 >/dev/null 2>&1 || bomb "cannot write"
+mknod $mp/c c 1 3 || bomb "cannot make a device"
+c0=`ls -l $mp/c | awk '{ print $5 $6 }'`
+set -- `ls -i $mp/c`; cino=$1
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+sethead $cino
+badlist "a device"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+[ "`ls -l $mp/c | awk '{ print $5 $6 }'`" = "$c0" ] || bomb "recovery changed the device number"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+sethead 1
+badlist "the root"
+rm -f $mp.fsck
+
 rmdir $mp
 echo ok
 exit 0

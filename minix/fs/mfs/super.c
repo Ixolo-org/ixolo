@@ -336,12 +336,17 @@ int read_super(struct super_block *sp)
 	/* The journal location lives in two of the reserved words. */
 	sp->s_journal_start = (u32_t) conv4(native, sp->s_v4_reserved[0]);
 	sp->s_journal_blocks = (u32_t) conv4(native, sp->s_v4_reserved[1]);
+	if (sp->s_feature_ro_compat & MFS_RO_COMPAT_ORPHAN)
+		sp->s_orphan_head = (u32_t) conv4(native, sp->s_orphan_head);
+	else
+		sp->s_orphan_head = 0;
   } else {
 	sp->s_feature_compat = 0;
 	sp->s_feature_incompat = 0;
 	sp->s_feature_ro_compat = 0;
 	sp->s_journal_start = 0;
 	sp->s_journal_blocks = 0;
+	sp->s_orphan_head = 0;
   }
   if (!(sp->s_feature_ro_compat & MFS_RO_COMPAT_SBX)) {
 	/* No extension: whatever lies there is not ours (V3 trailing bytes). */

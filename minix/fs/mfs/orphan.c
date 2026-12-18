@@ -28,7 +28,9 @@
  *===========================================================================*/
 static int orphan_enabled(struct super_block *sp)
 {
-  return((sp->s_feature_ro_compat & MFS_RO_COMPAT_ORPHAN) && !sp->s_rd_only);
+  /* The next-pointers live in the wide inode: a d2_inode has no room. */
+  return((sp->s_feature_ro_compat & MFS_RO_COMPAT_ORPHAN) &&
+      (sp->s_feature_incompat & MFS_INCOMPAT_WIDE_INODE) && !sp->s_rd_only);
 }
 
 /*===========================================================================*
@@ -129,11 +131,23 @@ void orphan_recover(struct super_block *sp)
 	return;
 
   while ((ino = sp->s_orphan_head) != 0 && ino != ORPHAN_TAIL) {
-	if (ino > sp->s_ninodes || n++ > sp->s_ninodes ||
+	/* The root is never an orphan: a list that names it is damaged. */
+	if (ino <= ROOT_INODE || ino > sp->s_ninodes || n++ > sp->s_ninodes ||
 	    (rip = get_inode(sp->s_dev, (ino_t) ino)) == NULL) {
 		printf("MFS: bad orphan list (inode %u); dropping it\n", ino);
 		sp->s_orphan_head = 0;
 		write_head(sp);
+		break;
+	}
+	if (rip->i_mode == I_NOT_ALLOC) {
+		/* A free inode: the list is damaged, and its next-pointer
+		 * cannot be trusted either.  fsck_mfs finds what was left. */
+		printf("MFS: orphan list names free inode %u; dropping it\n",
+		    ino);
+		sp->s_orphan_head = 0;
+		write_head(sp);
+		rip->i_orphan_next = 0;
+		put_inode(rip);
 		break;
 	}
 	if (rip->i_orphan_next == 0) {
@@ -143,10 +157,17 @@ void orphan_recover(struct super_block *sp)
 	if (rip->i_nlinks == NO_LINK) {
 		put_inode(rip);		/* frees it and takes it off */
 	} else {
-		(void) truncate_tail(rip, rip->i_size, rip->i_sp->s_max_filesize);
+		/* A device's zone 0 is its device number, not a block. */
+		mode_t ft = rip->i_mode & I_TYPE;
+		if (ft != I_CHAR_SPECIAL && ft != I_BLOCK_SPECIAL)
+			(void) truncate_tail(rip, rip->i_size,
+			    rip->i_sp->s_max_filesize);
 		orphan_remove(rip);
 		put_inode(rip);
 	}
+	/* Many orphans can outgrow one transaction; each one's work is safe on
+	 * its own. */
+	journal_commit_if_full();
   }
   if (n > 0)
 	printf("MFS: finished the work of %u orphaned inode%s\n", n,

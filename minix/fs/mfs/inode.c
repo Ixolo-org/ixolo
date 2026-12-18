@@ -224,7 +224,12 @@ register struct inode *rip;	/* pointer to inode to be released */
 	panic("put_inode: i_count already below 1: %d", rip->i_count);
 
   if (--rip->i_count == 0) {	/* i_count == 0 means no one is using it now */
-	if (rip->i_nlinks == NO_LINK) {
+	if (rip->i_nlinks == NO_LINK && rip->i_mode == I_NOT_ALLOC) {
+		/* Already free on disk: only a damaged orphan list or
+		 * directory leads here.  Freeing it again would panic in
+		 * free_bit(). */
+		orphan_remove(rip);
+	} else if (rip->i_nlinks == NO_LINK) {
 		/* i_nlinks == NO_LINK means free the inode. */
 		/* return all the disk blocks */
 

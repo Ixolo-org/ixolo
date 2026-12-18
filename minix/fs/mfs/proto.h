@@ -74,14 +74,14 @@ void journal_track(u32_t block);
 void journal_track_data(u32_t block);
 int journal_commit(void);
 void journal_commit_if_full(void);
+int journal_maybe_commit(void);
+void journal_crash_test(void);
+int journal_crashed(void);
 
 /* orphan.c */
 void orphan_add(struct inode *rip);
 void orphan_remove(struct inode *rip);
 void orphan_recover(struct super_block *sp);
-int journal_maybe_commit(void);
-void journal_crash_test(void);
-int journal_crashed(void);
 
 /* dirhash.c */
 void dirhash_build(struct inode *rip);
