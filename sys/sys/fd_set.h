@@ -57,7 +57,7 @@ typedef	__uint32_t	__fd_mask;
 
 #ifndef	FD_SETSIZE
 #if defined(__minix)
-#define	FD_SETSIZE	255
+#define	FD_SETSIZE	1024	/* OPEN_MAX in <sys/syslimits.h> */
 #else
 #define	FD_SETSIZE	256
 #endif /* defined(__minix) */
