@@ -11,6 +11,7 @@
 #include <sys/wait.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -99,7 +100,10 @@ child(void (*f)(void))
 	pid_t pid;
 	int status, c;
 
-	if ((pid = fork()) < 0) e(90);
+	if ((pid = fork()) < 0) {
+		e(90);
+		return;
+	}
 	if (pid == 0) {
 		errct = 0;
 		if (setgroups(0, NULL) != 0) e(91);
@@ -113,7 +117,10 @@ child(void (*f)(void))
 		if (pthread_join(t, NULL) != 0) e(97);
 		exit(errct > 255 ? 255 : errct);	/* the status has 8 bits */
 	}
-	if (waitpid(pid, &status, 0) != pid) e(98);
+	if (waitpid(pid, &status, 0) != pid) {
+		e(98);
+		return;
+	}
 	if (!WIFEXITED(status)) e(99);
 	errct += WEXITSTATUS(status);
 }
@@ -156,6 +163,22 @@ t_from_other(void)
 	if (seteuid(0) != -1 || errno != EPERM) e(4);
 }
 
+/* A setgroups() that fails changes nothing, in either thread. */
+static void
+t_bad_groups(void)
+{
+	gid_t g = G, bad[2], groups[4];
+
+	subtest = 4;
+	if (setgroups(1, &g) != 0) e(1);
+	bad[0] = G + 1;
+	bad[1] = (gid_t) GID_MAX + 1;
+	if (setgroups(2, bad) != -1 || errno != EINVAL) e(2);
+	if (getgroups(4, groups) != 1 || groups[0] != G) e(3);
+	if (seteuid(A) != 0) e(4);
+	ask(CHK_GROUPS_G, 5);
+}
+
 static void
 make_file(const char *path, gid_t gid, mode_t mode)
 {
@@ -185,6 +208,7 @@ main(int argc, char **argv)
 	child(t_euid);
 	child(t_groups);
 	child(t_from_other);
+	child(t_bad_groups);
 	quit();
 	return 0;
 }
