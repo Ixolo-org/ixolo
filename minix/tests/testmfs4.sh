@@ -271,6 +271,10 @@ rm -f $mp.fsck
 # block), and the root.  Each mount must finish, leave the list empty and
 # the file system clean.
 sethead() {	# inode number (< 65536): the new list head
+	# The backup superblock keeps its zone, which fsck_mfs no longer knows
+	# about once the extension is off: badlist() lets that one through.
+	set -- $1 `dd if=$ramdev bs=1 skip=1108 count=4 2>/dev/null | od -An -tu4`
+	backup=`expr "$2" + 0`
 	f=`sbbyte 1068 1`
 	printf "\\`printf %03o $(( 0x$f & ~2 ))`" |
 	    dd of=$ramdev bs=1 seek=1068 count=1 conv=notrunc >/dev/null 2>&1 ||
@@ -287,7 +291,8 @@ badlist() {	# what: mount, check the list is gone and fsck is clean
 	[ "`sbhead`" = 0 ] || bomb "$1 left on the orphan list (head `sbhead`)"
 	/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
 	    { cat $mp.fsck; bomb "fsck_mfs failed after $1 on the orphan list"; }
-	if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+	if grep -v "^zone $backup is missing\$" $mp.fsck |
+	    grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" >/dev/null
 	then cat $mp.fsck; bomb "fsck_mfs found problems after $1 on the orphan list"
 	fi
 }
