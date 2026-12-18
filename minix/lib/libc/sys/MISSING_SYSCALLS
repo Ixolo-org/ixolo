@@ -38,8 +38,6 @@ rasctl
 sa_*
 _sched_*
 semconfig
-setregid
-setreuid
 sigqueueinfo
 sigstack
 swapctl

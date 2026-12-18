@@ -11,7 +11,7 @@
  * they already have.
  */
 static int
-setres(int call, uint32_t r, uint32_t e, uint32_t s)
+setres(int call, uint32_t r, uint32_t e, uint32_t s, uint32_t flags)
 {
 	message m;
 
@@ -19,6 +19,7 @@ setres(int call, uint32_t r, uint32_t e, uint32_t s)
 	m.m_lc_pm_setresid.rid = r;
 	m.m_lc_pm_setresid.eid = e;
 	m.m_lc_pm_setresid.sid = s;
+	m.m_lc_pm_setresid.flags = flags;
 
 	return _syscall(PM_PROC_NR, call, &m);
 }
@@ -27,14 +28,33 @@ int
 setresuid(uid_t ruid, uid_t euid, uid_t suid)
 {
 
-	return setres(PM_SETRESUID, ruid, euid, suid);
+	return setres(PM_SETRESUID, ruid, euid, suid, 0);
 }
 
 int
 setresgid(gid_t rgid, gid_t egid, gid_t sgid)
 {
 
-	return setres(PM_SETRESGID, rgid, egid, sgid);
+	return setres(PM_SETRESGID, rgid, egid, sgid, 0);
+}
+
+/*
+ * setreuid(2), setregid(2): set the real and effective user or group id; -1
+ * leaves one unchanged.  PM applies the rules, including the one for the saved
+ * id, in the same request that changes the ids.
+ */
+int
+setreuid(uid_t ruid, uid_t euid)
+{
+
+	return setres(PM_SETRESUID, ruid, euid, (uint32_t)-1, PM_SETRESID_RE);
+}
+
+int
+setregid(gid_t rgid, gid_t egid)
+{
+
+	return setres(PM_SETRESGID, rgid, egid, (uint32_t)-1, PM_SETRESID_RE);
 }
 
 /*

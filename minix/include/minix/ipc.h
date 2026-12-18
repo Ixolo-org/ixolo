@@ -749,13 +749,20 @@ typedef struct {
 } mess_lc_pm_setuid;
 _ASSERT_MSG_SIZE(mess_lc_pm_setuid);
 
-/* setresuid, setresgid: the new real, effective and saved ids; -1 keeps one */
+/*
+ * setresuid, setresgid: the new real, effective and saved ids; -1 keeps one.
+ * With PM_SETRESID_RE in flags, setreuid/setregid instead: PM ignores sid and
+ * applies their rules itself.  Older callers zero the message, so flags is 0.
+ */
+#define PM_SETRESID_RE	0x1U	/* setreuid(2)/setregid(2) semantics */
+
 typedef struct {
 	uint32_t rid;		/* uid_t or gid_t */
 	uint32_t eid;
 	uint32_t sid;
+	uint32_t flags;		/* PM_SETRESID_* */
 
-	uint8_t padding[44];
+	uint8_t padding[40];
 } mess_lc_pm_setresid;
 _ASSERT_MSG_SIZE(mess_lc_pm_setresid);
 
