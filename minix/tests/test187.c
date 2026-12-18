@@ -121,7 +121,10 @@ test_fill(void)
 
 	subtest = 4;
 
-	if ((pid = fork()) < 0) e(1);
+	if ((pid = fork()) < 0) {
+		e(1);
+		return;
+	}
 	if (pid == 0) {
 		/* The child has them all, and closefrom() closes them. */
 		if (fcntl(hi, F_GETFD) < 0) _exit(1);
@@ -132,7 +135,10 @@ test_fill(void)
 		if (dup(0) != 3) _exit(6);
 		_exit(0);
 	}
-	if (waitpid(pid, &status, 0) != pid) e(2);
+	if (waitpid(pid, &status, 0) != pid) {
+		e(2);
+		return;
+	}
 	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) e(3);
 	if (read(p[NPIPES - 1][0], &c, 1) != 1 || c != 'y') e(4);
 
