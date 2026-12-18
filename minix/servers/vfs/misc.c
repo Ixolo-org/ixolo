@@ -1185,14 +1185,20 @@ void pm_exit(void)
 void
 pm_setgid(endpoint_t proc_e, int egid, int rgid)
 {
-  register struct fproc *tfp;
+/* Group ids belong to the process: set them in all of its threads. */
+  struct fproc *tfp, *rfp;
   int slot;
 
   okendpt(proc_e, &slot);
   tfp = &fproc[slot];
 
-  tfp->fp_effgid =  egid;
-  tfp->fp_realgid = rgid;
+  for (rfp = &fproc[0]; rfp < &fproc[NR_PROCS]; rfp++) {
+	if (rfp != tfp && (rfp->fp_pid == PID_FREE ||
+	    rfp->fp_tgid != tfp->fp_tgid))
+		continue;
+	rfp->fp_effgid = egid;
+	rfp->fp_realgid = rgid;
+  }
 }
 
 
@@ -1202,7 +1208,7 @@ pm_setgid(endpoint_t proc_e, int egid, int rgid)
 void
 pm_setgroups(endpoint_t proc_e, int ngroups, gid_t *groups)
 {
-  struct fproc *rfp;
+  struct fproc *rfp, *tfp;
   int slot;
 
   okendpt(proc_e, &slot);
@@ -1214,6 +1220,15 @@ pm_setgroups(endpoint_t proc_e, int ngroups, gid_t *groups)
 	rfp->fp_ngroups = ngroups;
   } else
 	panic("VFS: pm_setgroups: datacopy failed");
+
+  /* The groups belong to the process: copy them to its other threads. */
+  for (tfp = &fproc[0]; tfp < &fproc[NR_PROCS]; tfp++) {
+	if (tfp == rfp || tfp->fp_pid == PID_FREE ||
+	    tfp->fp_tgid != rfp->fp_tgid)
+		continue;
+	memcpy(tfp->fp_sgroups, rfp->fp_sgroups, sizeof(tfp->fp_sgroups));
+	tfp->fp_ngroups = ngroups;
+  }
 }
 
 
@@ -1223,14 +1238,20 @@ pm_setgroups(endpoint_t proc_e, int ngroups, gid_t *groups)
 void
 pm_setuid(endpoint_t proc_e, int euid, int ruid)
 {
-  struct fproc *tfp;
+/* User ids belong to the process: set them in all of its threads. */
+  struct fproc *tfp, *rfp;
   int slot;
 
   okendpt(proc_e, &slot);
   tfp = &fproc[slot];
 
-  tfp->fp_effuid =  euid;
-  tfp->fp_realuid = ruid;
+  for (rfp = &fproc[0]; rfp < &fproc[NR_PROCS]; rfp++) {
+	if (rfp != tfp && (rfp->fp_pid == PID_FREE ||
+	    rfp->fp_tgid != tfp->fp_tgid))
+		continue;
+	rfp->fp_effuid = euid;
+	rfp->fp_realuid = ruid;
+  }
 }
 
 /*===========================================================================*

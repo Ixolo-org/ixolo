@@ -256,6 +256,36 @@ int do_setpgid(void)
 }
 
 /*===========================================================================*
+ *				share_creds				     *
+ *===========================================================================*/
+static void
+share_creds(struct mproc *rmp)
+{
+/* User and group ids belong to the process, not to one thread: copy the ones
+ * 'rmp' now has to every other slot of its thread group.  VFS does the same
+ * for its copies when PM tells it, and VM keeps the memlock right per group.
+ */
+  struct mproc *t;
+  int slot = (int) (process_of(rmp) - mproc);
+
+  for (t = &mproc[0]; t < &mproc[NR_PROCS]; t++) {
+	if (t == rmp || !(t->mp_flags & IN_USE))
+		continue;
+	if (t != &mproc[slot] &&
+	    !((t->mp_flags & MP_LWP) && t->mp_lwp_group == slot))
+		continue;
+	t->mp_realuid = rmp->mp_realuid;
+	t->mp_effuid = rmp->mp_effuid;
+	t->mp_svuid = rmp->mp_svuid;
+	t->mp_realgid = rmp->mp_realgid;
+	t->mp_effgid = rmp->mp_effgid;
+	t->mp_svgid = rmp->mp_svgid;
+	t->mp_ngroups = rmp->mp_ngroups;
+	memcpy(t->mp_sgroups, rmp->mp_sgroups, sizeof(t->mp_sgroups));
+  }
+}
+
+/*===========================================================================*
  *				do_set					     *
  *===========================================================================*/
 int
@@ -418,6 +448,10 @@ do_set(void)
 	default:
 		return(EINVAL);
   }
+
+  /* Every thread of the process has the new ids. */
+  if (m.m_type != VFS_PM_SETSID)
+	share_creds(rmp);
 
   /* VM lets root lock memory past RLIMIT_MEMLOCK. */
   if (m.m_type == VFS_PM_SETUID)
