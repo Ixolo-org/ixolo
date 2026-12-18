@@ -20,6 +20,8 @@
 #include <machine/vmparam.h>
 #include "buf.h"
 #include "inode.h"
+#include "crc32c.h"
+#include <stddef.h>
 #include "super.h"
 #include "const.h"
 
@@ -183,7 +185,7 @@ static int rw_super(struct super_block *sp, int writing)
  * for V3 those trailing bytes are written as zero (harmless, and beyond an
  * old V3-only driver's read window).
  */
-#define LAST_ONDISK_FIELD s_v4_reserved
+#define LAST_ONDISK_FIELD s_sb_csum
   int ondisk_bytes = (int) ((char *) &sp->LAST_ONDISK_FIELD - (char *) sp)
   	+ sizeof(sp->LAST_ONDISK_FIELD);
 
@@ -222,6 +224,13 @@ static int rw_super(struct super_block *sp, int writing)
   sbbuf = (char *) b_data(bp) + SUPER_BLOCK_BYTES;
 
   if(writing) {
+	/* The checksum covers everything before it, as it goes to disk. */
+	if (sp->s_magic == SUPER_V4 &&
+	    (sp->s_feature_ro_compat & MFS_RO_COMPAT_SBX))
+		sp->s_sb_csum = mfs_crc32c(sp, offsetof(struct super_block,
+		    s_sb_csum));
+	else
+		sp->s_sb_csum = 0;
   	memset(b_data(bp), 0, lmfs_fs_block_size());
   	memcpy(sbbuf, sp, ondisk_bytes);
 	lmfs_markdirty(bp);
@@ -229,6 +238,8 @@ static int rw_super(struct super_block *sp, int writing)
 	memset(sp, 0, sizeof(*sp));
   	memcpy(sp, sbbuf, ondisk_bytes);
   	sp->s_dev = save_dev;
+	sp->s_csum_read = mfs_crc32c(sbbuf, offsetof(struct super_block,
+	    s_sb_csum));
   }
 
   put_block(bp);
@@ -310,6 +321,18 @@ int read_super(struct super_block *sp)
 			sp->s_feature_ro_compat & ~(u32_t)MFS_RO_COMPAT_SUPPORTED);
 		sp->s_force_ro = 1;
 	}
+	/* The superblock extension: its checksum must match, and the backup
+	 * must lie in the file system.  A mismatch is refused rather than
+	 * mounted: fsck_mfs -b restores the backup. */
+	if (sp->s_feature_ro_compat & MFS_RO_COMPAT_SBX) {
+		sp->s_backup_block = (u32_t) conv4(native, sp->s_backup_block);
+		if ((u32_t) conv4(native, sp->s_sb_csum) != sp->s_csum_read) {
+			printf("MFS: superblock checksum mismatch; "
+			    "\"fsck_mfs -b %u\" restores the backup\n",
+			    sp->s_backup_block);
+			return EINVAL;
+		}
+	}
 	/* The journal location lives in two of the reserved words. */
 	sp->s_journal_start = (u32_t) conv4(native, sp->s_v4_reserved[0]);
 	sp->s_journal_blocks = (u32_t) conv4(native, sp->s_v4_reserved[1]);
@@ -319,6 +342,12 @@ int read_super(struct super_block *sp)
 	sp->s_feature_ro_compat = 0;
 	sp->s_journal_start = 0;
 	sp->s_journal_blocks = 0;
+  }
+  if (!(sp->s_feature_ro_compat & MFS_RO_COMPAT_SBX)) {
+	/* No extension: whatever lies there is not ours (V3 trailing bytes). */
+	memset(sp->s_uuid, 0, sizeof(sp->s_uuid));
+	sp->s_backup_block = 0;
+	memset(sp->s_sbx_reserved, 0, sizeof(sp->s_sbx_reserved));
   }
 
   /* Bit map sizes and indirect levels.  MFS_INCOMPAT_LARGE keeps 32-bit bit

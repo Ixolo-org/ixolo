@@ -50,6 +50,10 @@
 					    * 4 TiB); needs WIDE_INODE */
 
 #define MFS_RO_COMPAT_HASHDIR	0x00000001 /* hashed directories (future) */
+#define MFS_RO_COMPAT_SBX	0x00000002 /* superblock extension: UUID, backup
+					    * superblock, CRC-32C.  An older MFS
+					    * would zero it when writing the
+					    * superblock: it may only read. */
 
 #define MFS_COMPAT_DIR_INDEX_HINT 0x00000001 /* advisory dir hints (future) */
 #define MFS_COMPAT_NSEC		0x00000002 /* nanoseconds of atime, mtime, ctime
@@ -63,7 +67,7 @@
  */
 #define MFS_INCOMPAT_SUPPORTED	(MFS_INCOMPAT_WIDE_INODE | MFS_INCOMPAT_JOURNAL | \
 				 MFS_INCOMPAT_XATTR_BLOCK | MFS_INCOMPAT_LARGE)
-#define MFS_RO_COMPAT_SUPPORTED	0
+#define MFS_RO_COMPAT_SUPPORTED	(MFS_RO_COMPAT_SBX)
 
 /* The largest block size: s_block_size is 16 bits, and a power of two. */
 #define MFS_MAX_BLOCK_SIZE	32768

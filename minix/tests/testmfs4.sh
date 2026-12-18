@@ -175,6 +175,47 @@ mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot remount"
 [ "`stat -f '%.9Fm' $mp/u`" = "$m1" ] || bomb "touch -r gave `stat -f '%.9Fm' $mp/u`, not $m1"
 umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
 
+# 7. Superblock extension (MFS_RO_COMPAT_SBX): a UUID, a backup superblock
+# and a CRC-32C.  The superblock fields are at byte 1024 of the device:
+# ro_compat at +44, the UUID at +68, the backup block number at +84.
+sbbyte() {	# offset count: the bytes as hex, run together
+	dd if=$ramdev bs=1 skip=$1 count=$2 2>/dev/null | od -An -tx1 | tr -d ' \n'
+}
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+f=`sbbyte 1068 1`
+[ $(( 0x$f & 2 )) -ne 0 ] || bomb "mkfs.mfs did not set the superblock extension (ro_compat 0x$f)"
+uuid1=`sbbyte 1092 16`
+[ "$uuid1" != 00000000000000000000000000000000 ] || bomb "no UUID"
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+uuid2=`sbbyte 1092 16`
+[ "$uuid1" != "$uuid2" ] || bomb "two file systems got the same UUID $uuid1"
+set -- `dd if=$ramdev bs=1 skip=1108 count=4 2>/dev/null | od -An -tu4`
+backup=`expr "$1" + 0`	# od pads with zeros: not octal
+[ "$backup" -gt 0 ] || bomb "no backup superblock"
+# MFS rewrites the superblock at mount and unmount: the checksum must follow.
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+echo data >$mp/d || bomb "cannot write"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount after a clean unmount"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+# Damage a byte that no other check looks at (s_max_size, +16): MFS must
+# refuse the volume, and fsck_mfs -b must bring the backup back.
+printf '\001' | dd of=$ramdev bs=1 seek=1040 count=1 conv=notrunc >/dev/null 2>&1 ||
+	bomb "cannot damage the superblock"
+if mount $ramdev $mp >/dev/null 2>&1
+then
+	umount $ramdev >/dev/null 2>&1
+	bomb "mounted a superblock with a bad checksum"
+fi
+/sbin/fsck_mfs -b $backup $ramdev </dev/null >$mp.fsck 2>&1
+grep "restored the super block" $mp.fsck >/dev/null ||
+	{ cat $mp.fsck; bomb "fsck_mfs -b $backup did not restore the superblock"; }
+rm -f $mp.fsck
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount the restored superblock"
+[ "`cat $mp/d`" = data ] || bomb "lost data after the restore"
+[ "`sbbyte 1092 16`" = "$uuid2" ] || bomb "the restore changed the UUID"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+
 rmdir $mp
 echo ok
 exit 0

@@ -51,6 +51,12 @@ struct super_block {
   uint32_t s_feature_ro_compat;
   uint32_t s_v4_reserved[5];
 
+  /* Superblock extension (MFS_RO_COMPAT_SBX); s_sb_csum stays last. */
+  uint8_t s_uuid[16];
+  uint32_t s_backup_block;
+  uint32_t s_sbx_reserved[8];
+  uint32_t s_sb_csum;
+
   /* The following items are only used when the super_block is in memory.
    * If this ever changes, i.e. more fields have to go to disk, update
    * LAST_ONDISK_FIELD in servers/mfs/super.c as that controls which part of
@@ -83,6 +89,6 @@ struct super_block {
 /* To keep the super block on disk clean, the MFS server only read/write up to
  * and including this field:
  */
-#define LAST_ONDISK_FIELD	s_v4_reserved
+#define LAST_ONDISK_FIELD	s_sb_csum
 
 #endif
