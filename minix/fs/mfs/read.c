@@ -339,7 +339,8 @@ u64_t zone;			/* zone number within the file */
 	}
 	if (k == levels)
 		return(zone);
-	bp = get_block(rip->i_dev, (block_t) z, NORMAL);
+	bp = get_block(rip->i_dev,
+		(block_t) z << rip->i_sp->s_log_zone_size, NORMAL);
 	z = rd_indir(bp, (int) idx[k]);
 	put_block(bp);
   }

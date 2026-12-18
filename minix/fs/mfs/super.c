@@ -243,7 +243,7 @@ static int rw_super(struct super_block *sp, int writing)
 int read_super(struct super_block *sp)
 {
   unsigned int magic;
-  block_t offset;
+  u64_t offset, max_bblocks;
   int version, native, r;
 
   if((r=rw_super(sp, 0)) != OK)
@@ -364,19 +364,45 @@ int read_super(struct super_block *sp)
   sp->s_ndzones = V2_NR_DZONES;
   sp->s_nindirs = V2_INDIRECTS(sp->s_block_size);
 
+  if ((unsigned) sp->s_log_zone_size > 4)
+	return(EINVAL);
+
+  /* The bit maps are addressed with a 32-bit bit_t: no more blocks than
+   * that can number.  A larger count (only possible with the 32-bit counts
+   * of MFS_INCOMPAT_LARGE) is a corrupt superblock, and would also make
+   * mount count free bits for a very long time.
+   */
+  max_bblocks = ((u64_t) UINT32_MAX / FS_BITS_PER_BLOCK(sp->s_block_size)) + 1;
+  if (sp->s_imap_nblocks < 1 || sp->s_zmap_nblocks < 1 ||
+      sp->s_imap_nblocks > max_bblocks || sp->s_zmap_nblocks > max_bblocks) {
+	printf("MFS: bad bit map size\n");
+	return(EINVAL);
+  }
+
+  /* Where the metadata ends, in 64 bits so that it cannot wrap. */
+  offset = (u64_t) START_BLOCK + sp->s_imap_nblocks + sp->s_zmap_nblocks;
+  offset += ((u64_t) sp->s_ninodes + sp->s_inodes_per_block - 1) /
+	sp->s_inodes_per_block;
+
   /* For even larger disks, a similar problem occurs with s_firstdatazone.
    * If the on-disk field contains zero, we assume that the value was too
-   * large to fit, and compute it on the fly.
+   * large to fit, and compute it on the fly.  Otherwise the metadata must
+   * end before it.
    */
   if (sp->s_firstdatazone_old == 0) {
-	offset = START_BLOCK + sp->s_imap_nblocks + sp->s_zmap_nblocks;
-	offset += (sp->s_ninodes + sp->s_inodes_per_block - 1) /
-		sp->s_inodes_per_block;
-
-	sp->s_firstdatazone = (offset + (1 << sp->s_log_zone_size) - 1) >>
+	u64_t fdz = (offset + (1U << sp->s_log_zone_size) - 1) >>
 		sp->s_log_zone_size;
+	if (fdz >= sp->s_zones) {
+		printf("MFS: metadata larger than the file system\n");
+		return(EINVAL);
+	}
+	sp->s_firstdatazone = (zone_t) fdz;
   } else {
 	sp->s_firstdatazone = (zone_t) sp->s_firstdatazone_old;
+	if (offset > ((u64_t) sp->s_firstdatazone << sp->s_log_zone_size)) {
+		printf("MFS: metadata overlaps the first data zone\n");
+		return(EINVAL);
+	}
   }
 
   if (sp->s_block_size < PAGE_SIZE) 

@@ -40,8 +40,9 @@ int op;				/* special actions */
   unsigned int idx[MFS_MAX_LEVELS];
   struct buf *bp[MFS_MAX_LEVELS];	/* the indirect blocks on the path */
   zone_t z[MFS_MAX_LEVELS];		/* ... and their zone numbers */
-  int scale, slot, levels, k, r, fresh;
+  int scale, slot, levels, k, r;
   int changed[MFS_MAX_LEVELS], freed[MFS_MAX_LEVELS];
+  int created[MFS_MAX_LEVELS];
   zone_t old_zone, nz;
   u64_t zone;
 
@@ -68,7 +69,7 @@ int op;				/* special actions */
    */
   for (k = 0; k < levels; k++) {
 	nz = (k == 0) ? rip->i_zone[slot] : rd_indir(bp[k-1], (int) idx[k-1]);
-	fresh = FALSE;
+	created[k] = FALSE;
 	if (nz == NO_ZONE) {
 		if (op & WMAP_FREE) {
 			/* Nothing is mapped below here: nothing to free. */
@@ -76,31 +77,55 @@ int op;				/* special actions */
 			return(OK);
 		}
 		if ((nz = alloc_zone(rip->i_dev, rip->i_zone[0])) == NO_ZONE) {
-			while (--k >= 0) put_block(bp[k]);
+			/* Out of space part way down: unlink and free the
+			 * indirect blocks made on the way, or they would stay
+			 * allocated past the end of the file, where truncating
+			 * never looks.  None of them is dirty or journalled
+			 * yet.
+			 */
+			while (--k >= 0) {
+				if (created[k]) {
+					if (k == 0)
+						rip->i_zone[slot] = NO_ZONE;
+					else
+						wr_indir(bp[k-1], (int) idx[k-1],
+							NO_ZONE);
+					put_block(bp[k]);
+					free_zone(rip->i_dev, z[k]);
+				} else {
+					put_block(bp[k]);
+				}
+			}
 			return(err_code);
 		}
-		if (k == 0) {
-			rip->i_zone[slot] = nz;
-		} else {
-			wr_indir(bp[k-1], (int) idx[k-1], nz);
-			MARKDIRTY(bp[k-1]);
-		}
-		fresh = TRUE;
+		created[k] = TRUE;
 	}
 	z[k] = nz;
 	bp[k] = get_block(rip->i_dev, (block_t) nz << scale,
-		fresh ? NO_READ : NORMAL);
-	if (fresh) {
-		zero_block(bp[k], ZB_META);
-		MARKDIRTY(bp[k]);
+		created[k] ? NO_READ : NORMAL);
+	if (created[k]) {
+		ASSERT(bp[k]->data);
+		memset(b_data(bp[k]), 0, rip->i_sp->s_block_size);
+		if (k == 0)
+			rip->i_zone[slot] = nz;
+		else
+			wr_indir(bp[k-1], (int) idx[k-1], nz);
 	}
   }
 
+  /* All levels exist: only now mark dirty (and journal) what changed: the
+   * block that maps the data zone, each new block, and each block that
+   * points at a new one.
+   */
   k = levels - 1;			/* the block that maps the data zone */
   if (!(op & WMAP_FREE)) {
 	wr_indir(bp[k], (int) idx[k], new_zone);
-	MARKDIRTY(bp[k]);
-	for (; k >= 0; k--) put_block(bp[k]);
+	for (; k >= 0; k--) {
+		if (k == levels - 1 || created[k] ||
+		    (k + 1 < levels && created[k + 1]))
+			MARKDIRTY(bp[k]);
+		put_block(bp[k]);
+	}
 	return(OK);
   }
 

@@ -123,6 +123,7 @@ struct m_inode {
 #define N_IMAP		(n_imap)
 #define N_ZMAP		(n_zmap)
 #define N_ILIST		((sb.s_ninodes+INODES_PER_BLOCK-1) / INODES_PER_BLOCK)
+#define MAX_BMAP_BLOCKS	((u32_t) (((u64_t) UINT32_MAX / (block_size * 8)) + 1))
 #define N_DATA		(sb.s_zones - FIRST)
 
 /* Block address of each type */
@@ -635,6 +636,11 @@ void rw_super(int put)
   }
   if (N_IMAP == 0) fatal("no imap");
   if (N_ZMAP == 0) fatal("no zmap");
+  if (block_size < 1024 || (block_size & (block_size - 1)) != 0)
+	fatal("bad block size");
+  /* No more bit map blocks than a 32-bit bit number can address. */
+  if (N_IMAP > MAX_BMAP_BLOCKS || N_ZMAP > MAX_BMAP_BLOCKS)
+	fatal("bit map too large");
   if (sb.s_firstdatazone != 0 && sb.s_firstdatazone <= 4)
 	fatal("first data zone too small");
   if (sb.s_log_zone_size < 0) fatal("zone size < block size");
@@ -673,7 +679,15 @@ void chksuper()
 	fatal("log_zone_size too large");
   if (sb.s_log_zone_size > 8) printf("warning: large log_zone_size (%d)\n",
 	       sb.s_log_zone_size);
-  sb.s_firstdatazone = (BLK_ILIST + N_ILIST + SCALE - 1) >> sb.s_log_zone_size;
+  {
+	/* In 64 bits: the 32-bit sum can wrap on a corrupt superblock. */
+	u64_t fdz = ((u64_t) BLK_IMAP + N_IMAP + N_ZMAP +
+		((u64_t) sb.s_ninodes + INODES_PER_BLOCK - 1) / INODES_PER_BLOCK +
+		SCALE - 1) >> sb.s_log_zone_size;
+	if (fdz >= sb.s_zones)
+		fatal("inode table larger than the file system");
+	sb.s_firstdatazone = (zone_t) fdz;
+  }
   if (sb.s_firstdatazone_old != 0) {
 	if (sb.s_firstdatazone_old >= sb.s_zones)
 		fatal("first data zone too large");
@@ -1447,7 +1461,7 @@ int chkfile(ino_t ino, d_inode *ip)
 		if (ip->i_zone[i] != NO_ZONE) {
 			printf("triple indirect zone %u in use in ",
 				ip->i_zone[i]);
-			printpath(1, 1);
+			printpath(2, 1);
 			ok = 0;
 		}
 		break;

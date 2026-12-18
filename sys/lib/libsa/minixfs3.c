@@ -503,6 +503,9 @@ read_sblock(struct open_file *f, struct mfs_sblock *fs)
 
 	if (fs->mfs_magic == SUPER_V4 &&
 	    (fs->mfs_feature_incompat & MFS_INCOMPAT_LARGE)) {
+		/* The 32-bit map counts need the wide inode. */
+		if (!(fs->mfs_feature_incompat & MFS_INCOMPAT_WIDE_INODE))
+			return EINVAL;
 		fs->mfs_imap_nblocks = fs2h32(fs->mfs_v4_reserved[2]);
 		fs->mfs_zmap_nblocks = fs2h32(fs->mfs_v4_reserved[3]);
 	} else {
@@ -520,33 +523,62 @@ read_sblock(struct open_file *f, struct mfs_sblock *fs)
 		return EINVAL;
 	if ((fs->mfs_block_size % fs->mfs_inode_size) != 0)
 		return EINVAL;
+	if ((unsigned) fs->mfs_log_zone_size > 4)
+		return EINVAL;
 
-	/* For even larger disks, a similar problem occurs with s_firstdatazone.
-	 * If the on-disk field contains zero, we assume that the value was too
-	 * large to fit, and compute it on the fly.
+	/* compute in-memory mfs_sblock values; needed just below */
+	fs->mfs_inodes_per_block = fs->mfs_block_size / fs->mfs_inode_size;
+
+	/*
+	 * Where the metadata ends, without overflowing.  This code also goes
+	 * into the 32-bit bootxx_minixfs3, which has no 64-bit division or
+	 * shift helpers: keep it to 32-bit arithmetic.
 	 */
-	if (fs->mfs_firstdatazone_old == 0) {
+	{
+		uint32_t iblks, max_blk;
 		block_t offset;
-		offset = START_BLOCK + fs->mfs_imap_nblocks + fs->mfs_zmap_nblocks;
-		offset += (fs->mfs_ninodes + fs->mfs_inodes_per_block - 1) /
-				fs->mfs_inodes_per_block;
 
-		fs->mfs_firstdatazone =
-			(offset + (1 << fs->mfs_log_zone_size) - 1) >>
-				fs->mfs_log_zone_size;
-	} else {
-		fs->mfs_firstdatazone = (zone_t) fs->mfs_firstdatazone_old;
+		iblks = fs->mfs_ninodes / fs->mfs_inodes_per_block +
+		    ((fs->mfs_ninodes % fs->mfs_inodes_per_block) != 0);
+		/* Room left to round the end up to a whole zone. */
+		max_blk = UINT32_MAX - (1U << fs->mfs_log_zone_size) + 1;
+
+		if (fs->mfs_imap_nblocks > max_blk - START_BLOCK)
+			return EINVAL;
+		offset = START_BLOCK + fs->mfs_imap_nblocks;
+		if (fs->mfs_zmap_nblocks > max_blk - offset)
+			return EINVAL;
+		offset += fs->mfs_zmap_nblocks;
+		if (iblks > max_blk - offset)
+			return EINVAL;
+		offset += iblks;
+
+		/*
+		 * For even larger disks, a similar problem occurs with
+		 * s_firstdatazone.  If the on-disk field contains zero, we
+		 * assume that the value was too large to fit, and compute it on
+		 * the fly.
+		 */
+		if (fs->mfs_firstdatazone_old == 0) {
+			fs->mfs_firstdatazone =
+			    (offset + (1U << fs->mfs_log_zone_size) - 1) >>
+			    fs->mfs_log_zone_size;
+		} else {
+			fs->mfs_firstdatazone =
+			    (zone_t) fs->mfs_firstdatazone_old;
+			if (fs->mfs_firstdatazone >
+			    (UINT32_MAX >> fs->mfs_log_zone_size) ||
+			    offset > ((block_t) fs->mfs_firstdatazone <<
+			    fs->mfs_log_zone_size))
+				return EINVAL;
+		}
 	}
 
 	if (fs->mfs_imap_nblocks < 1 || fs->mfs_zmap_nblocks < 1
 			|| fs->mfs_ninodes < 1 || fs->mfs_zones < 1
 			|| fs->mfs_firstdatazone <= 4
-			|| fs->mfs_firstdatazone >= fs->mfs_zones
-			|| (unsigned) fs->mfs_log_zone_size > 4)
+			|| fs->mfs_firstdatazone >= fs->mfs_zones)
 		return EINVAL;
-
-	/* compute in-memory mfs_sblock values */
-	fs->mfs_inodes_per_block = fs->mfs_block_size / fs->mfs_inode_size;
 
 
 	{
