@@ -1081,6 +1081,22 @@ void pm_lwp(endpoint_t leader_e, endpoint_t thread_e, pid_t pid)
   tp->fp_pid = pid;		/* the thread's own; fp_tgid stays the process's */
   tp->fp_endpoint = thread_e;
   tp->fp_flags = FP_NOFLAGS;
+
+  /* The copy also took the leader's call in progress, if it is in one: when
+   * another thread makes this one, the leader may be inside any call, active
+   * in a worker or suspended (on a pipe, say).  The new thread makes no call
+   * yet.  Left in place, its first call looked like a second one ("process
+   * has two calls"), and waking the leader's pipe woke it too.
+   */
+  tp->fp_blocked_on = FP_BLOCKED_ON_NONE;
+  memset(&tp->fp_u, 0, sizeof(tp->fp_u));
+  tp->fp_worker = NULL;
+  tp->fp_func = NULL;
+  tp->fp_sigarm_call = 0;
+#if LOCK_DEBUG
+  tp->fp_vp_rdlocks = 0;
+  tp->fp_vmnt_rdlocks = 0;
+#endif
 }
 
 /*===========================================================================*
