@@ -624,6 +624,11 @@ static void restore_super(long bno)
 	    !sb_has_sbx(&b) || b.s_backup_block != (u32_t) bno ||
 	    b.s_sb_csum != sb_csum(&b))
 		continue;
+	/* The backup is as mkfs.mfs made it: clean, with an empty orphan
+	 * list.  Neither need be true now, so the restored superblock says
+	 * dirty, and only a full check (fsck_mfs -r) marks it clean again. */
+	b.s_flags &= ~MFSFLAG_CLEAN;
+	b.s_sb_csum = sb_csum(&b);
 	if (lseek(dev, OFFSET_SUPER_BLOCK, SEEK_SET) < 0 ||
 	    write(dev, &b, sizeof(b)) != sizeof(b))
 		fatal("couldn't write the restored super block");
@@ -1972,7 +1977,21 @@ char **argv;
 		    case 's':	listsuper ^= 1;	break;
 		    case 'b':
 			if (*argv == NULL) badflag = 1;
-			else restore_from = strtol(*argv++, NULL, 10);
+			else {
+				char *end;
+				long v;
+
+				errno = 0;
+				v = strtol(*argv, &end, 10);
+				if (errno != 0 || end == *argv || *end != '\0' ||
+				    v <= 0 || (unsigned long) v > 0xffffffffUL) {
+					printf("%s: bad backup block '%s'\n",
+					    prog, *argv);
+					badflag = 1;
+				} else
+					restore_from = v;
+				argv++;
+			}
 			break;
 		    case 'f':	break;
 		    default:

@@ -94,7 +94,7 @@ offsets; the superblock is at byte 1024 of the device):
 ```
 
 MFS refuses to mount a superblock whose checksum does not match and names
-the backup; `fsck.mfs -b N` copies the backup at block N over it.  It is a
+the backup; `fsck_mfs -b N` copies the backup at block N over it, marked dirty.  It is a
 ro_compat feature because an older MFS zeroes everything past the fields it
 knows when it writes the superblock.
 

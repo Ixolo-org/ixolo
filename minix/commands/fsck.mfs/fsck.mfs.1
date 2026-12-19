@@ -2,7 +2,7 @@
 .SH NAME
 fsck \- perform file system consistency check
 .SH SYNOPSIS
-\fBfsck\fR [\fB\-aclmrs\fR]\fR [\fIdevice\fR] ...\fR
+\fBfsck\fR [\fB\-aclmrs\fR]\fR [\fB\-b\fR \fIblock\fR] [\fIdevice\fR] ...\fR
 .br
 .de FL
 .TP
@@ -18,6 +18,12 @@ fsck \- perform file system consistency check
 .TP 5
 .B \-a
 # Automatically repair inconsistencies
+.TP 5
+.BI \-b " block"
+# Copy the backup superblock at \fIblock\fR over the superblock (MFS v4
+with the superblock extension; the block is the one MFS names when it refuses
+a superblock with a bad checksum).  The restored superblock is marked dirty:
+check the file system with \fB\-r\fR before relying on it.
 .TP 5
 .B \-c
 # Check and list only the specified i-nodes
@@ -43,6 +49,9 @@ fsck \- perform file system consistency check
 .TP 20
 .B fsck \-c 2 3 /dev/c0d0p2
 # Check and list \fI/dev/c0d0p2\fR i-nodes 2 & 3
+.TP 20
+.B fsck \-b 2047 /dev/c0d0p2
+# Restore the superblock of \fI/dev/c0d0p2\fR from its backup at block 2047
 .SH DESCRIPTION
 .PP
 \fIFsck\fR performs consistency checks on the file systems which reside 
@@ -63,6 +72,8 @@ It is necessary to kill all processes before repairing the root file system
 to prevent them from modifying any disk blocks while \fIfsck\fR is running.
 This is only necessary for the root file system, any other file system can
 simply be unmounted before it is checked.
+.PP
+The program is installed as \fB/sbin/fsck_mfs\fR.
 .SH "SEE ALSO"
 .BR mkfs (1),
 .BR mount (1).

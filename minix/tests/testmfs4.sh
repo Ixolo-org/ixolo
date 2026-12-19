@@ -211,6 +211,10 @@ fi
 grep "restored the super block" $mp.fsck >/dev/null ||
 	{ cat $mp.fsck; bomb "fsck_mfs -b $backup did not restore the superblock"; }
 rm -f $mp.fsck
+# The backup says clean (as mkfs.mfs made it); the restored copy must not,
+# or fsck_mfs -p would skip the check it needs.  s_flags is at +14.
+f=`sbbyte 1038 1`
+[ $(( 0x$f & 1 )) -eq 0 ] || bomb "the restored superblock is marked clean"
 mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount the restored superblock"
 [ "`cat $mp/d`" = data ] || bomb "lost data after the restore"
 [ "`sbbyte 1092 16`" = "$uuid2" ] || bomb "the restore changed the UUID"
