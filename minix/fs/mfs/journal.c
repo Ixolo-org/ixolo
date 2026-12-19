@@ -138,6 +138,35 @@ static unsigned journal_capacity(void)
 }
 
 /*===========================================================================*
+ *				cache_limit				     *
+ *===========================================================================*/
+static unsigned cache_limit(void)
+{
+/* A quarter of the block cache as it is now.  The cache is sized at mount
+ * from the file system's usage and free memory, and can be far smaller than
+ * DEFAULT_NR_BUFS.  Uncommitted metadata and unflushed data must stay well
+ * inside it: evicting a dirty block flushes every dirty block of the device to
+ * its home location, ahead of the commit.
+ */
+  unsigned n = lmfs_nr_bufs() / 4;
+
+  return(n > 0 ? n : 1);
+}
+
+/*===========================================================================*
+ *				commit_limit				     *
+ *===========================================================================*/
+static unsigned commit_limit(void)
+{
+/* The number of metadata blocks at which the running transaction is
+ * committed: a quarter of the journal's atomic capacity (so a commit is one
+ * chunk) and a quarter of the cache. */
+  unsigned c = cache_limit();
+
+  return(jr.commit_blocks < c ? jr.commit_blocks : c);
+}
+
+/*===========================================================================*
  *				write_txn				     *
  *===========================================================================*/
 static int write_txn(unsigned lo, unsigned hi, u32_t seq)
@@ -414,6 +443,7 @@ void journal_stop(void)
 /* Commit any pending work and release journal resources (at unmount). */
   if (!jr.active) return;
   (void) journal_commit();
+  lmfs_hold_resize(0);
   free(jr.txn);
   free(jr.dtxn);
   free(jr.iobuf);
@@ -437,10 +467,39 @@ void journal_track(u32_t block)
   for (i = 0; i < jr.txn_count; i++)
 	if (jr.txn[i] == block) return;
 
+  if (jr.txn_count == 0)
+	lmfs_hold_resize(1);	/* until the commit has checkpointed it */
   if (jr.txn_count < jr.txn_max)
 	jr.txn[jr.txn_count++] = block;
   else
 	jr.txn_count = jr.txn_max + 1;	/* overflow marker: handled at commit */
+}
+
+/*===========================================================================*
+ *				journal_untrack				     *
+ *===========================================================================*/
+void journal_untrack(u32_t block)
+{
+/* A block of the current transaction has been freed: forget it.  Its buffer
+ * is gone (lmfs_free_block()), so writing it out would read the stale copy
+ * from disk and journal it, or flush it home, over whatever the same
+ * transaction has since put in that block. */
+  unsigned i;
+
+  if (!jr.active) return;
+
+  if (jr.txn_count <= jr.txn_max) {
+	for (i = 0; i < jr.txn_count; i++)
+		if (jr.txn[i] == block) {
+			jr.txn[i] = jr.txn[--jr.txn_count];
+			break;
+		}
+  }
+  for (i = 0; i < jr.dtxn_count; i++)
+	if (jr.dtxn[i] == block) {
+		jr.dtxn[i] = jr.dtxn[--jr.dtxn_count];
+		break;
+	}
 }
 
 /*===========================================================================*
@@ -487,8 +546,10 @@ void journal_track_data(u32_t block)
   for (i = 0; i < jr.dtxn_count; i++)
 	if (jr.dtxn[i] == block) return;
 
-  if (jr.dtxn_count == jr.dtxn_max)
-	flush_data();			/* full: flush early (still pre-commit) */
+  /* Full, or as much as the cache safely holds: flush early (still
+   * pre-commit, which ordering allows). */
+  if (jr.dtxn_count == jr.dtxn_max || jr.dtxn_count >= cache_limit())
+	flush_data();
 
   jr.dtxn[jr.dtxn_count++] = block;
 }
@@ -550,7 +611,10 @@ int journal_commit(void)
    * data that a crash left unwritten. */
   flush_data();
 
-  if (jr.txn_count == 0) return(OK);
+  if (jr.txn_count == 0) {
+	lmfs_hold_resize(0);	/* every block was freed again */
+	return(OK);
+  }
 
   /* The block-number buffer overflowed (a single request dirtied more metadata
    * than the buffer holds); we no longer have the full block list, so fall back
@@ -561,6 +625,7 @@ int journal_commit(void)
 		"flushing unjournalled\n", jr.txn_count);
 	lmfs_flushall();
 	jr.txn_count = 0;
+	lmfs_hold_resize(0);
 	jr.crash_skip = 0;
 	return(OK);
   }
@@ -581,7 +646,7 @@ int journal_commit(void)
 		 * crash test always uses a single-chunk (atomic) transaction. */
 		jr.sequence = seq + 1;
 		jr.txn_count = 0;
-		jr.crash_skip = 0;
+		jr.crash_skip = 0;	/* the hold stays: nothing may be flushed */
 		return(OK);
 	}
 
@@ -599,6 +664,7 @@ int journal_commit(void)
   }
 
   jr.txn_count = 0;
+  lmfs_hold_resize(0);
   jr.crash_skip = 0;
   return(OK);
 }
@@ -624,7 +690,7 @@ int journal_maybe_commit(void)
   if (jr.crash_skip || jr.crashed) return(journal_commit());
 
   jr.batch_ops++;
-  if (jr.txn_count >= jr.commit_blocks || jr.batch_ops >= jr.commit_ops)
+  if (jr.txn_count >= commit_limit() || jr.batch_ops >= jr.commit_ops)
 	return(journal_commit());
 
   return(OK);
@@ -636,11 +702,12 @@ int journal_maybe_commit(void)
 void journal_commit_if_full(void)
 {
 /* Called inside a request that frees a great deal (a truncate of a large
- * file): commit before the running transaction outgrows the block-number
- * buffer, which would end in the unjournalled fallback of journal_commit().
- * The request is then not atomic, so this is only for work whose steps are
- * safe on their own: the orphan list finishes an interrupted truncate.
+ * file): commit at the same point a batch of requests would, so that each
+ * commit is one atomic chunk of the journal and its blocks stay in the cache
+ * until then.  The request is then not atomic, so this is only for work whose
+ * steps are safe on their own: the orphan list finishes an interrupted
+ * truncate.
  */
-  if (jr.active && jr.txn_count >= jr.txn_max / 2)
+  if (jr.active && jr.txn_count >= commit_limit())
 	(void) journal_commit();
 }

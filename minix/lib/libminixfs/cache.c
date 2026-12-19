@@ -179,6 +179,24 @@ static int fs_bufs_heuristic(int minbufs, fsblkcnt_t btotal,
   return bufs;
 }
 
+/* A journalling file system holds cache resizes off while a transaction has
+ * uncommitted metadata: a resize flushes every dirty block to its home
+ * location (lmfs_buf_pool() calls lmfs_flushall()), ahead of the commit.  The
+ * usage delta keeps accumulating, and the check runs at the next change once
+ * the hold is released.
+ */
+static int resize_held = 0;
+
+void lmfs_hold_resize(int hold)
+{
+	resize_held = hold;
+}
+
+unsigned int lmfs_nr_bufs(void)
+{
+	return nr_bufs;
+}
+
 void lmfs_change_blockusage(int delta)
 {
         /* Change the number of allocated blocks by 'delta.'
@@ -216,7 +234,7 @@ void lmfs_change_blockusage(int delta)
 	 * this function from lmfs_flushall(). Since lmfs_buf_pool() may call
 	 * lmfs_flushall(), reset 'bitdelta' before doing the heuristics check.
 	 */
-	if (bufs_in_use == 0 &&
+	if (bufs_in_use == 0 && !resize_held &&
 	    (bitdelta*(int)fs_block_size/1024 > BAND_KB ||
 	    bitdelta*(int)fs_block_size/1024 < -BAND_KB)) {
 		bitdelta = 0;
@@ -846,7 +864,7 @@ void lmfs_set_blockusage(fsblkcnt_t btotal, fsblkcnt_t bused)
   fs_bused = bused;
 
   /* if the cache isn't in use, we could resize it. */
-  if (bufs_in_use == 0)
+  if (bufs_in_use == 0 && !resize_held)
 	cache_heuristic_check();
 }
 
