@@ -82,6 +82,7 @@ LDADD.test180=	-lpthread
 LDADD.test183=	-lpthread
 LDADD.test186=	-lpthread
 LDADD.test189=	-lpthread
+LDADD.test190=	-lpthread
 # POSIX.1-2008's scandir(3): a comparison function of the old type is an error.
 COPTS.test183.c+=	-Werror=incompatible-function-pointer-types
 # Static PIE: linked -static at image base 0 with no interpreter.
@@ -158,7 +159,7 @@ MINIX_TESTS= \
 131 132 133 134 135 136 137 138 139 140 141 142 143 144 145 \
 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160  \
 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 \
-183 184 185 186 187 188 189
+183 184 185 186 187 188 189 190
 
 FILES += t84_h_nonexec.sh
 
