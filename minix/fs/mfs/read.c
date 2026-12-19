@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include "buf.h"
 #include "inode.h"
 #include "super.h"
@@ -313,7 +314,9 @@ u64_t zone;			/* zone number within the file */
 {
 /* Return the first zone at or after 'zone' that may be mapped: past every
  * zone under a missing indirect block.  This lets a truncate of a large sparse
- * file skip its holes rather than visit each zone.
+ * file skip its holes rather than visit each zone.  Past the last zone the
+ * inode can map, nothing is: the answer is then larger than any file offset
+ * in zones, which ends the callers' loops.
  */
   unsigned int idx[MFS_MAX_LEVELS];
   int slot, levels, k, j;
@@ -321,7 +324,9 @@ u64_t zone;			/* zone number within the file */
   struct buf *bp;
   zone_t z;
 
-  if (map_path(rip, zone, &slot, &levels, idx) != OK || levels == 0)
+  if (map_path(rip, zone, &slot, &levels, idx) != OK)
+	return((u64_t) INT64_MAX);
+  if (levels == 0)
 	return(zone);
   n = (u64_t) rip->i_nindirs;
   z = rip->i_zone[slot];

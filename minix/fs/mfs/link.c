@@ -515,9 +515,16 @@ off_t newsize;			/* inode must become this size */
    * everything past its size is freed.  An inode without links stays listed
    * until put_inode() frees it.
    */
-  if (newsize < rip->i_size) {
+  if (newsize < rip->i_size || (rip->i_nlinks == NO_LINK && newsize == 0)) {
 	off_t oldsize = rip->i_size;
 
+	/* An inode without links is being freed: free every zone it maps,
+	 * not just those below its size.  A crash part way through an earlier
+	 * free left it on the orphan list with size 0 but zones still mapped,
+	 * and this is how mount finishes it.  map_next() skips the holes.
+	 */
+	if (rip->i_nlinks == NO_LINK && newsize == 0)
+		oldsize = rip->i_sp->s_max_filesize;
 	orphan_add(rip);
 	rip->i_size = newsize;
 	IN_MARKDIRTY(rip);

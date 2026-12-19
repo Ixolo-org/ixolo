@@ -248,7 +248,6 @@ sync
 umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
 # The "crash": put the copy back.
 dd if=mfs4crash.img of=$ramdev bs=65536 >/dev/null 2>&1 || bomb "cannot restore the copy"
-rm -f mfs4crash.img
 /sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
 grep "orphaned inode" $mp.fsck >/dev/null || { cat $mp.fsck; bomb "fsck_mfs did not see the orphan"; }
 if grep -i -E "zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
@@ -258,9 +257,34 @@ mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount the crashed copy"
 [ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] || bomb "mounting did not free the orphan"
 umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
 [ "`sbhead`" = 0 ] || bomb "the orphan list is not empty after recovery"
-/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
+    { cat $mp.fsck; bomb "fsck_mfs failed after recovery"; }
 if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
 then cat $mp.fsck; bomb "fsck_mfs found problems after recovery"
+fi
+rm -f $mp.fsck
+# A crash part way through freeing it: freeing sets the size to 0 first and
+# commits on the way, so the inode can reach the disk with size 0 and zones
+# still mapped.  Make that from the copy (d4_size is the first 8 bytes of the
+# inode; the inode table follows the bit maps, whose 32-bit block counts are
+# at +56 and +60): mounting must still free every zone.
+dd if=mfs4crash.img of=$ramdev bs=65536 >/dev/null 2>&1 || bomb "cannot restore the copy"
+rm -f mfs4crash.img
+ino=`sbhead`
+set -- `dd if=$ramdev bs=1 skip=1080 count=8 2>/dev/null | od -An -tu4`
+nimap=`expr "$1" + 0`; nzmap=`expr "$2" + 0`
+off=$(( (2 + nimap + nzmap) * 4096 + (ino - 1) * 128 ))
+dd if=/dev/zero of=$ramdev bs=1 seek=$off count=8 conv=notrunc >/dev/null 2>&1 ||
+	bomb "cannot clear the orphan's size"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount the copy with size 0"
+[ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] ||
+	bomb "an orphan with size 0 kept its zones (`df -k $mp | tail -1 | awk '{ print $3 }'` in use, not $used0)"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+[ "`sbhead`" = 0 ] || bomb "the orphan list is not empty after recovery with size 0"
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
+    { cat $mp.fsck; bomb "fsck_mfs failed after recovery with size 0"; }
+if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems after recovery with size 0"
 fi
 rm -f $mp.fsck
 
