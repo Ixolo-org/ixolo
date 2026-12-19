@@ -169,6 +169,7 @@ int dev;			/* file descriptor of the device */
 int nfreeinode, nregular, ndirectory, nblkspec, ncharspec, nbadinode;
 int nsock, npipe, nsyml, ztype[NLEVEL];
 long nfreezone;
+bitchunk_t *orphmap;		/* inodes on the orphan list (V4), or NULL */
 
 int repair, notrepaired = 0, automatic, listing, listsuper;	/* flags */
 int preen = 0, markdirty = 0;
@@ -1487,9 +1488,62 @@ static void mark_orphan_zone(zone_nr zno, int level)
   }
 }
 
-/* Walk the orphan list (MFS_RO_COMPAT_ORPHAN): files deleted while open and
- * truncates that were cut short.  Their inodes and zones are in use until
- * MFS finishes them at the next read-write mount, so count them as such.
+/* The orphan list (MFS_RO_COMPAT_ORPHAN): files deleted while open and
+ * truncates that were cut short.  MFS finishes them at the next read-write
+ * mount; until then their inodes and zones are in use.
+ *
+ * scanorphans() walks the list before the tree, so that the tree walk can
+ * tell a listed inode from one whose next-pointer is stale.  A damaged list
+ * (a bad or free inode, or a loop) can be cleared: its inodes are then
+ * reached by no directory and no list, and the inode and zone checks free
+ * them, as MFS would have.  Left alone, MFS drops it at the next read-write
+ * mount, and the file system is not marked clean.
+ */
+static void scanorphans(void)
+{
+  struct m_inode m;
+  u32_t ino;
+  char *bad = NULL;
+
+  orphmap = NULL;
+  /* MFS keeps the list only with the wide inode, which holds the links. */
+  if (sb.s_magic != SUPER_V4 ||
+      !(sb.s_feature_ro_compat & MFS_RO_COMPAT_ORPHAN) ||
+      !(sb.s_feature_incompat & MFS_INCOMPAT_WIDE_INODE))
+	return;
+  orphmap = allocbitmap(N_IMAP);
+  for (ino = sb.s_orphan_head; ino != 0 && ino != ORPHAN_TAIL;
+      ino = m.i_orphan_next) {
+	if (ino <= ROOT_INODE || ino > sb.s_ninodes) {
+		bad = "names an inode out of range";
+		break;
+	}
+	if (bitset(orphmap, (bit_nr) ino)) {
+		bad = "loops";
+		break;
+	}
+	read_inode((ino_t) ino, &m);
+	if (m.i_mode == I_NOT_ALLOC) {
+		bad = "names a free inode";
+		break;
+	}
+	setbit(orphmap, (bit_nr) ino);
+  }
+  if (bad == NULL)
+	return;
+  printf("orphan list %s (inode %u)", bad, ino);
+  if (yes(". clear the orphan list")) {
+	sb.s_orphan_head = 0;
+	rw_super(SUPER_PUT);
+	changed = 1;
+	freebitmap(orphmap);
+	orphmap = allocbitmap(N_IMAP);	/* nothing is listed now */
+  } else
+	notrepaired = 1;	/* the listed inodes before the damage count */
+}
+
+/* Count the listed inodes and their zones as in use: no directory reaches
+ * them (or not past their size).
  */
 static void chkorphans(void)
 {
@@ -1497,26 +1551,13 @@ static void chkorphans(void)
   u32_t ino, n = 0;
   int k, level;
 
-  /* MFS keeps the list only with the wide inode, which holds the links. */
-  if (sb.s_magic != SUPER_V4 ||
-      !(sb.s_feature_ro_compat & MFS_RO_COMPAT_ORPHAN) ||
-      !(sb.s_feature_incompat & MFS_INCOMPAT_WIDE_INODE))
+  if (orphmap == NULL)
 	return;
-  /* A damaged list is left to MFS, which drops it at the next read-write
-   * mount; until then the file system is not clean. */
-  for (ino = sb.s_orphan_head; ino != 0 && ino != ORPHAN_TAIL;
-      ino = m.i_orphan_next) {
-	if (ino <= ROOT_INODE || ino > sb.s_ninodes || n++ > sb.s_ninodes) {
-		printf("bad orphan list (inode %u)\n", ino);
-		notrepaired = 1;
-		return;
-	}
+  for (ino = ROOT_INODE + 1; ino <= sb.s_ninodes && ino != 0; ino++) {
+	if (!bitset(orphmap, (bit_nr) ino))
+		continue;
+	n++;
 	read_inode((ino_t) ino, &m);
-	if (m.i_mode == I_NOT_ALLOC) {
-		printf("orphan list names free inode %u\n", ino);
-		notrepaired = 1;
-		return;
-	}
 	if (!bitset(imap, (bit_nr) ino)) {
 		setbit(imap, (bit_nr) ino);
 		nfreeinode--;
@@ -1532,6 +1573,8 @@ static void chkorphans(void)
 		mark_orphan_zone(m.i_zone[k], level);
 	}
   }
+  freebitmap(orphmap);
+  orphmap = NULL;
   if (n > 0)
 	printf("%u orphaned inode%s: MFS finishes %s at the next "
 	    "read-write mount\n", n, n == 1 ? "" : "s", n == 1 ? "it" : "them");
@@ -1786,6 +1829,18 @@ dir_struct *dp;
   if (!visited || listing) {
 	read_inode(ino, &inode);
 	if (listing) list(ino, &inode);
+	/* A next-pointer without a place on the list is left over from a
+	 * list MFS dropped; it would keep MFS from listing the inode again. */
+	if (!visited && inode.i_orphan_next != 0 &&
+	    (orphmap == NULL || !bitset(orphmap, (bit_nr) ino))) {
+		printf("inode %llu has a stale orphan link",
+		    (unsigned long long) ino);
+		if (yes(". clear")) {
+			inode.i_orphan_next = 0;
+			write_inode(ino, &inode);
+		} else
+			notrepaired = 1;
+	}
 	if (!visited && !chkinode(ino, &inode)) {
 		setbit(spec_imap, (bit_nr) ino);
 		if (yes("remove")) {
@@ -1900,6 +1955,7 @@ char *f, **clist, **ilist, **zlist;
   fillbitmap(spec_zmap, (bit_nr) FIRST, (bit_nr) sb.s_zones, zlist);
 
   getcount();
+  scanorphans();
   chktree();
   chkorphans();
   /* The journal occupies zones that are allocated on disk but referenced by no

@@ -347,6 +347,81 @@ sethead 1
 badlist "the root"
 rm -f $mp.fsck
 
+# fsck_mfs -a clears a damaged list itself; the inodes it named are then
+# reached by nothing, and the inode and zone checks free them.
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+sethead 5
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+grep "orphan list names a free inode" $mp.fsck >/dev/null ||
+	{ cat $mp.fsck; bomb "fsck_mfs did not report a list naming a free inode"; }
+/sbin/fsck_mfs -a $ramdev </dev/null >$mp.fsck 2>&1 ||
+	{ cat $mp.fsck; bomb "fsck_mfs -a failed on a damaged orphan list"; }
+grep "clear the orphan list" $mp.fsck >/dev/null ||
+	{ cat $mp.fsck; bomb "fsck_mfs -a did not clear the damaged orphan list"; }
+[ "`sbhead`" = 0 ] || bomb "fsck_mfs -a left the orphan list head at `sbhead`"
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
+	{ cat $mp.fsck; bomb "fsck_mfs failed after clearing the list"; }
+if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems after clearing the list"
+fi
+rm -f $mp.fsck
+
+# A dropped list leaves its other inodes with a next-pointer (d4_orphan_next,
+# at +120 in the inode) but no place on the list.  fsck_mfs reports it, and
+# MFS must still list such an inode when it is deleted while open: trusting
+# the pointer used to leave it off, and a crash then leaked it.
+inoff() {	# inode number: its byte offset on the device (4 KB blocks)
+	set -- $1 `dd if=$ramdev bs=1 skip=1080 count=8 2>/dev/null | od -An -tu4`
+	echo $(( (2 + `expr "$2" + 0` + `expr "$3" + 0`) * 4096 + ($1 - 1) * 128 ))
+}
+stale() {	# inode number: give it a next-pointer with an empty list
+	printf '\377\377\377\377' | dd of=$ramdev bs=1 seek=$(( `inoff $1` + 120 )) \
+	    count=4 conv=notrunc >/dev/null 2>&1 || bomb "cannot set a stale link"
+}
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+used0=`df -k $mp | tail -1 | awk '{ print $3 }'`
+dd if=/dev/zero of=$mp/s bs=65536 count=8 >/dev/null 2>&1 || bomb "cannot write"
+dd if=/dev/zero of=$mp/s2 bs=4096 count=1 >/dev/null 2>&1 || bomb "cannot write"
+set -- `ls -i $mp/s`; sino=$1
+set -- `ls -i $mp/s2`; s2ino=$1
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+stale $sino
+stale $s2ino
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+grep "inode $sino has a stale orphan link" $mp.fsck >/dev/null ||
+	{ cat $mp.fsck; bomb "fsck_mfs did not report a stale orphan link"; }
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount with a stale link"
+sleep 1000 <$mp/s &
+holder=$!
+sleep 1
+rm $mp/s || bomb "cannot remove"
+sync
+[ "`sbhead`" = $sino ] || bomb "a file with a stale orphan link was not listed (head `sbhead`)"
+kill $holder; wait $holder 2>/dev/null
+sync
+[ "`sbhead`" = 0 ] || bomb "the last close left the file on the orphan list"
+rm $mp/s2 || bomb "cannot remove"
+[ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] || bomb "the files with stale links were not freed"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+# fsck_mfs -a clears a stale link.
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+dd if=/dev/zero of=$mp/s3 bs=4096 count=1 >/dev/null 2>&1 || bomb "cannot write"
+set -- `ls -i $mp/s3`; s3ino=$1
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+stale $s3ino
+/sbin/fsck_mfs -a $ramdev </dev/null >$mp.fsck 2>&1 ||
+	{ cat $mp.fsck; bomb "fsck_mfs -a failed on a stale orphan link"; }
+off=`inoff $s3ino`
+set -- `dd if=$ramdev bs=1 skip=$(( off + 120 )) count=4 2>/dev/null | od -An -tu4`
+[ "`expr "$1" + 0`" = 0 ] || { cat $mp.fsck; bomb "fsck_mfs -a left the stale orphan link"; }
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
+	{ cat $mp.fsck; bomb "fsck_mfs failed after clearing a stale link"; }
+if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems after clearing a stale link"
+fi
+rm -f $mp.fsck
+
 rmdir $mp
 echo ok
 exit 0

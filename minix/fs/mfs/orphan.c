@@ -56,14 +56,47 @@ static void write_head(struct super_block *sp)
 }
 
 /*===========================================================================*
+ *				orphan_listed				     *
+ *===========================================================================*/
+static int orphan_listed(struct inode *rip)
+{
+/* Is the inode on the list?  Its next-pointer alone does not say: when MFS
+ * drops a damaged list it cannot reach the inodes past the damage, and those
+ * keep theirs.  The list is short, so walk it.
+ */
+  struct super_block *sp = rip->i_sp;
+  struct inode *ip;
+  u32_t cur, steps;
+
+  cur = sp->s_orphan_head;
+  for (steps = 0; cur != 0 && cur != ORPHAN_TAIL && steps <= sp->s_ninodes;
+      steps++) {
+	if (cur == (u32_t) rip->i_num)
+		return(TRUE);
+	if (cur <= ROOT_INODE || cur > sp->s_ninodes ||
+	    (ip = get_inode(rip->i_dev, (ino_t) cur)) == NULL)
+		return(FALSE);
+	cur = ip->i_orphan_next;
+	put_inode(ip);
+  }
+  return(FALSE);
+}
+
+/*===========================================================================*
  *				orphan_add				     *
  *===========================================================================*/
 void orphan_add(struct inode *rip)
 {
   struct super_block *sp = rip->i_sp;
 
-  if (!orphan_enabled(sp) || rip->i_orphan_next != 0)
-	return;			/* not kept, or already on the list */
+  if (!orphan_enabled(sp))
+	return;			/* not kept */
+  if (rip->i_orphan_next != 0) {
+	if (orphan_listed(rip))
+		return;		/* already on the list */
+	/* Left over from a list that was dropped: not on it, so add it. */
+	rip->i_orphan_next = 0;
+  }
 
   rip->i_orphan_next = (sp->s_orphan_head != 0) ? sp->s_orphan_head :
 	ORPHAN_TAIL;
