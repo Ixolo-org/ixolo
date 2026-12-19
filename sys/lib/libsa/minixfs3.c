@@ -495,6 +495,13 @@ read_sblock(struct open_file *f, struct mfs_sblock *fs)
 	 * file system the feature words hold undefined bytes and must not be
 	 * consulted.
 	 */
+	/* An incompat feature this reader does not know changes the layout
+	 * in a way it cannot follow. */
+	if (fs->mfs_magic == SUPER_V4 &&
+	    (fs->mfs_feature_incompat & ~(uint32_t) (MFS_INCOMPAT_WIDE_INODE |
+	    MFS_INCOMPAT_JOURNAL | MFS_INCOMPAT_XATTR_BLOCK |
+	    MFS_INCOMPAT_LARGE)))
+		return EINVAL;
 	if (fs->mfs_magic == SUPER_V4 &&
 	    (fs->mfs_feature_incompat & MFS_INCOMPAT_WIDE_INODE))
 		fs->mfs_inode_size = V4_INODE_SIZE;
@@ -517,8 +524,8 @@ read_sblock(struct open_file *f, struct mfs_sblock *fs)
 
 	if (fs->mfs_block_size < MINBSIZE)
 		return EINVAL;
-	if ((fs->mfs_block_size % 512) != 0)
-		return EINVAL;
+	if ((fs->mfs_block_size & (fs->mfs_block_size - 1)) != 0)
+		return EINVAL;	/* a power of two, as MFS requires */
 	if (SBSIZE > fs->mfs_block_size)
 		return EINVAL;
 	if ((fs->mfs_block_size % fs->mfs_inode_size) != 0)

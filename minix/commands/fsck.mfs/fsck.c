@@ -1497,18 +1497,24 @@ static void chkorphans(void)
   u32_t ino, n = 0;
   int k, level;
 
+  /* MFS keeps the list only with the wide inode, which holds the links. */
   if (sb.s_magic != SUPER_V4 ||
-      !(sb.s_feature_ro_compat & MFS_RO_COMPAT_ORPHAN))
+      !(sb.s_feature_ro_compat & MFS_RO_COMPAT_ORPHAN) ||
+      !(sb.s_feature_incompat & MFS_INCOMPAT_WIDE_INODE))
 	return;
+  /* A damaged list is left to MFS, which drops it at the next read-write
+   * mount; until then the file system is not clean. */
   for (ino = sb.s_orphan_head; ino != 0 && ino != ORPHAN_TAIL;
       ino = m.i_orphan_next) {
-	if (ino > sb.s_ninodes || n++ > sb.s_ninodes) {
+	if (ino <= ROOT_INODE || ino > sb.s_ninodes || n++ > sb.s_ninodes) {
 		printf("bad orphan list (inode %u)\n", ino);
+		notrepaired = 1;
 		return;
 	}
 	read_inode((ino_t) ino, &m);
 	if (m.i_mode == I_NOT_ALLOC) {
 		printf("orphan list names free inode %u\n", ino);
+		notrepaired = 1;
 		return;
 	}
 	if (!bitset(imap, (bit_nr) ino)) {
@@ -1904,12 +1910,18 @@ char *f, **clist, **ilist, **zlist;
 	zone_nr jz, js = (zone_nr) sb.s_v4_reserved[0];
 	zone_nr jn = (zone_nr) sb.s_v4_reserved[1];
 	for (jz = js; jz < js + jn && jz < (zone_nr) sb.s_zones; jz++)
-		setbit(zmap, (bit_nr) (jz - FIRST + 1));
+		if (jz >= FIRST && !bitset(zmap, (bit_nr) (jz - FIRST + 1))) {
+			setbit(zmap, (bit_nr) (jz - FIRST + 1));
+			nfreezone--;
+		}
   }
   /* So does the backup superblock. */
   if (sb_has_sbx(&sb) && sb.s_backup_block >= FIRST &&
-      sb.s_backup_block < (zone_nr) sb.s_zones)
+      sb.s_backup_block < (zone_nr) sb.s_zones &&
+      !bitset(zmap, (bit_nr) (sb.s_backup_block - FIRST + 1))) {
 	setbit(zmap, (bit_nr) (sb.s_backup_block - FIRST + 1));
+	nfreezone--;
+  }
   chkmap(zmap, spec_zmap, (bit_nr) FIRST - 1, BLK_ZMAP, N_ZMAP, "zone");
   chkcount();
   chkmap(imap, spec_imap, (bit_nr) 0, BLK_IMAP, N_IMAP, "inode");

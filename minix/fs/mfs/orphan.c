@@ -95,8 +95,12 @@ void orphan_remove(struct inode *rip)
 	cur = sp->s_orphan_head;
 	for (steps = 0; cur != 0 && cur != ORPHAN_TAIL &&
 	    steps <= sp->s_ninodes; steps++) {
-		if ((ip = get_inode(rip->i_dev, (ino_t) cur)) == NULL)
+		/* A damaged next-pointer must not reach get_inode(). */
+		if (cur <= ROOT_INODE || cur > sp->s_ninodes ||
+		    (ip = get_inode(rip->i_dev, (ino_t) cur)) == NULL) {
+			cur = 0;
 			break;
+		}
 		if (ip->i_orphan_next == (u32_t) rip->i_num) {
 			ip->i_orphan_next = (next != 0) ? next : ORPHAN_TAIL;
 			IN_MARKDIRTY(ip);
@@ -132,7 +136,7 @@ void orphan_recover(struct super_block *sp)
 
   while ((ino = sp->s_orphan_head) != 0 && ino != ORPHAN_TAIL) {
 	/* The root is never an orphan: a list that names it is damaged. */
-	if (ino <= ROOT_INODE || ino > sp->s_ninodes || n++ > sp->s_ninodes ||
+	if (ino <= ROOT_INODE || ino > sp->s_ninodes || n > sp->s_ninodes ||
 	    (rip = get_inode(sp->s_dev, (ino_t) ino)) == NULL) {
 		printf("MFS: bad orphan list (inode %u); dropping it\n", ino);
 		sp->s_orphan_head = 0;
@@ -150,6 +154,7 @@ void orphan_recover(struct super_block *sp)
 		put_inode(rip);
 		break;
 	}
+	n++;			/* a real orphan: it is finished below */
 	if (rip->i_orphan_next == 0) {
 		/* Listed by the head but not marked: repair the list. */
 		rip->i_orphan_next = ORPHAN_TAIL;

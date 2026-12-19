@@ -148,6 +148,8 @@ struct mfs_sblock {
  * journal and xattr features do not change how a regular file is read.
  */
 #define MFS_INCOMPAT_WIDE_INODE	0x00000001 /* 128-byte d4 inode */
+#define MFS_INCOMPAT_JOURNAL	0x00000002 /* metadata journal (not read here) */
+#define MFS_INCOMPAT_XATTR_BLOCK 0x00000004 /* xattr zone (not read here) */
 #define MFS_INCOMPAT_LARGE	0x00000008 /* 32-bit bit map counts (and triple
 					    * indirect blocks, which the small
 					    * files the loader reads never use) */

@@ -152,6 +152,8 @@ mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
 tries=0
 while :
 do
+	# A new file each time: the birth time is set only when it is made.
+	rm -f $mp/t
 	touch $mp/t || bomb "cannot touch"
 	m1=`stat -f '%.9Fm' $mp/t`
 	case "$m1" in

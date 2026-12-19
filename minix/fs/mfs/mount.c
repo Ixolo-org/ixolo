@@ -120,7 +120,11 @@ int fs_mount(dev_t dev, unsigned int flags, struct fsdriver_node *root_node,
   journal_init(&superblock, fs_dev);
 
   /* Finish deleting the files that were deleted while open, and the
-   * truncates that were interrupted, when the system went down. */
+   * truncates that were interrupted, when the system went down.  The file
+   * system is marked dirty first: the list head goes out through the journal
+   * with the in-core superblock, and must not say clean while this runs. */
+  if (!readonly)
+	superblock.s_flags &= ~MFSFLAG_CLEAN;
   orphan_recover(&superblock);
 
   /* Root inode properties */
