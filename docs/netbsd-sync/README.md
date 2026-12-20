@@ -1,0 +1,156 @@
+# Bringing the NetBSD userland up to NetBSD 11
+
+Ixolo's userland comes from NetBSD 7.99.21 (2015). The utilities and the
+third-party code have been updated since; libc, the headers and the dynamic
+linker have not. This directory tracks the work that brings them to the
+`netbsd-11` branch, batch by batch, by three-way merge: never by replacing
+files wholesale (`releasetools/netbsd-resync.sh` does that, and loses local
+changes that are not marked `__minix`).
+
+## The tool: `releasetools/nbsync.py`
+
+For each file with a `$NetBSD$` ID:
+
+- **base**: the NetBSD file at the revision its ID names (what was imported),
+- **theirs**: the same path on `netbsd-11`,
+- **ours**: the file in this tree,
+
+and `git merge-file --diff3 ours base theirs` carries our changes onto
+NetBSD's. The base is found by path history in a clone of NetBSD's git
+mirror, which keeps the CVS IDs and the CVS commit times: the commits nearest
+the ID's date are tried first, and each candidate is checked by its ID.
+
+### Setup (once, outside the tree)
+
+```sh
+cd ..    # next to the tree: the tool looks for ../netbsd-src
+git clone --filter=blob:none --no-checkout --single-branch -b netbsd-11 \
+    https://github.com/NetBSD/src.git netbsd-src
+cd netbsd-src
+git commit-graph write --reachable --changed-paths   # fast path history
+git sparse-checkout set --no-cone /lib/ /include/ /common/lib/ /sys/sys/ \
+    /sys/netinet/ /sys/net/ /libexec/
+git checkout netbsd-11
+git backfill --sparse   # the history of those paths, so nothing is fetched later
+```
+
+About 350 MB. `netbsd-11` contains trunk's history up to the branch point,
+so the 2015 revisions are reachable. Add paths to the sparse set (and
+backfill again) before working on `bin/`, `usr.bin/`, `share/`, `tests/`;
+without that the tool still works, but fetches every blob on demand.
+
+`NBSRC` and `NBREF` override the clone and the branch.
+
+### Use
+
+```sh
+releasetools/nbsync.py report [--rev REV] [--manifest F] PATH...  # changes nothing
+releasetools/nbsync.py merge [--conflicts] [--hold PATH=WHY] PATH...
+```
+
+`merge` writes the clean results into the tree; `--conflicts` also writes the
+conflicted files, with diff3 markers, to resolve by hand. Files that only
+NetBSD has are listed (`new-upstream`), never added: adding one is a
+decision (SRCS, prototypes, set lists, man pages).
+
+The statuses are listed at the top of the script. The ones that need a
+person are `conflicts`, `clean-merged` (review the merge: our change may no
+longer be needed), `no-base`, `removed-upstream` (check Makefiles, set lists
+and other consumers before deleting) and `new-upstream`.
+
+## Manifests
+
+Each batch commits `NN-name.tsv` (the state of its files *before* the batch:
+path, our revision, netbsd-11's revision, status, what was done) and
+`NN-name.sh`, the command that regenerates it, with the decisions as
+`--hold` and `--note`.
+
+| batch | area | PR |
+|---|---|---|
+| 01 | `lib/libc/string`, `common/lib/libc/string`, x86_64 string asm, `<string.h>` `<strings.h>` `<wchar.h>` | |
+
+## Phase 0: the size of the work
+
+Report of devel at 824fa5ff28 against netbsd-11 at 654655e59c0, by status.
+Architecture directories other than x86 are left out of the counts.
+
+| area | identical | clean-pristine | clean-merged | conflicts | local-only | no-base | no-id | removed-upstream | not-in-netbsd | new-upstream |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `lib/libc` | 1080 | 706 | 24 | 34 | 21 | 1 | 89 | 17 | 0 | 250 |
+| `common/lib/libc` | 103 | 65 | 2 | 1 | 1 | 0 | 0 | 2 | 0 | 36 |
+| `include` | 61 | 65 | 4 | 6 | 0 | 0 | 3 | 3 | 0 | 2 |
+| `sys/sys` | 68 | 170 | 20 | 13 | 2 | 0 | 2 | 5 | 0 | 38 |
+| `sys/netinet` | 1 | 25 | 1 | 1 | 0 | 0 | 0 | 1 | 0 | 96 |
+| `sys/net` | 2 | 10 | 1 | 4 | 0 | 1 | 0 | 0 | 0 | 170 |
+| `libexec/ld.elf_so` | 3 | 12 | 1 | 7 | 0 | 0 | 3 | 0 | 0 | 7 |
+| `lib (not libc)` | 547 | 474 | 20 | 19 | 11 | 8 | 24 | 12 | 0 | 718 |
+
+| libc dir | identical | clean-pristine | clean-merged | conflicts | local-only | no-base | no-id | removed-upstream | not-in-netbsd | new-upstream |
+|---|---|---|---|---|---|---|---|---|---|---|
+| gen | 187 | 118 | 3 | 9 | 5 | 1 | 0 | 3 | 0 | 20 |
+| sys | 83 | 113 | 0 | 3 | 0 | 0 | 1 | 3 | 0 | 17 |
+| stdio | 90 | 56 | 0 | 0 | 1 | 0 | 2 | 0 | 0 | 2 |
+| stdlib | 68 | 47 | 0 | 5 | 1 | 0 | 3 | 3 | 0 | 0 |
+| string | 68 | 49 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 5 |
+| net | 24 | 45 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 12 |
+| compat | 97 | 39 | 1 | 2 | 2 | 0 | 1 | 0 | 0 | 27 |
+| rpc | 29 | 41 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 |
+| gdtoa | 28 | 26 | 1 | 0 | 0 | 0 | 48 | 0 | 0 | 0 |
+| locale | 53 | 23 | 2 | 2 | 0 | 0 | 2 | 0 | 0 | 17 |
+| db | 31 | 24 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| citrus | 89 | 23 | 2 | 0 | 2 | 0 | 2 | 0 | 0 | 0 |
+| time | 2 | 19 | 0 | 3 | 0 | 0 | 8 | 0 | 0 | 9 |
+| arch/x86_64 | 39 | 8 | 2 | 3 | 0 | 0 | 0 | 3 | 0 | 64 |
+| regex | 2 | 11 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| hash | 11 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 7 |
+| inet | 10 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| resolv | 7 | 5 | 2 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| yp | 5 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| atomic | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| compat-43 | 14 | 5 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
+| (top) | 1 | 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| cdb | 1 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| include | 9 | 2 | 1 | 1 | 0 | 0 | 3 | 0 | 0 | 4 |
+| softfloat | 37 | 2 | 1 | 1 | 6 | 0 | 4 | 0 | 0 | 0 |
+| ssp | 13 | 4 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
+| misc | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| nameser | 4 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| gmon | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| iconv | 1 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| termios | 19 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3 |
+| tls | 0 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| compiler_rt | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| dlfcn | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| isc | 4 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| md | 7 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| thread-stub | 2 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| nls | 7 | 0 | 0 | 0 | 0 | 0 | 13 | 0 | 0 | 0 |
+| posix1e | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 61 |
+| quad | 21 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| uuid | 10 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
+
+Read it as: **identical** needs nothing; **clean-pristine** has no local
+change and becomes NetBSD's file; **clean-merged** has local changes that
+carry over without conflict; **conflicts** is the work by hand. In libc,
+more than half of the files are already identical to netbsd-11 (NetBSD
+hasn't touched them since 2015 either), most of the rest has no local change, and the conflicts are where MINIX differs
+most: `gen/` (directories, sysconf, syslog), `stdlib/` (jemalloc), `time/`,
+`tls/`, and the build Makefiles.
+
+For headers, "clean" means only that the text merges: a clean-pristine
+`sys/sys` header can still change a structure that MINIX servers or the
+system-call layer pass around. Phase 2 checks each one for layout changes
+and `grep`s for its users under `minix/` first. Most `new-upstream` files in
+`sys/net*` are NetBSD kernel headers that MINIX does not need.
+
+Notes for the next batches:
+
+- `lib/libc/gen/vis.c` is at 1.75.2.1, a netbsd-7 branch revision, so its
+  base is not in netbsd-11's history (`no-base`); fetch `netbsd-7` into the
+  clone, or merge it by hand.
+- `lib/libc/string/strerror_r.c` 1.6 needs the errlist cache that NetBSD
+  added to the locale (`loc->cache->errlistp`): it goes with `locale/`.
+- `common/lib/libc/string/memset2.c` needs `__register_t` from
+  `<machine/types.h>` (phase 2). No MINIX target builds it.
+- Several files in `rpc/`, `stdlib/` (`getopt.c`) and `string/` (`memmem.c`)
+  moved to `common/lib/libc/`; the libc Makefiles find them by `.PATH`.
