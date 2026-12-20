@@ -453,9 +453,9 @@ to do, roughly in order:
 
 Gaps that ports run into, found while preparing pkgsrc (December 2026):
 
-- **kqueue:** `EV_CLEAR` is not edge-triggered for every filter, and there is
-  no `EVFILT_SIGNAL` or `EVFILT_PROC`, and few `NOTE_*` flags.
-  `EVFILT_TIMER` takes milliseconds only.
+- **kqueue:** there is no `EVFILT_SIGNAL` or `EVFILT_PROC`. (`EV_CLEAR` is
+  edge-triggered on reads and writes, and `EVFILT_TIMER` takes NetBSD 10's
+  units and `NOTE_ABSTIME`, since December 2026.)
 - **The path of the running program:** there is no `/proc/self/exe`, and no
   `KERN_PROC_PATHNAME` in `sysctl`. Programs that find their own files next
   to the executable need one of them.
