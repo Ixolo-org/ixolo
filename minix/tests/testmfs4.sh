@@ -152,6 +152,8 @@ mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
 tries=0
 while :
 do
+	# A new file each time: the birth time is set only when it is made.
+	rm -f $mp/t
 	touch $mp/t || bomb "cannot touch"
 	m1=`stat -f '%.9Fm' $mp/t`
 	case "$m1" in
@@ -211,6 +213,10 @@ fi
 grep "restored the super block" $mp.fsck >/dev/null ||
 	{ cat $mp.fsck; bomb "fsck_mfs -b $backup did not restore the superblock"; }
 rm -f $mp.fsck
+# The backup says clean (as mkfs.mfs made it); the restored copy must not,
+# or fsck_mfs -p would skip the check it needs.  s_flags is at +14.
+f=`sbbyte 1038 1`
+[ $(( 0x$f & 1 )) -eq 0 ] || bomb "the restored superblock is marked clean"
 mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount the restored superblock"
 [ "`cat $mp/d`" = data ] || bomb "lost data after the restore"
 [ "`sbbyte 1092 16`" = "$uuid2" ] || bomb "the restore changed the UUID"
@@ -248,7 +254,6 @@ sync
 umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
 # The "crash": put the copy back.
 dd if=mfs4crash.img of=$ramdev bs=65536 >/dev/null 2>&1 || bomb "cannot restore the copy"
-rm -f mfs4crash.img
 /sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
 grep "orphaned inode" $mp.fsck >/dev/null || { cat $mp.fsck; bomb "fsck_mfs did not see the orphan"; }
 if grep -i -E "zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
@@ -258,9 +263,34 @@ mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount the crashed copy"
 [ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] || bomb "mounting did not free the orphan"
 umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
 [ "`sbhead`" = 0 ] || bomb "the orphan list is not empty after recovery"
-/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
+    { cat $mp.fsck; bomb "fsck_mfs failed after recovery"; }
 if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
 then cat $mp.fsck; bomb "fsck_mfs found problems after recovery"
+fi
+rm -f $mp.fsck
+# A crash part way through freeing it: freeing sets the size to 0 first and
+# commits on the way, so the inode can reach the disk with size 0 and zones
+# still mapped.  Make that from the copy (d4_size is the first 8 bytes of the
+# inode; the inode table follows the bit maps, whose 32-bit block counts are
+# at +56 and +60): mounting must still free every zone.
+dd if=mfs4crash.img of=$ramdev bs=65536 >/dev/null 2>&1 || bomb "cannot restore the copy"
+rm -f mfs4crash.img
+ino=`sbhead`
+set -- `dd if=$ramdev bs=1 skip=1080 count=8 2>/dev/null | od -An -tu4`
+nimap=`expr "$1" + 0`; nzmap=`expr "$2" + 0`
+off=$(( (2 + nimap + nzmap) * 4096 + (ino - 1) * 128 ))
+dd if=/dev/zero of=$ramdev bs=1 seek=$off count=8 conv=notrunc >/dev/null 2>&1 ||
+	bomb "cannot clear the orphan's size"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount the copy with size 0"
+[ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] ||
+	bomb "an orphan with size 0 kept its zones (`df -k $mp | tail -1 | awk '{ print $3 }'` in use, not $used0)"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+[ "`sbhead`" = 0 ] || bomb "the orphan list is not empty after recovery with size 0"
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
+    { cat $mp.fsck; bomb "fsck_mfs failed after recovery with size 0"; }
+if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems after recovery with size 0"
 fi
 rm -f $mp.fsck
 
@@ -316,6 +346,108 @@ mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
 sethead 1
 badlist "the root"
 rm -f $mp.fsck
+
+# fsck_mfs -a clears a damaged list itself; the inodes it named are then
+# reached by nothing, and the inode and zone checks free them.
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+sethead 5
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+grep "orphan list names a free inode" $mp.fsck >/dev/null ||
+	{ cat $mp.fsck; bomb "fsck_mfs did not report a list naming a free inode"; }
+/sbin/fsck_mfs -a $ramdev </dev/null >$mp.fsck 2>&1 ||
+	{ cat $mp.fsck; bomb "fsck_mfs -a failed on a damaged orphan list"; }
+grep "clear the orphan list" $mp.fsck >/dev/null ||
+	{ cat $mp.fsck; bomb "fsck_mfs -a did not clear the damaged orphan list"; }
+[ "`sbhead`" = 0 ] || bomb "fsck_mfs -a left the orphan list head at `sbhead`"
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
+	{ cat $mp.fsck; bomb "fsck_mfs failed after clearing the list"; }
+if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems after clearing the list"
+fi
+rm -f $mp.fsck
+
+# A dropped list leaves its other inodes with a next-pointer (d4_orphan_next,
+# at +120 in the inode) but no place on the list.  fsck_mfs reports it, and
+# MFS must still list such an inode when it is deleted while open: trusting
+# the pointer used to leave it off, and a crash then leaked it.
+inoff() {	# inode number: its byte offset on the device (4 KB blocks)
+	set -- $1 `dd if=$ramdev bs=1 skip=1080 count=8 2>/dev/null | od -An -tu4`
+	echo $(( (2 + `expr "$2" + 0` + `expr "$3" + 0`) * 4096 + ($1 - 1) * 128 ))
+}
+stale() {	# inode number: give it a next-pointer with an empty list
+	printf '\377\377\377\377' | dd of=$ramdev bs=1 seek=$(( `inoff $1` + 120 )) \
+	    count=4 conv=notrunc >/dev/null 2>&1 || bomb "cannot set a stale link"
+}
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+used0=`df -k $mp | tail -1 | awk '{ print $3 }'`
+dd if=/dev/zero of=$mp/s bs=65536 count=8 >/dev/null 2>&1 || bomb "cannot write"
+dd if=/dev/zero of=$mp/s2 bs=4096 count=1 >/dev/null 2>&1 || bomb "cannot write"
+set -- `ls -i $mp/s`; sino=$1
+set -- `ls -i $mp/s2`; s2ino=$1
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+stale $sino
+stale $s2ino
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+grep "inode $sino has a stale orphan link" $mp.fsck >/dev/null ||
+	{ cat $mp.fsck; bomb "fsck_mfs did not report a stale orphan link"; }
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount with a stale link"
+sleep 1000 <$mp/s &
+holder=$!
+sleep 1
+rm $mp/s || bomb "cannot remove"
+sync
+[ "`sbhead`" = $sino ] || bomb "a file with a stale orphan link was not listed (head `sbhead`)"
+kill $holder; wait $holder 2>/dev/null
+sync
+[ "`sbhead`" = 0 ] || bomb "the last close left the file on the orphan list"
+rm $mp/s2 || bomb "cannot remove"
+[ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] || bomb "the files with stale links were not freed"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+# fsck_mfs -a clears a stale link.
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+dd if=/dev/zero of=$mp/s3 bs=4096 count=1 >/dev/null 2>&1 || bomb "cannot write"
+set -- `ls -i $mp/s3`; s3ino=$1
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+stale $s3ino
+/sbin/fsck_mfs -a $ramdev </dev/null >$mp.fsck 2>&1 ||
+	{ cat $mp.fsck; bomb "fsck_mfs -a failed on a stale orphan link"; }
+off=`inoff $s3ino`
+set -- `dd if=$ramdev bs=1 skip=$(( off + 120 )) count=4 2>/dev/null | od -An -tu4`
+[ "`expr "$1" + 0`" = 0 ] || { cat $mp.fsck; bomb "fsck_mfs -a left the stale orphan link"; }
+/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1 ||
+	{ cat $mp.fsck; bomb "fsck_mfs failed after clearing a stale link"; }
+if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range" $mp.fsck >/dev/null
+then cat $mp.fsck; bomb "fsck_mfs found problems after clearing a stale link"
+fi
+rm -f $mp.fsck
+
+# 10. An interrupted truncate leaves zones mapped past the size (it lowers the
+# size first; make it so by clearing the size of a file).  fsck_mfs stopped at
+# the size after the first 128 entries of an indirect block and took the rest
+# for free: they would be handed out twice.  MFS frees them all when the file
+# goes.
+clean() {	# what: fsck_mfs must find nothing wrong
+	/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+	if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range|not free|nlink|link count|not updated|instead of|not cleared" $mp.fsck >/dev/null
+	then cat $mp.fsck; bomb "fsck_mfs found problems $1"
+	fi
+	rm -f $mp.fsck
+}
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+used0=`df -k $mp | tail -1 | awk '{ print $3 }'`
+dd if=/dev/zero of=$mp/p bs=65536 count=32 >/dev/null 2>&1 || bomb "cannot write"
+set -- `ls -i $mp/p`; pino=$1
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+dd if=/dev/zero of=$ramdev bs=1 seek=`inoff $pino` count=8 conv=notrunc >/dev/null 2>&1 ||
+	bomb "cannot clear the size"
+clean "with zones mapped past the size"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+rm $mp/p || bomb "cannot remove"
+[ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] || bomb "the zones past the size were not freed"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+clean "after removing a file with zones past its size"
 
 rmdir $mp
 echo ok

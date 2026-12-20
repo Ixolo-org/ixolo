@@ -105,5 +105,6 @@ void free_zone(
    * block will not be mapped in erroneously later on.
    */
   assert(sp->s_log_zone_size == 0); /* otherwise we need a loop here.. */
+  journal_untrack((u32_t) numb);	/* its buffer is about to go */
   lmfs_free_block(dev, (block_t)numb);
 }

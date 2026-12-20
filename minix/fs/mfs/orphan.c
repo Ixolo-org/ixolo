@@ -56,14 +56,47 @@ static void write_head(struct super_block *sp)
 }
 
 /*===========================================================================*
+ *				orphan_listed				     *
+ *===========================================================================*/
+static int orphan_listed(struct inode *rip)
+{
+/* Is the inode on the list?  Its next-pointer alone does not say: when MFS
+ * drops a damaged list it cannot reach the inodes past the damage, and those
+ * keep theirs.  The list is short, so walk it.
+ */
+  struct super_block *sp = rip->i_sp;
+  struct inode *ip;
+  u32_t cur, steps;
+
+  cur = sp->s_orphan_head;
+  for (steps = 0; cur != 0 && cur != ORPHAN_TAIL && steps <= sp->s_ninodes;
+      steps++) {
+	if (cur == (u32_t) rip->i_num)
+		return(TRUE);
+	if (cur <= ROOT_INODE || cur > sp->s_ninodes ||
+	    (ip = get_inode(rip->i_dev, (ino_t) cur)) == NULL)
+		return(FALSE);
+	cur = ip->i_orphan_next;
+	put_inode(ip);
+  }
+  return(FALSE);
+}
+
+/*===========================================================================*
  *				orphan_add				     *
  *===========================================================================*/
 void orphan_add(struct inode *rip)
 {
   struct super_block *sp = rip->i_sp;
 
-  if (!orphan_enabled(sp) || rip->i_orphan_next != 0)
-	return;			/* not kept, or already on the list */
+  if (!orphan_enabled(sp))
+	return;			/* not kept */
+  if (rip->i_orphan_next != 0) {
+	if (orphan_listed(rip))
+		return;		/* already on the list */
+	/* Left over from a list that was dropped: not on it, so add it. */
+	rip->i_orphan_next = 0;
+  }
 
   rip->i_orphan_next = (sp->s_orphan_head != 0) ? sp->s_orphan_head :
 	ORPHAN_TAIL;
@@ -95,8 +128,12 @@ void orphan_remove(struct inode *rip)
 	cur = sp->s_orphan_head;
 	for (steps = 0; cur != 0 && cur != ORPHAN_TAIL &&
 	    steps <= sp->s_ninodes; steps++) {
-		if ((ip = get_inode(rip->i_dev, (ino_t) cur)) == NULL)
+		/* A damaged next-pointer must not reach get_inode(). */
+		if (cur <= ROOT_INODE || cur > sp->s_ninodes ||
+		    (ip = get_inode(rip->i_dev, (ino_t) cur)) == NULL) {
+			cur = 0;
 			break;
+		}
 		if (ip->i_orphan_next == (u32_t) rip->i_num) {
 			ip->i_orphan_next = (next != 0) ? next : ORPHAN_TAIL;
 			IN_MARKDIRTY(ip);
@@ -132,7 +169,7 @@ void orphan_recover(struct super_block *sp)
 
   while ((ino = sp->s_orphan_head) != 0 && ino != ORPHAN_TAIL) {
 	/* The root is never an orphan: a list that names it is damaged. */
-	if (ino <= ROOT_INODE || ino > sp->s_ninodes || n++ > sp->s_ninodes ||
+	if (ino <= ROOT_INODE || ino > sp->s_ninodes || n > sp->s_ninodes ||
 	    (rip = get_inode(sp->s_dev, (ino_t) ino)) == NULL) {
 		printf("MFS: bad orphan list (inode %u); dropping it\n", ino);
 		sp->s_orphan_head = 0;
@@ -150,6 +187,7 @@ void orphan_recover(struct super_block *sp)
 		put_inode(rip);
 		break;
 	}
+	n++;			/* a real orphan: it is finished below */
 	if (rip->i_orphan_next == 0) {
 		/* Listed by the head but not marked: repair the list. */
 		rip->i_orphan_next = ORPHAN_TAIL;

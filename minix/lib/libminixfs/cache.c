@@ -179,6 +179,43 @@ static int fs_bufs_heuristic(int minbufs, fsblkcnt_t btotal,
   return bufs;
 }
 
+/* A journalling file system holds write-back off while a transaction has
+ * uncommitted metadata: its dirty blocks may reach their home locations only
+ * after the commit.  Two things here write every dirty block of a device:
+ * - a cache resize (lmfs_buf_pool() calls lmfs_flushall()).  It waits; the
+ *   usage delta keeps accumulating, and the check runs at the next change once
+ *   the hold is released.
+ * - evicting a dirty block (freeblock() calls lmfs_flushdev()).  Eviction
+ *   takes the least recently used clean block instead.  The file system keeps
+ *   its dirty blocks to a fraction of the cache, so there is one; only if every
+ *   unused block is dirty does a dirty one go.
+ */
+static int writeback_held = 0;
+
+void lmfs_hold_writeback(int hold)
+{
+	writeback_held = hold;
+}
+
+/* The block to evict: the least recently used one, but a clean one while
+ * write-back is held.
+ */
+static struct buf *lru_victim(void)
+{
+	struct buf *bp;
+
+	if (writeback_held)
+		for (bp = front; bp != NULL; bp = bp->lmfs_next)
+			if (lmfs_isclean(bp))
+				return bp;
+	return front;
+}
+
+unsigned int lmfs_nr_bufs(void)
+{
+	return nr_bufs;
+}
+
 void lmfs_change_blockusage(int delta)
 {
         /* Change the number of allocated blocks by 'delta.'
@@ -216,7 +253,7 @@ void lmfs_change_blockusage(int delta)
 	 * this function from lmfs_flushall(). Since lmfs_buf_pool() may call
 	 * lmfs_flushall(), reset 'bitdelta' before doing the heuristics check.
 	 */
-	if (bufs_in_use == 0 &&
+	if (bufs_in_use == 0 && !writeback_held &&
 	    (bitdelta*(int)fs_block_size/1024 > BAND_KB ||
 	    bitdelta*(int)fs_block_size/1024 < -BAND_KB)) {
 		bitdelta = 0;
@@ -299,7 +336,9 @@ static void free_unused_blocks(void)
 	int freed = 0, bytes = 0;
 	printf("libminixfs: freeing; %d blocks in use\n", bufs_in_use);
 	for(bp = &buf[0]; bp < &buf[nr_bufs]; bp++) {
-  		if(bp->lmfs_bytes > 0 && bp->lmfs_count == 0) {
+		/* Dirty blocks stay while write-back is held. */
+  		if(bp->lmfs_bytes > 0 && bp->lmfs_count == 0 &&
+		    (!writeback_held || lmfs_isclean(bp))) {
 			freed++;
 			bytes += bp->lmfs_bytes;
 			freeblock(bp);
@@ -518,7 +557,8 @@ restart:
   if(bp) {
   	ASSERT(bp->lmfs_flags & VMMC_EVICTED);
   } else {
-	if ((bp = front) == NULL) panic("all buffers in use: %d", nr_bufs);
+	if ((bp = lru_victim()) == NULL)
+		panic("all buffers in use: %d", nr_bufs);
   }
   assert(bp);
 
@@ -656,8 +696,13 @@ static void put_block(struct buf *bp, int put_flags)
   lowercount(bp);
   if (bp->lmfs_count != 0) return;	/* block is still in use */
 
-  /* Put this block back on the LRU chain.  */
-  if (dev == NO_DEV || dev == DEV_RAM || (put_flags & ONE_SHOT)) {
+  /* Put this block back on the LRU chain.  A dirty block of the RAM disk
+   * that write-back holds goes on the rear, like any other: on the front it
+   * would be the next one evicted.
+   */
+  if (dev == NO_DEV ||
+      (dev == DEV_RAM && (!writeback_held || lmfs_isclean(bp))) ||
+      (put_flags & ONE_SHOT)) {
 	/* Block will not be needed again. Put it on front of chain.
   	 * It will be the next block to be evicted from the cache.
   	 */
@@ -846,7 +891,7 @@ void lmfs_set_blockusage(fsblkcnt_t btotal, fsblkcnt_t bused)
   fs_bused = bused;
 
   /* if the cache isn't in use, we could resize it. */
-  if (bufs_in_use == 0)
+  if (bufs_in_use == 0 && !writeback_held)
 	cache_heuristic_check();
 }
 

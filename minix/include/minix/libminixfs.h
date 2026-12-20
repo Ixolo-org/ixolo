@@ -53,6 +53,8 @@ void lmfs_prefetch(dev_t dev, const block64_t *blockset, unsigned int nblocks);
 void lmfs_setquiet(int q);
 void lmfs_set_blockusage(fsblkcnt_t btotal, fsblkcnt_t bused);
 void lmfs_change_blockusage(int delta);
+void lmfs_hold_writeback(int hold);
+unsigned int lmfs_nr_bufs(void);
 
 /* get_block arguments */
 #define NORMAL             0    /* forces get_block to do disk read */

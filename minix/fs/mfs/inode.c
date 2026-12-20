@@ -432,7 +432,14 @@ int update_atime(struct inode *rip)
    */
   if (rip->i_update & (MTIME | CTIME))
 	return(TRUE);
-  if (rip->i_atime <= rip->i_mtime || rip->i_atime <= rip->i_ctime)
+  /* Compare whole times, nanoseconds too: in whole seconds, an access in the
+   * same second as the last change looks no later than it, and every read
+   * in that second dirtied the inode again. */
+  if (rip->i_atime < rip->i_mtime || (rip->i_atime == rip->i_mtime &&
+      rip->i_atime_ns <= rip->i_mtime_ns))
+	return(TRUE);
+  if (rip->i_atime < rip->i_ctime || (rip->i_atime == rip->i_ctime &&
+      rip->i_atime_ns <= rip->i_ctime_ns))
 	return(TRUE);
   now = clock_time(NULL);
   if (now >= rip->i_atime && now - rip->i_atime > (time_t) (24L * 60 * 60))

@@ -72,6 +72,8 @@ int journal_init(struct super_block *sp, dev_t dev);
 void journal_stop(void);
 void journal_track(u32_t block);
 void journal_track_data(u32_t block);
+int journal_has_freed(void);
+void journal_untrack(u32_t block);
 int journal_commit(void);
 void journal_commit_if_full(void);
 int journal_maybe_commit(void);

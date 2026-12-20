@@ -332,6 +332,15 @@ int read_super(struct super_block *sp)
 			    sp->s_backup_block);
 			return EINVAL;
 		}
+		/* s_firstdatazone_old is 0 when the real one does not fit. */
+		if (sp->s_backup_block == 0 ||
+		    sp->s_backup_block < (u32_t) sp->s_firstdatazone_old ||
+		    (u64_t) sp->s_backup_block >=
+		    ((u64_t) sp->s_zones << sp->s_log_zone_size)) {
+			printf("MFS: backup superblock at %u is outside the "
+			    "file system\n", sp->s_backup_block);
+			return EINVAL;
+		}
 	}
 	/* The journal location lives in two of the reserved words. */
 	sp->s_journal_start = (u32_t) conv4(native, sp->s_v4_reserved[0]);
