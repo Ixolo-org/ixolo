@@ -289,6 +289,22 @@ get_sock(int fd, dev_t * dev, int * flags)
 	if (flags != NULL)
 		*flags = filp->filp_flags;
 
+	/* A call that takes data or a connection from the socket, or sends
+	 * on it, for kqueue(2)'s EV_CLEAR (see kqueue.c).
+	 */
+	switch (job_call_nr) {
+	case VFS_ACCEPT:
+	case VFS_RECVFROM:
+	case VFS_RECVMSG:
+		filp->filp_rdgen++;
+		break;
+	case VFS_CONNECT:
+	case VFS_SENDTO:
+	case VFS_SENDMSG:
+		filp->filp_wrgen++;
+		break;
+	}
+
 	/*
 	 * It is safe to leave the file pointer object unlocked during the
 	 * actual call.  Since the current process is blocked for the duration

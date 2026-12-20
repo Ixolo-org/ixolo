@@ -17,14 +17,27 @@
  *    callers), as the BSDs do in their file systems.  NOTE_REVOKE is
  *    accepted but never reported: a file system with open files, as a
  *    watched file is, cannot be unmounted.
- *  - EVFILT_TIMER, periodic or one-shot, in milliseconds.
+ *  - EVFILT_TIMER, periodic or one-shot, in milliseconds or the unit that
+ *    NOTE_SECONDS, NOTE_USECONDS or NOTE_NSECONDS says; NOTE_ABSTIME makes
+ *    it fire once at that time of day (since the Epoch).
  *  - EVFILT_USER, triggered by NOTE_TRIGGER.
  * Other filters fail with EINVAL.
  *
  * Readiness is level-triggered and evaluated anew whenever events are
- * collected; EV_CLEAR is honoured where there is state to clear (user events,
- * timers, vnode notes) and otherwise behaves as level-triggered, which the
- * applications have to cope with anyway (spurious readiness is allowed).
+ * collected.  EV_CLEAR clears the state there is (user events, timers, vnode
+ * notes).  On EVFILT_READ and EVFILT_WRITE it makes the event edge-triggered,
+ * as the BSDs have it: once reported, it is not reported again, however long
+ * the descriptor stays ready, until something has changed: data or room
+ * added to a pipe (kq_pipe_change()), a write to a regular file, a readiness
+ * notification from a driver, or a call on the descriptor itself that may
+ * have taken the data or the room (read, write, send, receive, accept; see
+ * filp_rdgen).  Readiness is then evaluated once more.  So a socket that
+ * stays writable is reported once, not on every call.  Two differences from
+ * the BSDs: a descriptor that is reported again after a call on it may give
+ * an event a BSD would not (spurious readiness is allowed), and a socket that
+ * was reported and then neither read from nor written to is not reported for
+ * new data until it is: its driver tells only of readiness, and it was ready
+ * already.  Applications that use EV_CLEAR read or write until EAGAIN anyway.
  *
  * As on the BSDs, a kqueue belongs to the descriptor table it was created in:
  * a child process inheriting the descriptor cannot use it (EBADF), and
@@ -61,6 +74,9 @@ struct knote {
   clock_t kn_period;		/* EVFILT_TIMER: in ticks; 0 if one-shot */
   uint32_t kn_pending;		/* EVFILT_VNODE: notes not yet reported */
   int kn_watch;			/* counted in kq_watchers */
+  int kn_pipe;			/* _READ, _WRITE on a pipe: in kq_pipers */
+  int kn_armed;			/* EV_CLEAR on _READ, _WRITE: may report */
+  unsigned int kn_gen;		/* ... and the filp's I/O count when it did */
 };
 
 struct kqueue {
@@ -74,7 +90,11 @@ struct kqueue {
 };
 
 static struct kqueue *kq_list;
+
+static struct knote *kq_find(struct kqueue *kq, uintptr_t ident,
+	uint32_t filter);
 static int kq_watchers;		/* knotes waiting for vnode changes */
+static int kq_pipers;		/* knotes on the data or room of pipes */
 
 /* Is clock time 'a' before 'b'?  Uptimes wrap, and clock_t is unsigned and
  * may be narrower than long.
@@ -90,6 +110,22 @@ static int kq_is_fdfilter(uint32_t filter)
 	filter == EVFILT_VNODE;
 }
 
+static unsigned int kq_gen(struct knote *kn)
+{
+/* The count of reading (EVFILT_READ) or writing calls on the knote's filp. */
+  return kn->kn_filter == EVFILT_READ ? kn->kn_filp->filp_rdgen :
+	kn->kn_filp->filp_wrgen;
+}
+
+static int kq_may_report(struct knote *kn)
+{
+/* May the given EVFILT_READ or EVFILT_WRITE knote be reported, if ready?
+ * With EV_CLEAR, only if something has changed since it last was.
+ */
+  return !(kn->kn_flags & EV_CLEAR) || kn->kn_armed ||
+	kq_gen(kn) != kn->kn_gen;
+}
+
 static int kq_is_regular(struct filp *f)
 {
   return f->filp_vno != NULL && S_ISREG(f->filp_vno->v_mode);
@@ -99,6 +135,8 @@ static void kq_remove(struct kqueue *kq, int i)
 {
   if (kq->kq_knotes[i].kn_watch)
 	kq_watchers--;
+  if (kq->kq_knotes[i].kn_pipe)
+	kq_pipers--;
   kq->kq_knotes[i] = kq->kq_knotes[--kq->kq_nknotes];
 }
 
@@ -272,7 +310,8 @@ void kq_vnode_note(struct vnode *vp, uint32_t notes)
 {
 /* The given file or directory has changed in the ways that 'notes' (NOTE_*)
  * say.  Tell the EVFILT_VNODE knotes on it that want to know, and wake up the
- * EVFILT_READ ones on a regular file that has been written to.
+ * EVFILT_READ and EVFILT_WRITE ones on a regular file that has been written
+ * to.
  */
   struct kqueue *kq;
   struct knote *kn;
@@ -293,6 +332,8 @@ void kq_vnode_note(struct vnode *vp, uint32_t notes)
 				continue;
 		} else if (!(notes & NOTE_WRITE))
 			continue;
+		else
+			kn->kn_armed = TRUE;	/* a change, for EV_CLEAR */
 		wake = TRUE;
 	}
 	if (wake)
@@ -323,6 +364,69 @@ int kq_vnode_watched(void)
 }
 
 /*===========================================================================*
+ *				kq_pipe_change				     *
+ *===========================================================================*/
+void kq_pipe_change(struct vnode *vp, int ops)
+{
+/* Data has been written to the given pipe (SEL_RD: there is data to read)
+ * or read from it (SEL_WR: there is room to write).  For EV_CLEAR, that is a
+ * change even if the other end was ready already, when the select machinery
+ * does not report one: report it again, and end waits.  This function MUST
+ * NOT block its calling thread.
+ */
+  struct kqueue *kq;
+  struct knote *kn;
+  int i;
+
+  if (kq_pipers == 0)
+	return;
+
+  for (kq = kq_list; kq != NULL; kq = kq->kq_next) {
+	for (i = 0; i < kq->kq_nknotes; i++) {
+		kn = &kq->kq_knotes[i];
+		if (!kn->kn_pipe || kn->kn_filp->filp_vno != vp ||
+		    kn->kn_filter != (ops == SEL_RD ? EVFILT_READ :
+		    EVFILT_WRITE) || !(kn->kn_flags & EV_CLEAR) ||
+		    kn->kn_armed)
+			continue;
+		kn->kn_armed = TRUE;
+		if (!kn->kn_disabled)
+			select_kq_ready(kq, (int) kn->kn_ident, ops);
+	}
+  }
+}
+
+/*===========================================================================*
+ *				kq_select_ops				     *
+ *===========================================================================*/
+int kq_select_ops(struct kqueue *kq, int fd, int ops, int edge)
+{
+/* The select machinery finds operations 'ops' (SEL_*) ready on descriptor
+ * 'fd', for a kevent call waiting on the given kqueue: as they stand now, or,
+ * if 'edge', after a change the driver or pipe reported.  Return those that
+ * the call wants to hear about: not the EV_CLEAR ones already reported,
+ * unless a change has armed them again.  An operation left out ends neither
+ * the wait nor, as its notification is used up, takes part in it any more.
+ * This function MUST NOT block its calling thread.
+ */
+  struct knote *kn;
+
+  if ((ops & SEL_RD) && (kn = kq_find(kq, fd, EVFILT_READ)) != NULL) {
+	if (edge)
+		kn->kn_armed = TRUE;
+	if (!kq_may_report(kn))
+		ops &= ~SEL_RD;
+  }
+  if ((ops & SEL_WR) && (kn = kq_find(kq, fd, EVFILT_WRITE)) != NULL) {
+	if (edge)
+		kn->kn_armed = TRUE;
+	if (!kq_may_report(kn))
+		ops &= ~SEL_WR;
+  }
+  return(ops);
+}
+
+/*===========================================================================*
  *				kq_find					     *
  *===========================================================================*/
 static struct knote *kq_find(struct kqueue *kq, uintptr_t ident,
@@ -337,19 +441,67 @@ static struct knote *kq_find(struct kqueue *kq, uintptr_t ident,
   return NULL;
 }
 
+#define KQ_TIMER_UNITS	(NOTE_SECONDS | NOTE_USECONDS | NOTE_NSECONDS)
+
 /*===========================================================================*
- *				kq_ms2ticks				     *
+ *				kq_timer2ticks				     *
  *===========================================================================*/
-static clock_t kq_ms2ticks(int64_t ms)
+static clock_t kq_timer2ticks(int64_t data, uint32_t fflags)
 {
+/* An EVFILT_TIMER period or timeout in the unit that 'fflags' says
+ * (NOTE_MSECONDS, the default, or NOTE_SECONDS, _USECONDS, _NSECONDS), in
+ * clock ticks: at least one, rounded up, and at most TMRDIFF_MAX.
+ */
+  int64_t per_sec;
   clock_t t;
 
-  if (ms <= 0)
+  switch (fflags & KQ_TIMER_UNITS) {
+  case NOTE_SECONDS:	per_sec = 1;		break;
+  case NOTE_USECONDS:	per_sec = 1000000;	break;
+  case NOTE_NSECONDS:	per_sec = 1000000000;	break;
+  default:		per_sec = 1000;		break;	/* NOTE_MSECONDS */
+  }
+
+  if (data <= 0)
 	return 1;
-  if (ms / 1000 >= (TMRDIFF_MAX - 1) / system_hz)
+  if (data / per_sec >= (TMRDIFF_MAX - 1) / system_hz)
 	return TMRDIFF_MAX;
-  t = (clock_t) ((ms * system_hz + 999) / 1000);
+  t = (clock_t) ((data * system_hz + per_sec - 1) / per_sec);
   return t > 0 ? t : 1;
+}
+
+/*===========================================================================*
+ *				kq_abstime2ticks			     *
+ *===========================================================================*/
+static clock_t kq_abstime2ticks(int64_t data, uint32_t fflags)
+{
+/* An EVFILT_TIMER with NOTE_ABSTIME: the time of day it fires at, since the
+ * Epoch in the unit that 'fflags' says.  How many clock ticks from now?  One
+ * if the time has passed.
+ */
+  struct timespec now;
+  int64_t per_sec, sec, frac;
+
+  switch (fflags & KQ_TIMER_UNITS) {
+  case NOTE_SECONDS:	per_sec = 1;		break;
+  case NOTE_USECONDS:	per_sec = 1000000;	break;
+  case NOTE_NSECONDS:	per_sec = 1000000000;	break;
+  default:		per_sec = 1000;		break;
+  }
+
+  (void)clock_time(&now);
+  sec = data / per_sec - (int64_t) now.tv_sec;
+  frac = (data % per_sec) * (1000000000 / per_sec) - now.tv_nsec;
+  if (frac < 0) {
+	frac += 1000000000;
+	sec--;
+  }
+  if (sec < 0)
+	return 1;
+  /* Now in nanoseconds, unless that is too long anyway. */
+  if (sec >= (TMRDIFF_MAX - 1) / system_hz)
+	return TMRDIFF_MAX;
+  return kq_timer2ticks(sec * 1000000000 + frac, NOTE_NSECONDS);
 }
 
 /*===========================================================================*
@@ -378,7 +530,8 @@ static int kq_change(struct kqueue *kq, struct kevent *kev)
 		return(EINVAL);
 	break;
   case EVFILT_TIMER:
-	if ((action & EV_ADD) && kev->data < 0)
+	if ((action & EV_ADD) && (kev->data < 0 ||
+	    (kev->fflags & ~(KQ_TIMER_UNITS | NOTE_ABSTIME))))
 		return(EINVAL);
 	break;
   case EVFILT_USER:
@@ -411,9 +564,16 @@ static int kq_change(struct kqueue *kq, struct kevent *kev)
 	kn->kn_filp = f;
 	/* Does it wait for changes to its file (see kq_vnode_note())? */
 	kn->kn_watch = kn->kn_filter == EVFILT_VNODE ||
-	    (kn->kn_filter == EVFILT_READ && kq_is_regular(f));
+	    (kn->kn_filter != EVFILT_TIMER && kn->kn_filter != EVFILT_USER &&
+	    kq_is_regular(f));
 	if (kn->kn_watch)
 		kq_watchers++;
+	/* Or for the data or room in its pipe (see kq_pipe_change())? */
+	kn->kn_pipe = (kn->kn_filter == EVFILT_READ ||
+	    kn->kn_filter == EVFILT_WRITE) && f->filp_vno != NULL &&
+	    S_ISFIFO(f->filp_vno->v_mode);
+	if (kn->kn_pipe)
+		kq_pipers++;
   } else if (action & EV_DELETE) {
 	kq_remove(kq, kn - kq->kq_knotes);
 	return(OK);
@@ -423,14 +583,23 @@ static int kq_change(struct kqueue *kq, struct kevent *kev)
 	kn->kn_flags = kev->flags & (EV_ONESHOT | EV_CLEAR | EV_DISPATCH);
 	kn->kn_udata = kev->udata;
 	kn->kn_disabled = FALSE;
+	kn->kn_armed = TRUE;		/* reported if ready now */
 	switch (kn->kn_filter) {
 	case EVFILT_TIMER:
-		kn->kn_period = kq_ms2ticks(kev->data);
+		/* An absolute time fires once, at that time. */
+		kn->kn_fflags = kev->fflags;
+		if (kev->fflags & NOTE_ABSTIME)
+			kn->kn_period = kq_abstime2ticks(kev->data,
+			    kev->fflags);
+		else
+			kn->kn_period = kq_timer2ticks(kev->data,
+			    kev->fflags);
 		/* The current tick is partly over: one more, so as not to
 		 * fire early.
 		 */
 		kn->kn_expire = getticks() + kn->kn_period + 1;
-		if (kn->kn_flags & EV_ONESHOT)
+		if ((kn->kn_flags & EV_ONESHOT) ||
+		    (kev->fflags & NOTE_ABSTIME))
 			kn->kn_period = 0;
 		break;
 	case EVFILT_VNODE:
@@ -493,6 +662,8 @@ static int kq_ready(struct knote *kn, clock_t now, fd_set *rdready,
   switch (kn->kn_filter) {
   case EVFILT_READ:
   case EVFILT_WRITE:
+	if (!kq_may_report(kn))
+		return FALSE;
 	vp = kn->kn_filp->filp_vno;
 	if (kq_is_regular(kn->kn_filp)) {
 		if (kn->kn_filter == EVFILT_WRITE)
@@ -564,6 +735,11 @@ static int kq_reported(struct kqueue *kq, int i, int64_t count)
   struct knote *kn = &kq->kq_knotes[i];
 
   switch (kn->kn_filter) {
+  case EVFILT_READ:
+  case EVFILT_WRITE:
+	kn->kn_armed = FALSE;		/* EV_CLEAR: until a change */
+	kn->kn_gen = kq_gen(kn);
+	break;
   case EVFILT_TIMER:
 	if (kn->kn_period > 0)
 		kn->kn_expire += count * kn->kn_period;
