@@ -453,9 +453,6 @@ to do, roughly in order:
 
 Gaps that ports run into, found while preparing pkgsrc (December 2026):
 
-- **kqueue:** there is no `EVFILT_SIGNAL` or `EVFILT_PROC`. (`EV_CLEAR` is
-  edge-triggered on reads and writes, and `EVFILT_TIMER` takes NetBSD 10's
-  units and `NOTE_ABSTIME`, since December 2026.)
 - **The path of the running program:** there is no `/proc/self/exe`, and no
   `KERN_PROC_PATHNAME` in `sysctl`. Programs that find their own files next
   to the executable need one of them.
@@ -513,6 +510,7 @@ Done in December 2026:
 | libc | #538, #542: `confstr()`, `aligned_alloc()`, the POSIX `scandir()`, `getlocalename_l()`, extended attributes and `AT_STACKBASE`, with manual pages. |
 | Job control on SMP | #539: "Cannot set tty process group" on the first pipeline after login. PM no longer counted a zombie as a member of its process group. |
 | kqueue | #540: `udata` is a `void *`, as on NetBSD 10, so ports need no patch for it. |
+| kqueue filters | `EV_CLEAR` is edge-triggered on reads and writes, `EVFILT_TIMER` takes NetBSD 10's units and `NOTE_ABSTIME`, and there are `EVFILT_SIGNAL` and `EVFILT_PROC`. |
 
 Done upstream before the fork: the socket API in VFS, setuid semantics, soft
 faults versus partial success, grant generation numbers, the IPC information
