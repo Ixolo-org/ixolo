@@ -47,6 +47,17 @@ static struct {
   int crashed;			/* test hook: latch -- suppress all checkpointing */
 } jr;
 
+/* Zones freed by the running transaction.  On disk they still belong to their
+ * old files until the commit, so none may be written in place before it: a
+ * crash would leave the old file pointing at the new contents (an indirect or
+ * directory block it reads as its own).  Kept apart from 'jr' so that its
+ * layout stays the same.
+ */
+static u32_t *jr_freed;
+static unsigned jr_freed_count;
+static unsigned jr_freed_max;
+static int jr_freed_overflow;	/* more than jr_freed_max: assume any zone */
+
 /*===========================================================================*
  *				crc32					     *
  *===========================================================================*/
@@ -145,8 +156,9 @@ static unsigned cache_limit(void)
 /* A quarter of the block cache as it is now.  The cache is sized at mount
  * from the file system's usage and free memory, and can be far smaller than
  * DEFAULT_NR_BUFS.  Uncommitted metadata and unflushed data must stay well
- * inside it: evicting a dirty block flushes every dirty block of the device to
- * its home location, ahead of the commit.
+ * inside it: while the transaction is open the cache evicts only clean blocks
+ * (lmfs_hold_writeback()), as evicting a dirty one flushes every dirty block
+ * of the device to its home location, ahead of the commit.
  */
   unsigned n = lmfs_nr_bufs() / 4;
 
@@ -164,6 +176,40 @@ static unsigned commit_limit(void)
   unsigned c = cache_limit();
 
   return(jr.commit_blocks < c ? jr.commit_blocks : c);
+}
+
+/*===========================================================================*
+ *				freed_reset				     *
+ *===========================================================================*/
+static void freed_reset(void)
+{
+/* The frees of the running transaction are durable now (committed, or written
+ * home without the journal). */
+  jr_freed_count = 0;
+  jr_freed_overflow = 0;
+}
+
+/*===========================================================================*
+ *				was_freed				     *
+ *===========================================================================*/
+static int was_freed(u32_t block)
+{
+/* Whether the running transaction freed this zone. */
+  unsigned i;
+
+  if (jr_freed_overflow) return(1);
+  for (i = 0; i < jr_freed_count; i++)
+	if (jr_freed[i] == block) return(1);
+  return(0);
+}
+
+/*===========================================================================*
+ *				journal_has_freed			     *
+ *===========================================================================*/
+int journal_has_freed(void)
+{
+/* Whether the running transaction has freed any zone. */
+  return(jr.active && (jr_freed_count > 0 || jr_freed_overflow));
 }
 
 /*===========================================================================*
@@ -206,6 +252,10 @@ static int write_txn(unsigned lo, unsigned hi, u32_t seq)
 				jr.txn[i+k], r);
 			return(r);
 		}
+		/* A file data block lands here if it reuses a zone freed
+		 * by this transaction (journal_track_data()); a shared
+		 * mapping must not change it past this copy. */
+		lmfs_unmapwrite(bp);
 		crc = crc32(crc, b_data(bp), jr.bsize);
 		r = jdev_write(pos++, b_data(bp));
 		put_block(bp);
@@ -398,17 +448,21 @@ int journal_init(struct super_block *sp, dev_t dev)
    * the unjournalled fallback, and to give later batching headroom. */
   jr.txn_max = 8192;
   jr.dtxn_max = 256;		/* ordered-data flush buffer (bounded) */
+  jr_freed_max = 8192;
   jr.txn = malloc(jr.txn_max * sizeof(u32_t));
   jr.dtxn = malloc(jr.dtxn_max * sizeof(u32_t));
+  jr_freed = malloc(jr_freed_max * sizeof(u32_t));
   jr.iobuf = malloc(jr.bsize);
-  if (jr.txn == NULL || jr.dtxn == NULL || jr.iobuf == NULL) {
-	free(jr.txn); free(jr.dtxn); free(jr.iobuf);
-	jr.txn = NULL; jr.dtxn = NULL; jr.iobuf = NULL;
+  if (jr.txn == NULL || jr.dtxn == NULL || jr_freed == NULL ||
+      jr.iobuf == NULL) {
+	free(jr.txn); free(jr.dtxn); free(jr_freed); free(jr.iobuf);
+	jr.txn = NULL; jr.dtxn = NULL; jr_freed = NULL; jr.iobuf = NULL;
 	printf("MFS: cannot allocate journal buffers; journaling disabled\n");
 	return(OK);		/* degrade to the clean-flag scheme */
   }
   jr.txn_count = 0;
   jr.dtxn_count = 0;
+  freed_reset();
   jr.batch_ops = 0;
 
   /* Batching thresholds.  Commit the running transaction once it has gathered
@@ -443,12 +497,15 @@ void journal_stop(void)
 /* Commit any pending work and release journal resources (at unmount). */
   if (!jr.active) return;
   (void) journal_commit();
-  lmfs_hold_resize(0);
+  lmfs_hold_writeback(0);
   free(jr.txn);
   free(jr.dtxn);
+  free(jr_freed);
   free(jr.iobuf);
   jr.txn = NULL;
   jr.dtxn = NULL;
+  jr_freed = NULL;
+  freed_reset();
   jr.iobuf = NULL;
   jr.active = 0;
 }
@@ -468,7 +525,7 @@ void journal_track(u32_t block)
 	if (jr.txn[i] == block) return;
 
   if (jr.txn_count == 0)
-	lmfs_hold_resize(1);	/* until the commit has checkpointed it */
+	lmfs_hold_writeback(1);	/* until the commit has checkpointed it */
   if (jr.txn_count < jr.txn_max)
 	jr.txn[jr.txn_count++] = block;
   else
@@ -480,13 +537,21 @@ void journal_track(u32_t block)
  *===========================================================================*/
 void journal_untrack(u32_t block)
 {
-/* A block of the current transaction has been freed: forget it.  Its buffer
- * is gone (lmfs_free_block()), so writing it out would read the stale copy
- * from disk and journal it, or flush it home, over whatever the same
- * transaction has since put in that block. */
+/* A zone has been freed.  If the current transaction has its block, forget
+ * it: the buffer is gone (lmfs_free_block()), so writing it out would read the
+ * stale copy from disk and journal it, or flush it home, over whatever the
+ * same transaction has since put in that block.  And remember the zone until
+ * the commit (see jr_freed).
+ */
   unsigned i;
 
   if (!jr.active) return;
+
+  /* A zone freed again after a reuse is listed twice; that does no harm. */
+  if (jr_freed_count < jr_freed_max)
+	jr_freed[jr_freed_count++] = block;
+  else
+	jr_freed_overflow = 1;
 
   if (jr.txn_count <= jr.txn_max) {
 	for (i = 0; i < jr.txn_count; i++)
@@ -542,6 +607,14 @@ void journal_track_data(u32_t block)
   unsigned i;
 
   if (!jr.active) return;
+
+  /* A zone this transaction freed: it may not be written in place before the
+   * commit, so it goes into the journal with the metadata.  Writes commit a
+   * transaction that freed zones first (fs_readwrite()), so this is rare. */
+  if (was_freed(block)) {
+	journal_track(block);
+	return;
+  }
 
   for (i = 0; i < jr.dtxn_count; i++)
 	if (jr.dtxn[i] == block) return;
@@ -612,7 +685,8 @@ int journal_commit(void)
   flush_data();
 
   if (jr.txn_count == 0) {
-	lmfs_hold_resize(0);	/* every block was freed again */
+	lmfs_hold_writeback(0);	/* every block was freed again */
+	freed_reset();
 	return(OK);
   }
 
@@ -625,7 +699,8 @@ int journal_commit(void)
 		"flushing unjournalled\n", jr.txn_count);
 	lmfs_flushall();
 	jr.txn_count = 0;
-	lmfs_hold_resize(0);
+	freed_reset();
+	lmfs_hold_writeback(0);
 	jr.crash_skip = 0;
 	return(OK);
   }
@@ -646,6 +721,7 @@ int journal_commit(void)
 		 * crash test always uses a single-chunk (atomic) transaction. */
 		jr.sequence = seq + 1;
 		jr.txn_count = 0;
+		freed_reset();
 		jr.crash_skip = 0;	/* the hold stays: nothing may be flushed */
 		return(OK);
 	}
@@ -664,7 +740,8 @@ int journal_commit(void)
   }
 
   jr.txn_count = 0;
-  lmfs_hold_resize(0);
+  freed_reset();
+  lmfs_hold_writeback(0);
   jr.crash_skip = 0;
   return(OK);
 }

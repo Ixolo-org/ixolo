@@ -1581,7 +1581,11 @@ static void chkorphans(void)
 }
 
 /* Check an indirect zone by checking all of its entries.
- * The zone is split up into chunks to not allocate too much stack.
+ * The zone is split up into chunks to not allocate too much stack.  Every
+ * chunk is checked, also past the file's size, as chkzones() does: a truncate
+ * lowers the size before it frees the zones, so an interrupted one leaves
+ * zones mapped past it, and MFS frees them all when it truncates the file
+ * again.  Left out of the map, they would be handed out a second time.
  */
 int chkindzone(ino_t ino, d_inode *ip, off_t *pos, zone_nr zno, int level)
 {
@@ -1594,7 +1598,7 @@ int chkindzone(ino_t ino, d_inode *ip, off_t *pos, zone_nr zno, int level)
 	devread(block, offset, (char *) indirect, INDCHUNK);
 	if (!chkzones(ino, ip, pos, indirect, CINDIR, level - 1)) return(0);
 	offset += INDCHUNK;
-  } while (--n && *pos < ip->i_size);
+  } while (--n);
   return(1);
 }
 

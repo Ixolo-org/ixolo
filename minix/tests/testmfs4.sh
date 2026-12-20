@@ -422,6 +422,33 @@ then cat $mp.fsck; bomb "fsck_mfs found problems after clearing a stale link"
 fi
 rm -f $mp.fsck
 
+# 10. An interrupted truncate leaves zones mapped past the size (it lowers the
+# size first; make it so by clearing the size of a file).  fsck_mfs stopped at
+# the size after the first 128 entries of an indirect block and took the rest
+# for free: they would be handed out twice.  MFS frees them all when the file
+# goes.
+clean() {	# what: fsck_mfs must find nothing wrong
+	/sbin/fsck_mfs $ramdev </dev/null >$mp.fsck 2>&1
+	if grep -i -E "orphan|zone in|in use in|error|missing|wrong|bad |duplicate|out-of-range|not free|nlink|link count|not updated|instead of|not cleared" $mp.fsck >/dev/null
+	then cat $mp.fsck; bomb "fsck_mfs found problems $1"
+	fi
+	rm -f $mp.fsck
+}
+mkfs.mfs -B 4096 $ramdev >/dev/null 2>&1 || bomb "mkfs.mfs failed"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+used0=`df -k $mp | tail -1 | awk '{ print $3 }'`
+dd if=/dev/zero of=$mp/p bs=65536 count=32 >/dev/null 2>&1 || bomb "cannot write"
+set -- `ls -i $mp/p`; pino=$1
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+dd if=/dev/zero of=$ramdev bs=1 seek=`inoff $pino` count=8 conv=notrunc >/dev/null 2>&1 ||
+	bomb "cannot clear the size"
+clean "with zones mapped past the size"
+mount $ramdev $mp >/dev/null 2>&1 || bomb "cannot mount"
+rm $mp/p || bomb "cannot remove"
+[ "`df -k $mp | tail -1 | awk '{ print $3 }'`" = "$used0" ] || bomb "the zones past the size were not freed"
+umount $ramdev >/dev/null 2>&1 || bomb "cannot unmount"
+clean "after removing a file with zones past its size"
+
 rmdir $mp
 echo ok
 exit 0

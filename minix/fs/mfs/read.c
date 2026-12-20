@@ -57,6 +57,15 @@ ssize_t fs_readwrite(ino_t ino_nr, struct fsdriver_data *data, size_t nrbytes,
 		  return(EINVAL);
   }
 
+  /* The data written goes to its home location before the running
+   * transaction commits (data=ordered), and the blocks it gets may be zones
+   * that transaction freed: on disk they are still their old files' until the
+   * commit.  So commit first.
+   */
+  if ((call == FSC_WRITE || call == FSC_MAPWRITE) && journal_has_freed() &&
+      (r = journal_commit()) != OK)
+	  return(r);
+
   /* If this is file i/o, check we can write */
   if (call == FSC_WRITE) {
   	  if(rip->i_sp->s_rd_only)
