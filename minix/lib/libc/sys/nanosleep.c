@@ -55,6 +55,12 @@ int _sys___nanosleep50(const struct timespec *rqtp, struct timespec *rmtp)
 	/* use select to wait */
 	timeout.tv_sec = rqt.tv_sec;
 	timeout.tv_usec = (rqt.tv_nsec + NSEC_PER_USEC - 1) / NSEC_PER_USEC;
+	/* Rounding up from 999999001 ns or more gives a whole second, which
+	 * select() refuses as a microsecond count. */
+	if (timeout.tv_usec >= USEC_PER_SEC) {
+		timeout.tv_sec++;
+		timeout.tv_usec -= USEC_PER_SEC;
+	}
 	r = select(0, NULL, NULL, NULL, &timeout);
 
 	/* return remaining time only if requested */
@@ -80,7 +86,7 @@ int _sys___nanosleep50(const struct timespec *rqtp, struct timespec *rmtp)
 		rmtp->tv_nsec += NSEC_PER_SEC;
 	}
 
-	while (rmtp->tv_nsec > NSEC_PER_SEC)
+	while (rmtp->tv_nsec >= NSEC_PER_SEC)
 	{
 		rmtp->tv_sec += 1;
 		rmtp->tv_nsec -= NSEC_PER_SEC;

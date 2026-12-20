@@ -70,7 +70,7 @@ typedef	_BSD_TIMER_T_	timer_t;
 #undef	_BSD_TIMER_T_
 #endif
 
-#define CLOCKS_PER_SEC	100
+#define CLOCKS_PER_SEC	1000000	/* XSI */
 
 struct tm {
 	int	tm_sec;		/* seconds after the minute [0-61] */
