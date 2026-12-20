@@ -2584,6 +2584,7 @@
 ./usr/tests/lib/libc/string/t_popcount		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_strcat		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_strchr		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/string/t_strchrnul		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_strcmp		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_strcpy		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/string/t_strcspn		tests-lib-tests		compattestfile,atf

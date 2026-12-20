@@ -1,3 +1,5 @@
+/*	$NetBSD: memset2.c,v 1.11.10.1 2026/10/14 17:48:24 martin Exp $	*/
+
 /*-
  * Copyright (c) 2009 The NetBSD Foundation, Inc.
  * All rights reserved.
@@ -29,7 +31,7 @@
 
 #include <sys/cdefs.h>
 #if defined(LIBC_SCCS) && !defined(lint)
-__RCSID("$NetBSD: memset2.c,v 1.5 2012/03/02 16:22:27 apb Exp $");
+__RCSID("$NetBSD: memset2.c,v 1.11.10.1 2026/10/14 17:48:24 martin Exp $");
 #endif /* LIBC_SCCS and not lint */
 
 #include <sys/types.h>
@@ -47,6 +49,9 @@ __RCSID("$NetBSD: memset2.c,v 1.5 2012/03/02 16:22:27 apb Exp $");
 #include <sys/endian.h>
 #include <machine/types.h>
 
+#undef __OPTIMIZE_SIZE__
+#define __OPTIMIZE_SIZE__ 1	/* other code path is very broken */
+
 #ifdef TEST
 #include <assert.h>
 #define _DIAGASSERT(a)		assert(a)
@@ -58,11 +63,9 @@ __RCSID("$NetBSD: memset2.c,v 1.5 2012/03/02 16:22:27 apb Exp $");
 #undef memset
 
 /*
- * Assume uregister_t is the widest non-synthetic unsigned type.
+ * Assume __register_t is the widest non-synthetic unsigned type.
  */
-typedef uregister_t memword_t;
-
-__CTASSERT((~(memword_t)0U >> 1) != ~(memword_t)0U);
+typedef __register_t memword_t;
 
 #ifdef BZERO
 static inline
@@ -92,13 +95,21 @@ memset(void *addr, int c, size_t len)
 
 	/*
 	 * Pad out the fill byte (v) across a memword_t.
-	 * The conditional at the end prevents GCC from complaing about
-	 * shift count >= width of type 
+	 *
+	 * nb: fill is not guaranteed to be unsigned, so to avoid UB
+	 * use a var that is, and is as wide as we ever need.
+	 * Then use the optimally sized "fill"
 	 */
-	fill = c;
-	fill |= fill << 8;
-	fill |= fill << 16;
-	fill |= fill << (sizeof(c) < sizeof(fill) ? 32 : 0);
+	{
+		uint64_t ufill;
+
+		ufill = (unsigned char)c;
+		ufill |= ufill << 8;
+		ufill |= ufill << 16;
+		ufill |= ufill << 32;
+
+		fill = ufill;
+	}
 
 	/*
 	 * Get the number of unaligned bytes to fill in the first word.
@@ -180,13 +191,13 @@ memset(void *addr, int c, size_t len)
 		/*
 		 * We want to clear <len> leading bytes in the word.
 		 * On big/little endian, these are the most/least significant
-		 * bits, respectively,  But as we want the mask of the bytes to
+		 * bits, respectively.  But as we want the mask of the bytes to
 		 * keep, we have to complement the mask.  So after we shift,
 		 * the keep_mask will only have bits set for the bytes we won't
 		 * be filling.
 		 *
 		 * But the keep_mask could already have bytes to preserve
-		 * if the amount to fill was less than the amount of traiing
+		 * if the amount to fill was less than the amount of trailing
 		 * space in the first word.
 		 */
 #if BYTE_ORDER == BIG_ENDIAN
