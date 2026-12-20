@@ -257,6 +257,37 @@ int do_sigprocmask(void)
 }
 
 /*===========================================================================*
+ *				process_sig_for				     *
+ *===========================================================================*/
+static int
+process_sig_for(const struct mproc *rmp)
+{
+/* A signal pending for the process of the thread 'rmp' (at its main thread's
+ * slot), which the main thread blocks and 'rmp' does not: the highest, or 0.
+ * Such a signal found no thread to take it when it came, as when the one
+ * thread that takes it was running its handler; POSIX has it go to the first
+ * thread that unblocks it.
+ */
+  const struct mproc *leader;
+  int i;
+
+  if ((rmp->mp_flags & (IN_USE | EXITING | MP_LWP | MP_LWP_ZOMBIE |
+      MP_LWP_TEARDOWN)) != (IN_USE | MP_LWP))
+	return 0;
+  leader = process_of((struct mproc *) rmp);
+  if (leader == rmp || (leader->mp_flags & (IN_USE | EXITING |
+      MP_GROUP_DYING)) != IN_USE)
+	return 0;
+  for (i = _NSIG - 1; i >= 1; i--) {
+	if (sigismember(&leader->mp_sigpending, i) &&
+	    sigismember(&leader->mp_sigmask, i) &&
+	    !sigismember(&rmp->mp_sigmask, i))
+		return i;
+  }
+  return 0;
+}
+
+/*===========================================================================*
  *				has_pending_unblocked			     *
  *===========================================================================*/
 static int
@@ -269,7 +300,7 @@ has_pending_unblocked(const struct mproc *rmp)
 	    !sigismember(&rmp->mp_sigmask, i))
 		return TRUE;
   }
-  return FALSE;
+  return process_sig_for(rmp) != 0;
 }
 
 /*===========================================================================*
@@ -1544,8 +1575,27 @@ check_pending(register struct mproc *rmp)
 			 * cases, the process is stopped.
 			 */
 			assert(rmp->mp_flags & PROC_STOPPED);
-			break;
+			return;
 		}
+	}
+  }
+
+  /* Then the signals of the process that this thread now takes. */
+  while ((i = process_sig_for(rmp)) != 0) {
+	struct mproc *leader = process_of(rmp);
+	struct pm_siginfo saved = sig_origin;
+
+	ksig = sigismember(&leader->mp_ksigpending, i);
+	sig_origin = mpsiginfo[leader - mproc][i];
+	sigdelset(&leader->mp_sigpending, i);
+	sigdelset(&leader->mp_ksigpending, i);
+	sigq_next(leader, i);		/* the next instance, if queued */
+	sig_proc(rmp, i, FALSE /*trace*/, ksig);
+	sig_origin = saved;
+
+	if (rmp->mp_flags & (VFS_CALL | EVENT_CALL | MP_EXEC_DETHREAD)) {
+		assert(rmp->mp_flags & PROC_STOPPED);
+		return;
 	}
   }
 }
