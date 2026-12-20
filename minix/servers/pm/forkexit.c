@@ -136,6 +136,7 @@ do_fork(void)
   rmc->mp_lwp_time = 0;
   rmc->mp_exitstatus = 0;
   rmc->mp_sigstatus = 0;
+  rmc->mp_kqsig = FALSE;			/* its kqueues are its own */
   rmc->mp_endpoint = child_ep;		/* passed back by VM */
   for (i = 0; i < NR_ITIMERS; i++)
 	rmc->mp_interval[i] = 0;	/* reset timer intervals */
@@ -255,6 +256,7 @@ do_lwp_create(void)
   rmc->mp_lwp_time = 0;
   rmc->mp_exitstatus = 0;
   rmc->mp_sigstatus = 0;
+  rmc->mp_kqsig = FALSE;			/* its kqueues are its own */
   rmc->mp_endpoint = child_ep;		/* passed back by VM */
   rmc->mp_pid = get_free_pid();		/* unique internal pid; getpid() overlays */
   rmc->mp_started = getticks();
@@ -1213,6 +1215,7 @@ do_srv_fork(void)
   rmc->mp_lwp_time = 0;
   rmc->mp_exitstatus = 0;
   rmc->mp_sigstatus = 0;
+  rmc->mp_kqsig = FALSE;			/* its kqueues are its own */
   rmc->mp_endpoint = child_ep;		/* passed back by VM */
   rmc->mp_realuid = m_in.m_lsys_pm_srv_fork.uid;
   rmc->mp_effuid = m_in.m_lsys_pm_srv_fork.uid;
@@ -1372,6 +1375,9 @@ exit_proc(
   memset(&m, 0, sizeof(m));
   m.m_type = dump_core ? VFS_PM_DUMPCORE : VFS_PM_EXIT;
   m.VFS_PM_ENDPT = rmp->mp_endpoint;
+  /* What wait() will say, for kqueue's NOTE_EXIT. */
+  m.VFS_PM_EXIT_STATUS = W_EXITCODE(exit_status & 0377,
+	rmp->mp_sigstatus & 0377) | (dump_core ? WCOREFLAG : 0);
 
   if (dump_core) {
 	m.VFS_PM_TERM_SIG = rmp->mp_sigstatus;

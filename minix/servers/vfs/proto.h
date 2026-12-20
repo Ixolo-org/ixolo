@@ -441,6 +441,9 @@ void kq_vnode_note(struct vnode *vp, uint32_t notes);
 int kq_vnode_watched(void);
 int kq_select_ops(struct kqueue *kq, int fd, int ops, int edge);
 void kq_pipe_change(struct vnode *vp, int ops);
+void kq_signal(int slot, endpoint_t ep, int signo);
+void kq_proc_note(pid_t pid, uint32_t note, int64_t data);
+void kq_proc_fork(pid_t ppid, pid_t cpid);
 int kq_output(struct kqueue *kq, endpoint_t ep, fd_set *rdready,
 	fd_set *wrready, vir_bytes events, int nevents);
 
