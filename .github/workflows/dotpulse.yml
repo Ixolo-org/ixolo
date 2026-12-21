@@ -1,0 +1,22 @@
+# Logs pull requests on the dotPulse tasks they mention as DP-123 (in the title, the
+# description or the branch name) when they are opened, edited, merged or closed.
+# Log entries only: a merge never closes a task. See
+# https://github.com/davmont/dotPulse/tree/devel/integrations/github
+#
+# Needs a repository variable DOTPULSE_URL (the site's https address) and a repository
+# secret DOTPULSE_TOKEN (a read-and-write token of the dotPulse user "GitHub").
+name: dotPulse
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, edited, closed]
+permissions: {}
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Pinned to a commit: the action sends a write token. dotPulse devel, 2026-12-21.
+      - uses: davmont/dotPulse/integrations/github@4f1075fd0645762ef0f6ba5b2a1abde3656590f6
+        with:
+          url: ${{ vars.DOTPULSE_URL }}
+          token: ${{ secrets.DOTPULSE_TOKEN }}
