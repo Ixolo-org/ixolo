@@ -545,6 +545,7 @@
 #define VFS_PM_SETGROUPS	(VFS_PM_RQ_BASE + 11)	/* Set groups */
 #define VFS_PM_LWP	(VFS_PM_RQ_BASE + 12)	/* New thread; share leader's fds */
 #define VFS_PM_LWP_EXIT	(VFS_PM_RQ_BASE + 13)	/* Thread exits; drop its fd ref */
+#define VFS_PM_KQ_SIGNAL	(VFS_PM_RQ_BASE + 14)	/* Signal posted (no reply) */
 
 /* Replies from VFS to PM */
 #define VFS_PM_SETUID_REPLY	(VFS_PM_RS_BASE + 1)
@@ -560,6 +561,11 @@
 #define VFS_PM_SETGROUPS_REPLY	(VFS_PM_RS_BASE + 11)
 #define VFS_PM_LWP_REPLY	(VFS_PM_RS_BASE + 12)
 #define VFS_PM_LWP_EXIT_REPLY	(VFS_PM_RS_BASE + 13)
+/* Not a reply: VFS tells PM, unasked, whether a process has kqueue knotes for
+ * signals (EVFILT_SIGNAL).  If so, PM sends VFS_PM_KQ_SIGNAL for each signal
+ * posted to it, ignored and blocked ones too.  Neither message is answered.
+ */
+#define VFS_PM_KQ_SIGWATCH	(VFS_PM_RS_BASE + 14)
 
 /* Reply m_type of a system call interrupted by a signal whose handler has
  * SA_RESTART, where the call can be restarted: once the handler has run, the
@@ -616,6 +622,18 @@
 
 /* Additional parameters for PM_DUMPCORE */
 #  define VFS_PM_TERM_SIG	m7_i2	/* process's termination signal */
+
+/* Additional parameter for VFS_PM_EXIT and VFS_PM_DUMPCORE: the status that
+ * wait(2) will give, for kqueue's NOTE_EXIT.
+ */
+#  define VFS_PM_EXIT_STATUS	m7_i4
+
+/* Additional parameters for VFS_PM_KQ_SIGNAL (with VFS_PM_ENDPT and
+ * VFS_PM_SLOT: the process, as its thread-group leader) and for
+ * VFS_PM_KQ_SIGWATCH (with VFS_PM_ENDPT).
+ */
+#  define VFS_PM_KQ_SIGNO	m7_i3	/* the signal */
+#  define VFS_PM_KQ_WATCH	m7_i2	/* whether to tell VFS of signals */
 #  define VFS_PM_CORE_REGS	m7_p2	/* faulting thread's registers in PM's
 					 * address space, or NULL to use the
 					 * dumped process's own registers */

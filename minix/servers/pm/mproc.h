@@ -118,6 +118,9 @@ EXTERN struct mproc {
   vir_bytes mp_waddr;		/* struct rusage address while waiting */
   int mp_parent;		/* index of parent process */
   int mp_tracer;		/* index of tracer process, or NO_TRACER */
+  int mp_kqsig;			/* in the leader's slot: VFS wants to hear of
+				 * signals posted to the process (kqueue's
+				 * EVFILT_SIGNAL; see VFS_PM_KQ_SIGWATCH) */
 
   /* Child user and system times. Accounting done on child exit. */
   clock_t mp_child_utime;	/* cumulative user time of children */

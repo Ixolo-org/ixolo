@@ -31,6 +31,8 @@ EXTERN struct filedesc {
   fd_set fd_cloexec_set;	/* bit map for POSIX Table 6-2 FD_CLOEXEC */
   fd_set fd_reserved;		/* chosen by get_fd(), not yet installed */
   mode_t fd_umask;		/* mask set by umask system call */
+  int fd_kqsig;			/* PM told: a kqueue of it has EVFILT_SIGNAL
+				 * knotes (see kq_sig_sync()) */
 } fdesc[NR_PROCS];
 
 EXTERN struct fproc {

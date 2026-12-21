@@ -83,7 +83,15 @@ main(void)
 	if (mp->mp_flags & (EXITING | MP_LWP_TEARDOWN))
 		continue;
 
-	if (IS_VFS_PM_RS(call_nr) && who_e == VFS_PROC_NR) {
+	if (call_nr == VFS_PM_KQ_SIGWATCH && who_e == VFS_PROC_NR) {
+		int slot;
+
+		/* Not a reply.  The process may be gone meanwhile. */
+		if (pm_isokendpt(m_in.VFS_PM_ENDPT, &slot) == OK)
+			mproc[slot].mp_kqsig = !!m_in.VFS_PM_KQ_WATCH;
+
+		result = SUSPEND;		/* don't reply */
+	} else if (IS_VFS_PM_RS(call_nr) && who_e == VFS_PROC_NR) {
 		handle_vfs_reply();
 
 		result = SUSPEND;		/* don't reply */

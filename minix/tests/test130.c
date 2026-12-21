@@ -923,6 +923,344 @@ test_timer_units(void)
 	close(kq);
 }
 
+static volatile sig_atomic_t hup_caught;
+
+static void
+on_hup(int sig)
+{
+	hup_caught++;
+}
+
+/* Poll for one event: return its number (0 or 1), the event in 'ev'. */
+static int
+poll1(int kq, struct kevent *ev)
+{
+	return kevent(kq, NULL, 0, ev, 1, &zero);
+}
+
+/* EVFILT_SIGNAL: the times a signal was posted to the process, whether it
+ * was caught, ignored or blocked.
+ */
+static void
+test_signal(void)
+{
+	struct kevent ev;
+	sigset_t set, old;
+	long waited;
+	pid_t pid;
+	int kq;
+
+	subtest = 14;
+
+	if ((kq = kqueue()) < 0) e(1);
+
+	/* Not a signal. */
+	if (kev(kq, 0, EVFILT_SIGNAL, EV_ADD, 0, 0, NULL, 0, NULL) != -1 ||
+	    errno != EINVAL) e(2);
+	if (kev(kq, _NSIG, EVFILT_SIGNAL, EV_ADD, 0, 0, NULL, 0, NULL) != -1 ||
+	    errno != EINVAL) e(3);
+
+	/* Ignored: counted all the same. */
+	signal(SIGUSR1, SIG_IGN);
+	if (kev(kq, SIGUSR1, EVFILT_SIGNAL, EV_ADD, 0, 0, NULL, 0,
+	    NULL) != 0) e(4);
+	if (poll1(kq, &ev) != 0) e(5);
+	kill(getpid(), SIGUSR1);
+	kill(getpid(), SIGUSR1);
+	kill(getpid(), SIGUSR1);
+	if (poll1(kq, &ev) != 1) e(6);
+	if (ev.ident != SIGUSR1 || ev.filter != EVFILT_SIGNAL ||
+	    ev.data != 3 || !(ev.flags & EV_CLEAR) ||
+	    ev.udata != (void *)0x1234) e(7);
+	if (poll1(kq, &ev) != 0) e(8);		/* cleared */
+
+	/* Blocked: counted when posted, not again when delivered. */
+	sigemptyset(&set);
+	sigaddset(&set, SIGUSR2);
+	if (sigprocmask(SIG_BLOCK, &set, &old) != 0) e(9);
+	if (kev(kq, SIGUSR2, EVFILT_SIGNAL, EV_ADD, 0, 0, NULL, 0,
+	    NULL) != 0) e(10);
+	kill(getpid(), SIGUSR2);
+	kill(getpid(), SIGUSR2);
+	if (poll1(kq, &ev) != 1) e(11);
+	if (ev.ident != SIGUSR2 || ev.data != 2) e(12);
+	signal(SIGUSR2, SIG_IGN);
+	if (sigprocmask(SIG_SETMASK, &old, NULL) != 0) e(13);
+	if (poll1(kq, &ev) != 0) e(14);
+	signal(SIGUSR2, SIG_DFL);
+
+	/* Caught: the handler runs, and the event comes too. */
+	hup_caught = 0;
+	signal(SIGHUP, on_hup);
+	if (kev(kq, SIGHUP, EVFILT_SIGNAL, EV_ADD, 0, 0, NULL, 0,
+	    NULL) != 0) e(15);
+	kill(getpid(), SIGHUP);
+	if (hup_caught != 1) e(16);
+	if (poll1(kq, &ev) != 1) e(17);
+	if (ev.ident != SIGHUP || ev.data != 1) e(18);
+	signal(SIGHUP, SIG_DFL);
+	if (kev(kq, SIGHUP, EVFILT_SIGNAL, EV_DELETE, 0, 0, NULL, 0,
+	    NULL) != 0) e(19);
+
+	/* A signal from elsewhere ends a wait. */
+	if ((pid = fork()) == 0) {
+		usleep(200000);
+		_exit(kill(getppid(), SIGUSR1) == 0 ? 0 : 1);
+	}
+	if (wait_ms(kq, 5000, &ev, &waited) != 1) e(20);
+	if (ev.ident != SIGUSR1 || ev.data != 1) e(21);
+	if (waited < 100 || waited > 3000) e(22);
+	if (!reaped(pid)) e(23);
+
+	/* A child's signals are its own, and it has none of the parent's
+	 * knotes.
+	 */
+	if ((pid = fork()) == 0) {
+		kill(getpid(), SIGUSR1);
+		kill(getpid(), SIGUSR1);
+		_exit(0);
+	}
+	if (!reaped(pid)) e(24);
+	if (poll1(kq, &ev) != 0) e(25);
+
+	/* Disabled: still counted, reported when enabled. */
+	if (kev(kq, SIGUSR1, EVFILT_SIGNAL, EV_DISABLE, 0, 0, NULL, 0,
+	    NULL) != 0) e(26);
+	kill(getpid(), SIGUSR1);
+	if (poll1(kq, &ev) != 0) e(27);
+	if (kev(kq, SIGUSR1, EVFILT_SIGNAL, EV_ENABLE, 0, 0, &ev, 1,
+	    &zero) != 1) e(28);
+	if (ev.ident != SIGUSR1 || ev.data != 1) e(29);
+
+	/* Gone with the kqueue; a new one starts afresh. */
+	close(kq);
+	kill(getpid(), SIGUSR1);
+	if ((kq = kqueue()) < 0) e(30);
+	if (kev(kq, SIGUSR1, EVFILT_SIGNAL, EV_ADD, 0, 0, NULL, 0,
+	    NULL) != 0) e(31);
+	if (poll1(kq, &ev) != 0) e(32);
+	kill(getpid(), SIGUSR1);
+	if (poll1(kq, &ev) != 1 || ev.data != 1) e(33);
+	/* And when the last knote goes, nothing is counted. */
+	if (kev(kq, SIGUSR1, EVFILT_SIGNAL, EV_DELETE, 0, 0, NULL, 0,
+	    NULL) != 0) e(34);
+	kill(getpid(), SIGUSR1);
+	if (kev(kq, SIGUSR1, EVFILT_SIGNAL, EV_ADD, 0, 0, NULL, 0,
+	    NULL) != 0) e(35);
+	if (poll1(kq, &ev) != 0) e(36);
+	close(kq);
+	signal(SIGUSR1, SIG_DFL);
+}
+
+/* Wait up to 5 seconds for an EVFILT_PROC event on 'pid' (any, if -1),
+ * gathering the notes of the events on it into '*notes' until one has all
+ * of 'want' (or EV_EOF, if 'want' is 0).  Returns whether it came, with the
+ * last event in 'ev'.
+ */
+static int
+proc_wait(int kq, pid_t pid, uint32_t want, uint32_t *notes,
+	struct kevent *ev)
+{
+	long waited;
+	int n;
+
+	for (n = 0; n < 50; n++) {
+		if (wait_ms(kq, 5000, ev, &waited) != 1)
+			return 0;
+		if (ev->filter != EVFILT_PROC ||
+		    (pid != -1 && ev->ident != (uintptr_t)pid))
+			continue;
+		*notes |= ev->fflags;
+		if (want == 0 ? (ev->flags & EV_EOF) != 0 :
+		    (*notes & want) == want)
+			return 1;
+	}
+	return 0;
+}
+
+/* The exit code in a NOTE_EXIT status, or -1 if killed by a signal. */
+static int
+ev_exit(const struct kevent *ev)
+{
+	int st = (int)ev->data;
+
+	return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+/* The signal that killed it, by a NOTE_EXIT status, or 0. */
+static int
+ev_termsig(const struct kevent *ev)
+{
+	int st = (int)ev->data;
+
+	return WIFSIGNALED(st) ? WTERMSIG(st) : 0;
+}
+
+/* A child that waits for a byte on 'fd', then does 'what'. */
+static pid_t
+proc_child(int fd, int what)
+{
+	pid_t pid, gpid;
+	char c;
+	int st;
+
+	if ((pid = fork()) != 0)
+		return pid;
+	if (read(fd, &c, 1) != 1)
+		_exit(90);
+	switch (what) {
+	case 'x':				/* exit */
+		_exit(7);
+	case 'e':				/* exec */
+		execl("/bin/sh", "sh", "-c", "exit 3", (char *)NULL);
+		_exit(91);
+	case 'f':				/* fork; the child waits too */
+		if ((gpid = fork()) == 0) {
+			if (read(fd, &c, 1) != 1)
+				_exit(92);
+			_exit(5);
+		}
+		if (waitpid(gpid, &st, 0) != gpid || !WIFEXITED(st) ||
+		    WEXITSTATUS(st) != 5)
+			_exit(93);
+		_exit(0);
+	default:				/* wait to be killed */
+		pause();
+		_exit(94);
+	}
+}
+
+/* EVFILT_PROC: exit, exec, fork and tracking of another process. */
+static void
+test_proc(void)
+{
+	struct kevent ev;
+	uint32_t notes;
+	pid_t pid, gpid;
+	int i, kq, p[2], st;
+
+	subtest = 15;
+
+	if ((kq = kqueue()) < 0) e(1);
+	if (pipe(p) != 0) e(2);
+
+	/* No such process (including 64-bit ident whose low 32 bits match). */
+	if (kev(kq, 0x7ffffff0, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, NULL, 0,
+	    NULL) != -1 || errno != ESRCH) e(3);
+	if (sizeof(uintptr_t) > 4 &&
+	    (kev(kq, ((uintptr_t)1 << 32) | (uintptr_t)getpid(), EVFILT_PROC,
+	    EV_ADD, NOTE_EXIT, 0, NULL, 0, NULL) != -1 || errno != ESRCH))
+		e(50);
+
+	/* Exit: a failed EV_ADD on an exited pid must not drop its pending
+	 * NOTE_EXIT; then collect status, EV_EOF, and verify removal.
+	 */
+	pid = proc_child(p[0], 'x');
+	if (kev(kq, pid, EVFILT_PROC, EV_ADD, NOTE_EXIT | NOTE_EXEC, 0,
+	    NULL, 0, NULL) != 0) e(4);
+	if (poll1(kq, &ev) != 0) e(5);
+	if (write(p[1], "x", 1) != 1) e(6);
+	if (waitpid(pid, &st, 0) != pid || WEXITSTATUS(st) != 7) e(13);
+	if (kev(kq, pid, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, NULL, 0,
+	    NULL) != -1 || errno != ESRCH) e(51);
+	notes = 0;
+	if (!proc_wait(kq, pid, 0, &notes, &ev)) e(7);
+	if (notes != NOTE_EXIT || !(ev.flags & EV_CLEAR)) e(8);
+	if (ev_exit(&ev) != 7) e(9);
+	if (ev.udata != (void *)0x1234) e(10);
+	if (poll1(kq, &ev) != 0) e(11);
+	if (kev(kq, pid, EVFILT_PROC, EV_DELETE, 0, 0, NULL, 0,
+	    NULL) != -1 || errno != ENOENT) e(12);
+
+	/* Exit without NOTE_EXIT asked for: EV_EOF all the same. */
+	pid = proc_child(p[0], 'x');
+	if (kev(kq, pid, EVFILT_PROC, EV_ADD, NOTE_FORK, 0, NULL, 0,
+	    NULL) != 0) e(14);
+	if (write(p[1], "x", 1) != 1) e(15);
+	notes = 0;
+	if (!proc_wait(kq, pid, 0, &notes, &ev)) e(16);
+	if (notes != 0) e(17);
+	if (waitpid(pid, &st, 0) != pid || WEXITSTATUS(st) != 7) e(18);
+
+	/* Exec. */
+	pid = proc_child(p[0], 'e');
+	if (kev(kq, pid, EVFILT_PROC, EV_ADD, NOTE_EXIT | NOTE_EXEC, 0,
+	    NULL, 0, NULL) != 0) e(19);
+	if (write(p[1], "e", 1) != 1) e(20);
+	notes = 0;
+	if (!proc_wait(kq, pid, 0, &notes, &ev)) e(21);
+	if (notes != (NOTE_EXEC | NOTE_EXIT)) e(22);
+	if (ev_exit(&ev) != 3) e(23);
+	if (waitpid(pid, &st, 0) != pid || WEXITSTATUS(st) != 3) e(24);
+
+	/* Fork, tracked: the child's own knote, with NOTE_CHILD and the
+	 * parent's pid.
+	 */
+	pid = proc_child(p[0], 'f');
+	if (kev(kq, pid, EVFILT_PROC, EV_ADD,
+	    NOTE_EXIT | NOTE_FORK | NOTE_TRACK, 0, NULL, 0, NULL) != 0) e(25);
+	if (write(p[1], "f", 1) != 1) e(26);
+	/* Both events, in either order. */
+	gpid = -1;
+	notes = 0;
+	for (i = 0; i < 4 && (gpid == -1 || !(notes & NOTE_FORK)); i++) {
+		long waited;
+
+		if (wait_ms(kq, 5000, &ev, &waited) != 1 ||
+		    ev.filter != EVFILT_PROC) e(27);
+		if (ev.ident == (uintptr_t)pid) {
+			notes |= ev.fflags;
+			continue;
+		}
+		if (!(ev.fflags & NOTE_CHILD)) e(28);
+		gpid = (pid_t)ev.ident;
+		if (ev.data != pid) e(29);
+		if (ev.udata != (void *)0x1234) e(30);
+	}
+	if (gpid == -1 || !(notes & NOTE_FORK)) e(31);
+	if (write(p[1], "g", 1) != 1) e(32);	/* the grandchild exits */
+	notes = 0;
+	if (!proc_wait(kq, gpid, 0, &notes, &ev)) e(33);
+	if (!(notes & NOTE_EXIT) || ev_exit(&ev) != 5) e(34);
+	notes = 0;
+	if (!proc_wait(kq, pid, 0, &notes, &ev)) e(35);
+	if (!(notes & NOTE_EXIT) || ev_exit(&ev) != 0) e(36);
+	if (!reaped(pid)) e(37);
+
+	/* Killed: the signal in the status. */
+	pid = proc_child(p[0], 'k');
+	if (kev(kq, pid, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, NULL, 0,
+	    NULL) != 0) e(38);
+	kill(pid, SIGKILL);
+	notes = 0;
+	if (!proc_wait(kq, pid, 0, &notes, &ev)) e(39);
+	if (ev_termsig(&ev) != SIGKILL)
+		e(40);
+	(void)waitpid(pid, &st, 0);
+
+	/* Not root: only processes of one's own, not set-id. */
+	if ((pid = fork()) == 0) {
+		int r = 0;
+
+		/* The suite may run us as root or not. */
+		if (geteuid() == 0 && setuid(1234) != 0)
+			_exit(1);
+		if (kev(kq = kqueue(), 1, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0,
+		    NULL, 0, NULL) != -1 || errno != EACCES)
+			r |= 2;
+		if (kev(kq, getpid(), EVFILT_PROC, EV_ADD, NOTE_EXIT, 0,
+		    NULL, 0, NULL) != 0)
+			r |= 4;
+		_exit(r);
+	}
+	if (waitpid(pid, &st, 0) != pid || !WIFEXITED(st)) e(41);
+	if (WEXITSTATUS(st) != 0) e(42 + WEXITSTATUS(st));
+
+	close(p[0]);
+	close(p[1]);
+	close(kq);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -942,6 +1280,8 @@ main(int argc, char **argv)
 	test_ev_set();
 	test_clear();
 	test_timer_units();
+	test_signal();
+	test_proc();
 
 	quit();
 	return 0;

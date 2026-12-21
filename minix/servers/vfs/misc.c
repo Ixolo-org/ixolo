@@ -1016,6 +1016,7 @@ void pm_fork(endpoint_t pproc, endpoint_t cproc, pid_t cpid)
   *cp->fp_fd = *pp->fp_fd;
   cp->fp_fd->fd_refcnt = 1;
   FD_ZERO(&cp->fp_fd->fd_reserved);	/* the parent's calls in progress */
+  cp->fp_fd->fd_kqsig = FALSE;		/* its kqueues are not inherited */
 
   /* Increase the counters in the 'filp' table. */
   for (i = 0; i < OPEN_MAX; i++)
@@ -1033,6 +1034,9 @@ void pm_fork(endpoint_t pproc, endpoint_t cproc, pid_t cpid)
 
   /* A child is not a process leader, not being revived, etc. */
   cp->fp_flags = FP_NOFLAGS;
+
+  /* For kqueue's EVFILT_PROC: the parent process has forked. */
+  kq_proc_fork(pp->fp_tgid, cp);
 
   /* Record the fact that both root and working dir have another user. */
   if (cp->fp_fd->fd_rd) dup_vnode(cp->fp_fd->fd_rd);

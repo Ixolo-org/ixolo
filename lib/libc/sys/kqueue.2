@@ -408,12 +408,16 @@ Takes the process ID to monitor as the identifier and the events to watch for
 in
 .Va fflags ,
 and returns when the process performs one or more of the requested events.
-If a process can normally see another process, it can attach an event to it.
+A process can attach an event to another process if it runs as root, or if
+the other process has its real user ID and is not running set-user-ID or
+set-group-ID (its effective user and group IDs match its real ones).
 The events to monitor are:
 .Bl -tag -width XXNOTE_TRACKERR
 .It NOTE_EXIT
 The process has exited.
-The exit code of the process is stored in
+Its status, as
+.Xr wait 2
+gives it, is stored in
 .Va data .
 .It NOTE_FORK
 The process has called
@@ -426,9 +430,11 @@ or similar call.
 Follow a process across
 .Fn fork
 calls.
-The parent process will return with NOTE_TRACK set in the
+The child process gets an event of its own, with the same
 .Va fflags
-field, while the child process will return with NOTE_CHILD set in
+and
+.Va udata ;
+it returns first with NOTE_CHILD set in
 .Va fflags
 and the parent PID in
 .Va data .
@@ -440,6 +446,9 @@ the child process, usually due to resource limitations.
 On return,
 .Va fflags
 contains the events which triggered the filter.
+When the process exits, the event is returned with EV_EOF set, whether
+NOTE_EXIT was asked for or not, and is then removed.
+This filter automatically sets the EV_CLEAR flag internally.
 .It EVFILT_SIGNAL
 Takes the signal number to monitor as the identifier and returns
 when the given signal is delivered to the current process.
@@ -450,7 +459,7 @@ and
 facilities, and has a lower precedence.
 The filter will record
 all attempts to deliver a signal to a process, even if the signal has
-been marked as SIG_IGN.
+been marked as SIG_IGN or is blocked.
 Event notification happens after normal signal delivery processing.
 .Va data
 returns the number of times the signal has occurred since the last call to

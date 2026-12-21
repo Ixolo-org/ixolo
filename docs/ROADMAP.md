@@ -450,9 +450,6 @@ to do, roughly in order:
 
 Gaps that ports run into, found while preparing pkgsrc (December 2026):
 
-- **kqueue:** there is no `EVFILT_SIGNAL` or `EVFILT_PROC`. (`EV_CLEAR` is
-  edge-triggered on reads and writes, and `EVFILT_TIMER` takes NetBSD 10's
-  units and `NOTE_ABSTIME`, since December 2026.)
 - **The path of the running program:** there is no `/proc/self/exe`, and no
   `KERN_PROC_PATHNAME` in `sysctl`. Programs that find their own files next
   to the executable need one of them.
@@ -511,6 +508,7 @@ Done in December 2026:
 | A native toolchain | #550: the release ships `ld.lld`, the LLVM binutils (`ar`, `nm`, `objcopy` and the others) and the C++ headers, and the image scripts refuse a release without them. |
 | Named POSIX semaphore limits | #558: raised; an unlinked named semaphore gives up its descriptor. |
 | SQLite WAL `SIGBUS` | A write through a shared file mapping could get `SIGBUS` (and a `read()` into one `EFAULT`) when the file system took the page's write access back, to write the page out, before VM used it. VM now asks the file system again. Seen in test131. |
+| kqueue filters | `EV_CLEAR` is edge-triggered on reads and writes, `EVFILT_TIMER` takes NetBSD 10's units and `NOTE_ABSTIME`, and there are `EVFILT_SIGNAL` and `EVFILT_PROC`. |
 
 Done upstream before the fork: the socket API in VFS, setuid semantics, soft
 faults versus partial success, grant generation numbers, the IPC information
