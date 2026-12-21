@@ -20,7 +20,6 @@ interfaces/aio_suspend/4-1                               flaky  # timing: the sa
 
 # interfaces/clock
 interfaces/clock/1-1                                     flaky  # timing: passed on 1 CPU, failed once on 2
-interfaces/clock/2-1                                     # fail
 
 # interfaces/clock_nanosleep
 
@@ -55,24 +54,18 @@ interfaces/mq_close/2-1                                  # fail
 interfaces/munmap/1-1                                    flaky  # signal or pass, both CPU counts
 
 # interfaces/nanosleep
-interfaces/nanosleep/2-1                                 # unresolved
 
 # interfaces/pthread_atfork
-interfaces/pthread_atfork/3-3                            # timeout
 
 # interfaces/pthread_cond_broadcast
-interfaces/pthread_cond_broadcast/4-2                    # timeout
 
 
 # interfaces/pthread_cond_signal
-interfaces/pthread_cond_signal/4-2                       # timeout
 
 # interfaces/pthread_cond_timedwait
 interfaces/pthread_cond_timedwait/2-3                    # fail: unlocks a mutex held by an exited thread (undefined), EPERM as on NetBSD
-interfaces/pthread_cond_timedwait/4-3                    # timeout
 
 # interfaces/pthread_cond_wait
-interfaces/pthread_cond_wait/4-1                         # timeout
 
 # interfaces/pthread_condattr_destroy
 interfaces/pthread_condattr_destroy/4-1                  # signal
@@ -82,7 +75,6 @@ interfaces/pthread_create/1-6                            # unresolved
 interfaces/pthread_create/14-1                           flaky  # wedge when PM panics ("tell_vfs: not idle: 2308") in its SIGUSR1 storm; the storm without SCHED_FIFO does it too, before this change
 
 # interfaces/pthread_equal
-interfaces/pthread_equal/2-1                             # timeout
 
 # interfaces/pthread_exit
 interfaces/pthread_exit/6-1                              # unresolved
@@ -90,18 +82,15 @@ interfaces/pthread_exit/6-1                              # unresolved
 # interfaces/pthread_join
 
 # interfaces/pthread_kill
-interfaces/pthread_kill/8-1                              # timeout
 
 # interfaces/pthread_mutex_timedlock
 
 # interfaces/pthread_mutex_trylock
-interfaces/pthread_mutex_trylock/4-3                     # nobuild
 
 # interfaces/pthread_mutexattr_destroy
 interfaces/pthread_mutexattr_destroy/4-1                 # signal
 
 # interfaces/pthread_once
-interfaces/pthread_once/6-1                              # timeout
 
 # interfaces/pthread_rwlock_timedrdlock
 interfaces/pthread_rwlock_timedrdlock/6-2                # unresolved
@@ -113,10 +102,8 @@ interfaces/pthread_rwlock_timedwrlock/6-2                # unresolved
 interfaces/pthread_rwlock_trywrlock/speculative/3-1      # unresolved
 
 # interfaces/pthread_setschedparam
-interfaces/pthread_setschedparam/5-1                     # timeout
 
 # interfaces/pthread_sigmask
-interfaces/pthread_sigmask/18-1                          # timeout
 
 # interfaces/sched_setparam
 interfaces/sched_setparam/27-1                           flaky  # timing: passed on 1 CPU, failed once on 2
