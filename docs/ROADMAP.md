@@ -442,9 +442,6 @@ to do, roughly in order:
 - **Build the desktop from pkgsrc**, instead of from `external/` with
   `releasetools/build-desktop.sh`. Today the desktop is built twice, in two
   different ways.
-- **A native toolchain in the base sets.** `clang` is installed, but `lld`,
-  `ar`, `nm` and the other LLVM tools aren't in the set lists, so programs
-  can't be built on Ixolo itself without packages.
 - **Send our changes upstream**, to NetBSD's pkgsrc and to GNU
   `config.guess`, so that the quarterly update from NetBSD stays about a day of
   work.
@@ -461,8 +458,6 @@ Gaps that ports run into, found while preparing pkgsrc (December 2026):
   to the executable need one of them.
 - **Time zones:** `zic` and the time zone files need checking against the
   current TZif format.
-- **Named POSIX semaphores:** check their limits against what POSIX and
-  NetBSD give.
 - **W^X for JIT compilers:** there is no way to map the same memory twice,
   once writable and once executable, which is how JITs live with W^X.
 
@@ -513,6 +508,9 @@ Done in December 2026:
 | libc | #538, #542: `confstr()`, `aligned_alloc()`, the POSIX `scandir()`, `getlocalename_l()`, extended attributes and `AT_STACKBASE`, with manual pages. |
 | Job control on SMP | #539: "Cannot set tty process group" on the first pipeline after login. PM no longer counted a zombie as a member of its process group. |
 | kqueue | #540: `udata` is a `void *`, as on NetBSD 10, so ports need no patch for it. |
+| A native toolchain | #550: the release ships `ld.lld`, the LLVM binutils (`ar`, `nm`, `objcopy` and the others) and the C++ headers, and the image scripts refuse a release without them. |
+| Named POSIX semaphore limits | #558: raised; an unlinked named semaphore gives up its descriptor. |
+| SQLite WAL `SIGBUS` | A write through a shared file mapping could get `SIGBUS` (and a `read()` into one `EFAULT`) when the file system took the page's write access back, to write the page out, before VM used it. VM now asks the file system again. Seen in test131. |
 
 Done upstream before the fork: the socket API in VFS, setuid semantics, soft
 faults versus partial success, grant generation numbers, the IPC information
