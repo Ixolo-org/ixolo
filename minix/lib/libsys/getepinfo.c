@@ -55,6 +55,32 @@ getnpidleader(endpoint_t proc_ep, endpoint_t *leaderp)
 	return (pid_t) r;
 }
 
+/*
+ * The PID of the process that 'proc_ep' belongs to, or ESRCH if it is
+ * exiting.  PM tells the parent of a process that has exited before it tells
+ * services, and until they hear of it the process is still there: a service
+ * about to complete a blocked call by copying data to or from a process can
+ * use this to make sure that the data does not go to (or come from) a
+ * process that has been waited for already.
+ */
+pid_t
+getnlivepid(endpoint_t proc_ep)
+{
+	message m;
+	int r;
+
+	memset(&m, 0, sizeof(m));
+	m.m_lsys_pm_getepinfo.endpt = proc_ep;
+	m.m_lsys_pm_getepinfo.groups = (vir_bytes)NULL;
+	m.m_lsys_pm_getepinfo.ngroups = 0;
+
+	if ((r = _taskcall(PM_PROC_NR, PM_GETEPINFO, &m)) < 0)
+		return r;
+	if (m.m_pm_lsys_getepinfo.exiting)
+		return ESRCH;
+	return (pid_t) r;
+}
+
 uid_t
 getnuid(endpoint_t proc_ep)
 {

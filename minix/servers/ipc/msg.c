@@ -150,7 +150,7 @@ msg_match(struct msq *q, long type)
  */
 static int
 msg_try_send(struct msq *q, endpoint_t endpt, pid_t pid, vir_bytes buf,
-	size_t len, long type)
+	size_t len, long type, int waiter)
 {
 	struct msgent *e;
 	int r;
@@ -162,6 +162,8 @@ msg_try_send(struct msq *q, endpoint_t endpt, pid_t pid, vir_bytes buf,
 	if (q->cbytes + len > q->ds.msg_qbytes ||
 	    q->ds.msg_qnum >= q->ds.msg_qbytes || msg_total >= MSG_TQL)
 		return SUSPEND;
+	if (waiter && getnlivepid(endpt) < 0)
+		return EDONTREPLY;		/* see msg_run() */
 	if ((e = malloc(sizeof(*e) + len)) == NULL)
 		return ENOMEM;
 	if (len > 0 && (r = sys_datacopy(endpt, buf + sizeof(long), SELF,
@@ -188,7 +190,7 @@ msg_try_send(struct msq *q, endpoint_t endpt, pid_t pid, vir_bytes buf,
  */
 static int
 msg_try_receive(struct msq *q, endpoint_t endpt, pid_t pid, vir_bytes buf,
-	size_t len, long type, int flag, size_t *gotp)
+	size_t len, long type, int flag, int waiter, size_t *gotp)
 {
 	struct msgent *e;
 	size_t n;
@@ -198,6 +200,8 @@ msg_try_receive(struct msq *q, endpoint_t endpt, pid_t pid, vir_bytes buf,
 		return SUSPEND;
 	if (e->len > len && !(flag & MSG_NOERROR))
 		return E2BIG;
+	if (waiter && getnlivepid(endpt) < 0)
+		return EDONTREPLY;		/* see msg_run() */
 	n = MIN(e->len, len);
 	if ((r = sys_datacopy(SELF, (vir_bytes)&e->type, endpt, buf,
 	    sizeof(long))) != OK)
@@ -219,6 +223,13 @@ msg_try_receive(struct msq *q, endpoint_t endpt, pid_t pid, vir_bytes buf,
 /*
  * Something changed: let blocked callers go on while they can, oldest first.
  * Each completion can let others go on, so go round until none does.
+ *
+ * A blocked caller may be a process that is exiting: PM tells its parent
+ * before it tells us (see exit_proc()), and the parent may then send to the
+ * queue.  The process is still there, so a receive would take the message
+ * into a process that is gone, and a send would add one from a process that
+ * the parent saw die before it.  So before a blocked call completes, ask PM;
+ * the exit event that is on its way then finds nothing left to do.
  */
 static void
 msg_run(void)
@@ -233,10 +244,10 @@ msg_run(void)
 			got = 0;
 			if (w->op == OP_SEND)
 				r = msg_try_send(w->q, w->endpt, w->pid,
-				    w->buf, w->len, w->type);
+				    w->buf, w->len, w->type, TRUE);
 			else
 				r = msg_try_receive(w->q, w->endpt, w->pid,
-				    w->buf, w->len, w->type, w->flag, &got);
+				    w->buf, w->len, w->type, w->flag, TRUE, &got);
 			if (r == SUSPEND)
 				continue;
 			msg_reply(w, r, got);
@@ -430,7 +441,7 @@ do_msgsnd(message *m)
 		return pid;
 
 	r = msg_try_send(q, m->m_source, pid, m->m_lc_ipc_msgio.buf, len,
-	    type);
+	    type, FALSE);
 	if (r == SUSPEND) {
 		if (m->m_lc_ipc_msgio.flag & IPC_NOWAIT)
 			return EAGAIN;
@@ -460,7 +471,7 @@ do_msgrcv(message *m)
 
 	r = msg_try_receive(q, m->m_source, pid, m->m_lc_ipc_msgio.buf,
 	    m->m_lc_ipc_msgio.len, (long)m->m_lc_ipc_msgio.type,
-	    m->m_lc_ipc_msgio.flag, &got);
+	    m->m_lc_ipc_msgio.flag, FALSE, &got);
 	if (r == SUSPEND) {
 		if (m->m_lc_ipc_msgio.flag & IPC_NOWAIT)
 			return ENOMSG;

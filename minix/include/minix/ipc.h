@@ -2228,8 +2228,9 @@ typedef struct {
 	gid_t egid;
 	int ngroups;
 	endpoint_t leader;	/* the process's thread-group leader */
+	int exiting;		/* the process is exiting: see getnlivepid() */
 
-	uint8_t padding[32];
+	uint8_t padding[28];
 } mess_pm_lsys_getepinfo;
 _ASSERT_MSG_SIZE(mess_pm_lsys_getepinfo);
 

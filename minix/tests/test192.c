@@ -4,7 +4,8 @@
  * MSG_NOERROR, bad arguments.  Subtest 2: keys, IPC_CREAT and IPC_EXCL,
  * IPC_RMID.  Subtest 3: blocked senders and receivers.  Subtest 4: a blocked
  * call ends with EIDRM when its queue is removed, with EINTR on a signal, and
- * a blocked receiver that is killed takes no message.  Subtest 5:
+ * a blocked receiver or sender that is killed takes or adds no message, even
+ * right after waitpid() returns.  Subtest 5:
  * permissions (run as root; skipped otherwise).  Subtest 6: msg_qbytes also
  * bounds the number of messages.  Subtest 7: sysctl (ipcs).  Subtest 8:
  * msgrcv() and msgsnd() are cancellation points.
@@ -310,10 +311,11 @@ on_alarm(int sig)
 static void
 test_cancel(void)
 {
+	struct msqid_ds ds;
 	struct sigaction sa;
 	struct mbuf m;
 	pid_t pid;
-	int id;
+	int id, i;
 
 	subtest = 4;
 	id = newq();
@@ -369,6 +371,52 @@ test_cancel(void)
 	if (snd(id, 4, "four", 0) != 0) e(14);
 	if (rcv(id, &m, sizeof(m.mtext), 0, IPC_NOWAIT) != 4 ||
 	    m.mtype != 4) e(15);
+
+	/* The same, killed at all sorts of moments.  PM tells the parent of
+	 * the exit before it tells the IPC server, so a send right after
+	 * waitpid() must not complete the receive of the dead child. */
+	for (i = 0; i < 200; i++) {
+		if ((pid = fork()) == -1) e(16);
+		if (pid == 0) {
+			(void)rcv(id, &m, sizeof(m.mtext), 0, 0);
+			_exit(0);
+		}
+		if (i % 4 != 0)
+			usleep((i % 4) * 500);
+		if (kill(pid, SIGKILL) != 0) e(17);
+		if (waitpid(pid, NULL, 0) != pid) e(18);
+		if (snd(id, 5, "five", 0) != 0) e(19);
+		if (rcv(id, &m, sizeof(m.mtext), 0, IPC_NOWAIT) != 4 ||
+		    m.mtype != 5) {
+			e(20);
+			break;
+		}
+	}
+
+	/* And a killed sender adds nothing, even when room is made as soon
+	 * as waitpid() returns. */
+	if (snd(id, 1, "full", 0) != 0) e(21);
+	if (msgctl(id, IPC_STAT, &ds) != 0) e(22);
+	ds.msg_qbytes = 4;
+	if (msgctl(id, IPC_SET, &ds) != 0) e(23);
+	for (i = 0; i < 200; i++) {
+		if ((pid = fork()) == -1) e(24);
+		if (pid == 0) {
+			(void)snd(id, 6, "six!", 0);
+			_exit(0);
+		}
+		if (i % 4 != 0)
+			usleep((i % 4) * 500);
+		if (kill(pid, SIGKILL) != 0) e(25);
+		if (waitpid(pid, NULL, 0) != pid) e(26);
+		if (rcv(id, &m, sizeof(m.mtext), 1, IPC_NOWAIT) != 4) e(27);
+		if (rcv(id, &m, sizeof(m.mtext), 6, IPC_NOWAIT) != -1 ||
+		    errno != ENOMSG) {
+			e(28);
+			break;
+		}
+		if (snd(id, 1, "full", 0) != 0) e(29);
+	}
 	rmq(id);
 }
 
