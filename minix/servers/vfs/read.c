@@ -203,6 +203,11 @@ int read_write(struct fproc *rfp, int rw_flag, int fd, struct filp *f,
 
   assert(rw_flag == READING || rw_flag == WRITING || rw_flag == PEEKING);
 
+  if (rw_flag == READING)
+	f->filp_rdgen++;		/* see kqueue.c, EV_CLEAR */
+  else if (rw_flag == WRITING)
+	f->filp_wrgen++;
+
   /* Pipes and sockets have no position to read or write at. */
   if (posp != NULL && (S_ISFIFO(vp->v_mode) || S_ISSOCK(vp->v_mode)))
 	return(ESPIPE);
@@ -443,6 +448,10 @@ int rw_pipe(int rw_flag, endpoint_t usr_e, struct filp *f, int callnr, int fd,
 	vp->v_size -= cum_io_incr;
   else
 	vp->v_size += cum_io_incr;
+
+  /* kevent(2)'s EV_CLEAR on the other end wants to hear of it. */
+  if (cum_io_incr > 0)
+	kq_pipe_change(vp, rw_flag == READING ? SEL_WR : SEL_RD);
 
   if (partial_pipe) {
 	/* partial write on pipe with */

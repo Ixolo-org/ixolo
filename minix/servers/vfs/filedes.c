@@ -589,7 +589,7 @@ close_filp(struct filp * f, int may_suspend)
  * cases, this function will always return OK.  It will never return another
  * error code, for reasons explained below.
  */
-  int r, rw;
+  int r, is_kq;
   dev_t dev;
   struct vnode *vp;
 
@@ -656,27 +656,37 @@ close_filp(struct filp * f, int may_suspend)
 	}
   }
 
-  /* If the inode being closed is a pipe, release everyone hanging on it. */
-  if (S_ISFIFO(vp->v_mode)) {
-	rw = (f->filp_mode & R_BIT ? VFS_WRITE : VFS_READ);
-	release(vp, rw, susp_count);
-  }
-
   if (--f->filp_count == 0) {
 	/* The open file goes: so do its flock(2) locks. */
 	lock_release_filp(f);
 
 	/* And its kqueue, if it is one. */
-	if (f->filp_kq != NULL) {
+	is_kq = (f->filp_kq != NULL);
+	if (is_kq) {
 		kq_free(f->filp_kq);
 		f->filp_kq = NULL;
 	}
 
 	if (S_ISFIFO(vp->v_mode)) {
-		/* Last reader or writer is going. Tell PFS about latest
-		 * pipe size.
+		/* Last reader or writer on this filp is going.  Tell PFS about
+		 * latest pipe size, and once no reader/writer filp remains on
+		 * the vnode, notify kqueue EV_CLEAR watchers before release()
+		 * so blocked kevent() calls see EV_EOF once (after filp_count
+		 * is already 0) and are not double-armed.
 		 */
 		truncate_vnode(vp, vp->v_size);
+		if (!is_kq) {
+			if ((f->filp_mode & R_BIT) &&
+			    find_filp(vp, R_BIT) == NULL) {
+				kq_pipe_change(vp, SEL_WR);
+				release(vp, VFS_WRITE, susp_count);
+			}
+			if ((f->filp_mode & W_BIT) &&
+			    find_filp(vp, W_BIT) == NULL) {
+				kq_pipe_change(vp, SEL_RD);
+				release(vp, VFS_READ, susp_count);
+			}
+		}
 	}
 
 	unlock_vnode(f->filp_vno);

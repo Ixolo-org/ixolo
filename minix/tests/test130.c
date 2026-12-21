@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -652,6 +653,276 @@ test_ev_set(void)
 	close(kq);
 }
 
+/* Wait at most 'ms' milliseconds for events.  Returns their number, with the
+ * first one in 'ev', and the time waited in '*waited'.
+ */
+static int
+wait_ms(int kq, long ms, struct kevent *ev, long *waited)
+{
+	struct timespec ts, t0;
+	int r;
+
+	ts.tv_sec = ms / 1000;
+	ts.tv_nsec = (ms % 1000) * 1000000;
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+	r = kevent(kq, NULL, 0, ev, 1, &ts);
+	*waited = elapsed_ms(&t0);
+	return r;
+}
+
+/* After 'ms' milliseconds, write a byte to 'fd' in a child process. */
+static pid_t
+later(int fd, long ms)
+{
+	pid_t pid;
+
+	if ((pid = fork()) == 0) {
+		usleep(ms * 1000);
+		_exit(write(fd, "L", 1) == 1 ? 0 : 1);
+	}
+	return pid;
+}
+
+static int
+reaped(pid_t pid)
+{
+	int st;
+
+	return waitpid(pid, &st, 0) == pid && WIFEXITED(st) &&
+	    WEXITSTATUS(st) == 0;
+}
+
+/* EV_CLEAR on EVFILT_READ and EVFILT_WRITE is edge-triggered: an event, once
+ * reported, is not reported again until something changes.  It used to be
+ * reported as long as the descriptor was ready, so that a socket that stayed
+ * writable woke its process up on every call: a busy loop.
+ */
+static void
+test_clear(void)
+{
+	struct kevent ev;
+	char buf[64], path[] = "t130.clear";
+	int kq, p[2], s[2], fd, fd2;
+	long ms;
+	pid_t pid;
+
+	subtest = 12;
+	if ((kq = kqueue()) < 0) e(1);
+
+	/* A pipe's reading end. */
+	if (pipe(p) != 0) e(2);
+	if (write(p[1], "abc", 3) != 3) e(3);
+	if (kev(kq, p[0], EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 1 || ev.data != 3) e(4);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(5);	/* no change */
+	if (write(p[1], "d", 1) != 1) e(6);			/* more data */
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1 || ev.data != 4) e(7);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(8);
+	if (read(p[0], buf, 1) != 1) e(9);			/* a read */
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1 || ev.data != 3) e(10);
+	/* A wait is not ended by what was reported already... */
+	if (wait_ms(kq, 300, &ev, &ms) != 0 || ms < 250) e(11);
+	/* ...but by more data, written while it waits. */
+	pid = later(p[1], 100);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != (uintptr_t)p[0] ||
+	    ev.data != 4 || ms > 4000) e(12);
+	if (!reaped(pid)) e(13);
+	/* Without EV_CLEAR, as before: reported as long as it is ready. */
+	if (kev(kq, p[0], EVFILT_READ, EV_ADD, 0, 0, &ev, 1, &zero) != 1)
+		e(14);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(15);
+	if (kev(kq, p[0], EVFILT_READ, EV_DELETE, 0, 0, &ev, 1, &zero) != 0)
+		e(16);
+
+	/* A pipe's writing end: room, then none reported, then room made. */
+	if (kev(kq, p[1], EVFILT_WRITE, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 1) e(17);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(18);
+	if (wait_ms(kq, 200, &ev, &ms) != 0 || ms < 150) e(19);
+	if (write(p[1], "e", 1) != 1) e(20);		/* a write */
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(21);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(22);
+	if (read(p[0], buf, sizeof(buf)) != 5) e(23);	/* room made */
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(24);
+	/* Pipe EOF under EV_CLEAR after data was already reported, plus dup()
+	 * interaction (closing a dup'd writer must not trigger EOF, and a
+	 * suppressed EV_CLEAR fd must not hide readiness on a dup'd fd).
+	 */
+	if (kev(kq, p[1], EVFILT_WRITE, EV_DELETE, 0, 0, &ev, 1, &zero) != 0)
+		e(51);
+	if (write(p[1], "z", 1) != 1) e(52);
+	if (kev(kq, p[0], EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 1 || ev.data != 1 || (ev.flags & EV_EOF)) e(53);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(54);
+	{
+		int rdup = dup(p[0]), wdup = dup(p[1]);
+
+		if (rdup < 0 || wdup < 0) e(56);
+		if (kev(kq, rdup, EVFILT_READ, EV_ADD, 0, 0, &ev, 1,
+		    &zero) != 1 || ev.ident != (uintptr_t)rdup ||
+		    ev.data != 1) e(57);
+		close(rdup);
+		close(wdup);
+		if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(58);
+	}
+	close(p[1]);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1 ||
+	    !(ev.flags & EV_EOF) || ev.data != 1) e(55);
+	close(p[0]);
+
+	/* Blocked EV_CLEAR wait on an empty pipe sees EV_EOF once on close. */
+	if (pipe(p) != 0) e(59);
+	if (kev(kq, p[0], EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 0) e(60);
+	if ((pid = fork()) == 0) {
+		close(p[0]);
+		usleep(100 * 1000);
+		close(p[1]);
+		_exit(0);
+	}
+	close(p[1]);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != (uintptr_t)p[0] ||
+	    !(ev.flags & EV_EOF) || ev.data != 0 || ms > 4000) e(61);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(62);
+	if (!reaped(pid)) e(63);
+	close(p[0]);
+
+	/* A socket that stays writable is reported once. */
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, s) != 0) e(25);
+	if (kev(kq, s[0], EVFILT_WRITE, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 1) e(26);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(27);
+	if (wait_ms(kq, 200, &ev, &ms) != 0 || ms < 150) e(28);
+	if (send(s[0], "f", 1, 0) != 1) e(29);		/* a send */
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(30);
+	if (kev(kq, s[0], EVFILT_WRITE, EV_DELETE, 0, 0, &ev, 1, &zero) != 0)
+		e(31);
+	/* Its other end: the data, once; emptied; then new data, waited for,
+	 * which only the driver's notification can tell.
+	 */
+	if (kev(kq, s[1], EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 1) e(32);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(33);
+	if (recv(s[1], buf, sizeof(buf), 0) != 1) e(34);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(35);	/* empty */
+	pid = later(s[0], 100);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != (uintptr_t)s[1] ||
+	    ms > 4000) e(36);
+	if (!reaped(pid)) e(37);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(38);
+	close(s[0]);
+	close(s[1]);
+
+	/* A regular file: again after a write to it, from anywhere. */
+	if ((fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644)) < 0) e(39);
+	if ((fd2 = open(path, O_WRONLY)) < 0) e(40);
+	if (write(fd2, "gh", 2) != 2) e(41);
+	if (kev(kq, fd, EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 1 || ev.data != 2) e(42);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(43);
+	if (write(fd2, "i", 1) != 1) e(44);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1 || ev.data != 3) e(45);
+	if (kev(kq, fd, EVFILT_READ, EV_DELETE, 0, 0, &ev, 1, &zero) != 0)
+		e(46);
+	if (kev(kq, fd, EVFILT_WRITE, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 1) e(47);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(48);
+	pid = later(fd2, 100);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != (uintptr_t)fd ||
+	    ms > 4000) e(49);
+	if (!reaped(pid)) e(50);
+	close(fd);
+	close(fd2);
+	unlink(path);
+	close(kq);
+}
+
+/* EVFILT_TIMER in seconds, microseconds and nanoseconds, and at an absolute
+ * time (NOTE_ABSTIME), as NetBSD 10 has them.
+ */
+static void
+test_timer_units(void)
+{
+	struct timespec now;
+	struct kevent ev;
+	int kq;
+	long ms;
+	int64_t at;
+
+	subtest = 13;
+	if ((kq = kqueue()) < 0) e(1);
+
+	if (kev(kq, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_SECONDS, 1,
+	    NULL, 0, NULL) != 0) e(2);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != 1) e(3);
+	if (ms < 900 || ms > 4000) e(4);
+
+	if (kev(kq, 2, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_USECONDS,
+	    150000, NULL, 0, NULL) != 0) e(5);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != 2) e(6);
+	if (ms < 130 || ms > 4000) e(7);
+
+	if (kev(kq, 3, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_NSECONDS,
+	    150000000, NULL, 0, NULL) != 0) e(8);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != 3) e(9);
+	if (ms < 130 || ms > 4000) e(10);
+
+	/* Periodic, in microseconds. */
+	if (kev(kq, 4, EVFILT_TIMER, EV_ADD, NOTE_USECONDS, 100000, NULL, 0,
+	    NULL) != 0) e(11);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != 4) e(12);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != 4) e(13);
+	if (kev(kq, 4, EVFILT_TIMER, EV_DELETE, 0, 0, NULL, 0, NULL) != 0)
+		e(14);
+
+	/* At a time of day, in milliseconds since the Epoch: once. */
+	clock_gettime(CLOCK_REALTIME, &now);
+	at = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 + 300;
+	if (kev(kq, 5, EVFILT_TIMER, EV_ADD, NOTE_ABSTIME, at, NULL, 0,
+	    NULL) != 0) e(15);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != 5) e(16);
+	if (ms < 250 || ms > 4000) e(17);
+	if (wait_ms(kq, 400, &ev, &ms) != 0) e(18);
+	if (kev(kq, 5, EVFILT_TIMER, EV_DELETE, 0, 0, &ev, 1, NULL) != 1 ||
+	    ev.data != ENOENT) e(19);			/* gone */
+	/* In seconds, and in the past: at once. */
+	if (kev(kq, 6, EVFILT_TIMER, EV_ADD, NOTE_ABSTIME | NOTE_SECONDS,
+	    (int64_t)now.tv_sec - 10, NULL, 0, NULL) != 0) e(20);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != 6 || ms > 1000)
+		e(21);
+
+	/* Flags it does not know. */
+	if (kev(kq, 7, EVFILT_TIMER, EV_ADD, 0x100, 10, &ev, 1, NULL) != 1 ||
+	    !(ev.flags & EV_ERROR) || ev.data != EINVAL) e(22);
+
+	/* Huge timeouts must clamp without overflowing set_timer() (which
+	 * panics VFS on ticks > TMRDIFF_MAX) or firing immediately.  Use a
+	 * NULL timeout so due == kn_expire - now is passed directly to
+	 * set_timer(), and wake the wait via a pipe.
+	 */
+	{
+		int p[2];
+		pid_t pid;
+
+		if (pipe(p) != 0) e(23);
+		if (kev(kq, p[0], EVFILT_READ, EV_ADD, 0, 0, NULL, 0,
+		    NULL) != 0) e(24);
+		if (kev(kq, 8, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_SECONDS,
+		    INT64_MAX, NULL, 0, NULL) != 0) e(25);
+		if (kev(kq, 9, EVFILT_TIMER, EV_ADD,
+		    NOTE_ABSTIME | NOTE_SECONDS, INT64_MAX, NULL, 0,
+		    NULL) != 0) e(26);
+		pid = later(p[1], 50);
+		if (kevent(kq, NULL, 0, &ev, 1, NULL) != 1 ||
+		    ev.filter != EVFILT_READ ||
+		    ev.ident != (uintptr_t)p[0]) e(27);
+		if (!reaped(pid)) e(28);
+		close(p[0]);
+		close(p[1]);
+	}
+	close(kq);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -669,6 +940,8 @@ main(int argc, char **argv)
 	test_vnode_notes();
 	test_sock_eof();
 	test_ev_set();
+	test_clear();
+	test_timer_units();
 
 	quit();
 	return 0;

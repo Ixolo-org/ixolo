@@ -461,8 +461,28 @@ Establishes an arbitrary timer identified by
 .Va ident .
 When adding a timer,
 .Va data
-specifies the timeout period in milliseconds.
+specifies the timeout period, in milliseconds unless
+.Va fflags
+gives another unit:
+.Bl -tag -width XXNOTE_USECONDS
+.It NOTE_SECONDS
+seconds
+.It NOTE_MSECONDS
+milliseconds (the default)
+.It NOTE_USECONDS
+microseconds
+.It NOTE_NSECONDS
+nanoseconds
+.El
+.Pp
 The timer will be periodic unless EV_ONESHOT is specified.
+With NOTE_ABSTIME in
+.Va fflags ,
+.Va data
+is instead the time at which the timer fires, once, in the same unit since
+the Epoch, as
+.Dv CLOCK_REALTIME
+counts it.
 On return,
 .Va data
 contains the number of times the timeout has expired since the last call to
@@ -647,3 +667,8 @@ The
 .Fn kqueue1
 function first appeared in
 .Nx 6.0 .
+.Sh BUGS
+On a socket, an EVFILT_READ or EVFILT_WRITE event with EV_CLEAR that has
+been reported is not reported again for new data or room until the process
+has read from or written to the socket: the socket driver tells only whether
+the socket is ready, and it was ready already.

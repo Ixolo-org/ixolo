@@ -42,7 +42,7 @@
 #define	EVFILT_VNODE		3U	/* attached to vnodes */
 #define	EVFILT_PROC		4U	/* attached to struct proc */
 #define	EVFILT_SIGNAL		5U	/* attached to struct proc */
-#define	EVFILT_TIMER		6U	/* arbitrary timer (in ms) */
+#define	EVFILT_TIMER		6U	/* arbitrary timer (NOTE_*SECONDS) */
 #define	EVFILT_USER		8U	/* user events (as NetBSD 10) */
 #define	EVFILT_SYSCOUNT		9U	/* number of filters */
 
@@ -148,6 +148,13 @@ _EV_SET(struct kevent *_kevp, uintptr_t _ident, uint32_t _filter,
 #define	NOTE_TRACK	0x00000001U		/* follow across forks */
 #define	NOTE_TRACKERR	0x00000002U		/* could not track child */
 #define	NOTE_CHILD	0x00000004U		/* am a child process */
+
+/* additional flags for EVFILT_TIMER (as NetBSD 10) */
+#define	NOTE_MSECONDS	0x00000000U		/* data is milliseconds */
+#define	NOTE_SECONDS	0x00000001U		/* data is seconds */
+#define	NOTE_USECONDS	0x00000002U		/* data is microseconds */
+#define	NOTE_NSECONDS	0x00000003U		/* data is nanoseconds */
+#define	NOTE_ABSTIME	0x00000010U		/* timeout is absolute */
 
 /*
  * This is currently visible to userland to work around broken

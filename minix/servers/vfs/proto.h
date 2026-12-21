@@ -439,6 +439,8 @@ void kq_fdtab_gone(struct filedesc *fdtab);
 void kq_vnode_write(struct vnode *vp, int extended);
 void kq_vnode_note(struct vnode *vp, uint32_t notes);
 int kq_vnode_watched(void);
+int kq_select_ops(struct kqueue *kq, int fd, int ops, int edge);
+void kq_pipe_change(struct vnode *vp, int ops);
 int kq_output(struct kqueue *kq, endpoint_t ep, fd_set *rdready,
 	fd_set *wrready, vir_bytes events, int nevents);
 
@@ -447,6 +449,7 @@ int do_select(void);
 int select_kevent(struct kqueue *kq, fd_set *readfds, fd_set *writefds,
 	int nfds, int block, clock_t ticks, vir_bytes events, int nevents);
 void kq_wake(struct kqueue *kq);
+void select_kq_ready(struct kqueue *kq, int fd, int ops);
 void kq_abort(struct kqueue *kq);
 void init_select(void);
 void select_callback(struct filp *, int ops);
