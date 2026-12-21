@@ -1113,9 +1113,13 @@ test_proc(void)
 	if ((kq = kqueue()) < 0) e(1);
 	if (pipe(p) != 0) e(2);
 
-	/* No such process. */
+	/* No such process (including 64-bit ident whose low 32 bits match). */
 	if (kev(kq, 0x7ffffff0, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, NULL, 0,
 	    NULL) != -1 || errno != ESRCH) e(3);
+	if (sizeof(uintptr_t) > 4 &&
+	    (kev(kq, ((uintptr_t)1 << 32) | (uintptr_t)getpid(), EVFILT_PROC,
+	    EV_ADD, NOTE_EXIT, 0, NULL, 0, NULL) != -1 || errno != ESRCH))
+		e(50);
 
 	/* Exit: the status, EV_EOF, and the knote is gone. */
 	pid = proc_child(p[0], 'x');

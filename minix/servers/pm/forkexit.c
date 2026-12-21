@@ -1375,9 +1375,11 @@ exit_proc(
   memset(&m, 0, sizeof(m));
   m.m_type = dump_core ? VFS_PM_DUMPCORE : VFS_PM_EXIT;
   m.VFS_PM_ENDPT = rmp->mp_endpoint;
-  /* What wait() will say, for kqueue's NOTE_EXIT. */
+  /* What wait() will say, for kqueue's NOTE_EXIT (VFS adds WCOREFLAG only
+   * if pm_dumpcore() succeeds, matching VFS_PM_CORE_REPLY).
+   */
   m.VFS_PM_EXIT_STATUS = W_EXITCODE(exit_status & 0377,
-	rmp->mp_sigstatus & 0377) | (dump_core ? WCOREFLAG : 0);
+	rmp->mp_sigstatus & 0377);
 
   if (dump_core) {
 	m.VFS_PM_TERM_SIG = rmp->mp_sigstatus;

@@ -177,6 +177,9 @@ static void kq_sig_sync(struct filedesc *fdtab)
 	return;
   fdtab->fd_kqsig = watch;
 
+  if (fproc[fdtab - fdesc].fp_endpoint == NONE)
+	return;
+
   /* The table is in its process's slot; threads share their leader's. */
   memset(&m, 0, sizeof(m));
   m.m_type = VFS_PM_KQ_SIGWATCH;
@@ -370,19 +373,17 @@ void kq_fdtab_gone(struct filedesc *fdtab)
  * descriptors inherited elsewhere) can no longer be used.
  */
   struct kqueue *kq;
-  int i;
 
   fdtab->fd_kqsig = FALSE;	/* PM forgets the process too */
   for (kq = kq_list; kq != NULL; kq = kq->kq_next) {
 	if (kq->kq_fdtab != fdtab)
 		continue;
 	kq->kq_fdtab = NULL;
-	for (i = 0; i < kq->kq_nknotes; ) {	/* their filps are gone */
-		if (kq_is_fdfilter(kq->kq_knotes[i].kn_filter))
-			kq_remove(kq, i);
-		else
-			i++;
-	}
+	/* Unusable now (do_kevent() returns EBADF): drop every knote so
+	 * EVFILT_PROC/NOTE_TRACK cannot keep growing a dead kqueue.
+	 */
+	while (kq->kq_nknotes > 0)
+		kq_remove(kq, kq->kq_nknotes - 1);
   }
 }
 
@@ -562,7 +563,8 @@ void kq_proc_note(pid_t pid, uint32_t note, int64_t data)
 		if (note == NOTE_EXIT) {
 			/* Reported, then removed, whatever it asked for. */
 			kn->kn_gone = TRUE;
-			kn->kn_data = data;
+			if (kn->kn_fflags & NOTE_EXIT)
+				kn->kn_data = data;
 		}
 		kn->kn_pending |= kn->kn_fflags & note;
 		if ((kn->kn_gone || kn->kn_pending != 0) && !kn->kn_disabled)
@@ -598,9 +600,14 @@ void kq_proc_fork(pid_t ppid, pid_t cpid)
 		    kn->kn_ident != (uintptr_t) ppid || kn->kn_gone)
 			continue;
 		kn->kn_pending |= kn->kn_fflags & NOTE_FORK;
-		if ((kn->kn_fflags & NOTE_TRACK) &&
-		    kq_find(kq, (uintptr_t) cpid, EVFILT_PROC) == NULL) {
-			if (kq_grow(kq) != OK) {
+		if (kn->kn_fflags & NOTE_TRACK) {
+			struct knote *old = kq_find(kq, (uintptr_t) cpid,
+			    EVFILT_PROC);
+
+			if (old != NULL) {
+				if (old->kn_gone)
+					kn->kn_pending |= NOTE_TRACKERR;
+			} else if (kq_grow(kq) != OK) {
 				kn->kn_pending |= NOTE_TRACKERR;
 			} else {
 				struct knote *ck;
@@ -769,6 +776,8 @@ static int kq_change(struct kqueue *kq, struct kevent *kev)
 		return(EINVAL);
 	break;
   case EVFILT_PROC:
+	if (kev->ident == 0 || kev->ident > INT_MAX)
+		return(ESRCH);
 	break;
   default:
 	return(EINVAL);

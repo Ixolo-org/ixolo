@@ -19,6 +19,7 @@
 #include <sys/svrctl.h>
 #include <sys/select.h>
 #include <sys/event.h>
+#include <sys/wait.h>
 #include <minix/callnr.h>
 #include <minix/com.h>
 #include <minix/const.h>
@@ -751,10 +752,11 @@ void service_pm_postponed(void)
 	 * can decide whether to hang up the process group (POSIX).  Read it now,
 	 * before pm_exit() -> free_proc() tears the fproc down. */
 	ctty_hangup = (fp->fp_flags & FP_SESLDR) && fp->fp_tty != 0;
-
-	kq_proc_note(fp->fp_tgid, NOTE_EXIT, job_m_in.VFS_PM_EXIT_STATUS);
+	tgid = fp->fp_tgid;
 
 	pm_exit();
+
+	kq_proc_note(tgid, NOTE_EXIT, job_m_in.VFS_PM_EXIT_STATUS);
 
 	/* Reply dummy status to PM for synchronization */
 	m_out.m_type = VFS_PM_EXIT_REPLY;
@@ -802,7 +804,8 @@ void service_pm_postponed(void)
 
 	r = pm_dumpcore(term_signal, core_path, core_regs);
 
-	kq_proc_note(tgid, NOTE_EXIT, job_m_in.VFS_PM_EXIT_STATUS);
+	kq_proc_note(tgid, NOTE_EXIT,
+	    job_m_in.VFS_PM_EXIT_STATUS | (r == OK ? WCOREFLAG : 0));
 
 	/* Reply status to PM */
 	m_out.m_type = VFS_PM_CORE_REPLY;
