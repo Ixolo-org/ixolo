@@ -14,7 +14,7 @@ exec python3 releasetools/nbsync.py report --rev "$BASE" \
 	--note 'lib/libc/stdio/freopen.c=__STDIO_CHECK_REGULAR: keeps the fstat check after the open for the f mode' \
 	--note 'lib/libc/stdio/fdopen.c=f mode checks O_NONBLOCK, as before (see local.h)' \
 	--note 'lib/libc/stdio/flags.c=f sets O_NONBLOCK, as before (see local.h); l (O_NOFOLLOW) is new' \
-	--note 'tests/lib/libc/stdio/t_fopen.c=__minix: no modctl; compat_10 is never present (fopen_nullptr runs, the compat10 case skips)' \
+	--note 'tests/lib/libc/stdio/t_fopen.c=__minix: no modctl; compat_10 is never present (fopen_nullptr runs, the compat10 case skips); fopen_symlink accepts ELOOP (POSIX; NetBSD returns EFTYPE)' \
 	--note 'tests/lib/libc/stdio/t_fmemopen.c=__minix: built as an ATF test (was a plain program; 1.7 needs ATF_CHECK_MSG)' \
 	--note 'lib/libc/stdio/findfp.c=MINIX changes (_LIBMINC, __kernel__); upstream unchanged, kept' \
 	--note 'lib/libc/stdio/printf_l.3=added' \

@@ -496,6 +496,11 @@ ATF_TC_BODY(fopen_symlink, tc)
 
 		if (f == NULL && errno == EFTYPE)
 			continue;
+#ifdef __minix
+		/* MINIX's VFS returns ELOOP, as POSIX says; NetBSD EFTYPE. */
+		if (f == NULL && errno == ELOOP)
+			continue;
+#endif
 
 		if (f != NULL) {
 			(void)fclose(f);
