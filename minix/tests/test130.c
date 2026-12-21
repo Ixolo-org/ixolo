@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -743,8 +744,17 @@ test_clear(void)
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(22);
 	if (read(p[0], buf, sizeof(buf)) != 5) e(23);	/* room made */
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(24);
-	close(p[0]);
+	/* Pipe EOF under EV_CLEAR after data was already reported. */
+	if (kev(kq, p[1], EVFILT_WRITE, EV_DELETE, 0, 0, &ev, 1, &zero) != 0)
+		e(51);
+	if (write(p[1], "z", 1) != 1) e(52);
+	if (kev(kq, p[0], EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 1 || ev.data != 1 || (ev.flags & EV_EOF)) e(53);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(54);
 	close(p[1]);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1 ||
+	    !(ev.flags & EV_EOF) || ev.data != 1) e(55);
+	close(p[0]);
 
 	/* A socket that stays writable is reported once. */
 	if (socketpair(AF_UNIX, SOCK_STREAM, 0, s) != 0) e(25);
@@ -853,6 +863,32 @@ test_timer_units(void)
 	/* Flags it does not know. */
 	if (kev(kq, 7, EVFILT_TIMER, EV_ADD, 0x100, 10, &ev, 1, NULL) != 1 ||
 	    !(ev.flags & EV_ERROR) || ev.data != EINVAL) e(22);
+
+	/* Huge timeouts must clamp without overflowing set_timer() (which
+	 * panics VFS on ticks > TMRDIFF_MAX) or firing immediately.  Use a
+	 * NULL timeout so due == kn_expire - now is passed directly to
+	 * set_timer(), and wake the wait via a pipe.
+	 */
+	{
+		int p[2];
+		pid_t pid;
+
+		if (pipe(p) != 0) e(23);
+		if (kev(kq, p[0], EVFILT_READ, EV_ADD, 0, 0, NULL, 0,
+		    NULL) != 0) e(24);
+		if (kev(kq, 8, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_SECONDS,
+		    INT64_MAX, NULL, 0, NULL) != 0) e(25);
+		if (kev(kq, 9, EVFILT_TIMER, EV_ADD,
+		    NOTE_ABSTIME | NOTE_SECONDS, INT64_MAX, NULL, 0,
+		    NULL) != 0) e(26);
+		pid = later(p[1], 50);
+		if (kevent(kq, NULL, 0, &ev, 1, NULL) != 1 ||
+		    ev.filter != EVFILT_READ ||
+		    ev.ident != (uintptr_t)p[0]) e(27);
+		if (!reaped(pid)) e(28);
+		close(p[0]);
+		close(p[1]);
+	}
 	close(kq);
 }
 

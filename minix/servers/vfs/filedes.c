@@ -674,9 +674,15 @@ close_filp(struct filp * f, int may_suspend)
 
 	if (S_ISFIFO(vp->v_mode)) {
 		/* Last reader or writer is going. Tell PFS about latest
-		 * pipe size.
+		 * pipe size, and tell kqueue EV_CLEAR watchers on the other
+		 * end so they hear of EV_EOF even if the pipe was already
+		 * ready before this close.
 		 */
 		truncate_vnode(vp, vp->v_size);
+		if (f->filp_mode & R_BIT)
+			kq_pipe_change(vp, SEL_WR);
+		if (f->filp_mode & W_BIT)
+			kq_pipe_change(vp, SEL_RD);
 	}
 
 	unlock_vnode(f->filp_vno);
