@@ -744,16 +744,47 @@ test_clear(void)
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(22);
 	if (read(p[0], buf, sizeof(buf)) != 5) e(23);	/* room made */
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1) e(24);
-	/* Pipe EOF under EV_CLEAR after data was already reported. */
+	/* Pipe EOF under EV_CLEAR after data was already reported, plus dup()
+	 * interaction (closing a dup'd writer must not trigger EOF, and a
+	 * suppressed EV_CLEAR fd must not hide readiness on a dup'd fd).
+	 */
 	if (kev(kq, p[1], EVFILT_WRITE, EV_DELETE, 0, 0, &ev, 1, &zero) != 0)
 		e(51);
 	if (write(p[1], "z", 1) != 1) e(52);
 	if (kev(kq, p[0], EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
 	    &zero) != 1 || ev.data != 1 || (ev.flags & EV_EOF)) e(53);
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(54);
+	{
+		int rdup = dup(p[0]), wdup = dup(p[1]);
+
+		if (rdup < 0 || wdup < 0) e(56);
+		if (kev(kq, rdup, EVFILT_READ, EV_ADD, 0, 0, &ev, 1,
+		    &zero) != 1 || ev.ident != (uintptr_t)rdup ||
+		    ev.data != 1) e(57);
+		close(rdup);
+		close(wdup);
+		if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(58);
+	}
 	close(p[1]);
 	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 1 ||
 	    !(ev.flags & EV_EOF) || ev.data != 1) e(55);
+	close(p[0]);
+
+	/* Blocked EV_CLEAR wait on an empty pipe sees EV_EOF once on close. */
+	if (pipe(p) != 0) e(59);
+	if (kev(kq, p[0], EVFILT_READ, EV_ADD | EV_CLEAR, 0, 0, &ev, 1,
+	    &zero) != 0) e(60);
+	if ((pid = fork()) == 0) {
+		close(p[0]);
+		usleep(100 * 1000);
+		close(p[1]);
+		_exit(0);
+	}
+	close(p[1]);
+	if (wait_ms(kq, 5000, &ev, &ms) != 1 || ev.ident != (uintptr_t)p[0] ||
+	    !(ev.flags & EV_EOF) || ev.data != 0 || ms > 4000) e(61);
+	if (kev(kq, 0, -1, 0, 0, 0, &ev, 1, &zero) != 0) e(62);
+	if (!reaped(pid)) e(63);
 	close(p[0]);
 
 	/* A socket that stays writable is reported once. */

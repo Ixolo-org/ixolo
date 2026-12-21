@@ -339,8 +339,13 @@ static int select_core(struct selectentry *se, int s, int nfds, clock_t ticks)
 
 		/* The select request above might have turned on/off some
 		 * operations because they were 'ready' or not meaningful.
-		 * Either way, we might have a result and we need to store them
-		 * in the select table entry. */
+		 * Clear already-ready operations, as select_reply1() does, so
+		 * an EV_CLEAR call that ignores them and keeps waiting does
+		 * not hide their readiness from other descriptors or processes
+		 * sharing the filp.
+		 */
+		if (wantops != 0)
+			f->filp_select_ops &= ~wantops;
 		if (wantops & ops) ops2tab(wantops, fd, se, FALSE);
 	}
   }
@@ -642,8 +647,8 @@ static int select_request_pipe(struct filp *f, int *ops, int block,
   /* Some options we collected might not be requested. */
   *ops = r & orig_ops;
 
-  if (!*ops && block)
-	f->filp_pipe_select_ops |= orig_ops;
+  if (block && (orig_ops & ~*ops))
+	f->filp_pipe_select_ops |= orig_ops & ~*ops;
 
   return(OK);
 }
