@@ -516,6 +516,40 @@ typedef struct {
 } mess_lc_ipc_psync;
 _ASSERT_MSG_SIZE(mess_lc_ipc_psync);
 
+/* IPC_MSGGET: 'retid' is the queue's id. */
+typedef struct {
+	key_t		key;
+	int		flag;
+	int		retid;
+
+	uint8_t		padding[48 - sizeof(key_t)];
+} mess_lc_ipc_msgget;
+_ASSERT_MSG_SIZE(mess_lc_ipc_msgget);
+
+/* IPC_MSGCTL: 'buf' is the caller's struct msqid_ds. */
+typedef struct {
+	vir_bytes	buf;
+	int		id;
+	int		cmd;
+
+	uint8_t		padding[48 - sizeof(vir_bytes)];
+} mess_lc_ipc_msgctl;
+_ASSERT_MSG_SIZE(mess_lc_ipc_msgctl);
+
+/* IPC_MSGSND, IPC_MSGRCV: 'buf' is the caller's struct msgbuf, its long
+ * mtype followed by 'len' bytes of mtext.  Receive: 'type' is the msgtyp
+ * asked for, and the reply's 'len' the length of the text received. */
+typedef struct {
+	int64_t		type;
+	vir_bytes	buf;
+	size_t		len;
+	int		id;
+	int		flag;
+
+	uint8_t		padding[40 - sizeof(vir_bytes) - sizeof(size_t)];
+} mess_lc_ipc_msgio;
+_ASSERT_MSG_SIZE(mess_lc_ipc_msgio);
+
 typedef struct {
 	long		maxmsg;
 	long		msgsize;
@@ -2990,6 +3024,9 @@ typedef struct noxfer_message {
 		mess_lblockdriver_lbdev_reply m_lblockdriver_lbdev_reply;
 		mess_lc_ipc_semctl	m_lc_ipc_semctl;
 		mess_lc_ipc_semget	m_lc_ipc_semget;
+		mess_lc_ipc_msgget	m_lc_ipc_msgget;
+		mess_lc_ipc_msgctl	m_lc_ipc_msgctl;
+		mess_lc_ipc_msgio	m_lc_ipc_msgio;
 		mess_lc_ipc_semop	m_lc_ipc_semop;
 		mess_lc_ipc_shmat	m_lc_ipc_shmat;
 		mess_lc_ipc_shmctl	m_lc_ipc_shmctl;

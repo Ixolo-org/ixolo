@@ -138,10 +138,6 @@ means recompiling procfs. Most of what it provides is now available through
 the MIB service (`sysctl`), so procfs could become optional and leave the RAM
 disk.
 
-**SysV message queues.** `msgget`, `msgsnd`, `msgrcv` and `msgctl` aren't
-implemented: the libc stubs are in `MISSING_SYSCALLS`. The IPC server is the
-place for them, next to semaphores and shared memory.
-
 **Document the driver libraries.** `libblockdriver`, `libchardriver`,
 `libfsdriver`, `libinputdriver`, `libnetdriver` and `libsockdriver` have no
 documentation beyond their source.
@@ -498,6 +494,7 @@ Done in December 2026:
 | Firewall | #518: NAT and interface address tables in NPF. |
 | Security and SMP hardening | #529, from the POSIX/SMP audit. |
 | POSIX IPC objects | #530: process-shared semaphores, mutexes, condition variables and message queues have unguessable handles, per-user quotas and descriptor checks. Timed waits follow `clock_settime()`. |
+| SysV message queues | `msgget()`, `msgsnd()`, `msgrcv()` and `msgctl()` in the IPC server, with `ipcs -q` and `ipcrm -q`. 64 queues of up to 16 KiB; `msgsnd()` and `msgrcv()` are cancellation points. Test 192. |
 | Thread cancellation | #527, #531, #535: a thread is cancelled only before a call has done its work, as POSIX requires, and `sem_wait()` is a cancellation point. |
 | FPU and spinlocks | #532: the FPU is switched under the kernel lock, with a safe path if the restore fails. #533: a test-and-test-and-set spinlock. |
 | Shared libraries as `lld` lays them out | #536, #541: up to eight loadable segments, RELRO, `DT_RUNPATH`, `DT_FLAGS` and dynamic PIEs, so packages no longer need special linker flags. |

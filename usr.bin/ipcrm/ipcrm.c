@@ -46,10 +46,6 @@
 #include <signal.h>
 #include <sys/sysctl.h>
 
-#ifdef __minix
-#include <errno.h>
-#endif /* __minix */
-
 #define IPC_TO_STR(x) (x == 'Q' ? "msq" : (x == 'M' ? "shm" : "sem"))
 #define IPC_TO_STRING(x) (x == 'Q' ? "message queue" : \
 	(x == 'M' ? "shared memory segment" : "semaphore"))
@@ -77,17 +73,12 @@ usage(void)
 static int 
 msgrm(key_t key, int id)
 {
-#ifndef __minix
 	if (key) {
 		id = msgget(key, 0);
 		if (id == -1)
 			return -1;
 	}
 	return msgctl(id, IPC_RMID, NULL);
-#else /* __minix */
-	errno = ENOSYS;
-	return -1;
-#endif /* __minix */
 }
 
 static int 
