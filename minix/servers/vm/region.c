@@ -829,8 +829,17 @@ int map_pf(struct vmproc *vmp,
 #if 0
 			printf("map_pf: pagefault in %s failed\n", ph->memtype->name);
 #endif
-			if(ph)
+			/* Only discard an unbacked placeholder: if 'ph' already
+			 * points to a mapped page (e.g. a RO shared file page on
+			 * EAGAIN/ENXIO, or a COW/compressed page on ENOMEM),
+			 * dropping it here would leave a stale PTE (or lose the
+			 * compressed blob) and leak the phys_region slab.
+			 */
+			if(ph && ph->ph->phys == MAP_NONE &&
+			    !(ph->ph->flags & PBF_COMPRESSED)) {
 				pb_unreferenced(region, ph, 1);
+				SLABFREE(ph);
+			}
 			return r;
 		}
 
