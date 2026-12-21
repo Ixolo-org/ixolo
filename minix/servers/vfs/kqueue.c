@@ -576,16 +576,33 @@ void kq_proc_note(pid_t pid, uint32_t note, int64_t data)
 }
 
 /*===========================================================================*
+ *				kq_proc_allowed				     *
+ *===========================================================================*/
+static int kq_proc_allowed(const struct fproc *watcher,
+	const struct fproc *target)
+{
+/* May 'watcher' monitor 'target' with EVFILT_PROC?  As on NetBSD: if it runs
+ * as root, or if the target has its real user id and is not running set-id.
+ */
+  return watcher->fp_effuid == SU_UID ||
+	(watcher->fp_realuid == target->fp_realuid &&
+	target->fp_effuid == target->fp_realuid &&
+	target->fp_effgid == target->fp_realgid);
+}
+
+/*===========================================================================*
  *				kq_proc_fork				     *
  *===========================================================================*/
-void kq_proc_fork(pid_t ppid, pid_t cpid)
+void kq_proc_fork(pid_t ppid, struct fproc *cp)
 {
-/* The process 'ppid' has forked off 'cpid'.  Tell its EVFILT_PROC knotes;
- * those with NOTE_TRACK get one for the child, alike.  This function MUST NOT
- * block its calling thread.
+/* The process 'ppid' has forked off 'cp'.  Tell its EVFILT_PROC knotes; those
+ * with NOTE_TRACK get one for the child, alike, provided the kqueue's owner is
+ * still permitted to watch it (e.g. parent has not exec'd set-id).  This
+ * function MUST NOT block its calling thread.
  */
   struct kqueue *kq;
   struct knote *kn;
+  pid_t cpid = cp->fp_pid;
   int i, wake;
 
   if (kq_procs == 0)
@@ -607,7 +624,9 @@ void kq_proc_fork(pid_t ppid, pid_t cpid)
 			if (old != NULL) {
 				if (old->kn_gone)
 					kn->kn_pending |= NOTE_TRACKERR;
-			} else if (kq_grow(kq) != OK) {
+			} else if (kq->kq_fdtab == NULL ||
+			    !kq_proc_allowed(&fproc[kq->kq_fdtab - fdesc],
+			    cp) || kq_grow(kq) != OK) {
 				kn->kn_pending |= NOTE_TRACKERR;
 			} else {
 				struct knote *ck;
@@ -639,10 +658,7 @@ void kq_proc_fork(pid_t ppid, pid_t cpid)
  *===========================================================================*/
 static int kq_proc_check(pid_t pid)
 {
-/* May the caller watch the process with the given pid (EVFILT_PROC)?  As on
- * NetBSD: if it is root, or if the process has the caller's real user id and
- * is not running set-id.
- */
+/* May the caller watch the process with the given pid (EVFILT_PROC)? */
   struct fproc *rfp;
 
   if (pid <= 0)
@@ -652,8 +668,7 @@ static int kq_proc_check(pid_t pid)
 	if (rfp->fp_pid != pid || rfp->fp_tgid != pid ||
 	    rfp->fp_endpoint == NONE)
 		continue;
-	if (fp->fp_effuid == SU_UID || (fp->fp_realuid == rfp->fp_realuid &&
-	    rfp->fp_effuid == rfp->fp_realuid))
+	if (kq_proc_allowed(fp, rfp))
 		return(OK);
 	return(EACCES);
   }
@@ -786,10 +801,16 @@ static int kq_change(struct kqueue *kq, struct kevent *kev)
   kn = kq_find(kq, kev->ident, kev->filter);
 
   /* A knote on a process that has exited and not been reported yet: adding
-   * one again is for a new process with the pid.
+   * one again is for a new process with the pid.  Check the new process
+   * before dropping the uncollected knote so a failed EV_ADD (ESRCH/EACCES)
+   * does not lose the pending NOTE_EXIT.
    */
   if (kn != NULL && kn->kn_filter == EVFILT_PROC && kn->kn_gone &&
       (action & EV_ADD)) {
+	int r;
+
+	if ((r = kq_proc_check((pid_t) kev->ident)) != OK)
+		return(r);
 	kq_remove(kq, kn - kq->kq_knotes);
 	kn = NULL;
   }

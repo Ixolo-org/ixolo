@@ -409,8 +409,8 @@ in
 .Va fflags ,
 and returns when the process performs one or more of the requested events.
 A process can attach an event to another process if it runs as root, or if
-the other process has its real user ID and is not running set-user-ID
-(its effective user ID is its real one).
+the other process has its real user ID and is not running set-user-ID or
+set-group-ID (its effective user and group IDs match its real ones).
 The events to monitor are:
 .Bl -tag -width XXNOTE_TRACKERR
 .It NOTE_EXIT

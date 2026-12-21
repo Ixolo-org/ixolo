@@ -1036,7 +1036,7 @@ void pm_fork(endpoint_t pproc, endpoint_t cproc, pid_t cpid)
   cp->fp_flags = FP_NOFLAGS;
 
   /* For kqueue's EVFILT_PROC: the parent process has forked. */
-  kq_proc_fork(pp->fp_tgid, cpid);
+  kq_proc_fork(pp->fp_tgid, cp);
 
   /* Record the fact that both root and working dir have another user. */
   if (cp->fp_fd->fd_rd) dup_vnode(cp->fp_fd->fd_rd);

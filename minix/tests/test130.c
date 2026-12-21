@@ -1152,12 +1152,17 @@ test_proc(void)
 	    EV_ADD, NOTE_EXIT, 0, NULL, 0, NULL) != -1 || errno != ESRCH))
 		e(50);
 
-	/* Exit: the status, EV_EOF, and the knote is gone. */
+	/* Exit: a failed EV_ADD on an exited pid must not drop its pending
+	 * NOTE_EXIT; then collect status, EV_EOF, and verify removal.
+	 */
 	pid = proc_child(p[0], 'x');
 	if (kev(kq, pid, EVFILT_PROC, EV_ADD, NOTE_EXIT | NOTE_EXEC, 0,
 	    NULL, 0, NULL) != 0) e(4);
 	if (poll1(kq, &ev) != 0) e(5);
 	if (write(p[1], "x", 1) != 1) e(6);
+	if (waitpid(pid, &st, 0) != pid || WEXITSTATUS(st) != 7) e(13);
+	if (kev(kq, pid, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, NULL, 0,
+	    NULL) != -1 || errno != ESRCH) e(51);
 	notes = 0;
 	if (!proc_wait(kq, pid, 0, &notes, &ev)) e(7);
 	if (notes != NOTE_EXIT || !(ev.flags & EV_CLEAR)) e(8);
@@ -1166,7 +1171,6 @@ test_proc(void)
 	if (poll1(kq, &ev) != 0) e(11);
 	if (kev(kq, pid, EVFILT_PROC, EV_DELETE, 0, 0, NULL, 0,
 	    NULL) != -1 || errno != ENOENT) e(12);
-	if (waitpid(pid, &st, 0) != pid || WEXITSTATUS(st) != 7) e(13);
 
 	/* Exit without NOTE_EXIT asked for: EV_EOF all the same. */
 	pid = proc_child(p[0], 'x');
