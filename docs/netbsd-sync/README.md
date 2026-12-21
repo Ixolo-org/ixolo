@@ -7,6 +7,34 @@ linker have not. This directory tracks the work that brings them to the
 files wholesale (`releasetools/netbsd-resync.sh` does that, and loses local
 changes that are not marked `__minix`).
 
+## Rules
+
+- Merge, file by file. Never replace a file wholesale, and never rebase the
+  tree on NetBSD.
+- The MINIX kernel and server ABI does not change as a side effect of a sync.
+  Nothing in `sys/` changes except headers.
+- Leave `minix/lib/libc/sys/` alone: those are MINIX's system calls.
+- Keep jemalloc. Do not resync NetBSD's malloc over it.
+- Keep the citrus/iconv modules built into libc (static). MINIX binaries are
+  static, and dlopen'd modules would leave them without locales or iconv.
+- libc is `libc.so.12`. New symbols mean a minor bump in
+  `lib/libc/shlib_version`, with the set lists updated to match. A major bump
+  is a separate decision; no batch makes one on its own.
+- `libexec/ld.elf_so` goes last, merged by hand.
+- Set lists: never delete a line to silence a build error; fix the build or
+  the list entry. New man pages go in `distrib/sets/lists/minix-man/mi`.
+- A file that cannot be merged yet is held (`--hold`) with the reason, and
+  stays as it is. A local change gets a note in the batch's manifest.
+- Each batch is one PR, with its manifest and the script that regenerates it.
+  It must pass, before merge:
+  - a full `build.sh release` and the ISO;
+  - the quick suite (`releasetools/qemutest.py --suite quick`) on `--smp 1`
+    and `--smp 2`, with no new failures against devel;
+  - the ATF tests of the libc area it touches;
+  - a pkgsrc cross-build of bash, curl, python313 and git-base against the
+    batch's destdir;
+  - a boot of the full image, when the batch changes an ABI.
+
 ## The tool: `releasetools/nbsync.py`
 
 For each file with a `$NetBSD$` ID:
