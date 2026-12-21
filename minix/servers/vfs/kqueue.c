@@ -677,7 +677,8 @@ static clock_t kq_timer2ticks(int64_t data, uint32_t fflags)
 {
 /* An EVFILT_TIMER period or timeout in the unit that 'fflags' says
  * (NOTE_MSECONDS, the default, or NOTE_SECONDS, _USECONDS, _NSECONDS), in
- * clock ticks: at least one, rounded up, and at most TMRDIFF_MAX.
+ * clock ticks: at least one, rounded up, and at most TMRDIFF_MAX - 1 (so
+ * that kn_period + 1 never exceeds TMRDIFF_MAX in set_timer()).
  */
   int64_t per_sec;
   clock_t t;
@@ -692,7 +693,7 @@ static clock_t kq_timer2ticks(int64_t data, uint32_t fflags)
   if (data <= 0)
 	return 1;
   if (data / per_sec >= (TMRDIFF_MAX - 1) / system_hz)
-	return TMRDIFF_MAX;
+	return TMRDIFF_MAX - 1;
   t = (clock_t) ((data * system_hz + per_sec - 1) / per_sec);
   return t > 0 ? t : 1;
 }
@@ -727,7 +728,7 @@ static clock_t kq_abstime2ticks(int64_t data, uint32_t fflags)
 	return 1;
   /* Now in nanoseconds, unless that is too long anyway. */
   if (sec >= (TMRDIFF_MAX - 1) / system_hz)
-	return TMRDIFF_MAX;
+	return TMRDIFF_MAX - 1;
   return kq_timer2ticks(sec * 1000000000 + frac, NOTE_NSECONDS);
 }
 
