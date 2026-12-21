@@ -117,6 +117,19 @@ extern void __funlockfile_internal(FILE *, int);
 
 extern char *__gets(char *);
 
+#ifdef __minix
+#include <fcntl.h>
+#endif
+#if defined(__minix) && !defined(O_REGULAR)
+/*
+ * MINIX's VFS has no O_REGULAR. The "f" mode opens with O_NONBLOCK, so a
+ * FIFO or a device does not block the open, and stdio checks the file type
+ * after the open, as NetBSD did before 2017.
+ */
+#define	O_REGULAR	O_NONBLOCK
+#define	__STDIO_CHECK_REGULAR
+#endif
+
 /*
  * Detect if the current file position fits in a long int.
  */

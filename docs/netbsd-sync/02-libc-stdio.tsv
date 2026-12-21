@@ -1,0 +1,169 @@
+# nbsync report of feat/netbsd11-sync against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+include/stdio.h	1.96	1.104	clean-pristine	layout of FILE unchanged; P_tmpdir is /tmp/; C99 functions visible under C99 (__STDIO_C99_FEATURES)
+lib/libc/stdio/Makefile.inc	1.46	1.51	clean-pristine	keeps -DWIDE_DOUBLE (__MINIX): netbsd-11 defines it in lib/libc/include/extern.h 1.32, ours is 1.23; drop it when extern.h is merged
+lib/libc/stdio/clrerr.c	1.11	1.11	identical	
+lib/libc/stdio/dprintf.c	1.2	1.2	identical	
+lib/libc/stdio/fclose.3	1.9	1.9	identical	
+lib/libc/stdio/fclose.c	1.18	1.18	identical	
+lib/libc/stdio/fdopen.c	1.16	1.18	clean-pristine	f mode checks O_NONBLOCK, as before (see local.h)
+lib/libc/stdio/feof.c	1.12	1.12	identical	
+lib/libc/stdio/ferror.3	1.14	1.14	identical	
+lib/libc/stdio/ferror.c	1.12	1.12	identical	
+lib/libc/stdio/fflush.3	1.12	1.13	clean-pristine	
+lib/libc/stdio/fflush.c	1.18	1.24	clean-pristine	
+lib/libc/stdio/fgetc.c	1.12	1.12	identical	
+lib/libc/stdio/fgetln.3	1.15	1.16	clean-pristine	
+lib/libc/stdio/fgetln.c	1.16	1.17	clean-pristine	
+lib/libc/stdio/fgetpos.c	1.12	1.12	identical	
+lib/libc/stdio/fgets.3	1.22	1.22	identical	
+lib/libc/stdio/fgets.c	1.28	1.28	identical	
+lib/libc/stdio/fgetstr.c	1.11	1.12	clean-pristine	
+lib/libc/stdio/fgetwc.c	1.13	1.13	identical	
+lib/libc/stdio/fgetwln.3	1.2	1.2	identical	
+lib/libc/stdio/fgetwln.c	1.5	1.8	clean-pristine	
+lib/libc/stdio/fgetws.3	1.3	1.3	identical	
+lib/libc/stdio/fgetws.c	1.3	1.3	identical	
+lib/libc/stdio/fileext.h	1.6	1.7	clean-pristine	
+lib/libc/stdio/fileno.c	1.13	1.13	identical	
+lib/libc/stdio/findfp.c	1.28	1.28	local-only	upstream unchanged; MINIX changes (_LIBMINC, __kernel__); upstream unchanged, kept
+lib/libc/stdio/flags.c	1.17	1.19	clean-pristine	f sets O_NONBLOCK, as before (see local.h); l (O_NOFOLLOW) is new
+lib/libc/stdio/floatio.h	1.5	1.5	identical	
+lib/libc/stdio/flockfile.3	1.6	1.6	identical	
+lib/libc/stdio/flockfile.c	1.11	1.11	identical	
+lib/libc/stdio/fmemopen.3	1.9	1.9	identical	
+lib/libc/stdio/fmemopen.c	1.8	1.8	identical	
+lib/libc/stdio/fopen.3	1.31	1.36	clean-pristine	
+lib/libc/stdio/fopen.c	1.15	1.19	clean-pristine	__STDIO_CHECK_REGULAR: keeps the fstat check after the open for the f mode
+lib/libc/stdio/fparseln.3	1.5	1.5	identical	
+lib/libc/stdio/fparseln.c	1.10	1.10	identical	
+lib/libc/stdio/fprintf.c	1.13	1.15	clean-pristine	
+lib/libc/stdio/fpurge.c	1.14	1.14	identical	
+lib/libc/stdio/fputc.c	1.13	1.14	clean-pristine	
+lib/libc/stdio/fputs.3	1.11	1.14	clean-pristine	
+lib/libc/stdio/fputs.c	1.15	1.16	clean-pristine	
+lib/libc/stdio/fputwc.c	1.5	1.5	identical	
+lib/libc/stdio/fputws.3	1.3	1.3	identical	
+lib/libc/stdio/fputws.c	1.2	1.2	identical	
+lib/libc/stdio/fread.3	1.15	1.16	clean-pristine	
+lib/libc/stdio/fread.c	1.22	1.27	clean-pristine	
+lib/libc/stdio/freopen.c	1.19	1.22	clean-pristine	__STDIO_CHECK_REGULAR: keeps the fstat check after the open for the f mode
+lib/libc/stdio/fscanf.c	1.14	1.14	identical	
+lib/libc/stdio/fseek.3	1.27	1.29	clean-pristine	
+lib/libc/stdio/fseek.c	1.24	1.24	identical	
+lib/libc/stdio/fseeko.c	1.13	1.14	clean-pristine	
+lib/libc/stdio/fsetpos.c	1.11	1.11	identical	
+lib/libc/stdio/ftell.c	1.20	1.20	identical	
+lib/libc/stdio/ftello.c	1.7	1.7	identical	
+lib/libc/stdio/funopen.3	1.23	1.27	clean-pristine	
+lib/libc/stdio/funopen.c	1.14	1.15	clean-pristine	
+lib/libc/stdio/fvwrite.c	1.25	1.31	clean-pristine	
+lib/libc/stdio/fvwrite.h	1.8	1.8	identical	
+lib/libc/stdio/fwalk.c	1.12	1.12	identical	
+lib/libc/stdio/fwide.3	1.6	1.6	identical	
+lib/libc/stdio/fwide.c	1.3	1.3	identical	
+lib/libc/stdio/fwprintf.c	1.3	1.3	identical	
+lib/libc/stdio/fwrite.c	1.17	1.19	clean-pristine	
+lib/libc/stdio/fwscanf.c	1.3	1.3	identical	
+lib/libc/stdio/getc.3	1.12	1.13	clean-pristine	
+lib/libc/stdio/getc.c	1.12	1.12	identical	
+lib/libc/stdio/getchar.c	1.10	1.10	identical	
+lib/libc/stdio/getdelim.3	1.14	1.15	clean-pristine	
+lib/libc/stdio/getdelim.c	1.13	1.14	clean-pristine	
+lib/libc/stdio/getline.c	1.3	1.3	identical	
+lib/libc/stdio/gets.c	1.18	1.18	identical	
+lib/libc/stdio/gettemp.c	1.20	1.23	clean-pristine	
+lib/libc/stdio/gettemp.h			no-id	
+lib/libc/stdio/getw.c	1.10	1.10	identical	
+lib/libc/stdio/getwc.3	1.9	1.10	clean-pristine	
+lib/libc/stdio/getwc.c	1.3	1.3	identical	
+lib/libc/stdio/getwchar.c	1.4	1.4	identical	
+lib/libc/stdio/glue.h	1.5	1.5	identical	
+lib/libc/stdio/local.h	1.38	1.38	identical	__minix: O_REGULAR is O_NONBLOCK (VFS has no O_REGULAR); defines __STDIO_CHECK_REGULAR
+lib/libc/stdio/makebuf.c	1.18	1.19	clean-pristine	
+lib/libc/stdio/mkdtemp.c	1.12	1.12	identical	
+lib/libc/stdio/mkostemp.c	1.1	1.1	identical	
+lib/libc/stdio/mkostemps.c	1.1	1.1	identical	
+lib/libc/stdio/mkstemp.c	1.12	1.12	identical	
+lib/libc/stdio/mkstemps.c	1.1	1.1.42.1	clean-pristine	
+lib/libc/stdio/mktemp.3	1.30	1.35.2.1	clean-pristine	
+lib/libc/stdio/mktemp.c	1.21	1.21	identical	
+lib/libc/stdio/open_memstream.3	1.3	1.4	clean-pristine	
+lib/libc/stdio/open_memstream.c	1.1	1.2	clean-pristine	
+lib/libc/stdio/open_wmemstream.c	1.1	1.2	clean-pristine	
+lib/libc/stdio/perror.c	1.24	1.24	identical	
+lib/libc/stdio/printf.3	1.64	1.71	clean-pristine	
+lib/libc/stdio/printf.c	1.13	1.13	identical	
+lib/libc/stdio/printf_l.3		1.2	new-upstream	added
+lib/libc/stdio/putc.3	1.12	1.15	clean-pristine	
+lib/libc/stdio/putc.c	1.12	1.13	clean-pristine	
+lib/libc/stdio/putchar.c	1.10	1.10	identical	
+lib/libc/stdio/puts.c	1.16	1.17	clean-pristine	
+lib/libc/stdio/putw.c	1.12	1.12	identical	
+lib/libc/stdio/putwc.3	1.9	1.9	identical	
+lib/libc/stdio/putwc.c	1.4	1.4	identical	
+lib/libc/stdio/putwchar.c	1.4	1.4	identical	
+lib/libc/stdio/refill.c	1.16	1.16	identical	
+lib/libc/stdio/remove.3	1.12	1.12	identical	
+lib/libc/stdio/remove.c	1.14	1.14	identical	
+lib/libc/stdio/rewind.c	1.14	1.14	identical	
+lib/libc/stdio/rget.c	1.13	1.13	identical	
+lib/libc/stdio/scanf.3	1.27	1.27	identical	
+lib/libc/stdio/scanf.c	1.14	1.15	clean-pristine	
+lib/libc/stdio/scanf_l.3		1.1	new-upstream	added
+lib/libc/stdio/setbuf.3	1.14	1.20	clean-pristine	
+lib/libc/stdio/setbuf.c	1.10	1.10	identical	
+lib/libc/stdio/setbuffer.c	1.13	1.13	identical	
+lib/libc/stdio/setvbuf.c	1.19	1.19	identical	
+lib/libc/stdio/snprintf_ss.c	1.4	1.4	identical	
+lib/libc/stdio/sscanf.c	1.21	1.22	clean-pristine	
+lib/libc/stdio/stdio.3	1.26	1.28	clean-pristine	
+lib/libc/stdio/stdio.c	1.22	1.22	identical	
+lib/libc/stdio/swprintf.c	1.3	1.3	identical	
+lib/libc/stdio/swscanf.c	1.3	1.3	identical	
+lib/libc/stdio/tempnam.c	1.22	1.22	identical	
+lib/libc/stdio/tmpfile.c	1.12	1.12	identical	
+lib/libc/stdio/tmpnam.3	1.17	1.18	clean-pristine	
+lib/libc/stdio/tmpnam.c	1.15	1.15	identical	
+lib/libc/stdio/ungetc.3	1.10	1.10	identical	
+lib/libc/stdio/ungetc.c	1.17	1.17	identical	
+lib/libc/stdio/ungetwc.3	1.8	1.9	clean-pristine	
+lib/libc/stdio/ungetwc.c	1.3	1.3	identical	
+lib/libc/stdio/vasprintf.c	1.17	1.17	identical	
+lib/libc/stdio/vdprintf.c	1.4	1.6	clean-pristine	
+lib/libc/stdio/vfprintf.c			no-id	
+lib/libc/stdio/vfscanf.c	1.45	1.47	clean-pristine	
+lib/libc/stdio/vfwprintf.c	1.34	1.41.4.1	clean-pristine	
+lib/libc/stdio/vfwscanf.c	1.12	1.13	clean-pristine	
+lib/libc/stdio/vprintf.c	1.13	1.14	clean-pristine	
+lib/libc/stdio/vscanf.c	1.15	1.16	clean-pristine	
+lib/libc/stdio/vsnprintf.c	1.28	1.29	clean-pristine	
+lib/libc/stdio/vsnprintf_ss.c	1.13	1.14	clean-pristine	
+lib/libc/stdio/vsprintf.c	1.19	1.19	identical	
+lib/libc/stdio/vsscanf.c	1.21	1.21	identical	
+lib/libc/stdio/vswprintf.c	1.6	1.6	identical	
+lib/libc/stdio/vswscanf.c	1.12	1.12	identical	
+lib/libc/stdio/vwprintf.c	1.3	1.3	identical	
+lib/libc/stdio/vwscanf.c	1.3	1.3	identical	
+lib/libc/stdio/wbuf.c	1.15	1.15	identical	
+lib/libc/stdio/wcio.h	1.3	1.4	clean-pristine	
+lib/libc/stdio/wprintf.3	1.8	1.9	clean-pristine	
+lib/libc/stdio/wprintf.c	1.3	1.3	identical	
+lib/libc/stdio/wscanf.3	1.3	1.3	identical	
+lib/libc/stdio/wscanf.c	1.3	1.3	identical	
+lib/libc/stdio/wsetup.c	1.12	1.12	identical	
+tests/lib/libc/stdio/Makefile	1.12	1.16	clean-pristine	kept t_mktemp: NetBSD moved it to ../stdlib; it moves with the stdlib batch
+tests/lib/libc/stdio/h_intr.c		1.6	new-upstream	added
+tests/lib/libc/stdio/h_makenumbers.c			new-upstream	added
+tests/lib/libc/stdio/h_testnumbers.c			new-upstream	added
+tests/lib/libc/stdio/t_clearerr.c	1.1	1.1	identical	
+tests/lib/libc/stdio/t_fflush.c	1.1	1.1	identical	
+tests/lib/libc/stdio/t_fmemopen.c	1.4	1.7	clean-pristine	__minix: built as an ATF test (was a plain program; 1.7 needs ATF_CHECK_MSG)
+tests/lib/libc/stdio/t_fopen.c	1.3	1.8	clean-pristine	__minix: no modctl; compat_10 is never present (fopen_nullptr runs, the compat10 case skips)
+tests/lib/libc/stdio/t_fputc.c	1.1	1.1	identical	
+tests/lib/libc/stdio/t_intr.sh		1.7	new-upstream	added, with h_intr h_makenumbers h_testnumbers
+tests/lib/libc/stdio/t_mktemp.c	1.1		removed-upstream	removed in 36e4f946f09 2020-06-27; kept until the stdlib batch (moved there upstream)
+tests/lib/libc/stdio/t_open_memstream.c	1.2	1.3	clean-pristine	
+tests/lib/libc/stdio/t_popen.c	1.4	1.4	identical	
+tests/lib/libc/stdio/t_printf.c	1.8	1.18	clean-pristine	
+tests/lib/libc/stdio/t_scanf.c	1.3	1.4	clean-pristine	

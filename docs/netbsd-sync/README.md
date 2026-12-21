@@ -98,6 +98,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | batch | area | PR |
 |---|---|---|
 | 01 | `lib/libc/string`, `common/lib/libc/string`, x86_64 string asm, `<string.h>` `<strings.h>` `<wchar.h>` | #573 |
+| 02 | `lib/libc/stdio`, `<stdio.h>` | |
 
 ## Phase 0: the size of the work
 

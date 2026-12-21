@@ -1,4 +1,4 @@
-/*	$NetBSD: freopen.c,v 1.19 2012/03/27 15:05:42 christos Exp $	*/
+/*	$NetBSD: freopen.c,v 1.22 2018/01/17 01:24:30 kamil Exp $	*/
 
 /*-
  * Copyright (c) 1990, 1993
@@ -37,7 +37,7 @@
 #if 0
 static char sccsid[] = "@(#)freopen.c	8.1 (Berkeley) 6/4/93";
 #else
-__RCSID("$NetBSD: freopen.c,v 1.19 2012/03/27 15:05:42 christos Exp $");
+__RCSID("$NetBSD: freopen.c,v 1.22 2018/01/17 01:24:30 kamil Exp $");
 #endif
 #endif /* LIBC_SCCS and not lint */
 
@@ -141,7 +141,8 @@ freopen(const char *file, const char *mode, FILE *fp)
 		return NULL;
 	}
 
-	if (oflags & O_NONBLOCK) {
+#ifdef __STDIO_CHECK_REGULAR
+	if (oflags & O_REGULAR) {
 		struct stat st;
 		if (fstat(f, &st) == -1) {
 			sverrno = errno;
@@ -155,6 +156,7 @@ freopen(const char *file, const char *mode, FILE *fp)
 			return NULL;
 		}
 	}
+#endif
 
 	/*
 	 * If reopening something that was open before on a real file, try
