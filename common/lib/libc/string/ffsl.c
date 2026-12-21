@@ -1,11 +1,8 @@
-/*	$NetBSD: memmem.c,v 1.2 2008/04/28 20:23:00 martin Exp $	*/
+/*	$NetBSD: ffsl.c,v 1.2 2024/11/07 18:12:09 christos Exp $	*/
 
 /*-
- * Copyright (c) 2005 The NetBSD Foundation, Inc.
+ * Copyright (c) 2024 The NetBSD Foundation, Inc.
  * All rights reserved.
- *
- * This code is derived from software contributed to The NetBSD Foundation
- * by Perry E. Metzger of Metzger, Dowdeswell & Co. LLC.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -30,51 +27,24 @@
  */
 
 #include <sys/cdefs.h>
-#if defined(LIBC_SCCS) && !defined(lint)
-__RCSID("$NetBSD: memmem.c,v 1.2 2008/04/28 20:23:00 martin Exp $");
-#endif /* LIBC_SCCS and not lint */
+__RCSID("$NetBSD: ffsl.c,v 1.2 2024/11/07 18:12:09 christos Exp $");
 
-#if !defined(_KERNEL) && !defined(_STANDALONE)
-#include <assert.h>
-#include <string.h>
-#else
-#include <lib/libkern/libkern.h>
-#define _DIAGASSERT(x)	(void)0
-#define	NULL		((void *)0)
-#endif
+#include <sys/bitops.h>
 
-void *
-memmem(const void *block, size_t blen, const void *pat, size_t plen)
+#include <limits.h>
+#include <strings.h>
+
+#undef	ffsl			/* paranoia */
+
+int
+ffsl(long x)
 {
-	const unsigned char *bp, *pp, *endp;
 
-	_DIAGASSERT(block != NULL);
-	_DIAGASSERT(pat != NULL);
-
-	/*
-	 * Following the precedent in ststr(3) and glibc, a zero
-	 * length pattern matches the start of block.
-	 */
-	if (plen == 0)
-		return __UNCONST(block);
-
-	if (blen < plen)
-		return NULL;
-
-	bp = block;
-	pp = pat;
-	endp = bp + (blen - plen) + 1;
-
-	/*
-	 * As a cheezy optimization, check that the first chars are
-	 * the same before calling memcmp. Really we should use bm(3)
-	 * to speed this up if blen is large enough.
-	 */
-	while (bp < endp) {
-		if ((*bp == *pp) && (memcmp(bp, pp, plen) == 0))
-			return __UNCONST(bp);
-		bp++;
-	}
-
-	return NULL;
+#ifdef _LP64
+	__CTASSERT(CHAR_BIT*sizeof(x) == 64);
+	return ffs64(x);
+#else
+	__CTASSERT(CHAR_BIT*sizeof(x) == 32);
+	return ffs32((uint32_t)x);
+#endif
 }

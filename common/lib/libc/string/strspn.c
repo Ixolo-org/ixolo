@@ -1,4 +1,4 @@
-/*	$NetBSD: strspn.c,v 1.1 2014/07/19 18:38:33 lneto Exp $	*/
+/*	$NetBSD: strspn.c,v 1.3 2023/06/18 22:18:13 rillig Exp $	*/
 
 /*-
  * Copyright (c) 2008 Joerg Sonnenberger
@@ -26,7 +26,7 @@
  */
 
 #include <sys/cdefs.h>
-__RCSID("$NetBSD: strspn.c,v 1.1 2014/07/19 18:38:33 lneto Exp $");
+__RCSID("$NetBSD: strspn.c,v 1.3 2023/06/18 22:18:13 rillig Exp $");
 
 #if !defined(_KERNEL) && !defined(_STANDALONE)
 #include <assert.h>
@@ -46,9 +46,6 @@ strspn(const char *s, const char *charset)
 	uint8_t set[32];
 	const char *t;
 #define UC(a) ((unsigned int)(unsigned char)(a))
-
-	_DIAGASSERT(s != NULL);
-	_DIAGASSERT(charset != NULL);
 
 	if (charset[0] == '\0')
 		return 0;
@@ -117,7 +114,7 @@ strspn_x(const char *s_s, const char *charset_s, unsigned long invert)
 	/*
 	 * We could do remove the lsb from m_0 to terminate at the
 	 * end of the input string.
-	 * However prefetching the next char is benifitial and we must
+	 * However prefetching the next char is beneficial and we must
 	 * not read the byte after the \0 - as it might fault!
 	 * So we take the 'hit' of the compare against 0.
 	 */
