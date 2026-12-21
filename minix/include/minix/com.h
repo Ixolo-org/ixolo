@@ -951,6 +951,12 @@
 #define IPC_PSYNC_WAIT	(IPC_BASE+26)	/* block while a word is unchanged */
 #define IPC_PSYNC_WAKE	(IPC_BASE+27)	/* wake waiters: how many woke */
 
+/* System V message queues */
+#define IPC_MSGGET	(IPC_BASE+28)	/* msgget() */
+#define IPC_MSGCTL	(IPC_BASE+29)	/* msgctl() */
+#define IPC_MSGSND	(IPC_BASE+30)	/* msgsnd() */
+#define IPC_MSGRCV	(IPC_BASE+31)	/* msgrcv() */
+
 /*===========================================================================*
  *                Messages for Scheduling				     *
  *===========================================================================*/

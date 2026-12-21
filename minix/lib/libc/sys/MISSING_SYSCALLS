@@ -23,10 +23,6 @@ munlockall
 modctl
 mprotect
 mremap
-msgctl
-msgget
-msgrcv
-msgsnd
 nfs_svc
 pmc_*
 pollts

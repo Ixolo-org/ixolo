@@ -641,6 +641,12 @@ int do_getepinfo(void)
    * leader, which stands for the process until its last thread is gone.
    */
   mp->mp_reply.m_pm_lsys_getepinfo.leader = process_of(rmp)->mp_endpoint;
+  /* The parent of an exiting process may hear of the exit (see exit_proc())
+   * before services do, while the process is still there to copy to.
+   */
+  mp->mp_reply.m_pm_lsys_getepinfo.exiting =
+      (rmp->mp_flags & (EXITING | ZOMBIE | MP_LWP_TEARDOWN)) ||
+      (process_of(rmp)->mp_flags & (EXITING | ZOMBIE | MP_GROUP_DYING));
   mp->mp_reply.m_pm_lsys_getepinfo.uid = rmp->mp_realuid;
   mp->mp_reply.m_pm_lsys_getepinfo.euid = rmp->mp_effuid;
   mp->mp_reply.m_pm_lsys_getepinfo.gid = rmp->mp_realgid;

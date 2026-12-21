@@ -48,6 +48,7 @@ void update_sem_sub(int);
 void update_mq_sub(int);
 void update_psem_sub(int);
 void update_psync_sub(int);
+void update_msg_sub(int);
 
 /* shm.c */
 int do_shmget(message *);
@@ -66,6 +67,15 @@ int do_mq_getattr(message *);
 int do_mq_notify(message *);
 int do_mq_unlink(message *);
 void mq_process_event(endpoint_t, int);
+
+/* msg.c */
+int do_msgget(message *);
+int do_msgctl(message *);
+int do_msgsnd(message *);
+int do_msgrcv(message *);
+ssize_t get_msg_mib_info(struct rmib_oldp *);
+int is_msg_nil(void);
+void msg_process_event(endpoint_t, int);
 
 /* psem.c */
 int do_psem_open(message *);
