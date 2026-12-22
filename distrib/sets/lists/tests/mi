@@ -2318,6 +2318,7 @@
 ./usr/tests/lib/libc/gen/Atffile		tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/Kyuafile		tests-lib-tests		compattestfile,atf,kyua,minix-false
 ./usr/tests/lib/libc/gen/execve			tests-kernel-tests	compattestfile,atf
+./usr/tests/lib/libc/gen/h_execsig		tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/execve/Atffile		tests-kernel-tests	compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/execve/Kyuafile	tests-kernel-tests	compattestfile,atf,kyua,minix-false
 ./usr/tests/lib/libc/gen/execve/t_execve	tests-kernel-tests	compattestfile,atf,minix-false
@@ -2346,6 +2347,7 @@
 ./usr/tests/lib/libc/gen/t_fpsetround		tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/t_ftok			tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/t_getcwd		tests-lib-tests		compattestfile,atf,minix-false
+./usr/tests/lib/libc/gen/t_getentropy		tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/t_getgrent		tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/t_glob			tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/t_glob_star		tests-obsolete		obsolete
@@ -2365,6 +2367,7 @@
 ./usr/tests/lib/libc/gen/t_syslog		tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/t_syslog_pthread	tests-obsolete		obsolete
 ./usr/tests/lib/libc/gen/t_time			tests-lib-tests		compattestfile,atf,minix-false
+./usr/tests/lib/libc/gen/t_timespec_get		tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/t_ttyname		tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/gen/t_vis			tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/getaddrinfo		tests-obsolete		obsolete

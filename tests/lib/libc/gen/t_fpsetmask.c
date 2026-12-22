@@ -1,4 +1,4 @@
-/*	$NetBSD: t_fpsetmask.c,v 1.15 2014/11/18 08:58:08 martin Exp $ */
+/*	$NetBSD: t_fpsetmask.c,v 1.22 2024/05/14 14:55:43 riastradh Exp $ */
 
 /*-
  * Copyright (c) 1995 The NetBSD Foundation, Inc.
@@ -58,19 +58,28 @@ ATF_TC_BODY(no_test, tc)
 
 #include <ieeefp.h>
 
-#if __arm__ && !__SOFTFP__
+#if (__arm__ && !__SOFTFP__) || __aarch64__
 	/*
-	 * Some NEON fpus do not implement IEEE exception handling,
-	 * skip these tests if running on them and compiled for
+	 * Some NEON fpus do not trap on IEEE 754 FP exceptions.
+	 * Skip these tests if running on them and compiled for
 	 * hard float.
 	 */
-#define	FPU_PREREQ()							\
-	if (0 == fpsetmask(fpsetmask(FP_X_INV)))			\
-		atf_tc_skip("FPU does not implement exception handling");
+#define	FPU_PREREQ() do							      \
+{									      \
+	if (0 == fpsetmask(fpsetmask(FP_X_INV)))			      \
+		atf_tc_skip("FPU does not implement traps on FP exceptions"); \
+} while (0)
+#endif
+
+#ifdef __riscv__
+#ifdef __riscv__
+#define	FPU_PREREQ()							      \
+	atf_tc_skip("RISC-V does not support floating-point exception traps")
+#endif
 #endif
 
 #ifndef FPU_PREREQ
-#define	FPU_PREREQ()	/* nothing */
+#define	FPU_PREREQ()	__nothing
 #endif
 
 void		sigfpe(int, siginfo_t *, void *);
@@ -311,10 +320,7 @@ sigfpe(int s, siginfo_t *si, void *c)
 									\
 		FPU_PREREQ();						\
 									\
-		if (strcmp(MACHINE, "macppc") == 0)			\
-			atf_tc_expect_fail("PR port-macppc/46319");	\
-									\
-		if (isQEMU())						\
+		if (isQEMU_TCG())					\
 			atf_tc_expect_fail("PR misc/44767");		\
 									\
 		m(t##_ops);						\
@@ -344,7 +350,7 @@ ATF_TC_BODY(fpsetmask_basic, tc)
 	for (i = 0; i < __arraycount(lst); i++) {
 		fpsetmask(msk | lst[i]);
 		ATF_CHECK((fpgetmask() & lst[i]) != 0);
-		fpsetmask(msk & lst[i]);
+		fpsetmask(msk & ~lst[i]);
 		ATF_CHECK((fpgetmask() & lst[i]) == 0);
 	}
 
