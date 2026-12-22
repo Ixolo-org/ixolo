@@ -5,18 +5,38 @@
 #
 # Needs a repository variable DOTPULSE_URL (the site's https address) and a repository
 # secret DOTPULSE_TOKEN (a read-and-write token of the dotPulse user "GitHub").
+# Skips cleanly when either is not configured (or unavailable, e.g. on fork PRs).
 name: dotPulse
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, edited, closed]
 permissions: {}
+concurrency:
+  group: dotpulse-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 jobs:
   log:
+    if: ${{ vars.DOTPULSE_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      DOTPULSE_TOKEN_SET: ${{ secrets.DOTPULSE_TOKEN != '' }}
     steps:
+      - name: Skip when DOTPULSE_TOKEN is not available
+        if: ${{ env.DOTPULSE_TOKEN_SET != 'true' }}
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+        run: |
+          if [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+            echo "::notice::dotPulse: skipped, GitHub does not give secrets to pull requests from forks."
+          else
+            echo "::warning::dotPulse: skipped, DOTPULSE_TOKEN secret is not configured."
+          fi
+
       # Pinned to a commit: the action sends a write token. dotPulse devel, 2026-12-21.
-      - uses: davmont/dotPulse/integrations/github@4f1075fd0645762ef0f6ba5b2a1abde3656590f6
+      - if: ${{ env.DOTPULSE_TOKEN_SET == 'true' }}
+        uses: davmont/dotPulse/integrations/github@4f1075fd0645762ef0f6ba5b2a1abde3656590f6
         with:
           url: ${{ vars.DOTPULSE_URL }}
           token: ${{ secrets.DOTPULSE_TOKEN }}
