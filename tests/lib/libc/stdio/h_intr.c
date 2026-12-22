@@ -152,6 +152,7 @@ process(const char *fn)
 
 	if ((ofp = popen(opts.cmd, "w")) == NULL) {
 		warn("popen failed `%s'", opts.cmd);
+		fclose(ifp);
 		goto fail;
 	}
 

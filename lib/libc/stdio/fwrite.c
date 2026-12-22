@@ -66,8 +66,10 @@ fwrite(const void *buf, size_t size, size_t count, FILE *fp)
 	 */
 	if ((size >= MUL_NO_OVERFLOW || count >= MUL_NO_OVERFLOW) &&
 	    size > 0 && count > SIZE_MAX / size) {
-		errno = EOVERFLOW;
+		FLOCKFILE(fp);
 		fp->_flags |= __SERR;
+		FUNLOCKFILE(fp);
+		errno = EOVERFLOW;
 		return (0);
 	}
 

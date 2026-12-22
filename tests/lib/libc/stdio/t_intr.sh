@@ -40,8 +40,8 @@ h_test() {
 	# The test data are stored in triplicate: numbers.in, numbers.out,
 	# and a temporary "stdout" file created by ATF.  Each line consists
 	# of up to 7 digits and a newline for a total of 8 bytes.
-	local need=$(( 3 * $MAX * 8 / 1000000 ))
-	if [ $avail -lt $need ]; then
+	local need=$(( 3 * $1 * 8 / 1000000 ))
+	if [ -z "$avail" ] || [ "$avail" -lt "$need" ]; then
 		atf_skip "not enough free space in working directory"
 	fi
 

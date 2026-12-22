@@ -43,6 +43,7 @@ __RCSID("$NetBSD: fread.c,v 1.27 2024/01/20 14:52:49 christos Exp $");
 
 #include <assert.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include "reentrant.h"
@@ -65,8 +66,10 @@ fread(void *buf, size_t size, size_t count, FILE *fp)
 	 */
 	if ((size >= MUL_NO_OVERFLOW || count >= MUL_NO_OVERFLOW) &&
 	    size > 0 && count > SIZE_MAX / size) {
-		errno = EOVERFLOW;
+		FLOCKFILE(fp);
 		fp->_flags |= __SERR;
+		FUNLOCKFILE(fp);
+		errno = EOVERFLOW;
 		return (0);
 	}
 
@@ -89,11 +92,11 @@ fread(void *buf, size_t size, size_t count, FILE *fp)
 	 * we can read directly into buf.  This is much faster than a
 	 * series of one byte reads into fp->_nbuf.
 	 */
-	if ((fp->_flags & __SNBF) != 0) {
+	if ((fp->_flags & __SNBF) != 0 && fp->_r <= 0 && !HASUB(fp)) {
 		while (resid > 0) {
 			/* set up the buffer */
 			fp->_bf._base = fp->_p = (unsigned char *)p;
-			fp->_bf._size = (int)resid;
+			fp->_bf._size = (int)(resid > INT_MAX ? INT_MAX : resid);
 
 			if (__srefill(fp)) {
 				/* no more input: return partial result */

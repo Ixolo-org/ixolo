@@ -147,11 +147,13 @@ freopen(const char *file, const char *mode, FILE *fp)
 		if (fstat(f, &st) == -1) {
 			sverrno = errno;
 			(void)close(f);
+			fp->_flags = 0;		/* set it free */
 			errno = sverrno;
 			return NULL;
 		}
 		if (!S_ISREG(st.st_mode)) {
 			(void)close(f);
+			fp->_flags = 0;		/* set it free */
 			errno = EFTYPE;
 			return NULL;
 		}
@@ -179,6 +181,7 @@ freopen(const char *file, const char *mode, FILE *fp)
 	 */
 	if (f >= USHRT_MAX) {
 		(void)close(f);
+		fp->_flags = 0;		/* set it free */
 		errno = EMFILE;
 		return NULL;
 	}

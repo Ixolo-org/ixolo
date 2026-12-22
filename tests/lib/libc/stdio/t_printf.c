@@ -32,12 +32,14 @@
 #include <atf-c.h>
 #include <errno.h>
 #include <float.h>
+#include <locale.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <wchar.h>
 
 ATF_TC(snprintf_c99);
 ATF_TC_HEAD(snprintf_c99, tc)
@@ -287,6 +289,82 @@ ATF_TC_BODY(pr57250_fix, tc)
 #endif
 
 
+ATF_TC(swprintf_grouping);
+ATF_TC_HEAD(swprintf_grouping, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Test wide printf grouping, width/ret accounting, and errno preservation");
+}
+
+ATF_TC_BODY(swprintf_grouping, tc)
+{
+	wchar_t wbuf[128];
+	int ret;
+
+	if (setlocale(LC_ALL, "en_US.UTF-8") != NULL) {
+		ret = swprintf(wbuf, __arraycount(wbuf), L"%'d", 1234567);
+		ATF_CHECK_EQ(ret, 9);
+		ATF_CHECK(wcscmp(wbuf, L"1,234,567") == 0);
+
+		ret = swprintf(wbuf, __arraycount(wbuf), L"%12'd", 1234567);
+		ATF_CHECK_EQ(ret, 12);
+		ATF_CHECK(wcscmp(wbuf, L"   1,234,567") == 0);
+
+		ret = swprintf(wbuf, __arraycount(wbuf), L"%'.2f", 1234567.25);
+		ATF_CHECK_EQ(ret, 12);
+		ATF_CHECK(wcscmp(wbuf, L"1,234,567.25") == 0);
+
+		/* Verify grouping flag does not leak to subsequent %f. */
+		ret = swprintf(wbuf, __arraycount(wbuf), L"%'d %.2f",
+		    1000, 1234.5);
+		ATF_CHECK_EQ(ret, 13);
+		ATF_CHECK(wcscmp(wbuf, L"1,000 1234.50") == 0);
+
+		ret = swprintf(wbuf, __arraycount(wbuf), L"%'llu",
+		    1234567890123ULL);
+		ATF_CHECK_EQ(ret, 17);
+		ATF_CHECK(wcscmp(wbuf, L"1,234,567,890,123") == 0);
+	}
+
+	if (setlocale(LC_ALL, "fr_FR.UTF-8") != NULL) {
+		struct lconv *lc = localeconv();
+
+		if (lc != NULL && lc->thousands_sep != NULL &&
+		    strlen(lc->thousands_sep) > 1) {
+			ret = swprintf(wbuf, __arraycount(wbuf), L"%'d",
+			    1234567);
+			ATF_REQUIRE(ret > 0);
+			ATF_CHECK_EQ((size_t)ret, wcslen(wbuf));
+
+			ret = swprintf(wbuf, __arraycount(wbuf), L"%12'd",
+			    1234567);
+			ATF_REQUIRE(ret > 0);
+			ATF_CHECK_EQ(wcslen(wbuf), (size_t)12);
+			ATF_CHECK_EQ((size_t)ret, wcslen(wbuf));
+
+			ret = swprintf(wbuf, __arraycount(wbuf), L"%'.2f",
+			    1234.5);
+			ATF_REQUIRE(ret > 0);
+			ATF_CHECK_EQ((size_t)ret, wcslen(wbuf));
+		}
+	}
+
+	(void)setlocale(LC_ALL, "C");
+
+	/* Verify reallocarr() success paths do not reset errno to 0. */
+	errno = ENOENT;
+	ret = swprintf(wbuf, __arraycount(wbuf), L"%s", "hello");
+	ATF_CHECK_EQ(ret, 5);
+	ATF_CHECK_EQ(errno, ENOENT);
+
+	errno = ENOENT;
+	ret = swprintf(wbuf, __arraycount(wbuf),
+	    L"%9$d %1$d %2$d %3$d %4$d %5$d %6$d %7$d %8$d",
+	    1, 2, 3, 4, 5, 6, 7, 8, 9);
+	ATF_CHECK_EQ(ret, 17);
+	ATF_CHECK_EQ(errno, ENOENT);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -299,6 +377,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, sprintf_zeropad);
 	ATF_TP_ADD_TC(tp, snprintf_double_a);
 	ATF_TP_ADD_TC(tp, snprintf_long_double_a);
+	ATF_TP_ADD_TC(tp, swprintf_grouping);
 #ifndef WIDE_DOUBLE
 	ATF_TP_ADD_TC(tp, pr57250_fix);
 #endif

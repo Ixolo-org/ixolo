@@ -119,8 +119,9 @@ extern char *__gets(char *);
 
 #ifdef __minix
 #include <fcntl.h>
+#ifdef O_REGULAR
+#error "O_REGULAR is defined in <fcntl.h>; verify VFS implements O_REGULAR before dropping __STDIO_CHECK_REGULAR"
 #endif
-#if defined(__minix) && !defined(O_REGULAR)
 /*
  * MINIX's VFS has no O_REGULAR. The "f" mode opens with O_NONBLOCK, so a
  * FIFO or a device does not block the open, and stdio checks the file type

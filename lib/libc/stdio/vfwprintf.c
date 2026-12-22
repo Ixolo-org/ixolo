@@ -138,10 +138,11 @@ __printflike(3, 0)
 static int	__sbprintf(FILE *, locale_t, const CHAR_T *, va_list);
 
 static CHAR_T	*__ujtoa(uintmax_t, CHAR_T *, int, int, const char *, int,
-		    char *, const char *);
+		    const CHAR_T *, const char *);
 static CHAR_T	*__ultoa(u_long, CHAR_T *, int, int, const char *, int,
-		    char *, const char *);
+		    const CHAR_T *, const char *);
 #ifndef NARROW
+static int	__mbs_to_wcs_buf(const char *, wchar_t *, size_t, locale_t);
 static CHAR_T	*__mbsconv(char *, int, locale_t);
 static wint_t	__xfputwc(CHAR_T, FILE *, locale_t);
 #else
@@ -260,7 +261,7 @@ __sprint(FILE *fp, struct __suio *uio)
  */
 static CHAR_T *
 __ultoa(u_long val, CHAR_T *endp, int base, int octzero, const char *xdigs,
-    int needgrp, char *thousep, const char *grp)
+    int needgrp, const CHAR_T *thousep, const char *grp)
 {
 	CHAR_T *cp = endp;
 	long sval;
@@ -300,7 +301,8 @@ __ultoa(u_long val, CHAR_T *endp, int base, int octzero, const char *xdigs,
 			    && (unsigned char)*grp != (unsigned char)CHAR_MAX
 			    && sval > 9) {
 				cp -= needgrp;
-				memcpy(cp, thousep, needgrp);
+				memcpy(cp, thousep,
+				    (size_t)needgrp * sizeof(*cp));
 				ndig = 0;
 				/*
 				 * If (*(grp+1) == '\0') then we have to
@@ -339,7 +341,7 @@ __ultoa(u_long val, CHAR_T *endp, int base, int octzero, const char *xdigs,
 /* Identical to __ultoa, but for intmax_t. */
 static CHAR_T *
 __ujtoa(uintmax_t val, CHAR_T *endp, int base, int octzero,
-    const char *xdigs, int needgrp, char *thousep, const char *grp)
+    const char *xdigs, int needgrp, const CHAR_T *thousep, const char *grp)
 {
 	CHAR_T *cp = endp;
 	intmax_t sval;
@@ -374,7 +376,8 @@ __ujtoa(uintmax_t val, CHAR_T *endp, int base, int octzero,
 			    && (unsigned char)*grp != (unsigned char)CHAR_MAX
 			    && sval > 9) {
 				cp -= needgrp;
-				memcpy(cp, thousep, needgrp);
+				memcpy(cp, thousep,
+				    (size_t)needgrp * sizeof(*cp));
 				ndig = 0;
 				/*
 				 * If (*(grp+1) == '\0') then we have to
@@ -411,6 +414,31 @@ __ujtoa(uintmax_t val, CHAR_T *endp, int base, int octzero,
 }
 
 #ifndef NARROW
+static int
+__mbs_to_wcs_buf(const char *s, wchar_t *dst, size_t max, locale_t loc)
+{
+	static const mbstate_t initial;
+	mbstate_t mbs;
+	size_t n, len, rem;
+
+	mbs = initial;
+	len = 0;
+	rem = strlen(s);
+	while (rem > 0) {
+		if (len >= max)
+			return -1;
+		n = mbrtowc_l(&dst[len], s, rem, &mbs, loc);
+		if (n == (size_t)-1 || n == (size_t)-2)
+			return -1;
+		if (n == 0)
+			break;
+		s += n;
+		rem -= n;
+		len++;
+	}
+	return (int)len;
+}
+
 /*
  * Convert a multibyte character string argument for the %s format to a wide
  * string representation. ``prec'' specifies the maximum number of bytes
@@ -425,6 +453,7 @@ __mbsconv(char *mbsarg, int prec, locale_t loc)
 	wchar_t *convbuf, *wcp;
 	const char *p;
 	size_t insize, nchars, nconv;
+	int err;
 
 	if (mbsarg == NULL)
 		return NULL;
@@ -461,9 +490,11 @@ __mbsconv(char *mbsarg, int prec, locale_t loc)
 	 * wide characters for printing.
 	 */
 	convbuf = NULL;
-	errno = reallocarr(&convbuf, insize + 1, sizeof(*convbuf));
-	if (errno)
+	err = reallocarr(&convbuf, insize + 1, sizeof(*convbuf));
+	if (err) {
+		errno = err;
 		return NULL;
+	}
 	wcp = convbuf;
 	p = mbsarg;
 	mbs = initial;
@@ -629,8 +660,11 @@ WDECL(__vf,printf_unlocked_l)(FILE *fp, locale_t loc, const CHAR_T *fmt0, va_lis
 	int width;		/* width from format (%8d), or 0 */
 	int prec;		/* precision from format; <0 for N/A */
 	CHAR_T sign;		/* sign prefix (' ', '+', '-', or \0) */
-	char *thousands_sep;	/* locale specific thousands separator */
-	int tsl;		/* strlen(thousands_sep) */
+	const CHAR_T *thousands_sep;/* locale specific thousands separator */
+#ifndef NARROW
+	wchar_t thousep_buf[4];	/* wide thousands separator buffer */
+#endif
+	int tsl;		/* length of thousands_sep */
 	const char *grouping;	/* locale specific numeric grouping rules */
 #ifndef NO_FLOATING_POINT
 	/*
@@ -647,7 +681,10 @@ WDECL(__vf,printf_unlocked_l)(FILE *fp, locale_t loc, const CHAR_T *fmt0, va_lis
 	 * D:	expchar holds this character; '\0' if no exponent, e.g. %f
 	 * F:	at least two digits for decimal, at least one digit for hex
 	 */
-	char *decimal_point;	/* locale specific decimal point */
+	const CHAR_T *decimal_point;/* locale specific decimal point */
+#ifndef NARROW
+	wchar_t decpt_buf[16];	/* wide decimal point buffer */
+#endif
 	int decpt_len;		/* length of decimal_point */
 	int signflag;		/* true if float is negative */
 	union {			/* floating point arguments %[aAeEfFgG] */
@@ -829,12 +866,35 @@ WDECL(__vf,printf_unlocked_l)(FILE *fp, locale_t loc, const CHAR_T *fmt0, va_lis
 	grouping = NULL;
 #ifndef NO_FLOATING_POINT
 	/* it might make sense to move all this to after the cantwrite test */
+#ifdef NARROW
 	decimal_point = localeconv_l(loc)->decimal_point;
 	if (decimal_point == NULL)	/* should not happen */
-		decimal_point = __UNCONST(".");		/* XXX (or "" ?) */
+		decimal_point = ".";		/* XXX (or "" ?) */
 	/* avoid calling strlen() in the common case its result is 1 */
 	decpt_len = (decimal_point[0] != '\0' && decimal_point[1] == '\0')
 	    ? 1 : (int)strlen(decimal_point);
+#else
+	{
+		const char *dp = localeconv_l(loc)->decimal_point;
+		if (dp == NULL)		/* should not happen */
+			dp = ".";
+		if (dp[0] != '\0' && dp[1] == '\0' &&
+		    (unsigned char)dp[0] < 0x80) {
+			decpt_buf[0] = (wchar_t)(unsigned char)dp[0];
+			decpt_len = 1;
+		} else {
+			int serrno = errno;
+			decpt_len = __mbs_to_wcs_buf(dp, decpt_buf,
+			    __arraycount(decpt_buf), loc);
+			errno = serrno;
+			if (decpt_len < 0) {
+				decpt_buf[0] = L'.';
+				decpt_len = 1;
+			}
+		}
+		decimal_point = decpt_buf;
+	}
+#endif
 	expsize = 0;		/* XXXGCC -Wuninitialized [sh3,m68000] */
 	ndig = -1;	/* XXX gcc */
 #endif
@@ -896,6 +956,9 @@ WDECL(__vf,printf_unlocked_l)(FILE *fp, locale_t loc, const CHAR_T *fmt0, va_lis
 		ulval = 0;
 		ujval = 0;
 		xdigs = NULL;
+		thousands_sep = NULL;
+		tsl = 0;
+		grouping = NULL;
 
 rflag:		ch = *fmt++;
 reswitch:	switch (ch) {
@@ -930,12 +993,12 @@ reswitch:	switch (ch) {
 			sign = '+';
 			goto rflag;
 		case '\'':
+#ifdef NARROW
 			thousands_sep = localeconv_l(loc)->thousands_sep;
 			grouping = localeconv_l(loc)->grouping;
 			/* Use grouping if defined by locale */
 			if (thousands_sep && *thousands_sep && grouping &&
 			    (int)*grouping > 0 && *grouping != CHAR_MAX) {
-				flags |= GROUPING;
 				if (thousands_sep[1] == '\0')
 					tsl = 1;
 				else {
@@ -943,11 +1006,53 @@ reswitch:	switch (ch) {
 					if (tsl > 4)	/*XXX*/
 						tsl = 0;
 				}
+				if (tsl > 0) {
+					flags |= GROUPING;
+				} else {
+					thousands_sep = NULL;
+					grouping = NULL;
+				}
 			} else {
 				thousands_sep = NULL;
 				tsl = 0;
 				grouping = NULL;
 			}
+#else
+			{
+				const char *ts = localeconv_l(loc)->thousands_sep;
+				grouping = localeconv_l(loc)->grouping;
+				/* Use grouping if defined by locale */
+				if (ts && *ts && grouping &&
+				    (int)*grouping > 0 && *grouping != CHAR_MAX) {
+					if (ts[1] == '\0' &&
+					    (unsigned char)ts[0] < 0x80) {
+						thousep_buf[0] =
+						    (wchar_t)(unsigned char)ts[0];
+						tsl = 1;
+					} else {
+						int serrno = errno;
+						tsl = __mbs_to_wcs_buf(ts,
+						    thousep_buf,
+						    __arraycount(thousep_buf),
+						    loc);
+						errno = serrno;
+						if (tsl < 0)
+							tsl = 0;
+					}
+					if (tsl > 0) {
+						thousands_sep = thousep_buf;
+						flags |= GROUPING;
+					} else {
+						thousands_sep = NULL;
+						grouping = NULL;
+					}
+				} else {
+					thousands_sep = NULL;
+					tsl = 0;
+					grouping = NULL;
+				}
+			}
+#endif
 			goto rflag;
 		case '.':
 			if ((ch = *fmt++) == '*') {
@@ -1223,7 +1328,7 @@ fp_common:
 				/* space for decimal pt and following digits */
 				if (prec || flags & ALT)
 					size += prec + decpt_len;
-				if (grouping && expt > 0) {
+				if ((flags & GROUPING) && grouping && expt > 0) {
 					/* space for thousands' grouping */
 					nseps = nrepeats = 0;
 					lead = expt;
@@ -1480,7 +1585,7 @@ number:			if ((dprec = prec) >= 0)
 					PRINTANDPAD(result, convbuf + ndig,
 					    lead, zeroes);
 					result += lead;
-					if (grouping) {
+					if ((flags & GROUPING) && grouping) {
 						while (nseps>0 || nrepeats>0) {
 							if (nrepeats > 0)
 								nrepeats--;
@@ -1936,22 +2041,24 @@ __grow_type_table (size_t nextarg, enum typeid **typetable, size_t *tablesize)
 	const size_t oldsize = *tablesize;
 	enum typeid *newtable;
 	size_t newsize = oldsize * 2;
+	int err;
 
 	if (newsize < nextarg + 1)
 		newsize = nextarg + 1;
 	if (oldsize == STATIC_ARG_TBL_SIZE) {
 		newtable = NULL;
-		errno = reallocarr(&newtable, newsize, sizeof(*newtable));
-		if (errno)
+		err = reallocarr(&newtable, newsize, sizeof(*newtable));
+		if (err) {
+			errno = err;
 			return -1;
+		}
 		memcpy(newtable, oldtable, oldsize * sizeof(*newtable));
 	} else {
 		newtable = oldtable;
-		errno = reallocarr(&newtable, newsize, sizeof(*newtable));
-		if (errno) {
-			int serrno = errno;
+		err = reallocarr(&newtable, newsize, sizeof(*newtable));
+		if (err) {
 			free(oldtable);
-			errno = serrno;
+			errno = err;
 			return -1;
 		}
 	}
