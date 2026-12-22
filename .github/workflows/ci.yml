@@ -141,6 +141,10 @@ jobs:
           - suite: pjdfstest
             shard: 1/1
             smp: 2
+          # The MFS journal's write-ahead order: guests killed with a
+          # transaction open, their disks recovered and checked.
+          - suite: mfscrash
+            shard: 1/1
     name: test (${{ matrix.suite }} ${{ matrix.shard }}${{ matrix.smp && format(' smp{0}', matrix.smp) || '' }})
     env:
       LOGS: qemutest-logs/${{ matrix.suite }}-${{ matrix.shard }}${{ matrix.smp && format('-smp{0}', matrix.smp) || '' }}
@@ -211,6 +215,12 @@ jobs:
             --xfail releasetools/qemutest-pjdfstest.xfail \
             --test-timeout 600 --kernel kernel-elf/kernel \
             --log-dir ${LOGS}/pjdfstest
+
+      - name: MFS crash recovery
+        if: matrix.suite == 'mfscrash'
+        run: |
+          python3 releasetools/mfscrash.py --iso minix_amd64.iso ${ACCEL} \
+            --smp ${SMP} --log-dir ${LOGS}
 
       - name: Upload test logs
         if: always()
