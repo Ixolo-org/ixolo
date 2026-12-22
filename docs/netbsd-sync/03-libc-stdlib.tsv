@@ -1,0 +1,171 @@
+# nbsync report of feat/netbsd11-02-stdio against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+common/lib/libc/stdlib/_strtoi.h	1.2	1.5	clean-pristine	
+common/lib/libc/stdlib/_strtol.h	1.7	1.11	clean-pristine	
+common/lib/libc/stdlib/_strtoul.h	1.7	1.11	clean-pristine	
+common/lib/libc/stdlib/getopt.c		1.2	new-upstream	
+common/lib/libc/stdlib/heapsort.c	1.3	1.4	clean-pristine	
+common/lib/libc/stdlib/mi_vector_hash.c	1.1	1.1	identical	
+common/lib/libc/stdlib/random.c	1.4	1.7.10.1	clean-pristine	
+common/lib/libc/stdlib/strtoi.c	1.2	1.3	clean-pristine	
+common/lib/libc/stdlib/strtoimax.c	1.2	1.2	identical	
+common/lib/libc/stdlib/strtoll.c	1.7	1.7	identical	
+common/lib/libc/stdlib/strtou.c	1.2	1.3	clean-pristine	
+common/lib/libc/stdlib/strtoul.c	1.3	1.3	identical	
+common/lib/libc/stdlib/strtoull.c	1.6	1.6	identical	
+common/lib/libc/stdlib/strtoumax.c	1.6	1.6	identical	
+include/fenv.h	1.13	1.26	clean-pristine	merged with this batch: t_strtod 1.39 tests __HAVE_FENV, which only the newer fenv.h defines (x86_64: same machine/fenv.h)
+include/monetary.h	1.2	1.5	clean-pristine	
+include/stdlib.h	1.115	1.130	clean-merged	unmarked local change; __minix: no hmac() prototype until lib/libc/hash/hmac.c is merged; new: qsort_r heapsort_r mergesort_r (libc 12.199)
+lib/libc/stdlib/Lint_abs.c	1.2	1.3	clean-pristine	
+lib/libc/stdlib/Lint_div.c	1.2	1.3	clean-pristine	
+lib/libc/stdlib/Lint_imaxabs.c	1.1	1.2	clean-pristine	
+lib/libc/stdlib/Lint_labs.c	1.2	1.3	clean-pristine	
+lib/libc/stdlib/Lint_ldiv.c	1.2	1.3	clean-pristine	
+lib/libc/stdlib/Lint_llabs.c	1.2	1.3	clean-pristine	
+lib/libc/stdlib/Makefile.inc	1.90	1.105	conflicts	1; minix; __MINIX keeps its jemalloc.c selection (no external/bsd/jemalloc, no HAVE_JEMALLOC); aligned_alloc.c (ours, over posix_memalign) and cxa_thread_atexit.c in SRCS
+lib/libc/stdlib/_env.c	1.9	1.15	clean-pristine	__minix: libc still defines environ (no csu-common.h; keeps libc exports) and keeps an empty __libc_env_init (initfini.c calls it, libc exports it)
+lib/libc/stdlib/_rand48.c	1.7	1.10	clean-pristine	
+lib/libc/stdlib/a64l.3	1.10	1.10	identical	
+lib/libc/stdlib/a64l.c	1.10	1.10	identical	
+lib/libc/stdlib/abort.3	1.13	1.13	identical	
+lib/libc/stdlib/abort.c	1.15	1.15	local-only	upstream unchanged
+lib/libc/stdlib/abs.3	1.14	1.14	identical	
+lib/libc/stdlib/abs.c	1.8	1.8	identical	
+lib/libc/stdlib/aligned_alloc.c			no-id	MINIX implementation over posix_memalign, kept
+lib/libc/stdlib/alloca.3	1.16	1.16	identical	
+lib/libc/stdlib/at_quick_exit.3	1.2	1.2	identical	
+lib/libc/stdlib/atexit.3	1.11	1.11	identical	
+lib/libc/stdlib/atexit.c	1.29	1.32	clean-pristine	
+lib/libc/stdlib/atexit.h	1.11		removed-upstream	removed in 7aae3ef0575 2017-07-11; kept here; NetBSD moved it to lib/libc/include with __cxa_thread_atexit_used, which our cxa_thread_atexit.c does not use
+lib/libc/stdlib/atof.3	1.9	1.9	identical	
+lib/libc/stdlib/atof.c	1.13	1.13	identical	
+lib/libc/stdlib/atoi.3	1.10	1.11	clean-pristine	
+lib/libc/stdlib/atoi.c	1.12	1.15	clean-pristine	
+lib/libc/stdlib/atol.3	1.8	1.8	identical	
+lib/libc/stdlib/atol.c	1.11	1.11	identical	
+lib/libc/stdlib/atoll.3	1.6	1.6	identical	
+lib/libc/stdlib/atoll.c	1.6	1.6	identical	
+lib/libc/stdlib/bsearch.3	1.10	1.10	identical	
+lib/libc/stdlib/bsearch.c	1.15	1.16	clean-pristine	
+lib/libc/stdlib/cxa_thread_atexit.c			no-id	MINIX implementation (thread keys + atexit); NetBSD 1.1 needs __dl_cxa_refcount from ld.elf_so, which goes last
+lib/libc/stdlib/div.3	1.14	1.16	clean-pristine	
+lib/libc/stdlib/div.c	1.8	1.8	identical	
+lib/libc/stdlib/drand48.c	1.6	1.6	identical	
+lib/libc/stdlib/erand48.c	1.9	1.9	identical	
+lib/libc/stdlib/erand48_ieee754.c	1.2	1.2	identical	
+lib/libc/stdlib/exit.3	1.16	1.17	clean-pristine	
+lib/libc/stdlib/exit.c	1.15	1.17	clean-pristine	__minix: no __cxa_thread_run_atexit call (ours runs from atexit)
+lib/libc/stdlib/getenv.3	1.25	1.26	clean-pristine	
+lib/libc/stdlib/getenv.c	1.36	1.37	clean-pristine	
+lib/libc/stdlib/getopt.3	1.34	1.36	clean-pristine	
+lib/libc/stdlib/getopt.c	1.29		removed-upstream	removed in 82d72adfa26 2024-06-29; moved to common/lib/libc/stdlib/getopt.c (1.2), as upstream
+lib/libc/stdlib/getopt_long.3	1.18	1.22	clean-pristine	
+lib/libc/stdlib/getopt_long.c	1.27	1.28	clean-pristine	
+lib/libc/stdlib/getsubopt.3	1.14	1.16	clean-pristine	
+lib/libc/stdlib/getsubopt.c	1.9	1.10	clean-pristine	
+lib/libc/stdlib/grantpt.3	1.4	1.4	identical	
+lib/libc/stdlib/hcreate.3	1.13	1.15	clean-pristine	
+lib/libc/stdlib/hcreate.c	1.10	1.13	clean-pristine	
+lib/libc/stdlib/imaxabs.c	1.1	1.1	identical	
+lib/libc/stdlib/imaxdiv.c	1.1	1.1	identical	
+lib/libc/stdlib/insque.3	1.5	1.5	identical	
+lib/libc/stdlib/insque.c	1.3	1.3	identical	
+lib/libc/stdlib/jemalloc.3			held	held (no-id): goes with jemalloc.c
+lib/libc/stdlib/jemalloc.c	1.38	1.64	held	held (conflicts): MINIX malloc (jemalloc port); not resynced
+lib/libc/stdlib/jrand48.c	1.9	1.9	identical	
+lib/libc/stdlib/l64a.c	1.14	1.14	identical	
+lib/libc/stdlib/labs.c	1.8	1.8	identical	
+lib/libc/stdlib/lcong48.c	1.8	1.8	identical	
+lib/libc/stdlib/ldiv.c	1.8	1.8	identical	
+lib/libc/stdlib/llabs.c	1.4	1.4	identical	
+lib/libc/stdlib/lldiv.c	1.4	1.4	identical	
+lib/libc/stdlib/local.h	1.6	1.6	identical	
+lib/libc/stdlib/lrand48.c	1.9	1.9	identical	
+lib/libc/stdlib/lsearch.3	1.3	1.3	identical	
+lib/libc/stdlib/lsearch.c	1.7	1.7	identical	
+lib/libc/stdlib/malloc.3	1.44	1.48	clean-pristine	
+lib/libc/stdlib/malloc.c	1.56	1.60.10.1	held	held (conflicts): not built (USE_JEMALLOC); not resynced
+lib/libc/stdlib/memory.3	1.11	1.12	clean-pristine	
+lib/libc/stdlib/merge.c	1.14	1.17	clean-pristine	
+lib/libc/stdlib/mi_vector_hash.3	1.2	1.2	identical	
+lib/libc/stdlib/mrand48.c	1.8	1.8	identical	
+lib/libc/stdlib/nrand48.c	1.10	1.10	identical	
+lib/libc/stdlib/posix_memalign.3	1.1	1.8	conflicts	6; unmarked local change; keeps the MINIX text for aligned_alloc
+lib/libc/stdlib/posix_openpt.3	1.6	1.10.6.1	clean-pristine	
+lib/libc/stdlib/posix_openpt.c	1.2	1.2	identical	
+lib/libc/stdlib/ptsname.3	1.9	1.13	clean-pristine	
+lib/libc/stdlib/pty.c	1.4	1.4	identical	
+lib/libc/stdlib/putenv.c	1.21	1.21	identical	
+lib/libc/stdlib/qabs.3	1.9	1.9	identical	
+lib/libc/stdlib/qabs.c	1.7	1.7	identical	
+lib/libc/stdlib/qdiv.3	1.9	1.9	identical	
+lib/libc/stdlib/qdiv.c	1.7	1.7	identical	
+lib/libc/stdlib/qsort.3	1.14	1.16	clean-pristine	
+lib/libc/stdlib/qsort.c	1.22	1.24	clean-pristine	
+lib/libc/stdlib/quick_exit.3	1.3	1.3	identical	
+lib/libc/stdlib/quick_exit.c	1.1	1.1	identical	
+lib/libc/stdlib/radixsort.3	1.13	1.13	identical	
+lib/libc/stdlib/radixsort.c	1.19	1.22	clean-pristine	
+lib/libc/stdlib/rand.3	1.12	1.12	identical	
+lib/libc/stdlib/rand.c	1.12	1.12	identical	
+lib/libc/stdlib/rand48.3	1.11	1.14	clean-pristine	
+lib/libc/stdlib/rand48.h	1.6	1.6	identical	
+lib/libc/stdlib/rand_r.c	1.6	1.6	identical	
+lib/libc/stdlib/random.3	1.21	1.23	clean-pristine	
+lib/libc/stdlib/reallocarr.3	1.4	1.7	clean-pristine	
+lib/libc/stdlib/reallocarr.c	1.5	1.5	identical	
+lib/libc/stdlib/reallocarray.3	1.4	1.7	clean-pristine	
+lib/libc/stdlib/reallocarray.c	1.5	1.12	clean-pristine	
+lib/libc/stdlib/remque.c	1.3	1.3	identical	
+lib/libc/stdlib/seed48.c	1.8	1.8	identical	
+lib/libc/stdlib/setenv.c	1.44	1.45	clean-pristine	
+lib/libc/stdlib/srand48.c	1.7	1.7	identical	
+lib/libc/stdlib/strfmon.3	1.5	1.8	clean-pristine	
+lib/libc/stdlib/strfmon.c	1.10	1.22	conflicts	1; minix; upstream (the __NetBSD__ || __minix guard is gone upstream)
+lib/libc/stdlib/strsuftoll.3	1.11	1.11	identical	
+lib/libc/stdlib/strsuftoll.c	1.9	1.10	clean-pristine	
+lib/libc/stdlib/strtod.3	1.20	1.30	clean-pristine	
+lib/libc/stdlib/strtoi.3	1.3	1.11	clean-pristine	
+lib/libc/stdlib/strtol.3	1.32	1.40	clean-pristine	
+lib/libc/stdlib/strtol.c	1.18	1.18	identical	
+lib/libc/stdlib/strtonum.3	1.2	1.2	identical	
+lib/libc/stdlib/strtonum.c	1.4	1.7.4.1	clean-pristine	
+lib/libc/stdlib/strtoq.c	1.19	1.19	identical	
+lib/libc/stdlib/strtou.3	1.3		removed-upstream	removed in 66a6e619e6f 2024-01-20; generated from strtoi.3 by Makefile.inc, as upstream
+lib/libc/stdlib/strtoul.3	1.31	1.37	clean-pristine	
+lib/libc/stdlib/strtouq.c	1.20	1.20	identical	
+lib/libc/stdlib/system.3	1.17	1.17	identical	
+lib/libc/stdlib/system.c	1.25	1.28	clean-pristine	
+lib/libc/stdlib/tdelete.c	1.6	1.8	clean-pristine	
+lib/libc/stdlib/tfind.c	1.7	1.7	identical	
+lib/libc/stdlib/tsearch.3	1.12	1.12	identical	
+lib/libc/stdlib/tsearch.c	1.7	1.7	identical	
+lib/libc/stdlib/twalk.c	1.4	1.4	identical	
+lib/libc/stdlib/unlockpt.3	1.4	1.4	identical	
+lib/libc/stdlib/unsetenv.c	1.11	1.11	identical	
+sys/sys/rbtree.h	1.2	1.12	clean-pristine	
+tests/lib/libc/stdlib/Makefile	1.25	1.35	clean-merged	minix; t_posix_memalign enabled (jemalloc); t_getenv_thread stays off
+tests/lib/libc/stdlib/h_atexit.c	1.1	1.1	identical	
+tests/lib/libc/stdlib/h_getopt.c	1.1	1.1	identical	
+tests/lib/libc/stdlib/h_getopt_long.c	1.1	1.1	identical	
+tests/lib/libc/stdlib/h_sort.c		1.3	new-upstream	
+tests/lib/libc/stdlib/t_a64l.c		1.1	new-upstream	
+tests/lib/libc/stdlib/t_abs.c	1.3	1.3	identical	
+tests/lib/libc/stdlib/t_atexit.sh	1.1	1.2	clean-pristine	
+tests/lib/libc/stdlib/t_atoi.c	1.2	1.3	clean-pristine	
+tests/lib/libc/stdlib/t_div.c	1.2	1.2	identical	
+tests/lib/libc/stdlib/t_exit.c	1.1	1.1	identical	
+tests/lib/libc/stdlib/t_getenv.c	1.3	1.3	identical	
+tests/lib/libc/stdlib/t_getenv_thread.c	1.2	1.2	identical	
+tests/lib/libc/stdlib/t_getopt.sh	1.1	1.3	clean-pristine	
+tests/lib/libc/stdlib/t_hsearch.c	1.4	1.4	identical	
+tests/lib/libc/stdlib/t_mi_vector_hash.c	1.3	1.3	identical	
+tests/lib/libc/stdlib/t_mktemp.c		1.4	new-upstream	moved here from ../stdio, as upstream
+tests/lib/libc/stdlib/t_posix_memalign.c	1.2	1.8	clean-pristine	
+tests/lib/libc/stdlib/t_random.c	1.3	1.3	identical	
+tests/lib/libc/stdlib/t_sort.sh		1.2	new-upstream	
+tests/lib/libc/stdlib/t_strtod.c	1.33	1.39	clean-pristine	
+tests/lib/libc/stdlib/t_strtoi.c	1.1	1.5	clean-pristine	
+tests/lib/libc/stdlib/t_strtol.c	1.5	1.8	clean-pristine	
+tests/lib/libc/stdlib/t_system.c	1.1	1.1	identical	

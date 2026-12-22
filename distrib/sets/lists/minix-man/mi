@@ -2147,6 +2147,7 @@
 ./usr/man/man3/hdestroy1_r.3                            minix-man
 ./usr/man/man3/hdestroy_r.3                             minix-man
 ./usr/man/man3/heapsort.3                               minix-man
+./usr/man/man3/heapsort_r.3                              minix-man
 ./usr/man/man3/herror.3                                 minix-man
 ./usr/man/man3/history.3                                minix-man
 ./usr/man/man3/history_end.3                            minix-man
@@ -2809,6 +2810,7 @@
 ./usr/man/man3/menu_win.3                               minix-man
 ./usr/man/man3/menus.3                                  minix-man
 ./usr/man/man3/mergesort.3                              minix-man
+./usr/man/man3/mergesort_r.3                             minix-man
 ./usr/man/man3/meta.3                                   minix-man
 ./usr/man/man3/mi_vector_hash.3                         minix-man
 ./usr/man/man3/mkdtemp.3                                minix-man
@@ -3276,6 +3278,7 @@
 ./usr/man/man3/qdiv.3                                   minix-man
 ./usr/man/man3/qiflush.3                                minix-man
 ./usr/man/man3/qsort.3                                  minix-man
+./usr/man/man3/qsort_r.3                                 minix-man
 ./usr/man/man3/quick_exit.3                             minix-man
 ./usr/man/man3/radixsort.3                              minix-man
 ./usr/man/man3/raise.3                                  minix-man
@@ -3555,6 +3558,7 @@
 ./usr/man/man3/strerror_r.3                             minix-man
 ./usr/man/man3/stresep.3                                minix-man
 ./usr/man/man3/strfmon.3                                minix-man
+./usr/man/man3/strfmon_l.3                               minix-man
 ./usr/man/man3/strftime.3                               minix-man
 ./usr/man/man3/strftime_z.3                             minix-man
 ./usr/man/man3/string.3                                 minix-man
@@ -3594,6 +3598,7 @@
 ./usr/man/man3/strtod.3                                 minix-man
 ./usr/man/man3/strtof.3                                 minix-man
 ./usr/man/man3/strtoi.3                                 minix-man
+./usr/man/man3/strtoi_l.3                                minix-man
 ./usr/man/man3/strtoimax.3                              minix-man
 ./usr/man/man3/strtok.3                                 minix-man
 ./usr/man/man3/strtok_r.3                               minix-man
@@ -3603,6 +3608,7 @@
 ./usr/man/man3/strtonum.3                               minix-man
 ./usr/man/man3/strtoq.3                                 minix-man
 ./usr/man/man3/strtou.3                                 minix-man
+./usr/man/man3/strtou_l.3                                minix-man
 ./usr/man/man3/strtoul.3                                minix-man
 ./usr/man/man3/strtoull.3                               minix-man
 ./usr/man/man3/strtoumax.3                              minix-man
@@ -3966,6 +3972,7 @@
 ./usr/man/man5/libarchive-formats.5                     minix-man
 ./usr/man/man5/locale.alias.5                           minix-man
 ./usr/man/man5/magic.5                                  minix-man
+./usr/man/man5/malloc.conf.5                             minix-man
 ./usr/man/man5/man.conf.5                               minix-man
 ./usr/man/man5/moduli.5                                 minix-man
 ./usr/man/man5/mtree.5                                  minix-man
