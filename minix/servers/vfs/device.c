@@ -49,6 +49,20 @@ do_ioctl(void)
 		r = sdev_ioctl(vp->v_sdev, request, arg, f->filp_flags);
 		break;
 
+	case S_IFIFO:
+		/* FIONREAD on a pipe or FIFO: the bytes waiting to be read,
+		 * which VFS keeps in v_size.  A read or write in progress can
+		 * make it one chunk out of date, which is fine for a hint.
+		 */
+		if (request == FIONREAD) {
+			int n = (int)vp->v_size;
+
+			r = sys_datacopy_wrapper(SELF, (vir_bytes)&n, who_e,
+			    arg, sizeof(n));
+		} else
+			r = ENOTTY;
+		break;
+
 	default:
 		r = ENOTTY;
 	}
