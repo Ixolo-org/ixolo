@@ -668,13 +668,14 @@ close_filp(struct filp * f, int may_suspend)
 	}
 
 	if (S_ISFIFO(vp->v_mode)) {
-		/* Last reader or writer on this filp is going.  Tell PFS about
-		 * latest pipe size, and once no reader/writer filp remains on
-		 * the vnode, notify kqueue EV_CLEAR watchers before release()
-		 * so blocked kevent() calls see EV_EOF once (after filp_count
-		 * is already 0) and are not double-armed.
+		/* Last reader or writer on this filp is going.  Once no
+		 * reader/writer filp remains on the vnode, notify kqueue
+		 * EV_CLEAR watchers before release() so blocked kevent() calls
+		 * see EV_EOF once (after filp_count is already 0) and are not
+		 * double-armed.  The unread count stays in memory: PFS keeps
+		 * the data, and a named FIFO's count is not inode metadata, so
+		 * it is not written to the file system holding the FIFO.
 		 */
-		truncate_vnode(vp, vp->v_size);
 		if (!is_kq) {
 			if ((f->filp_mode & R_BIT) &&
 			    find_filp(vp, R_BIT) == NULL) {
@@ -685,6 +686,26 @@ close_filp(struct filp * f, int may_suspend)
 			    find_filp(vp, W_BIT) == NULL) {
 				kq_pipe_change(vp, SEL_RD);
 				release(vp, VFS_READ, susp_count);
+			}
+
+			/* The last descriptor on a named FIFO is gone (an
+			 * opener still blocked in open(2) holds a filp, so it
+			 * counts): drop its PFS node now, and with it any
+			 * unread data, as POSIX requires.  Waiting for
+			 * put_vnode() is not enough: a stat(2) holding the
+			 * vnode would keep the node, and its data, for the
+			 * next opener.  An anonymous pipe lives on PFS itself
+			 * (v_mapfs_e == v_fs_e) and goes with its vnode.
+			 */
+			if (find_filp(vp, R_BIT | W_BIT) == NULL &&
+			    vp->v_mapfs_e != NONE &&
+			    vp->v_mapfs_e != vp->v_fs_e) {
+				req_putnode(vp->v_mapfs_e, vp->v_mapinode_nr,
+				    vp->v_mapfs_count);
+				vp->v_mapfs_e = NONE;
+				vp->v_mapinode_nr = 0;
+				vp->v_mapfs_count = 0;
+				vp->v_size = 0;
 			}
 		}
 	}

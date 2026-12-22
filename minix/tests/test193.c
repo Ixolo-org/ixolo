@@ -3,7 +3,8 @@
  * Subtest 1: pipe(2).  Subtest 2: a named FIFO opened with open().  Both
  * check that FIONREAD reports 0 when empty, N after writing N bytes, N-k after
  * reading k, a full PIPE_BUF, and the count left after the writer closes.  A
- * FIFO closed with unread data is empty when it is opened again, and neither
+ * FIFO closed with unread data is empty when it is opened again and its size
+ * on the file system stays 0, an immutable FIFO still opens, and neither
  * truncate() nor ftruncate() can change a FIFO's count.  Subtest 3: other
  * ioctls on a pipe still fail with ENOTTY, a bad pointer gives EFAULT,
  * ftruncate() on a pipe fails with EINVAL, and a kqueue(2) descriptor, which
@@ -78,6 +79,7 @@ test_pipe(void)
 static void
 test_fifo(void)
 {
+	struct stat st;
 	int rfd, wfd;
 
 	subtest = 2;
@@ -108,7 +110,34 @@ test_fifo(void)
 	if ((rfd = open(FIFO, O_RDONLY | O_NONBLOCK)) < 0) e(14);
 	if (nread(rfd) != 0) e(15);
 	if (close(rfd) != 0) e(16);
-	if (unlink(FIFO) != 0) e(17);
+
+	/* The unread count is not inode metadata: closing a FIFO with data
+	 * in it leaves its size on the file system at 0.
+	 */
+	if ((rfd = open(FIFO, O_RDONLY | O_NONBLOCK)) < 0) e(17);
+	if ((wfd = open(FIFO, O_WRONLY)) < 0) e(18);
+	if (write(wfd, "abcdefghij", 10) != 10) e(19);
+	if (close(wfd) != 0) e(21);
+	if (close(rfd) != 0) e(22);
+	if (stat(FIFO, &st) != 0) e(23);
+	if (st.st_size != 0) e(24);
+
+	/* Opening a FIFO writes nothing to it, so an immutable FIFO opens
+	 * (where the file system has the flag).
+	 */
+	if (chflags(FIFO, UF_IMMUTABLE) == 0) {
+		if ((rfd = open(FIFO, O_RDONLY | O_NONBLOCK)) < 0) e(25);
+		if ((wfd = open(FIFO, O_WRONLY)) < 0) e(26);
+		if (write(wfd, "abc", 3) != 3) e(27);
+		if (nread(rfd) != 3) e(28);
+		if (close(wfd) != 0) e(29);
+		if (close(rfd) != 0) e(30);
+		if ((rfd = open(FIFO, O_RDONLY | O_NONBLOCK)) < 0) e(31);
+		if (nread(rfd) != 0) e(32);
+		if (close(rfd) != 0) e(33);
+		if (chflags(FIFO, 0) != 0) e(34);
+	}
+	if (unlink(FIFO) != 0) e(35);
 }
 
 static void

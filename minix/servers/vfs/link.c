@@ -523,11 +523,12 @@ int do_ftruncate(void)
 int
 truncate_vnode(struct vnode *vp, off_t newsize)
 {
-/* Truncate a regular file or a pipe */
+/* Truncate a regular file.  (A pipe's size is its unread data, kept by VFS
+ * and PFS; it is never truncated.) */
   int r;
 
   assert(tll_locked_by_me(&vp->v_lock));
-  if (!S_ISREG(vp->v_mode) && !S_ISFIFO(vp->v_mode)) return(EINVAL);
+  if (!S_ISREG(vp->v_mode)) return(EINVAL);
 
   /* We must not compare the old and the new size here: this function may be
    * called for open(2), which requires an update to the file times if O_TRUNC
