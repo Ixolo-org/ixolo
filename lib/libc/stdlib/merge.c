@@ -204,7 +204,7 @@ SLOWCASE:
 	    			}
 	    			goto COPY;
 FASTCASE:	    		while (i > size) {
-	    				i = (unsigned int)i >> 1;
+	    				i >>= 1;
 	    				p = b + i;
 	    				if ((*cmp)(q, p, cookie) <= sense)
 	    					t = p;

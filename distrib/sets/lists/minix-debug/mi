@@ -908,6 +908,7 @@
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_mktemp.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_posix_memalign.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_random.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_strfmon.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_strtod.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_strtoi.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_strtol.debug minix-debug     debug

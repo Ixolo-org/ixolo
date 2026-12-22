@@ -233,10 +233,13 @@ __scrubenv(void)
 	while (++marker == 0);
 
 	/* Mark all nodes which are currently used. */
-	for (num_entries = 0; environ[num_entries] != NULL; num_entries++) {
-		node = rb_tree_find_node(&env_tree, environ[num_entries]);
-		if (node != NULL)
-			node->marker = marker;
+	num_entries = 0;
+	if (environ != NULL) {
+		for (; environ[num_entries] != NULL; num_entries++) {
+			node = rb_tree_find_node(&env_tree, environ[num_entries]);
+			if (node != NULL)
+				node->marker = marker;
+		}
 	}
 
 	/* Free all nodes which are currently not used. */
@@ -275,6 +278,7 @@ __getenvslot(const char *name, size_t l_name, bool allocate)
 {
 	size_t new_size, num_entries, required_size;
 	char **new_environ;
+	int err;
 
 	/* Search for an existing environment variable of the given name. */
 	num_entries = 0;
@@ -319,22 +323,27 @@ __getenvslot(const char *name, size_t l_name, bool allocate)
 	/* Allocate a new environment array. */
 	if (environ == allocated_environ) {
 		new_environ = environ;
-		errno = reallocarr(&new_environ,
+		err = reallocarr(&new_environ,
 		    new_size, sizeof(*new_environ));
-		if (errno)
+		if (err != 0) {
+			errno = err;
 			return -1;
+		}
 	} else {
 		free(allocated_environ);
 		allocated_environ = NULL;
 		allocated_environ_size = 0;
 
 		new_environ = NULL;
-		errno = reallocarr(&new_environ,
+		err = reallocarr(&new_environ,
 		    new_size, sizeof(*new_environ));
-		if (errno)
+		if (err != 0) {
+			errno = err;
 			return -1;
-		(void)memcpy(new_environ, environ,
-		    num_entries * sizeof(*new_environ));
+		}
+		if (num_entries > 0)
+			(void)memcpy(new_environ, environ,
+			    num_entries * sizeof(*new_environ));
 	}
 
 	/* Clear remaining entries. */

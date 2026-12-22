@@ -17,6 +17,7 @@ TESTS_C+=	t_mktemp
 TESTS_C+=	t_mi_vector_hash
 TESTS_C+=	t_posix_memalign
 TESTS_C+=	t_random
+TESTS_C+=	t_strfmon
 TESTS_C+=	t_strtod
 TESTS_C+=	t_strtol
 TESTS_C+=	t_strtoi

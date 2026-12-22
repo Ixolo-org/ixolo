@@ -44,6 +44,7 @@ __RCSID("$NetBSD: strtonum.c,v 1.7.4.1 2026/01/08 10:50:59 martin Exp $");
 #include <stdlib.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 
 long long
 strtonum(const char *nptr, long long minval, long long maxval,
@@ -72,7 +73,18 @@ strtonum(const char *nptr, long long minval, long long maxval,
 	case ERANGE:
 		if (*eptr)
 			goto out;
-		*errstr = rv == maxval ? "too large" : "too small";
+		if (minval == maxval) {
+			int e2;
+			long long rv2 = (long long)strtoi(nptr, NULL, 10,
+			    LLONG_MIN, LLONG_MAX, &e2);
+			if (e2 == ERANGE)
+				*errstr = rv2 == LLONG_MAX ? "too large" :
+				    "too small";
+			else
+				*errstr = rv2 > maxval ? "too large" :
+				    "too small";
+		} else
+			*errstr = rv == maxval ? "too large" : "too small";
 		return 0;
 	default:
 		abort();

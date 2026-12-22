@@ -39,7 +39,7 @@ SRCS+=	malloc.c
 .      if ${HAVE_JEMALLOC} > 100
 .         include "${NETBSDSRCDIR}/external/bsd/${EXTERNAL_JEMALLOC_SUBDIR}/lib/Makefile.inc"
 .      else
-SRCS+=	jemalloc.c aligned_alloc.c
+SRCS+=	jemalloc.c
 .      endif 
 .   else
 SRCS+=	malloc.c
@@ -79,7 +79,7 @@ MAN+=	a64l.3 abort.3 abs.3 alloca.3 atexit.3 atof.3 atoi.3 atol.3 atoll.3 \
 strtou.3: strtoi.3
 	${_MKTARGET_CREATE}
 	${TOOL_SED} -e s/strtoi/strtou/g -e s/STRTOI/STRTOU/g \
-	    -e 's/an intmax_t/a unitmax_t/g' -e 's/strtou 3/strtoi 3/g' \
+	    -e 's/an intmax_t/a uintmax_t/g' -e 's/strtou 3/strtoi 3/g' \
 	    -e s/intmax_t/uintmax_t/g -e s/%jd/%ju/g ${.ALLSRC} > ${.TARGET}
 CLEANFILES += strtou.3
 
@@ -93,7 +93,6 @@ MLINKS+=div.3 ldiv.3 \
 	div.3 imaxdiv.3
 MLINKS+=getenv.3 setenv.3 getenv.3 unsetenv.3 getenv.3 putenv.3
 MLINKS+=getenv.3 getenv_r.3
-MLINKS+=posix_memalign.3 aligned_alloc.3
 MLINKS+=hcreate.3 hdestroy.3 hcreate.3 hsearch.3
 MLINKS+=hcreate.3 hcreate_r.3 hcreate.3 hdestroy_r.3 hcreate.3 hsearch_r.3
 MLINKS+=hcreate.3 hdestroy1.3 hcreate.3 hdestroy1_r.3

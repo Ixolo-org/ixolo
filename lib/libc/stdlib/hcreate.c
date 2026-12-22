@@ -104,6 +104,7 @@ hcreate_r(size_t nel, struct hsearch_data *head)
 	struct internal_head *table;
 	size_t idx;
 	unsigned int p2;
+	int err;
 
 	/* If nel is too small, make it min sized. */
 	if (nel < MIN_BUCKETS)
@@ -125,9 +126,11 @@ hcreate_r(size_t nel, struct hsearch_data *head)
 	head->size = nel;
 	head->filled = 0;
 	table = NULL;
-	errno = reallocarr(&table, nel, sizeof(*table));
-	if (errno)
+	err = reallocarr(&table, nel, sizeof(*table));
+	if (err != 0) {
+		errno = err;
 		return 0;
+	}
 	head->table = (void *)table;
 
 	/* Initialize it. */

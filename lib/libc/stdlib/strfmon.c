@@ -79,12 +79,10 @@ __RCSID("$NetBSD: strfmon.c,v 1.22 2025/06/27 19:52:03 andvar Exp $");
 #define	GET_NUMBER(VAR, LOC)	do {				\
 	VAR = 0;						\
 	while (isdigit_l((unsigned char)*fmt, LOC)) {		\
-		if (VAR > INT_MAX / 10)				\
+		int _digit = *fmt - '0';			\
+		if (VAR > (INT_MAX - _digit) / 10)		\
 			goto e2big_error;			\
-		VAR *= 10;					\
-		VAR += *fmt - '0';				\
-		if (VAR < 0)					\
-			goto e2big_error;			\
+		VAR = VAR * 10 + _digit;			\
 		fmt++;						\
 	}							\
 } while (0)
@@ -165,6 +163,7 @@ vstrfmon_l(char * __restrict s, size_t maxsize, locale_t loc,
 		right_prec = -1;	/* no right precision specified */
 		width = -1;		/* no width specified */
 		value = 0;		/* we have no value to print now */
+		space_char = ' ';	/* reset per specifier */
 
 		/* Flags */
 		while (/* CONSTCOND */ 1) {
@@ -201,13 +200,11 @@ vstrfmon_l(char * __restrict s, size_t maxsize, locale_t loc,
 
 		/* field Width */
 		if (isdigit_l((unsigned char)*fmt, loc)) {
-			ptrdiff_t d = dst - s;
 			GET_NUMBER(width, loc);
 			/* Do we have enough space to put number with
 			 * required width ?
 			 */
-
-			if ((size_t)(d + width) >= maxsize)
+			if ((size_t)width >= maxsize - (size_t)(dst - s))
 				goto e2big_error;
 		}
 
@@ -216,17 +213,20 @@ vstrfmon_l(char * __restrict s, size_t maxsize, locale_t loc,
 			if (!isdigit_l((unsigned char)*++fmt, loc))
 				goto format_error;
 			GET_NUMBER(left_prec, loc);
-			if ((unsigned int)left_prec >= maxsize - (dst - s))
+			if ((size_t)left_prec >= maxsize - (size_t)(dst - s) ||
+			    left_prec > INT_MAX / 4)
 				goto e2big_error;
 		}
 
 		/* Right precision */
 		if (*fmt == '.') {
+			size_t lp;
 			if (!isdigit_l((unsigned char)*++fmt, loc))
 				goto format_error;
 			GET_NUMBER(right_prec, loc);
-			if ((unsigned int)right_prec >= maxsize - (dst - s) -
-			    left_prec)
+			lp = left_prec < 0 ? 0 : (size_t)left_prec;
+			if ((size_t)right_prec >= maxsize - (size_t)(dst - s) -
+			    lp || right_prec > INT_MAX / 4)
 				goto e2big_error;
 		}
 
@@ -598,7 +598,10 @@ __format_grouped_double(double value, int *flags, int left_prec,
 		avalue_size--;
 	}
 
-	if (right_prec > 0) {
+	int nonfinite = (avalue_size == 0 ||
+	    avalue[padded] < '0' || avalue[padded] > '9');
+
+	if (!nonfinite && right_prec > 0) {
 		bufend -= right_prec;
 		memcpy(bufend, avalue + avalue_size + padded - right_prec,
 		    (size_t) right_prec);
@@ -607,7 +610,7 @@ __format_grouped_double(double value, int *flags, int left_prec,
 		avalue_size -= (right_prec + 1);
 	}
 
-	if ((*flags & NEED_GROUPING) &&
+	if (!nonfinite && (*flags & NEED_GROUPING) &&
 	    thousands_sep_size > 0 &&	/* XXX: need investigation */
 	    *grouping != CHAR_MAX &&
 	    *grouping > 0) {
@@ -635,7 +638,7 @@ __format_grouped_double(double value, int *flags, int left_prec,
 	} else {
 		bufend -= avalue_size;
 		memcpy(bufend, avalue + padded, (size_t) avalue_size);
-		if (right_prec == 0)
+		if (!nonfinite && right_prec == 0)
 			padded -= (int)decimal_point_size;
 	}
 

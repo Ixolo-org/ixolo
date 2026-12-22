@@ -33,6 +33,7 @@
 #define	_SYS_RBTREE_H_
 
 #include <sys/types.h>
+#include <sys/stdint.h>
 #include <sys/queue.h>
 #include <sys/endian.h>
 

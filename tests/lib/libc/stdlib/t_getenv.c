@@ -73,6 +73,26 @@ ATF_TC_BODY(clearenv_basic, tc)
 	ATF_CHECK(getenv("crap2") == NULL);
 }
 
+ATF_TC(clearenv_null);
+ATF_TC_HEAD(clearenv_null, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Test setting environ to NULL then calling setenv(3)");
+}
+
+ATF_TC_BODY(clearenv_null, tc)
+{
+	ATF_REQUIRE(setenv("a", "1", 1) == 0);
+	environ = NULL;
+	ATF_CHECK(getenv("a") == NULL);
+
+	errno = ENOENT;
+	ATF_REQUIRE(setenv("b", "2", 1) == 0);
+	ATF_CHECK_EQ(errno, ENOENT);
+	ATF_CHECK_STREQ(getenv("b"), "2");
+	ATF_CHECK(getenv("a") == NULL);
+}
+
 ATF_TC(getenv_basic);
 ATF_TC_HEAD(getenv_basic, tc)
 {
@@ -190,6 +210,7 @@ ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, clearenv_basic);
+	ATF_TP_ADD_TC(tp, clearenv_null);
 	ATF_TP_ADD_TC(tp, getenv_basic);
 	ATF_TP_ADD_TC(tp, putenv_basic);
 	ATF_TP_ADD_TC(tp, setenv_basic);

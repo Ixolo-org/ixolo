@@ -46,7 +46,9 @@ __RCSID("$NetBSD: system.c,v 1.28 2022/03/14 22:14:19 riastradh Exp $");
 #include <stdlib.h>
 #include <unistd.h>
 #include <paths.h>
+#ifndef __minix
 #include <spawn.h>
+#endif
 
 #include "env.h"
 
@@ -55,11 +57,14 @@ system(const char *command)
 {
 	pid_t pid;
 	struct sigaction intsa, quitsa, sa;
-	sigset_t nmask, omask, sigdefault;
-	int pstat;
+	sigset_t nmask, omask;
+	int pstat, sverrno;
 	const char *argp[] = {"sh", "-c", "--", command, NULL};
+#ifndef __minix
+	sigset_t sigdefault;
 	posix_spawnattr_t attr;
 	int error;
+#endif
 
 	/*
 	 * ISO/IEC 9899:1999 in 7.20.4.6 describes this special case.
@@ -90,6 +95,28 @@ system(const char *command)
 		return -1;
 	}
 
+#ifdef __minix
+	/*
+	 * MINIX's posix_spawn(3) is a userland pipe()+fork()+execve() shim
+	 * (not an atomic syscall) with EINTR, FD_CLOEXEC, and namespace
+	 * hazards. Keep vfork()/execve() until it is hardened.
+	 */
+	(void)__readlockenv();
+	switch (pid = vfork()) {
+	case -1:			/* error */
+		sverrno = errno;
+		(void)__unlockenv();
+		pstat = -1;
+		goto out;
+	case 0:				/* child */
+		sigaction(SIGINT, &intsa, NULL);
+		sigaction(SIGQUIT, &quitsa, NULL);
+		(void)sigprocmask(SIG_SETMASK, &omask, NULL);
+		execve(_PATH_BSHELL, __UNCONST(argp), environ);
+		_exit(127);
+	}
+	(void)__unlockenv();
+#else
 	/*
 	 * We arrange to inherit all signal handlers from the caller by
 	 * default, except possibly SIGINT and SIGQUIT.  These we have
@@ -121,13 +148,15 @@ system(const char *command)
 	posix_spawnattr_destroy(&attr);
 
 	if (error) {
-		errno = error;
+		sverrno = error;
 		pstat = -1;
 		goto out;
 	}
+#endif
 
 	while (waitpid(pid, &pstat, 0) == -1) {
 		if (errno != EINTR) {
+			sverrno = errno;
 			pstat = -1;
 			break;
 		}
@@ -136,6 +165,8 @@ system(const char *command)
 out:	sigaction(SIGINT, &intsa, NULL);
 	sigaction(SIGQUIT, &quitsa, NULL);
 	(void)sigprocmask(SIG_SETMASK, &omask, NULL);
+	if (pstat == -1)
+		errno = sverrno;
 
 	return (pstat);
 }

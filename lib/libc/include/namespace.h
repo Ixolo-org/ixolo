@@ -545,6 +545,7 @@
 #define pwrite			_pwrite
 #define qabs			_qabs
 #define qdiv			_qdiv
+#define qsort_r			_qsort_r
 #define radixsort		_radixsort
 #define random			_random
 #define randomid		_randomid

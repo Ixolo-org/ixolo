@@ -21,6 +21,8 @@ typedef int fenv_t;		/* FPSCR */
 #endif
 typedef int fexcept_t;
 
+#define __HAVE_FENV_SOFTFLOAT_DEFS
+
 #define	FE_INVALID	0x01	/* invalid operation exception */
 #define	FE_DIVBYZERO	0x02	/* divide-by-zero exception */
 #define	FE_OVERFLOW	0x04	/* overflow exception */

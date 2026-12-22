@@ -118,6 +118,7 @@ sradixsort(const u_char **a, int n, const u_char *tab, u_int endch)
 	const u_char *tr, **ta;
 	u_int c;
 	u_char tr0[256];
+	int err;
 
 	_DIAGASSERT(a != NULL);
 	if (a == NULL) {
@@ -130,9 +131,11 @@ sradixsort(const u_char **a, int n, const u_char *tab, u_int endch)
 		simplesort(a, n, 0, tr, endch);
 	else {
 		ta = NULL;
-		errno = reallocarr(&ta, n, sizeof(*ta));
-		if (errno)
+		err = reallocarr(&ta, n, sizeof(*ta));
+		if (err != 0) {
+			errno = err;
 			return -1;
+		}
 		r_sort_b(a, ta, n, 0, tr, endch);
 		free(ta);
 	}

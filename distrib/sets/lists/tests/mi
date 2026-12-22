@@ -2576,6 +2576,7 @@
 ./usr/tests/lib/libc/stdlib/t_posix_memalign	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_random		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_sort		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdlib/t_strfmon		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_strtod		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_strtoi		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdlib/t_strtol		tests-lib-tests		compattestfile,atf

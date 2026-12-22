@@ -37,11 +37,19 @@ __RCSID("$NetBSD: qsort.c,v 1.24 2025/03/02 16:35:41 riastradh Exp $");
 #endif
 #endif /* LIBC_SCCS and not lint */
 
+#ifdef _LIBC
+#include "namespace.h"
+#endif
+
 #include <sys/types.h>
 
 #include <assert.h>
 #include <errno.h>
 #include <stdlib.h>
+
+#if defined(_LIBC) && defined(__weak_alias)
+__weak_alias(qsort_r,_qsort_r)
+#endif
 
 static inline char	*med3(char *, char *, char *,
 			    int (*)(const void *, const void *, void *),
