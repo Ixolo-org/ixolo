@@ -47,6 +47,7 @@
 ./etc/openssl/certs
 ./etc/openssl/misc
 ./etc/openssl/private		mode=0700
+./etc/pkg
 ./etc/rc.d
 ./etc/saslc.d
 ./etc/saslc.d/postfix

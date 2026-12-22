@@ -118,6 +118,8 @@
 ./etc/os-release                                        minix-base
 ./etc/passwd                                            minix-base
 ./etc/passwd.conf                                       minix-base
+./etc/pkg                                                minix-base
+./etc/pkg/ixolo-packages.gpg                             minix-base
 ./etc/profile                                           minix-base
 ./etc/protocols                                         minix-base
 ./etc/pwd.db                                            minix-base
@@ -1279,6 +1281,7 @@
 ./usr/log/syslog                                        minix-base
 ./usr/pkg                                               minix-base
 ./usr/pkg/etc                                           minix-base
+./usr/pkg/etc/pkg_install.conf                           minix-base
 ./usr/pkg/etc/rc.d                                      minix-base
 ./usr/pkg/var                                           minix-base
 ./usr/pkg/var/run                                       minix-base
