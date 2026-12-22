@@ -178,9 +178,9 @@ and `grep`s for its users under `minix/` first. Most `new-upstream` files in
 
 Notes for the next batches:
 
-- `lib/libc/gen/vis.c` is at 1.75.2.1, a netbsd-7 branch revision, so its
-  base is not in netbsd-11's history (`no-base`); fetch `netbsd-7` into the
-  clone, or merge it by hand.
+- A `no-base` file (its revision is on another branch, so not in
+  netbsd-11's history) is merged by hand against the trunk revision it
+  branched from, as batch 04 did for `lib/libc/gen/vis.c` (1.75.2.1).
 - `lib/libc/string/strerror_r.c` 1.6 needs the errlist cache that NetBSD
   added to the locale (`loc->cache->errlistp`): it goes with `locale/`.
 - `common/lib/libc/string/memset2.c` needs `__register_t` from

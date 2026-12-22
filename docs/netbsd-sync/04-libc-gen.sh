@@ -27,6 +27,7 @@ exec python3 releasetools/nbsync.py report --rev "$BASE" \
 	--hold 'tests/lib/libc/gen/posix_spawn/t_spawn.c=goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway' \
 	--hold 'tests/lib/libc/gen/posix_spawn/t_spawnattr.c=goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway' \
 	--note 'lib/libc/gen/Makefile.inc=__MINIX SRCS: no getentropy.c (minix/lib/libc/sys has it; KERN_ARND unsupported), no waitid.c (MINIX has its own waitid in PM; the upstream one needs wait6), no exect.c; adds syslog_ss.c xsyslog.c signalname.c signalnext.c signalnumber.c timespec_get.c timespec_getres.c; no getutline/pututline links' \
+	--note 'lib/libc/gen/vis.c=merged by hand: 1.75.2.1 is 1.75 plus a netbsd-10 pullup that 1.88 contains; took 1.88 and kept the __minix MB_LEN_MAX guard' \
 	--note 'lib/libc/gen/syslog.c=split upstream into syslog.c, syslog_ss.c, xsyslog.c; __minix keeps the syslog_mutex guards (reentrant.h has no stubs without _REENTRANT)' \
 	--note 'lib/libc/include/reentrant.h=keeps the MINIX _REENTRANT split; upstream include guard replaces the MINIX double-inclusion hack' \
 	--note 'lib/libc/gen/getprogname.c=__minix: libc still defines __progname (exported; no csu-common.h)' \
