@@ -112,6 +112,9 @@ interfaces/sched_setparam/25-3                           # nobuild
 interfaces/sched_setparam/25-4                           # nobuild
 interfaces/sched_setparam/9-1                            # on 2 CPUs: the child reads its priority from PM after the parent has its reply
 
+# interfaces/sem_init
+interfaces/sem_init/7-1                                  # fail: counts SEM_NSEMS_MAX against private semaphores; that limit is for shared ones (IPC), private ones live in user memory and have none, as on Linux and FreeBSD
+
 # interfaces/sem_open
 interfaces/sem_open/5-1                                  # fail
 

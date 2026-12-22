@@ -1725,6 +1725,7 @@ unpause(
   m.m_type = VFS_PM_UNPAUSE;
   m.VFS_PM_ENDPT = rmp->mp_endpoint;
   m.VFS_PM_RESTART = restart;
+  rmp->mp_unpause_restart = restart;	/* for publish_event() after */
 
   tell_vfs(rmp, &m);
 
@@ -1819,11 +1820,14 @@ sig_send(
   /* Was the process suspended in PM? Then interrupt the blocking call:
    * with EINTR, or -- for a wait() and a handler with SA_RESTART -- with
    * ERESTARTSYS, which makes the C library call again.  sigsuspend() always
-   * returns EINTR (POSIX), and so do sigtimedwait(), _lwp_park() and
-   * _lwp_wait(), as on NetBSD: libpthread parks or joins again if it must. */
+   * returns EINTR (POSIX), and so do sigtimedwait() and _lwp_wait(), as on
+   * NetBSD: libpthread joins again if it must.  So does _lwp_park(), unless
+   * the caller asked for a restart (_LWP_PARK_RESTART: sem_wait(3)); an
+   * absolute clock_nanosleep(2), which parks too, never restarts. */
   if (rmp->mp_flags & (WAITING | SIGSUSPENDED | SIGWAITING | MP_LWP_PARKED |
       MP_LWP_JOINING)) {
-	int restart = (rmp->mp_flags & WAITING) && (sigflags & SA_RESTART);
+	int restart = (sigflags & SA_RESTART) && ((rmp->mp_flags & WAITING) ||
+	    ((rmp->mp_flags & MP_LWP_PARKED) && rmp->mp_park_restart));
 	int parked = (rmp->mp_flags & MP_LWP_PARKED);
 
 	if (rmp->mp_flags & (SIGWAITING | MP_LWP_PARKED))

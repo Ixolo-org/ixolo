@@ -2244,8 +2244,11 @@ _ASSERT_MSG_SIZE(mess_pm_lsys_getprocnr);
 typedef struct {
 	endpoint_t endpt;
 	unsigned int event;
+	int restart;		/* PROC_EVENT_SIGNAL: the handler has SA_RESTART;
+				 * a call that may be restarted is answered
+				 * with ERESTARTSYS instead of EINTR */
 
-	uint8_t padding[48];
+	uint8_t padding[44];
 } mess_pm_lsys_proc_event;
 _ASSERT_MSG_SIZE(mess_pm_lsys_proc_event);
 

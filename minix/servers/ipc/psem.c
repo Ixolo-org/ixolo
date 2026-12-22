@@ -13,11 +13,11 @@
  *
  * sem_wait() on a semaphore at zero blocks the caller until a sem_post() for
  * it (the longest waiting first), its timeout passes, or a signal interrupts
- * it (PM process events, as for semop: EINTR).  Semaphores are not reference
- * counted, as VFS does not tell us about exits from shared memory, nor does
- * libpthread about sem_close() in a process that exits.  A named semaphore
- * lives until sem_unlink(), then until its slot is needed while nobody is
- * blocked on it; an unnamed one until sem_destroy().
+ * it (PM process events, as for semop: EINTR, or a restart under SA_RESTART).
+ * Semaphores are not reference counted, as VFS does not tell us about exits
+ * from shared memory, nor does libpthread about sem_close() in a process that
+ * exits.  A named semaphore lives until sem_unlink(), then until its slot is
+ * needed while nobody is blocked on it; an unnamed one until sem_destroy().
  *
  * The server keeps a descriptor for a named semaphore's token only while the
  * token has its name: once unlinked, the semaphore is known by its id alone,
@@ -440,10 +440,14 @@ do_psem_getvalue(message *m)
 
 /*
  * PM told us about a process being signaled or exiting.  A blocked sem_wait()
- * is cancelled: with EINTR for a signal, without reply for an exit.
+ * is cancelled: with EINTR for a signal, or ERESTARTSYS if its handler has
+ * SA_RESTART ('restart'), as for a private semaphore and as on Linux and
+ * FreeBSD: libc makes the same call again once the handler has run, with the
+ * same absolute time, and the caller waits on, behind those who came
+ * meanwhile.  Without reply for an exit.
  */
 void
-psem_process_event(endpoint_t endpt, int has_exited)
+psem_process_event(endpoint_t endpt, int has_exited, int restart)
 {
 	struct psemwait *w;
 	unsigned int slot;
@@ -458,6 +462,6 @@ psem_process_event(endpoint_t endpt, int has_exited)
 				cancel_timer(&w->tmr);
 			w->ps = NULL;
 		} else
-			psem_reply(w, EINTR);
+			psem_reply(w, restart ? ERESTARTSYS : EINTR);
 	}
 }

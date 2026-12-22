@@ -5,14 +5,15 @@
  * the clock as it is set meanwhile: sooner if it is set ahead, later if it is
  * set back.  Waits on CLOCK_MONOTONIC and relative ones do not move.  Also
  * the EINVAL and ENOTSUP cases of clock_nanosleep() and clock_settime() (an
- * absolute time before the epoch is not one: it has passed), and
- * an absolute clock_nanosleep() ending with EINTR, as sem_wait(3),
- * sem_timedwait(3) and mq_timedreceive(3) do, also with a time as far off as
- * time_t goes.  The waits the IPC server keeps (a process-shared condition
- * variable, a process-shared semaphore, a message queue) move with the clock
- * too, within the second the server takes to notice.  The test is setuid root,
- * for clock_settime(); it puts the clock back as it was, with the time that
- * has gone by.
+ * absolute time before the epoch is not one: it has passed), and an absolute
+ * clock_nanosleep() ending with EINTR, as sem_wait(3), sem_timedwait(3) and
+ * mq_timedreceive(3) do, also with a time as far off as time_t goes; under
+ * SA_RESTART sem_wait(3) and sem_timedwait(3) go on waiting, until their
+ * time, private and shared, and clock_nanosleep() does not.  The waits the
+ * IPC server keeps (a process-shared condition variable, a process-shared
+ * semaphore, a message queue) move with the clock too, within the second the
+ * server takes to notice.  The test is setuid root, for clock_settime(); it
+ * puts the clock back as it was, with the time that has gone by.
  */
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -463,6 +464,103 @@ test176g(void)
 	if (pthread_mutex_destroy(&pmtx) != 0) e(8);
 }
 
+/* A semaphore posted 'secs' s from now, by a thread that SIGALRM misses. */
+static sem_t rsem;
+
+static void *
+poster(void *arg)
+{
+	struct timespec ts;
+	sigset_t set;
+
+	sigemptyset(&set);
+	sigaddset(&set, SIGALRM);
+	pthread_sigmask(SIG_BLOCK, &set, NULL);
+	ts.tv_sec = (time_t)(intptr_t)arg;	/* not usleep(): under 1 s only */
+	ts.tv_nsec = 0;
+	while (nanosleep(&ts, &ts) != 0 && errno == EINTR)
+		;
+	sem_post(&rsem);
+	return NULL;
+}
+
+static volatile sig_atomic_t alarms;
+
+static void
+count_alarm(int sig)
+{
+
+	alarms++;
+}
+
+/* Under SA_RESTART, a semaphore wait goes on after the handler (as on Linux
+ * and FreeBSD; the Open POSIX Test Suite's sigaction/16-1), a private one
+ * (_lwp_park()) as a shared one (the IPC server): an alarm after 1 s, the
+ * post after 2 s, or for sem_timedwait() its time. */
+static void
+restart_step(int pshared, int base)
+{
+	struct timespec far, ts;
+	pthread_t t;
+	int64_t m0, d;
+
+	far.tv_sec = (time_t)INT64_MAX;
+	far.tv_nsec = 0;
+	if (sem_init(&rsem, pshared, 0) != 0) e(base);
+
+	alarms = 0;
+	m0 = now(CLOCK_MONOTONIC);
+	if (pthread_create(&t, NULL, poster, (void *)(intptr_t)2) != 0)
+		e(base + 1);
+	alarm(1);
+	if (sem_wait(&rsem) != 0) e(base + 2);
+	d = now(CLOCK_MONOTONIC) - m0;
+	if (alarms != 1 || d < 1900 * MSEC || d > 3 * NSEC) e(base + 3);
+	if (pthread_join(t, NULL) != 0) e(base + 4);
+
+	alarms = 0;
+	m0 = now(CLOCK_MONOTONIC);
+	if (pthread_create(&t, NULL, poster, (void *)(intptr_t)2) != 0)
+		e(base + 5);
+	alarm(1);
+	if (sem_timedwait(&rsem, &far) != 0) e(base + 6);
+	d = now(CLOCK_MONOTONIC) - m0;
+	if (alarms != 1 || d < 1900 * MSEC || d > 3 * NSEC) e(base + 7);
+	if (pthread_join(t, NULL) != 0) e(base + 8);
+
+	/* Restarted with the same absolute time: over at 2 s, not 3. */
+	alarms = 0;
+	m0 = now(CLOCK_MONOTONIC);
+	ts = ts_of(now(CLOCK_REALTIME) + 2 * NSEC);
+	alarm(1);
+	if (sem_timedwait(&rsem, &ts) != -1 || errno != ETIMEDOUT)
+		e(base + 9);
+	d = now(CLOCK_MONOTONIC) - m0;
+	/* The IPC server takes up to a second more to see the time. */
+	if (alarms != 1 || d < 1900 * MSEC ||
+	    d > (pshared ? 3800 : 2800) * MSEC) e(base + 10);
+
+	if (sem_destroy(&rsem) != 0) e(base + 11);
+}
+
+static void
+test176h(void)
+{
+	struct sigaction sa;
+
+	subtest = 8;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = count_alarm;
+	sa.sa_flags = SA_RESTART;
+	if (sigaction(SIGALRM, &sa, NULL) != 0) e(1);
+	restart_step(0, 10);
+	restart_step(1, 30);
+	sa.sa_handler = SIG_DFL;
+	sa.sa_flags = 0;
+	if (sigaction(SIGALRM, &sa, NULL) != 0) e(2);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -478,6 +576,7 @@ main(int argc, char **argv)
 	test176e();
 	test176f();
 	test176g();
+	test176h();
 
 	quit();
 	return 0;
