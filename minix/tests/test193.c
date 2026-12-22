@@ -2,11 +2,15 @@
  *
  * Subtest 1: pipe(2).  Subtest 2: a named FIFO opened with open().  Both
  * check that FIONREAD reports 0 when empty, N after writing N bytes, N-k after
- * reading k, a full PIPE_BUF, and the count left after the writer closes.
- * Subtest 3: other ioctls on a pipe still fail with ENOTTY, and a bad
- * pointer gives EFAULT.
+ * reading k, a full PIPE_BUF, and the count left after the writer closes.  A
+ * FIFO closed with unread data is empty when it is opened again, and neither
+ * truncate() nor ftruncate() can change a FIFO's count.  Subtest 3: other
+ * ioctls on a pipe still fail with ENOTTY, a bad pointer gives EFAULT,
+ * ftruncate() on a pipe fails with EINVAL, and a kqueue(2) descriptor, which
+ * VFS also keeps on a FIFO vnode, has no FIONREAD.
  */
 #include <sys/types.h>
+#include <sys/event.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <errno.h>
@@ -84,18 +88,34 @@ test_fifo(void)
 	if (fcntl(rfd, F_SETFL, 0) != 0) e(4);
 	check_counts(rfd, wfd);
 
-	/* A new opener starts from an empty FIFO. */
+	/* Neither truncate() nor ftruncate() changes the count. */
 	if ((rfd = open(FIFO, O_RDONLY | O_NONBLOCK)) < 0) e(5);
-	if (nread(rfd) != 0) e(6);
-	if (close(rfd) != 0) e(7);
-	if (unlink(FIFO) != 0) e(8);
+	if ((wfd = open(FIFO, O_WRONLY)) < 0) e(6);
+	if (write(wfd, "abcdefghij", 10) != 10) e(7);
+	errno = 0;
+	if (ftruncate(wfd, 0x80000000LL) != -1 || errno != EINVAL) e(8);
+	errno = 0;
+	if (ftruncate(wfd, 0) != -1 || errno != EINVAL) e(9);
+	errno = 0;
+	if (truncate(FIFO, 4096) != -1 || errno != EINVAL) e(10);
+	if (nread(rfd) != 10) e(11);
+
+	/* Data left unread when the last descriptor closes is gone: a new
+	 * opener starts from an empty FIFO.
+	 */
+	if (close(wfd) != 0) e(12);
+	if (close(rfd) != 0) e(13);
+	if ((rfd = open(FIFO, O_RDONLY | O_NONBLOCK)) < 0) e(14);
+	if (nread(rfd) != 0) e(15);
+	if (close(rfd) != 0) e(16);
+	if (unlink(FIFO) != 0) e(17);
 }
 
 static void
 test_errors(void)
 {
 	struct termios tio;
-	int fd[2];
+	int fd[2], kq, n;
 
 	subtest = 3;
 	if (pipe(fd) != 0) e(1);
@@ -107,8 +127,16 @@ test_errors(void)
 		e(4);
 	if (write(fd[1], "ab", 2) != 2) e(5);
 	if (nread(fd[0]) != 2) e(6);
-	if (close(fd[0]) != 0) e(7);
-	if (close(fd[1]) != 0) e(8);
+	errno = 0;
+	if (ftruncate(fd[1], 0) != -1 || errno != EINVAL) e(7);
+	if (nread(fd[0]) != 2) e(8);
+	if (close(fd[0]) != 0) e(9);
+	if (close(fd[1]) != 0) e(10);
+
+	if ((kq = kqueue()) < 0) e(11);
+	errno = 0;
+	if (ioctl(kq, FIONREAD, &n) != -1 || errno != ENOTTY) e(12);
+	if (close(kq) != 0) e(13);
 }
 
 int

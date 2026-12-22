@@ -457,12 +457,14 @@ int do_truncate(void)
   /* Ask FS to truncate the file.  POSIX: a directory is EISDIR. */
   if (S_ISDIR(vp->v_mode))
 	r = EISDIR;
+  else if (!S_ISREG(vp->v_mode))
+	r = EINVAL;	/* a pipe's size is its unread data, not a length */
   else if ((r = forbidden(fp, vp, W_BIT)) == OK) {
 	/* If the file size does not change, do not make the actual call. This
 	 * ensures that the file times are retained when the file size remains
 	 * the same, which is a POSIX requirement.
 	 */
-	if (S_ISREG(vp->v_mode) && vp->v_size == length)
+	if (vp->v_size == length)
 		r = OK;
 	else
 		r = truncate_vnode(vp, length);
@@ -499,9 +501,9 @@ int do_ftruncate(void)
   /* POSIX: EINVAL for a descriptor not open for writing (EBADF is for one
    * that is not open at all).
    */
-  if (!(rfilp->filp_mode & W_BIT))
+  if (!(rfilp->filp_mode & W_BIT) || !S_ISREG(vp->v_mode))
 	r = EINVAL;
-  else if (S_ISREG(vp->v_mode) && vp->v_size == length)
+  else if (vp->v_size == length)
 	/* If the file size does not change, do not make the actual call. This
 	 * ensures that the file times are retained when the file size remains
 	 * the same, which is a POSIX requirement.
