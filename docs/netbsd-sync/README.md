@@ -99,7 +99,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 |---|---|---|
 | 01 | `lib/libc/string`, `common/lib/libc/string`, x86_64 string asm, `<string.h>` `<strings.h>` `<wchar.h>` | #573 |
 | 02 | `lib/libc/stdio`, `<stdio.h>` | #577 |
-| 03 | `lib/libc/stdlib` (not malloc), `common/lib/libc/stdlib`, `<stdlib.h>` `<monetary.h>` `<fenv.h>`, `sys/sys/rbtree.h` | |
+| 03 | `lib/libc/stdlib` (not malloc), `common/lib/libc/stdlib`, `<stdlib.h>` `<monetary.h>` `<fenv.h>`, `sys/sys/rbtree.h` | #580 |
 
 ## Phase 0: the size of the work
 
