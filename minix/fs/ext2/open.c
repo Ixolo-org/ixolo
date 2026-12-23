@@ -160,6 +160,11 @@ int fs_slink(ino_t dir_nr, char *name, uid_t uid, gid_t gid,
 		sip->i_dirt = IN_DIRTY;
 		link_target_buf = (char*) sip->i_block;
         } else {
+		/* Like Linux, a symlink whose target needs a block gets an
+		 * extent tree on an ext4 volume (a fast one keeps its target
+		 * in i_block[] and has none). */
+		if (HAS_INCOMPAT_FEATURE(sip->i_sp, INCOMPAT_EXTENTS))
+			ext4_extent_init_inode(sip);
 		if ((bp = new_block(sip, (off_t) 0)) != NULL) {
 			r = fsdriver_copyin(data, 0, b_data(bp), bytes);
 			lmfs_markdirty(bp);

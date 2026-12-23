@@ -142,8 +142,9 @@ void ext4_extent_init_inode(struct inode *rip)
 {
 /* Turn a freshly allocated inode into an (empty) extent-mapped inode: install
  * an empty depth-0 extent header in i_block[] and set the on-disk flag.  Only
- * regular files and directories should be given extent trees (symlinks may be
- * "fast" and store their target in i_block[]; device nodes have no blocks). */
+ * regular files, directories and symlinks whose target needs a block should
+ * be given extent trees (a "fast" symlink stores its target in i_block[];
+ * device nodes have no blocks). */
 	u8_t root[EXT_ROOT_BYTES];
 
 	memset(root, 0, sizeof(root));

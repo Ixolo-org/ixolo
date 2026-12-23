@@ -175,6 +175,13 @@ register struct super_block *sp; /* pointer to a superblock */
   sp->s_groups_count = ((sp->s_blocks_count_full - sp->s_first_data_block - 1)
 				/ sp->s_blocks_per_group) + 1;
 
+  /* i_block[] and indirect blocks hold 32-bit block numbers, so on a volume
+   * of more than 2^32 blocks an inode without extents must get its blocks
+   * from the groups below that line (Linux: s_blockfile_groups). */
+  sp->s_blockfile_groups = sp->s_groups_count;
+  if (sp->s_groups_count > 0xFFFFFFFFULL / sp->s_blocks_per_group)
+	sp->s_blockfile_groups = 0xFFFFFFFFULL / sp->s_blocks_per_group;
+
   /* ceil(groups_count/desc_per_block) */
   sp->s_gdb_count = (sp->s_groups_count + sp->s_desc_per_block - 1)
 			/ sp->s_desc_per_block;

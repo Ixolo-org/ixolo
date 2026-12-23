@@ -159,6 +159,13 @@ struct inode *rip;		/* used for preallocation */
   int group;
   char update_bsearch = FALSE;
   int i;
+  u32_t ngroups;		/* groups this inode may allocate from */
+
+  /* Block numbers of an inode without extents are stored in 32 bits
+   * (i_block[], indirect blocks), so keep its blocks below 2^32. */
+  ngroups = sp->s_groups_count;
+  if (rip == NULL || !(rip->i_flags & EXT4_EXTENTS_FL))
+	ngroups = sp->s_blockfile_groups;
 
   if (goal >= sp->s_blocks_count_full ||
       (goal < sp->s_first_data_block && goal != 0)) {
@@ -180,11 +187,18 @@ struct inode *rip;		/* used for preallocation */
    * groups checked, it's checked again from word=0, that's why "i <=".
    */
   group = (goal - sp->s_first_data_block) / sp->s_blocks_per_group;
-  for (i = 0; i <= sp->s_groups_count; i++, group++) {
+  if (group >= ngroups) {
+	/* The goal is out of this inode's reach: start from the first
+	 * group, and don't let the result move the volume-wide hint. */
+	group = 0;
+	word = 0;
+	update_bsearch = FALSE;
+  }
+  for (i = 0; i <= ngroups; i++, group++) {
 	struct buf *bp;
 	struct group_desc *gd;
 
-	if (group >= sp->s_groups_count)
+	if (group >= ngroups)
 		group = 0;
 
 	gd = get_group_desc(group);
