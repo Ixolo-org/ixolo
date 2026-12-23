@@ -13,14 +13,22 @@ all:
 # ACPI            do we have/include the acpi binary
 # RAMDISK_SMALL   is the script called with MKSMALL=yes
 # DYNAMIC         does the ramdisk contain dynamic binaries?
+# USB             can the root file system be on a USB disk?
 RAMDISK_INC_ACPI=	0
+RAMDISK_INC_USB=	0
 RAMDISK_SMALL=		0
 RAMDISK_DYNAMIC=	0
 
 RAMDISK_DEFINES= \
 	-DRAMDISK_INC_ACPI=${RAMDISK_INC_ACPI} \
 	-DRAMDISK_SMALL=${RAMDISK_SMALL} \
-	-DRAMDISK_DYNAMIC=${RAMDISK_DYNAMIC}
+	-DRAMDISK_DYNAMIC=${RAMDISK_DYNAMIC} \
+	-DRAMDISK_INC_USB=${RAMDISK_INC_USB}
+
+# mkfs.mfs sizes the image to fit its files exactly.  With the root on a USB
+# disk the ramdisk is written to (devmand's pid file and driver list, the
+# disks' device nodes), so leave a quarter of its blocks and inodes free.
+RAMDISK_MKFS_FLAGS=	${RAMDISK_INC_USB:M1:C/1/-x 25/}
 
 # The name of the proto file to use
 PROTO=			proto
@@ -99,6 +107,30 @@ dir.ahci:=	minix/drivers/storage/ahci
 # 'nvme=yes' / class 1/8/2 auto-detect branch in rc.
 PROGRAMS+=		nvme
 dir.nvme:=	minix/drivers/storage/nvme
+# USB mass storage, for a root file system on a USB disk.  See the
+# rootdevname=usb_disk* branch in rc.
+RAMDISK_INC_USB=	1
+PROGRAMS+=		devman
+dir.devman:=	minix/servers/devman
+PROGRAMS+=		devmand
+dir.devmand:=	minix/commands/devmand
+PROGRAMS+=		usbd
+dir.usbd:=	minix/drivers/usb/usbd/base/amd64
+PROGRAMS+=		usb_hub
+dir.usb_hub:=	minix/drivers/usb/usb_hub
+PROGRAMS+=		usb_storage
+dir.usb_storage:=	minix/drivers/usb/usb_storage
+PROGRAMS+=		mknod
+dir.mknod:=	sbin/mknod
+PROGRAMS+=		rm
+dir.rm:=	bin/rm
+PROGRAMS+=		sleep
+dir.sleep:=	bin/sleep
+USBFILES=	devmand/usb_hub.cfg devmand/usb_storage.cfg \
+		devmand/scripts/block
+USBCONF=	usbd:minix/drivers/usb/usbd/usbd.conf \
+		usb_hub:minix/drivers/usb/usb_hub/usb_hub.conf \
+		usb_storage:minix/drivers/usb/usb_storage/usb_storage.conf
 .endif
 .endif # ${MACHINE_ARCH} == "x86_64"
 
@@ -138,6 +170,23 @@ PROGROOT:= ${.OBJDIR:S,/minix/drivers/storage/ramdisk,,}
 etc/${etc}: ${NETBSDSRCDIR}/etc/${etc}
 	mkdir -p ${.OBJDIR}/etc
 	${INSTALL} $> $@
+.endfor
+
+# USB root support: devmand configuration and the services' system.conf.d
+# entries.
+.for f in ${USBFILES}
+etc/${f}: ${NETBSDSRCDIR}/etc/${f} .PHONY
+	mkdir -p ${.OBJDIR}/${f:H:S,^,etc/,}
+	${INSTALL} $> $@
+CLEANFILES+=	etc/${f}
+USBETC+=	etc/${f}
+.endfor
+.for c in ${USBCONF}
+etc/system.conf.d/${c:C/:.*//}: ${NETBSDSRCDIR}/${c:C/^[^:]*://} .PHONY
+	mkdir -p ${.OBJDIR}/etc/system.conf.d
+	${INSTALL} $> $@
+CLEANFILES+=	etc/system.conf.d/${c:C/:.*//}
+USBETC+=	etc/system.conf.d/${c:C/:.*//}
 .endfor
 
 # LSC Force the regeneration of the proto file as it seems sometimes 
@@ -188,10 +237,10 @@ ${prog}: ${PROGROOT}/${dir.${prog}}/${prog}
 #	${MAKE} -C ${NETBSDSRCDIR}/${dir.${prog}} all
 .endfor # prog
 
-realall image:	proto.gen ${ETC:C/^/etc\//} ${EXTRA} \
+realall image:	proto.gen ${ETC:C/^/etc\//} ${EXTRA} ${USBETC} \
 		etc/master.passwd etc/pwd.db etc/spwd.db etc/passwd etc/group
 	${_MKMSG_CREATE} "Generating ramdisk image"
-	${TOOL_MKFSMFS} image proto.gen || { rm -f image; false; }
+	${TOOL_MKFSMFS} ${RAMDISK_MKFS_FLAGS} image proto.gen || { rm -f image; false; }
 
 etc/pwd.db etc/spwd.db etc/passwd: etc/master.passwd
 

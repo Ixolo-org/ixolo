@@ -2,6 +2,7 @@
 set -e
 
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
+export PATH	# devmand runs scripts that use mknod from /sbin
 
 FSCK=/bin/fsck_mfs
 ACPI=/service/acpi
@@ -109,8 +110,11 @@ then	rdrcv "RDRC: amd64 branch entered"
 	# device number would also disambiguate a foreign-but-valid MFS data disk;
 	# that is left as future work.)
 	root_probe=
+	usb_root=no
 	case "`sysenv rootdevname 2>/dev/null || true`" in
 	c0d0*)	root_probe="/dev/`sysenv rootdevname`" ;;
+	usb_disk*)
+		usb_root=yes ;;
 	esac
 
 	# Does the disk currently at c0d0 carry the configured root?  Succeeds
@@ -157,7 +161,10 @@ then	rdrcv "RDRC: amd64 branch entered"
 	fi
 	if [ X"$primary_up" = Xno ] && [ -x /service/at_wini ]
 	then
-		minix-service -c up /service/at_wini -dev /dev/c0d0 -label at_wini_0
+		# With the root on a USB disk, a machine without any IDE, AHCI
+		# or NVMe disk is fine.
+		minix-service -c up /service/at_wini -dev /dev/c0d0 -label at_wini_0 \
+			|| [ X"$usb_root" = Xyes ]
 		minix-service -cr up /service/at_wini -dev /dev/c1d0 -label at_wini_1 -args instance=1 2>/dev/null || :
 		primary_up=yes
 	fi
@@ -183,6 +190,20 @@ then	rdrcv "RDRC: amd64 branch entered"
 	then	minix-service -cr up /service/virtio_blk -dev /dev/c3d0 -label virtio_blk_0 -args instance=0 2>/dev/null || :
 	fi
 	umount /proc >/dev/null
+
+	# Root on a USB disk: bring up the USB stack that /etc/rc.minix would
+	# otherwise only start once root is mounted.  devman provides /sys;
+	# devmand starts usb_storage for each USB disk, which creates its
+	# /dev/usb_diskN* nodes.  Disks are named after devman's device id,
+	# not in a fixed order, so the root is found by probing (see below).
+	if [ X"$usb_root" = Xyes ]
+	then	echo "Starting USB for the root file system"
+		minix-service up /service/devman -label devman
+		mount -e -n -t devman none /sys
+		minix-service up /service/usbd
+		devmand -v -d /etc/devmand </dev/null >/var/run/devmand.log 2>&1 &
+		usb_devmand=$!
+	fi
 fi
 
 # Load ProcFS from the ramdisk to minimize the chance of a desync with the boot
@@ -224,6 +245,52 @@ then
 	rootdevname=imgrd
 fi
 
+if [ X"$usb_root" = Xyes ]
+then
+	# rootdevname=usb_diskNpM boots from partition pM of the first USB
+	# disk that carries a valid root there; N is not used, since devman
+	# numbers devices in the order they enumerate.  USB enumeration takes
+	# a few seconds, more on real hardware.
+	usb_part=${rootdevname#/dev/usb_disk}
+	while case "$usb_part" in [0-9]*) true ;; *) false ;; esac
+	do	usb_part=${usb_part#[0-9]}
+	done
+	echo -n "Waiting for the USB root disk"
+	usb_found=
+	usb_tries=0
+	while [ -z "$usb_found" ] && [ $usb_tries -lt 60 ]
+	do	for d in /dev/usb_disk*$usb_part
+		do	if [ -b "$d" ] && $FSCK -p "$d" >/dev/null 2>&1
+			then	usb_found=$d
+				break
+			fi
+		done
+		if [ -z "$usb_found" ]
+		then	echo -n .
+			sleep 1
+			usb_tries=$(($usb_tries + 1))
+		fi
+	done
+	echo
+	if [ -z "$usb_found" ]
+	then	echo "No USB disk with a root file system on $usb_part found"
+		echo "devmand log:"
+		while read -r l
+		do	echo "  $l"
+		done </var/run/devmand.log
+		exit 1
+	fi
+	rootdevname=$usb_found
+
+	# Stop devmand without its cleanup (which would stop the drivers it
+	# started), and hand its list of drivers to the devmand of the
+	# running system, which adopts them (devmand --adopt).
+	kill -9 $usb_devmand 2>/dev/null || :
+	usb_instances=$(while read -r l; do echo "$l"; done \
+		</var/run/devmand.instances)
+	umount -e /sys >/dev/null
+fi
+
 echo "Root device name is $rootdevname"
 
 if ! sysenv cdproberoot >/dev/null
@@ -242,6 +309,20 @@ if ! sysenv bootramdisk >/dev/null; then
 	exec >/dev/log
 	exec 2>/dev/log
 	exec </dev/console
+
+	if [ X"$usb_root" = Xyes ]
+	then	mount -e -n -t devman none /sys
+		echo "$usb_instances" >/var/run/devmand.adopt
+		# The root disk's device nodes, until devmand recreates them.
+		usb_disk=${rootdevname#/dev/}
+		usb_disk=${usb_disk%%p*}
+		echo "$usb_instances" | while read -r id maj lbl drv
+		do	if [ X"$lbl" = X"$usb_disk" ]
+			then	sh /etc/devmand/scripts/block clean $lbl
+				sh /etc/devmand/scripts/block up $lbl $maj $id
+			fi
+		done
+	fi
 fi
 
 # Mount the ProcFS instance that was loaded from the ramdisk, on the root FS.

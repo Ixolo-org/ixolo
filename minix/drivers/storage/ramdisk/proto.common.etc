@@ -9,4 +9,18 @@
 #if defined(__x86_64__)
 		rs.single ---755 0 0 etc/rs.single
 #endif
+#if RAMDISK_INC_USB == 1
+		system.conf.d d--755 0 0
+			usbd ---644 0 0 etc/system.conf.d/usbd
+			usb_hub ---644 0 0 etc/system.conf.d/usb_hub
+			usb_storage ---644 0 0 etc/system.conf.d/usb_storage
+		$
+		devmand d--755 0 0
+			usb_hub.cfg ---644 0 0 etc/devmand/usb_hub.cfg
+			usb_storage.cfg ---644 0 0 etc/devmand/usb_storage.cfg
+			scripts d--755 0 0
+				block ---755 0 0 etc/devmand/scripts/block
+			$
+		$
+#endif
 	$

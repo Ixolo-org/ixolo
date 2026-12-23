@@ -13,9 +13,17 @@ d--755 0 0
 		umount ---755 0 0 umount
 		grep ---755 0 0 grep
 		sh ---755 0 0 sh
+#if RAMDISK_INC_USB == 1
+		devmand ---755 0 0 devmand
+		rm ---755 0 0 rm
+		sleep ---755 0 0 sleep
+#endif
 	$
 	sbin d--755 0 0
 		minix-service ---755 0 0 minix-service
+#if RAMDISK_INC_USB == 1
+		mknod ---755 0 0 mknod
+#endif
 	$
 	service d--755 0 0
 #if defined(__x86_64__)
@@ -39,6 +47,12 @@ d--755 0 0
 #if defined(__x86_64__)
 		nvme ---755 0 0 nvme
 #endif
+#if RAMDISK_INC_USB == 1
+		devman ---755 0 0 devman
+		usbd ---755 0 0 usbd
+		usb_hub ---755 0 0 usb_hub
+		usb_storage ---755 0 0 usb_storage
+#endif
 #ifdef __arm__
 		mmc ---755 0 0 mmc
 #endif
@@ -53,6 +67,14 @@ d--755 0 0
 	$
 	proc d--755 0 0
 	$
+#if RAMDISK_INC_USB == 1
+	sys d--755 0 0
+	$
+	var d--755 0 0
+		run d--755 0 0
+		$
+	$
+#endif
 	dev d--755 0 0
 #include "proto.dev"
 	$
