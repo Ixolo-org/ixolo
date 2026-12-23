@@ -326,10 +326,6 @@ ATF_TC_BODY(sigfpe_flt, tc)
 #elif defined __riscv__
 	atf_tc_skip("RISC-V does not support floating-point exception traps");
 #endif
-#ifdef __minix
-	atf_tc_expect_fail("MINIX: the kernel reports x87/SSE exceptions with "
-	    "si_code SI_NOINFO");
-#endif
 	if (sigsetjmp(sigfpe_flt_env, 0) == 0) {
 		sa.sa_flags = SA_SIGINFO;
 		sa.sa_sigaction = sigfpe_flt_action;
