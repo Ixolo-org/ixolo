@@ -348,6 +348,17 @@ int do_fcntl(void)
   fcntl_argx = job_m_in.m_lc_vfs_fcntl.arg_int;
   addr = job_m_in.m_lc_vfs_fcntl.arg_ptr;
 
+  /* F_MAXFD: the highest open descriptor.  As on NetBSD the descriptor
+   * argument plays no part.  With none open, fcntl() returns -1 (EBADF),
+   * where NetBSD returns -1 without an error.
+   */
+  if (fcntl_req == F_MAXFD) {
+	for (fd = OPEN_MAX - 1; fd >= 0; fd--)
+		if (fp->fp_fd->fd_filp[fd] != NULL)
+			return(fd);
+	return(EBADF);
+  }
+
   /* Is the file descriptor valid? */
   locktype = (fcntl_req == F_FREESP) ? VNODE_WRITE : VNODE_READ;
   if ((f = get_filp(fd, locktype)) == NULL)
