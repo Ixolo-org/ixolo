@@ -763,6 +763,15 @@ do_getsetpriority(void)
 		return(rmp->mp_nice - PRIO_MIN);
 	}
 
+	/* A level past either end means that end (POSIX, and NetBSD):
+	 * nice(3) adds to the current level, and nice(30) from level 0
+	 * must give 20, not fail.
+	 */
+	if (arg_pri < PRIO_MIN)
+		arg_pri = PRIO_MIN;
+	if (arg_pri > PRIO_MAX)
+		arg_pri = PRIO_MAX;
+
 	/* Only root is allowed to reduce the nice level. */
 	if (rmp->mp_nice > arg_pri && mp->mp_effuid != SUPER_USER)
 		return(EACCES);
