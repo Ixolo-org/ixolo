@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 #include <minix/minlib.h>
 #include <stdio.h>
@@ -125,6 +126,7 @@ int
 mount_all()
 {
 	struct fstab *fs;
+	struct statvfs svfs;
 	int ro, mountflags;
 	char mountpoint[PATH_MAX];
   	char *device, *err;
@@ -141,6 +143,10 @@ mount_all()
 			continue;
 		if (!strcmp(mountpoint, "/"))
 			continue; /* Not remounting root */
+		if (statvfs(mountpoint, &svfs) == 0 &&
+		    !strcmp(svfs.f_mntonname, mountpoint))
+			continue; /* Already mounted, e.g. /sys when the boot
+				   * ramdisk mounted it for a USB root disk */
 		if (has_opt(fs->fs_mntops, "ro"))
 			ro = 1;
 		if (ro) {
