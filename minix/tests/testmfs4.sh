@@ -20,8 +20,9 @@ mkdir -p $mp || bomb "cannot make $mp"
 ramdisk 8192 $ramdev >/dev/null || bomb "cannot set up $ramdev"
 
 # 1. Block sizes.  MFS takes offsets within a block with %, and the cache
-# reads a block as a run of pages: only powers of two from 4 KB to 32 KB.
-for bs in 12288 20480 65536
+# reads a block as a run of pages: only powers of two from 4 KB to 32 KB
+# (MFS does not mount a block smaller than a page).
+for bs in 1024 2048 12288 20480 65536
 do
 	if mkfs.mfs -B $bs $ramdev >/dev/null 2>&1
 	then bomb "mkfs.mfs accepted block size $bs"
