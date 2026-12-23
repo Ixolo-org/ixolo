@@ -29,6 +29,8 @@ xhci_pci_find(xhci_pci_device *dev)
 	int devind;
 	u16_t vid, did;
 	u8_t base_class, sub_class, prog_if;
+	u64_t bar, barsz;
+	int ioflag;
 
 	DEBUG_DUMP;
 
@@ -50,8 +52,16 @@ xhci_pci_find(xhci_pci_device *dev)
 			USB_MSG("Found xHCI controller: vid=0x%04X did=0x%04X",
 				vid, did);
 			dev->devind    = devind;
-			dev->base_addr = pci_attr_r32(devind, XHCI_PCI_BAR0)
-					 & XHCI_PCI_BAR0_MMIO_MASK;
+			/* BAR0 may be a 64-bit BAR, which UEFI firmware
+			 * can place above 4 GB: its low half alone is
+			 * then zero. */
+			if (pci_get_bar64(devind, XHCI_PCI_BAR0, &bar, &barsz,
+			    &ioflag) == OK && !ioflag &&
+			    bar + XHCI_MMIO_SIZE - 1 <= (u64_t)(hcd_addr)-1)
+				dev->base_addr = (hcd_addr)bar;
+			else
+				dev->base_addr = pci_attr_r32(devind,
+				    XHCI_PCI_BAR0) & XHCI_PCI_BAR0_MMIO_MASK;
 			dev->mmio_size = XHCI_MMIO_SIZE;
 			dev->irq       = pci_attr_r8(devind, XHCI_PCI_IRQ);
 			pci_reserve(devind);
