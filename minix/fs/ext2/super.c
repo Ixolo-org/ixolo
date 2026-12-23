@@ -107,10 +107,10 @@ register struct super_block *sp; /* pointer to a superblock */
 
   sp->s_block_size = 1024*(1<<sp->s_log_block_size);
 
-  if (sp->s_block_size < PAGE_SIZE) {
-	printf("data block size (%u) is invalid\n", sp->s_block_size);
-	return(EINVAL);
-  }
+  /* Blocks smaller than a page (1 KB, 2 KB) are fine: the block cache then
+   * does without VM's secondary cache, which works in whole pages (see
+   * lmfs_set_blocksize()), and fs_peek() gives VM the pages of mmap()ed files
+   * one at a time. */
 
   if ((sp->s_block_size % 512) != 0)
 	return(EINVAL);

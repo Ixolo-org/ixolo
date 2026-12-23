@@ -78,7 +78,14 @@ copies VFS makes on behalf of other processes.
 
 **Subpage block sizes in libminixfs.** File systems whose blocks are
 smaller than a page waste memory in the VM cache and can't be cached properly.
-This is the second half of the libminixfs rework.
+This is the second half of the libminixfs rework. Today such a file system
+(isofs, vfat, exFAT, ext2 with 1 KB or 2 KB blocks) runs with VM's secondary
+cache off: each buffer still takes a whole page, VM gets the pages of
+`mmap()`ed files one at a time and doesn't keep them, so processes don't share
+them, and a shared mapping doesn't see later writes to the file. MFS has no
+such mode and refuses blocks smaller than a page. Other systems (Linux,
+FreeBSD, NetBSD's UBC) cache file pages by file and offset, whatever the
+block size.
 
 **Rewrite the VFS pipe code.** Pipe handling in VFS
 (`minix/servers/vfs/pipe.c`) is complicated and has corner cases around
@@ -102,6 +109,26 @@ which now has a metadata journal.
 
 **More file systems.** Done: ext2/3/4, vfat, exFAT, ISO 9660, tmpfs. Not done:
 XFS, ZFS, NTFS, btrfs.
+
+**ext2/3/4: the remaining gaps.** The ext2 server (`minix/fs/ext2`) reads
+and writes ext2, ext3 and ext4 volumes with extents, 64-bit block numbers,
+flexible block groups, metadata checksums and extended attributes and ACLs,
+at block sizes from 1 KB. What it lacks:
+- **No journal while mounted.** An ext3/ext4 journal is replayed at mount
+  (`journal.c`), but changes are not written through it, so a crash while
+  mounted read-write can leave the volume needing `fsck`.
+- **Read-only for some features.** Volumes with `gdt_csum` (older ext4:
+  group descriptor checksums), `orphan_present`, `quota`, `bigalloc` or
+  `project` are mounted read-only.
+- **Not mounted at all:** `meta_bg`, `inline_data`, `encrypt`, `casefold`,
+  `largedir`, `ea_inode`, `mmp` and an external journal (`journal_dev`).
+- **No hashed directories.** `dir_index` trees are not used for look-ups
+  and are dropped from a directory when it changes (allowed, but slow for
+  large directories).
+- **No writable shared mappings** (`MAP_SHARED` with `PROT_WRITE`), which
+  MFS has (`REQ_MAPWRITE`).
+FreeBSD's `ext2fs` (BSD-licensed, ext2/3/4) is the reference to borrow
+from; the Linux driver is GPL and built on Linux's VFS, page cache and jbd2.
 
 **GPT: beyond four partitions.** The GPT support above maps only the first
 four entries to `p0`–`p3`. Using more needs more minor numbers per disk.
