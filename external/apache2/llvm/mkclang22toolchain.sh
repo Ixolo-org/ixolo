@@ -116,6 +116,9 @@ for a in "\$@"; do
 	-Wl,--no-dynamic-linker) dynexe=no ;;
 	esac
 done
+# The preprocessor never links: the linker flags added below would count as
+# an input, and clang would then not read stdin ("cpp < file").
+[ "\${mode}" = "--driver-mode=cpp" ] && islink=no
 sysroot=
 [ "\$hassr" = no ] && { sysroot="--sysroot=\${DESTROOT}"; sr=\${DESTROOT}; }
 if [ "\$islink" = yes ]; then
