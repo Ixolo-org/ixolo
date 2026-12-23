@@ -277,8 +277,8 @@ void exception_handler(int is_nested, struct exception_frame *frame)
         {
             /* For an SA_SIGINFO handler: what the trap was, and the
              * faulting instruction's address (POSIX si_addr for SIGILL,
-             * SIGFPE, SIGBUS and SIGTRAP).  x87/SSE exceptions would need
-             * the FPU status to say more, so they report SI_NOINFO. */
+             * SIGFPE, SIGBUS and SIGTRAP).  For x87 and SSE exceptions
+             * the FPU status says which one it was. */
             struct ksig_fault *kf =
                 &ksig_fault[proc_nr(saved_proc) + NR_TASKS];
             int code;
@@ -290,6 +290,10 @@ void exception_handler(int is_nested, struct exception_frame *frame)
             case 5:  code = FPE_FLTSUB; break;	/* #BR */
             case 6:  code = ILL_ILLOPC; break;	/* #UD */
             case 17: code = BUS_ADRALN; break;	/* #AC */
+            case 16:				/* #MF */
+            case 19:				/* #XM */
+                code = fpu_exception_code(saved_proc, frame->vector);
+                break;
             default: code = SI_NOINFO; break;
             }
             kf->kf_sig = ep ? ep->signum : SIGILL;

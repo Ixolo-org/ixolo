@@ -168,6 +168,7 @@ void   fxsave(void *);
 int    fxrstor(void *);
 unsigned short fnstsw(void);
 void   fnstcw(unsigned short *cw);
+int fpu_exception_code(struct proc *pr, int vector);
 __dead void poweroff_vmware_clihlt(void);
 void   mfence(void);
 
