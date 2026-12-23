@@ -14,14 +14,20 @@ The image cannot be taken from inside the guest: a mounted device's block
 special file is read through the file system that has it mounted, so a copy
 holds its cache, uncommitted blocks included.
 
-    releasetools/mfscrash.py --iso minix_amd64.iso [--smp N] [case ...]
+    releasetools/mfscrash.py --iso minix_amd64.iso [--smp N] [--disk D]
+                             [case ...]
 
 A transaction commits after at most 64 requests (fewer on a small volume), so
 the disk is 64 MB and each case makes few requests after a sync, or more than
 64 where it wants the commit.  A commit is one chunk of the journal, as the
-requests are bounded to a quarter of it; only a large remove commits more
-than once, part by part ('midfree' crashes during a remove, but on a volume
-this small the remove's metadata fits one commit).
+requests are bounded to a quarter of it.  A remove may commit part by part,
+but only once it has dirtied a quarter of the cache (256 blocks): freed
+indirect blocks are not written, so that is 256 zone bitmap blocks, a file
+of 32 GB.  'midfree' crashes during the remove of a 400 MB file, which is
+one commit.
+
+The disk is on AHCI by default (--disk, as in releasetools/qemutest.py): the
+legacy IDE disk writes some 60 times slower, too slow for 'midfree'.
 """
 import argparse
 import os
@@ -134,13 +140,12 @@ CASES = {
                     'sleep 3600 <%s/o & sleep 1; rm %s/o && sync' % (MP, MP)]),
     # The machine dies while a large file is being removed, or just after:
     # the remove frees its zones in the running transaction, and the
-    # recovery has either the whole file or none of it (with the orphan list
-    # finishing a remove that was committed part way).  The file is small
-    # enough to write in about a minute: the IDE disk takes some 300 KB/s.
+    # recovery has either the whole file or none of it.  Its remove takes
+    # about a quarter of a second.
     'midfree': Case([SETUP,
-                     'dd if=/dev/zero of=%s/big bs=1048576 count=24 '
+                     'dd if=/dev/zero of=%s/big bs=1048576 count=400 '
                      '2>/dev/null && sync' % MP],
-                    bg='rm %s/big' % MP, delay=0.3),
+                    bg='rm %s/big' % MP, delay=0.1, disk_mb=512),
 }
 CHECK = 'mkdir -p %s && mount /dev/c0d1 %s >/dev/null && ls -lR %s' % (
     MP, MP, MP)
@@ -155,7 +160,7 @@ SUM = re.compile(r'\d+ \d+$')
 def guest(o, logdir, disk):
     os.makedirs(logdir, exist_ok=True)
     a = argparse.Namespace(iso=o.iso, kernel=None, smp=o.smp, mem=1024,
-                           drive=disk, suite='boot', tests=None,
+                           drive=disk, disk=o.disk, suite='boot', tests=None,
                            boot_retries=2, boot_timeout=300,
                            qemu='qemu-system-x86_64', log_dir=logdir,
                            kvm=q.kvm_usable() and not o.no_kvm,
@@ -163,10 +168,15 @@ def guest(o, logdir, disk):
     return q.fresh_guest(a, open(os.path.join(logdir, 'serial.log'), 'wb'))
 
 
+def dev(g, cmd):
+    """The command with the guest's name for the disk (the cases say c0d1)."""
+    return cmd.replace('/dev/c0d1', q.disk_dev(g.args))
+
+
 def run(g, cmds):
     """Run the commands; their output, or None and what went wrong."""
     outs = []
-    for c in cmds:
+    for c in [dev(g, c) for c in cmds]:
         try:
             rc, out = g.ser.run(c, 600)
         except q.Timeout:
@@ -190,7 +200,7 @@ def case(o, name):
     if not err and c.bg:
         g.ser.wait_prompt()
         try:
-            g.ser.send(c.bg + '\n')
+            g.ser.send(dev(g, c.bg) + '\n')
         except q.Timeout as e:
             err = '%s: %s' % (c.bg, e)
         time.sleep(c.delay)
@@ -217,6 +227,8 @@ def main():
     p.add_argument('--iso', required=True)
     p.add_argument('--smp', type=int, default=1)
     p.add_argument('--no-kvm', action='store_true')
+    p.add_argument('--disk', choices=sorted(q.DISKS), default='ahci',
+                   help='how the disk is attached (default ahci)')
     p.add_argument('--log-dir', default='mfscrash-logs')
     p.add_argument('cases', nargs='*', help='default: all (%s)'
                    % ' '.join(sorted(CASES)))
