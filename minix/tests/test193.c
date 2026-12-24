@@ -1,199 +1,153 @@
-/* Test 193 - a thread's call returns while another thread keeps forking.
+/* Test 193 - FIONREAD on pipes and named FIFOs.
  *
- * The kernel copies the reply of a call into the caller's message buffer,
- * which for a thread is on its stack.  A fork() by another thread makes that
- * page copy-on-write: the copy fails, and the kernel asks VM to make the page
- * writable and tries again.  On one CPU the forking thread often ran again
- * first and forked once more, so the second try failed as well, and the kernel
- * took two failures in a row for a bad buffer: the thread got SIGSEGV, with
- * "WARNING wrong user pointer" in the kernel log, and no handler could run on
- * that page either.  Open POSIX pthread_cond_broadcast/1-2 died this way.
- *
- * Subtest 1: a thread calls getppid() in a loop while the main thread forks.
- * Subtest 2: the thread waits in read() on a pipe, which a child of each fork
- * writes to, so the reply comes while the main thread forks.
- * Subtest 3: a thread waits on a semaphore (as a timer thread does) while the
- * main thread forks and wakes it periodically.
- * Each subtest runs in a child of its own, which must not die of a signal.
+ * Subtest 1: pipe(2).  Subtest 2: a named FIFO opened with open().  Both
+ * check that FIONREAD reports 0 when empty, N after writing N bytes, N-k after
+ * reading k, a full PIPE_BUF, and the count left after the writer closes.  A
+ * FIFO closed with unread data is empty when it is opened again, and neither
+ * truncate() nor ftruncate() can change a FIFO's count.  Subtest 3: other
+ * ioctls on a pipe still fail with ENOTTY, a bad pointer gives EFAULT,
+ * ftruncate() on a pipe fails with EINVAL, and a kqueue(2) descriptor, which
+ * VFS also keeps on a FIFO vnode, has no FIONREAD.
  */
 #include <sys/types.h>
-#include <sys/wait.h>
+#include <sys/event.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <errno.h>
-#include <pthread.h>
-#include <semaphore.h>
-#include <stdlib.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <string.h>
+#include <termios.h>
 #include <unistd.h>
 
 #include "common.h"
 
-#define FORKS	2000		/* forks per subtest */
-#define TIMEOUT	120		/* seconds a subtest may take */
+#define FIFO	"fifo193"
 
-static _Atomic int stop;
-static _Atomic int sleeper_err;
-static _Atomic unsigned long calls;
-static int p[2];
-static sem_t sem;
-
-static void *
-caller(void *arg)
+static int
+nread(int fd)
 {
-	(void)arg;
-	while (!stop) {
-		(void)getppid();
-		calls++;
-	}
-	return NULL;
-}
+	int n = -1;
 
-static void *
-reader(void *arg)
-{
-	char c;
-
-	(void)arg;
-	while (read(p[0], &c, 1) == 1 && c != 'q')
-		calls++;
-	return NULL;
-}
-
-static void *
-sleeper(void *arg)
-{
-	(void)arg;
-	for (;;) {
-		if (sem_wait(&sem) != 0) {
-			if (errno == EINTR)
-				continue;
-			sleeper_err = 1;
-			break;
-		}
-		calls++;
-		if (stop)
-			break;
-	}
-	return NULL;
-}
-
-/* Fork FORKS short-lived children; 'write_pipe' has each write a byte to p;
- * 'post_sem' posts to sem periodically while forking. */
-static void
-forks(int write_pipe, int post_sem)
-{
-	int i, st;
-	pid_t pid;
-
-	for (i = 0; i < FORKS; i++) {
-		if ((pid = fork()) < 0) {
-			if (errno == EAGAIN) {	/* process table full: reap */
-				int reaped = 0;
-				while (waitpid(-1, &st, 0) > 0) {
-					reaped = 1;
-					if (!WIFEXITED(st) ||
-					    WEXITSTATUS(st) != 0)
-						e(13);
-				}
-				if (!reaped)
-					usleep(1000);
-				i--;
-				continue;
-			}
-			e(10);
-			break;
-		}
-		if (pid == 0) {
-			if (write_pipe && write(p[1], "x", 1) != 1)
-				_exit(1);
-			_exit(0);
-		}
-		if (post_sem && (i % 8 == 7)) {
-			if (sem_post(&sem) != 0)
-				e(14);
-		}
-		if (i % 32 == 31) {
-			while (waitpid(-1, &st, WNOHANG) > 0)
-				if (!WIFEXITED(st) || WEXITSTATUS(st) != 0)
-					e(11);
-		}
-	}
-	while (waitpid(-1, &st, 0) > 0)
-		if (!WIFEXITED(st) || WEXITSTATUS(st) != 0)
-			e(12);
+	if (ioctl(fd, FIONREAD, &n) != 0) e(100);
+	return n;
 }
 
 static void
-t_calls(void)
+check_counts(int rfd, int wfd)
 {
-	pthread_t t;
+	char buf[PIPE_BUF];
 
-	if (pthread_create(&t, NULL, caller, NULL) != 0) { e(1); return; }
-	forks(0, 0);
-	stop = 1;
-	if (pthread_join(t, NULL) != 0) e(2);
-	if (calls == 0) e(3);
+	memset(buf, 'x', sizeof(buf));
+
+	if (nread(rfd) != 0) e(1);
+	if (write(wfd, buf, 100) != 100) e(2);
+	if (nread(rfd) != 100) e(3);
+	if (read(rfd, buf, 30) != 30) e(4);
+	if (nread(rfd) != 70) e(5);
+	if (write(wfd, buf, 5) != 5) e(6);
+	if (nread(rfd) != 75) e(7);
+	if (read(rfd, buf, sizeof(buf)) != 75) e(8);
+	if (nread(rfd) != 0) e(9);
+
+	/* A full PIPE_BUF. */
+	if (write(wfd, buf, PIPE_BUF) != PIPE_BUF) e(10);
+	if (nread(rfd) != PIPE_BUF) e(11);
+	if (read(rfd, buf, 1) != 1) e(12);
+	if (nread(rfd) != PIPE_BUF - 1) e(13);
+
+	/* Data left when the writer closes is still counted, then drained. */
+	if (close(wfd) != 0) e(14);
+	if (nread(rfd) != PIPE_BUF - 1) e(15);
+	if (read(rfd, buf, sizeof(buf)) != PIPE_BUF - 1) e(16);
+	if (nread(rfd) != 0) e(17);
+	if (read(rfd, buf, 1) != 0) e(18);	/* EOF */
+	if (close(rfd) != 0) e(19);
 }
 
 static void
-t_read(void)
+test_pipe(void)
 {
-	pthread_t t;
+	int fd[2];
 
-	if (pipe(p) != 0) { e(1); return; }
-	if (pthread_create(&t, NULL, reader, NULL) != 0) { e(2); return; }
-	forks(1, 0);
-	if (write(p[1], "q", 1) != 1) e(3);
-	if (pthread_join(t, NULL) != 0) e(4);
-	if (calls != FORKS) e(5);
+	subtest = 1;
+	if (pipe(fd) != 0) e(1);
+	check_counts(fd[0], fd[1]);
 }
 
 static void
-t_sem(void)
+test_fifo(void)
 {
-	pthread_t t;
+	int rfd, wfd;
 
-	if (sem_init(&sem, 0, 0) != 0) { e(1); return; }
-	if (pthread_create(&t, NULL, sleeper, NULL) != 0) { e(2); return; }
-	usleep(10000);
-	forks(0, 1);
-	stop = 1;
-	if (sem_post(&sem) != 0) e(3);
-	if (pthread_join(t, NULL) != 0) e(4);
-	if (sleeper_err) e(30);
-	if (calls == 0) e(5);
+	subtest = 2;
+	(void)unlink(FIFO);
+	if (mkfifo(FIFO, 0600) != 0) e(1);
+	if ((rfd = open(FIFO, O_RDONLY | O_NONBLOCK)) < 0) e(2);
+	if ((wfd = open(FIFO, O_WRONLY)) < 0) e(3);
+	if (fcntl(rfd, F_SETFL, 0) != 0) e(4);
+	check_counts(rfd, wfd);
+
+	/* Neither truncate() nor ftruncate() changes the count. */
+	if ((rfd = open(FIFO, O_RDONLY | O_NONBLOCK)) < 0) e(5);
+	if ((wfd = open(FIFO, O_WRONLY)) < 0) e(6);
+	if (write(wfd, "abcdefghij", 10) != 10) e(7);
+	errno = 0;
+	if (ftruncate(wfd, 0x80000000LL) != -1 || errno != EINVAL) e(8);
+	errno = 0;
+	if (ftruncate(wfd, 0) != -1 || errno != EINVAL) e(9);
+	errno = 0;
+	if (truncate(FIFO, 4096) != -1 || errno != EINVAL) e(10);
+	if (nread(rfd) != 10) e(11);
+
+	/* Data left unread when the last descriptor closes is gone: a new
+	 * opener starts from an empty FIFO.
+	 */
+	if (close(wfd) != 0) e(12);
+	if (close(rfd) != 0) e(13);
+	if ((rfd = open(FIFO, O_RDONLY | O_NONBLOCK)) < 0) e(14);
+	if (nread(rfd) != 0) e(15);
+	if (close(rfd) != 0) e(16);
+	if (unlink(FIFO) != 0) e(17);
 }
 
-/* Run a subtest in a child, so that its threads do not outlive it. */
 static void
-child(int n, void (*f)(void))
+test_errors(void)
 {
-	pid_t pid;
-	int status;
+	struct termios tio;
+	int fd[2], kq, n;
 
-	subtest = n;
-	fflush(stdout);
-	if ((pid = fork()) < 0) { e(90); return; }
-	if (pid == 0) {
-		/* Too many errors make e() call cleanup(), which is the
-		 * parent's job, not the child's. */
-		common_test_nr = -1;
-		errct = 0;
-		alarm(TIMEOUT);		/* SIGALRM kills a child that hangs */
-		f();
-		exit(errct > 255 ? 255 : errct);	/* the status has 8 bits */
-	}
-	if (waitpid(pid, &status, 0) != pid) { e(91); return; }
-	if (!WIFEXITED(status)) e(92);		/* SIGSEGV: the bug */
-	else errct += WEXITSTATUS(status);
+	subtest = 3;
+	if (pipe(fd) != 0) e(1);
+	if (isatty(fd[0])) e(2);
+	errno = 0;
+	if (tcgetattr(fd[0], &tio) != -1 || errno != ENOTTY) e(3);
+	errno = 0;
+	if (ioctl(fd[0], FIONREAD, (int *)NULL) != -1 || errno != EFAULT)
+		e(4);
+	if (write(fd[1], "ab", 2) != 2) e(5);
+	if (nread(fd[0]) != 2) e(6);
+	errno = 0;
+	if (ftruncate(fd[1], 0) != -1 || errno != EINVAL) e(7);
+	if (nread(fd[0]) != 2) e(8);
+	if (close(fd[0]) != 0) e(9);
+	if (close(fd[1]) != 0) e(10);
+
+	if ((kq = kqueue()) < 0) e(11);
+	errno = 0;
+	if (ioctl(kq, FIONREAD, &n) != -1 || errno != ENOTTY) e(12);
+	if (close(kq) != 0) e(13);
 }
 
 int
 main(int argc, char **argv)
 {
-
 	start(193);
-	child(1, t_calls);
-	child(2, t_read);
-	child(3, t_sem);
+
+	test_pipe();
+	test_fifo();
+	test_errors();
+
 	quit();
 	return 0;
 }

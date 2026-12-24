@@ -49,6 +49,31 @@ do_ioctl(void)
 		r = sdev_ioctl(vp->v_sdev, request, arg, f->filp_flags);
 		break;
 
+	case S_IFIFO:
+		/* FIONREAD on a pipe or FIFO: the bytes waiting to be read, which
+		 * VFS keeps in v_size.  get_filp() locked the pipe's vnode
+		 * exclusively, so no read or write is halfway through changing
+		 * it.  A kqueue(2) descriptor also sits on a FIFO vnode, but is no
+		 * pipe.  Clamp the count, since v_size comes from the hosting
+		 * file system for a FIFO that was never opened before.
+		 */
+		if (request == FIONREAD && f->filp_kq == NULL) {
+			int n;
+
+			if (vp->v_size <= 0)
+				n = 0;
+			else if (vp->v_size > PIPE_BUF)
+				n = PIPE_BUF;
+			else
+				n = (int)vp->v_size;
+
+			r = sys_datacopy_wrapper(SELF, (vir_bytes)&n, who_e,
+			    arg, sizeof(n));
+		} else {
+			r = ENOTTY;
+		}
+		break;
+
 	default:
 		r = ENOTTY;
 	}
