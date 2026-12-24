@@ -29,9 +29,7 @@ int do_exec(struct proc * caller, message * m_ptr)
 
   rp = proc_addr(proc_nr);
 
-  if(rp->p_misc_flags & MF_DELIVERMSG) {
-	rp->p_misc_flags &= ~MF_DELIVERMSG;
-  }
+  rp->p_misc_flags &= ~(MF_DELIVERMSG | MF_MSGFAILED);
 
   /* Save command name for debugging, ps(1) output, etc. */
   if(data_copy(caller->p_endpoint, m_ptr->m_lsys_krn_sys_exec.name,

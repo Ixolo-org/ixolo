@@ -13,7 +13,7 @@
  * Subtest 2: the thread waits in read() on a pipe, which a child of each fork
  * writes to, so the reply comes while the main thread forks.
  * Subtest 3: a thread waits on a semaphore (as a timer thread does) while the
- * main thread forks, then is woken.
+ * main thread forks and wakes it periodically.
  * Each subtest runs in a child of its own, which must not die of a signal.
  */
 #include <sys/types.h>
@@ -30,6 +30,7 @@
 #define TIMEOUT	120		/* seconds a subtest may take */
 
 static _Atomic int stop;
+static _Atomic int sleeper_err;
 static _Atomic unsigned long calls;
 static int p[2];
 static sem_t sem;
@@ -60,17 +61,24 @@ static void *
 sleeper(void *arg)
 {
 	(void)arg;
-	while (sem_wait(&sem) != 0)
-		if (errno != EINTR) {
-			e(30);
+	for (;;) {
+		if (sem_wait(&sem) != 0) {
+			if (errno == EINTR)
+				continue;
+			sleeper_err = 1;
 			break;
 		}
+		calls++;
+		if (stop)
+			break;
+	}
 	return NULL;
 }
 
-/* Fork FORKS short-lived children; 'write_pipe' has each write a byte to p. */
+/* Fork FORKS short-lived children; 'write_pipe' has each write a byte to p;
+ * 'post_sem' posts to sem periodically while forking. */
 static void
-forks(int write_pipe)
+forks(int write_pipe, int post_sem)
 {
 	int i, st;
 	pid_t pid;
@@ -78,8 +86,16 @@ forks(int write_pipe)
 	for (i = 0; i < FORKS; i++) {
 		if ((pid = fork()) < 0) {
 			if (errno == EAGAIN) {	/* process table full: reap */
-				while (waitpid(-1, &st, 0) > 0)
-					;
+				int reaped = 0;
+				while (waitpid(-1, &st, 0) > 0) {
+					reaped = 1;
+					if (!WIFEXITED(st) ||
+					    WEXITSTATUS(st) != 0)
+						e(13);
+				}
+				if (!reaped)
+					usleep(1000);
+				i--;
 				continue;
 			}
 			e(10);
@@ -89,6 +105,10 @@ forks(int write_pipe)
 			if (write_pipe && write(p[1], "x", 1) != 1)
 				_exit(1);
 			_exit(0);
+		}
+		if (post_sem && (i % 8 == 7)) {
+			if (sem_post(&sem) != 0)
+				e(14);
 		}
 		if (i % 32 == 31) {
 			while (waitpid(-1, &st, WNOHANG) > 0)
@@ -106,9 +126,8 @@ t_calls(void)
 {
 	pthread_t t;
 
-	subtest = 1;
 	if (pthread_create(&t, NULL, caller, NULL) != 0) { e(1); return; }
-	forks(0);
+	forks(0, 0);
 	stop = 1;
 	if (pthread_join(t, NULL) != 0) e(2);
 	if (calls == 0) e(3);
@@ -119,10 +138,9 @@ t_read(void)
 {
 	pthread_t t;
 
-	subtest = 2;
 	if (pipe(p) != 0) { e(1); return; }
 	if (pthread_create(&t, NULL, reader, NULL) != 0) { e(2); return; }
-	forks(1);
+	forks(1, 0);
 	if (write(p[1], "q", 1) != 1) e(3);
 	if (pthread_join(t, NULL) != 0) e(4);
 	if (calls != FORKS) e(5);
@@ -133,22 +151,26 @@ t_sem(void)
 {
 	pthread_t t;
 
-	subtest = 3;
 	if (sem_init(&sem, 0, 0) != 0) { e(1); return; }
 	if (pthread_create(&t, NULL, sleeper, NULL) != 0) { e(2); return; }
 	usleep(10000);
-	forks(0);
+	forks(0, 1);
+	stop = 1;
 	if (sem_post(&sem) != 0) e(3);
 	if (pthread_join(t, NULL) != 0) e(4);
+	if (sleeper_err) e(30);
+	if (calls == 0) e(5);
 }
 
 /* Run a subtest in a child, so that its threads do not outlive it. */
 static void
-child(void (*f)(void))
+child(int n, void (*f)(void))
 {
 	pid_t pid;
 	int status;
 
+	subtest = n;
+	fflush(stdout);
 	if ((pid = fork()) < 0) { e(90); return; }
 	if (pid == 0) {
 		/* Too many errors make e() call cleanup(), which is the
@@ -169,9 +191,9 @@ main(int argc, char **argv)
 {
 
 	start(193);
-	child(t_calls);
-	child(t_read);
-	child(t_sem);
+	child(1, t_calls);
+	child(2, t_read);
+	child(3, t_sem);
 	quit();
 	return 0;
 }

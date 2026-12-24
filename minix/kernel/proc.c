@@ -331,11 +331,14 @@ static unsigned short msg_retries[NR_TASKS + NR_PROCS];
 
 static void delivermsg(struct proc *rp)
 {
-        unsigned short *retries = &msg_retries[rp - proc];
+        unsigned short *retries;
 
+        assert(rp >= BEG_PROC_ADDR && rp < END_PROC_ADDR);
         assert(!RTS_ISSET(rp, RTS_VMREQUEST));
         assert(rp->p_misc_flags & MF_DELIVERMSG);
         assert(rp->p_delivermsg.m_source != NONE);
+
+        retries = &msg_retries[proc_nr(rp) + NR_TASKS];
 
         if (copy_msg_to_user(&rp->p_delivermsg,
                                 (message *) rp->p_delivermsg_vir)) {
@@ -346,22 +349,38 @@ static void delivermsg(struct proc *rp)
                  * Ask VM again.  It failing, or failures without end, mean
                  * this won't succeed.
                  */
-                if((rp->p_misc_flags & MF_MSGFAILED) &&
-                    (rp->p_vmrequest.vmresult != OK ||
-                    ++*retries >= MSG_RETRY_MAX)) {
-                        printf("WARNING wrong user pointer 0x%08lx from "
-                                "process %s / %d\n",
-                                rp->p_delivermsg_vir,
-                                rp->p_name,
-                                rp->p_endpoint);
-                        *retries = 0;
-                        cause_sig(rp->p_nr, SIGSEGV);
+                if (rp->p_misc_flags & MF_MSGFAILED) {
+                        if (rp->p_vmrequest.vmresult != OK) {
+                                printf("WARNING wrong user pointer 0x%08lx from "
+                                        "process %s / %d (vmresult %d)\n",
+                                        rp->p_delivermsg_vir,
+                                        rp->p_name,
+                                        rp->p_endpoint,
+                                        rp->p_vmrequest.vmresult);
+                                *retries = 0;
+                                cause_sig(rp->p_nr, SIGSEGV);
+                                return;
+                        }
+                        if (++*retries >= MSG_RETRY_MAX) {
+                                printf("WARNING message delivery retry limit "
+                                        "(%u) at 0x%08lx from process %s / %d\n",
+                                        (unsigned) *retries,
+                                        rp->p_delivermsg_vir,
+                                        rp->p_name,
+                                        rp->p_endpoint);
+                                *retries = 0;
+                                cause_sig(rp->p_nr, SIGSEGV);
+                                return;
+                        }
                 } else {
-                        /* Ask VM to make the buffer present and writable. */
-                        vm_suspend(rp, rp, rp->p_delivermsg_vir,
-                                sizeof(message), VMSTYPE_DELIVERMSG, 1);
-                        rp->p_misc_flags |= MF_MSGFAILED;
+                        /* First failure for this delivery: discard any stale
+                         * count left if a prior slot occupant exited mid-retry. */
+                        *retries = 0;
                 }
+                /* Ask VM to make the buffer present and writable. */
+                vm_suspend(rp, rp, rp->p_delivermsg_vir,
+                        sizeof(message), VMSTYPE_DELIVERMSG, 1);
+                rp->p_misc_flags |= MF_MSGFAILED;
         } else {
                 /* Indicate message has been delivered; address is 'used'. */
                 rp->p_delivermsg.m_source = NONE;
