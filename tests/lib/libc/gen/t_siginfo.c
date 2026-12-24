@@ -119,6 +119,11 @@ ATF_TC_HEAD(sigalarm, tc)
 ATF_TC_BODY(sigalarm, tc)
 {
 	struct sigaction sa;
+
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: PM sends SIGALRM from alarm(3) without "
+	    "SI_TIMER and the timer in si_value");
+#endif
 	sa.sa_flags = SA_SIGINFO;
 	sa.sa_sigaction = sigalrm_action;
 	sigemptyset(&sa.sa_mask);
@@ -308,6 +313,10 @@ ATF_TC_BODY(sigfpe_flt, tc)
 	struct sigaction sa;
 	volatile double d = strtod("0", NULL);
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: the kernel reports x87/SSE exceptions with "
+	    "si_code SI_NOINFO");
+#endif
 	if (isQEMU())
 		atf_tc_skip("Test does not run correctly under QEMU");
 #if (__arm__ && !__SOFTFP__) || __aarch64__
@@ -465,6 +474,10 @@ ATF_TC_BODY(sigbus_adraln, tc)
 {
 	struct sigaction sa;
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: the kernel does not set CR0.AM, so there is "
+	    "no alignment check");
+#endif
 #if defined(__alpha__) || defined(__arm__)
 	int rv, val;
 	size_t len = sizeof(val);
