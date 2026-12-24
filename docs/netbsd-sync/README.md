@@ -7,6 +7,8 @@ linker have not. This directory tracks the work that brings them to the
 files wholesale (`releasetools/netbsd-resync.sh` does that, and loses local
 changes that are not marked `__minix`).
 
+Taking over the work: see `HANDOFF.md` (state, roadmap, setup, traps).
+
 ## Rules
 
 - Merge, file by file. Never replace a file wholesale, and never rebase the
