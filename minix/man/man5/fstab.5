@@ -24,6 +24,17 @@ file system, the file system for
 and the file system for
 .BR /usr .
 .PP
+.PP
+The first field of an
+.B /etc/fstab
+line may name the file system by its UUID instead of its device, as
+.BI UUID= uuid\fR,
+for MFS v4 file systems with the superblock extension and for ext2, ext3 and
+ext4 ones; see
+.BR getfsspecname (3).
+.B fsck_mfs
+prints an MFS file system's UUID.
+.PP
 .B /etc/mtab
 contains lines of four fields.  The layout is:
 .sp

@@ -50,6 +50,124 @@ __RCSID("$NetBSD: getfsspecname.c,v 1.5 2014/05/25 13:46:07 christos Exp $");
 #define COMPAT_DKWEDGE	/* To be removed */
 #endif /* !defined(__minix) */
 
+#if defined(__minix)
+#include <sys/stat.h>
+#include <ctype.h>
+#include <dirent.h>
+
+/*
+ * UUID=<uuid>: find the disk, partition or subpartition under /dev whose
+ * file system has that UUID.  MINIX has no wedges or disk labels with names,
+ * but MFS v4 (with the superblock extension) and ext2/3/4 keep a volume UUID
+ * in their superblock, which both start at byte 1024.
+ */
+#define UUID_SB_OFFSET		1024
+#define UUID_MFS_MAGIC_OFF	24	/* s_magic */
+#define UUID_MFS_V4_MAGIC	0x4d5b	/* SUPER_V4 */
+#define UUID_MFS_ROCOMPAT_OFF	44	/* s_feature_ro_compat */
+#define UUID_MFS_RO_COMPAT_SBX	0x2	/* MFS_RO_COMPAT_SBX */
+#define UUID_MFS_UUID_OFF	68	/* s_uuid */
+#define UUID_EXT2_MAGIC_OFF	56	/* s_magic */
+#define UUID_EXT2_MAGIC		0xef53
+#define UUID_EXT2_UUID_OFF	104	/* s_uuid */
+
+static int
+uuid_parse(const char *s, unsigned char u[16])
+{
+	int i, n = 0, hi = -1;
+
+	for (; *s != '\0'; s++) {
+		if (*s == '-')
+			continue;
+		if (!isxdigit((unsigned char)*s) || n == 16)
+			return -1;
+		i = isdigit((unsigned char)*s) ? *s - '0' :
+		    tolower((unsigned char)*s) - 'a' + 10;
+		if (hi < 0)
+			hi = i;
+		else {
+			u[n++] = (unsigned char)(hi << 4 | i);
+			hi = -1;
+		}
+	}
+	return (n == 16 && hi < 0) ? 0 : -1;
+}
+
+/* Is `name' a block device name: cNdN, cNdNpN or cNdNpNsN? */
+static int
+uuid_diskname(const char *name)
+{
+	const char *p = name;
+	static const char parts[] = "cdps";
+	int i;
+
+	for (i = 0; parts[i] != '\0' && *p != '\0'; i++) {
+		if (*p++ != parts[i] || !isdigit((unsigned char)*p))
+			return 0;
+		while (isdigit((unsigned char)*p))
+			p++;
+	}
+	return i >= 2 && *p == '\0';
+}
+
+static const char *
+uuid_lookup(char *buf, size_t bufsiz, const char *name)
+{
+	unsigned char want[16], sb[128];
+	char path[MAXPATHLEN];
+	struct dirent *de;
+	struct stat st;
+	uint16_t magic;
+	uint32_t rocompat;
+	DIR *d;
+	int fd, savee;
+
+	if (uuid_parse(name, want) != 0) {
+		snprintf(buf, bufsiz, "bad UUID `%s'", name);
+		errno = EINVAL;
+		return NULL;
+	}
+	if ((d = opendir("/dev")) == NULL) {
+		savee = errno;
+		strlcpy(buf, "cannot read /dev", bufsiz);
+		errno = savee;
+		return NULL;
+	}
+	while ((de = readdir(d)) != NULL) {
+		if (!uuid_diskname(de->d_name))
+			continue;
+		snprintf(path, sizeof(path), "/dev/%s", de->d_name);
+		if (stat(path, &st) == -1 || !S_ISBLK(st.st_mode))
+			continue;
+		if ((fd = open(path, O_RDONLY)) == -1)
+			continue;
+		if (pread(fd, sb, sizeof(sb), UUID_SB_OFFSET) != sizeof(sb)) {
+			close(fd);
+			continue;
+		}
+		close(fd);
+		memcpy(&magic, sb + UUID_MFS_MAGIC_OFF, sizeof(magic));
+		memcpy(&rocompat, sb + UUID_MFS_ROCOMPAT_OFF, sizeof(rocompat));
+		if (magic == UUID_MFS_V4_MAGIC &&
+		    (rocompat & UUID_MFS_RO_COMPAT_SBX) &&
+		    memcmp(sb + UUID_MFS_UUID_OFF, want, 16) == 0)
+			goto found;
+		memcpy(&magic, sb + UUID_EXT2_MAGIC_OFF, sizeof(magic));
+		if (magic == UUID_EXT2_MAGIC &&
+		    memcmp(sb + UUID_EXT2_UUID_OFF, want, 16) == 0)
+			goto found;
+	}
+	closedir(d);
+	snprintf(buf, bufsiz, "no file system with UUID `%s'", name);
+	errno = ESRCH;
+	return NULL;
+found:
+	closedir(d);
+	strlcpy(buf, path, bufsiz);
+	return buf;
+}
+#endif /* defined(__minix) */
+
 const char *
 getfsspecname(char *buf, size_t bufsiz, const char *name)
 {
@@ -61,6 +179,10 @@ getfsspecname(char *buf, size_t bufsiz, const char *name)
 	char *vname;
 
 	p = drives = vname = NULL;
+#if defined(__minix)
+	if (strncasecmp(name, "UUID=", 5) == 0)
+		return uuid_lookup(buf, bufsiz, name + 5);
+#endif /* defined(__minix) */
 	if (strncasecmp(name, "NAME=", 5) != 0) {
 #ifdef COMPAT_DKWEDGE
 		/*

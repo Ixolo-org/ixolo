@@ -65,6 +65,18 @@ is copied
 to
 .Fa buf
 and returned.
+.Pp
+On MINIX, a
+.Fa spec
+of the form
+.Dq UUID=uuid
+(32 hexadecimal digits, dashes optional) is translated to the
+.Pa /dev/cNdN ,
+.Pa cNdNpN
+or
+.Pa cNdNpNsN
+device whose file system has that UUID: an MFS v4 file system with the
+superblock extension, or an ext2, ext3 or ext4 one.
 .Sh RETURN VALUES
 On success the absolute pathname of the underlying wedge device is returned,
 or the original
