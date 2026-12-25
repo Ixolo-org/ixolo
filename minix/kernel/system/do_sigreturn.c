@@ -119,7 +119,7 @@ int do_sigreturn(struct proc * caller, message * m_ptr)
   /* No reply to SIGRETURN on success: the restored stack (or a new signal
    * frame placed on it) may occupy where sigreturn()'s message buffer was.
    */
-  rp->p_misc_flags &= ~(MF_DELIVERMSG | MF_REPLY_PEND);
+  rp->p_misc_flags &= ~(MF_DELIVERMSG | MF_MSGFAILED | MF_REPLY_PEND);
   RTS_UNSET(rp, RTS_RECEIVING);
 
   return OK;
