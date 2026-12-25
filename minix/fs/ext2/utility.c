@@ -100,11 +100,10 @@ bit_t setbit(bitchunk_t *bitmap, bit_t max_bits, unsigned int word)
   bitchunk_t *wptr, *wlim;
   bit_t b = -1;
 
-  /* TODO: do we need to add 1? I saw a situation, when it was
-   * required, and since we check bit number with max_bits it
-   * should be safe.
-   */
-  wlim = &bitmap[FS_BITMAP_CHUNKS(max_bits >> 3)];
+  /* Search every word that holds part of the map, the last one too when
+   * max_bits is not a multiple of the word size (an inode bitmap of, say,
+   * 16 or 48 inodes per group); bits past max_bits are refused below. */
+  wlim = &bitmap[(max_bits + FS_BITCHUNK_BITS - 1) / FS_BITCHUNK_BITS];
 
   /* Iterate over the words in block. */
   for (wptr = &bitmap[word]; wptr < wlim; wptr++) {
