@@ -147,7 +147,9 @@ struct m_inode {
 char *prog, *fsck_device;		/* program name (fsck), device name */
 int firstcnterr;		/* is this the first inode ref cnt error? */
 bitchunk_t *imap, *spec_imap;	/* inode bit maps */
-bitchunk_t *zmap, *spec_zmap;	/* zone bit maps */
+bitchunk_t *zmap, *spec_zmap;	/* zone bit maps; spec_zmap is allocated
+				 * only once a zone is listed with -z or
+				 * found twice (see spec_zone) */
 bitchunk_t *dirmap;		/* directory (inode) bit map */
 char *rwbuf;			/* one block buffer cache */
 block_nr thisblk;		/* block in buffer cache */
@@ -206,7 +208,6 @@ void rw_super(int mode);
 void chksuper(void);
 void lsi(char **clist);
 bitchunk_t *allocbitmap(int nblk);
-void loadbitmap(bitchunk_t *bitmap, block_nr bno, int nblk);
 void dumpbitmap(bitchunk_t *bitmap, block_nr bno, int nblk);
 void fillbitmap(bitchunk_t *bitmap, bit_nr lwb, bit_nr upb, char
 	**list);
@@ -215,8 +216,9 @@ void getbitmaps(void);
 void putbitmaps(void);
 void chkword(unsigned w1, unsigned w2, bit_nr bit, char *type, int *n,
 	int *report, bit_t);
-void chkmap(bitchunk_t *cmap, bitchunk_t *dmap, bit_nr bit, block_nr
-	blkno, int nblk, char *type);
+void chkmap(bitchunk_t *cmap, bit_nr bit, block_nr blkno, int nblk,
+	char *type);
+void spec_zone(bit_nr bit);
 void chkilist(void);
 void read_inode(ino_t ino, struct m_inode *ip);
 void write_inode(ino_t ino, struct m_inode *ip);
@@ -926,21 +928,6 @@ int nblk;
   return(bitmap);
 }
 
-/* Load the bitmap starting at block `bno' from disk. */
-void loadbitmap(bitmap, bno, nblk)
-bitchunk_t *bitmap;
-block_nr bno;
-int nblk;
-{
-  register int i;
-  register bitchunk_t *p;
-
-  p = bitmap;
-  for (i = 0; i < nblk; i++, bno++, p += WORDS_PER_BLOCK)
-	devread(bno, 0, (char *) p, block_size);
-  *bitmap |= 1;
-}
-
 /* Write the bitmap starting at block `bno' to disk. */
 void dumpbitmap(bitmap, bno, nblk)
 bitchunk_t *bitmap;
@@ -954,6 +941,18 @@ int nblk;
 	devwrite(bno, 0, (char *) p, block_size);
 }
 
+/* Mark zone `bit' as one to report (listed with -z, or seen twice).  The
+ * zone map of a 16 TiB volume is 512 MiB, so the second one is only
+ * allocated when a zone first needs marking, which on a healthy file system
+ * without -z is never.
+ */
+void spec_zone(bit)
+bit_nr bit;
+{
+  if (spec_zmap == NULL) spec_zmap = allocbitmap(N_ZMAP);
+  setbit(spec_zmap, bit);
+}
+
 /* Set the bits given by `list' in the bitmap. */
 void fillbitmap(bitmap, lwb, upb, list)
 bitchunk_t *bitmap;
@@ -963,6 +962,7 @@ char **list;
   register bit_nr bit;
 
   if (list == 0) return;
+  if (bitmap == NULL) bitmap = spec_zmap = allocbitmap(N_ZMAP);
   while ((bit = getnumber(*list++)) != NO_BIT)
 	if (bit < lwb || bit >= upb) {
 		if (bitmap == spec_imap)
@@ -987,7 +987,7 @@ void getbitmaps()
   imap = allocbitmap(N_IMAP);
   zmap = allocbitmap(N_ZMAP);
   spec_imap = allocbitmap(N_IMAP);
-  spec_zmap = allocbitmap(N_ZMAP);
+  spec_zmap = NULL;	/* the zone map is the big one: see spec_zone() */
   dirmap = allocbitmap(N_IMAP);
 }
 
@@ -997,7 +997,8 @@ void putbitmaps()
   freebitmap(imap);
   freebitmap(zmap);
   freebitmap(spec_imap);
-  freebitmap(spec_zmap);
+  if (spec_zmap != NULL) freebitmap(spec_zmap);
+  spec_zmap = NULL;
   freebitmap(dirmap);
 }
 
@@ -1026,31 +1027,46 @@ bit_nr phys;
 }
 
 /* Check if the given (correct) bitmap is identical with the one that is
- * on the disk.  If not, ask if the disk should be repaired.
+ * on the disk.  If not, ask if the disk should be repaired.  The disk's map
+ * is read CHKMAP_CHUNK blocks at a time, so that no second copy of a large
+ * map is needed.
  */
-void chkmap(cmap, dmap, bit, blkno, nblk, type)
-bitchunk_t *cmap, *dmap;
+#define CHKMAP_CHUNK	16
+void chkmap(cmap, bit, blkno, nblk, type)
+bitchunk_t *cmap;
 bit_nr bit;
 block_nr blkno;
 int nblk;
 char *type;
 {
-  register bitchunk_t *p = dmap, *q = cmap;
+  register bitchunk_t *p, *q = cmap;
+  bitchunk_t *dmap;
   int report = 1, nerr = 0;
-  int w = nblk * WORDS_PER_BLOCK;
+  int i, n, w, left;
+  block_nr b;
   bit_nr phys = 0;
 
   printf("Checking %s map. ", type);
   if(!preen) printf("\n");
   fflush(stdout);
-  loadbitmap(dmap, blkno, nblk);
-  do {
-	if (*p != *q) chkword(*p, *q, bit, type, &nerr, &report, phys);
-	p++;
-	q++;
-	bit += 8 * sizeof(bitchunk_t);
-	phys += 8 * sizeof(bitchunk_t);
-  } while (--w > 0);
+  dmap = allocbitmap(CHKMAP_CHUNK);
+  for (left = nblk, b = blkno; left > 0; left -= n, b += n) {
+	n = left < CHKMAP_CHUNK ? left : CHKMAP_CHUNK;
+	for (i = 0; i < n; i++)
+		devread(b + i, 0, (char *) (dmap + i * WORDS_PER_BLOCK),
+		    block_size);
+	/* Bit 0 of a map is never free (allocbitmap() sets it in cmap). */
+	if (b == blkno) dmap[0] |= 1;
+	for (p = dmap, w = n * WORDS_PER_BLOCK; w > 0; w--) {
+		if (*p != *q)
+			chkword(*p, *q, bit, type, &nerr, &report, phys);
+		p++;
+		q++;
+		bit += 8 * sizeof(bitchunk_t);
+		phys += 8 * sizeof(bitchunk_t);
+	}
+  }
+  freebitmap(dmap);
 
   if ((!repair || automatic) && !report) printf("etc. ");
   if (nerr > MAXPRINT || nerr > 10) printf("%d errors found. ", nerr);
@@ -1447,12 +1463,13 @@ off_t pos;
 	return(0);
   }
   if (bitset(zmap, bit)) {
-	setbit(spec_zmap, bit);
+	spec_zone(bit);
 	errzone("duplicate", zno, level, pos);
 	return(0);
   }
   nfreezone--;
-  if (bitset(spec_zmap, bit)) errzone("found", zno, level, pos);
+  if (spec_zmap != NULL && bitset(spec_zmap, bit))
+	errzone("found", zno, level, pos);
   setbit(zmap, bit);
   return(1);
 }
@@ -1982,9 +1999,9 @@ char *f, **clist, **ilist, **zlist;
 	setbit(zmap, (bit_nr) (sb.s_backup_block - FIRST + 1));
 	nfreezone--;
   }
-  chkmap(zmap, spec_zmap, (bit_nr) FIRST - 1, BLK_ZMAP, N_ZMAP, "zone");
+  chkmap(zmap, (bit_nr) FIRST - 1, BLK_ZMAP, N_ZMAP, "zone");
   chkcount();
-  chkmap(imap, spec_imap, (bit_nr) 0, BLK_IMAP, N_IMAP, "inode");
+  chkmap(imap, (bit_nr) 0, BLK_IMAP, N_IMAP, "inode");
   chkilist();
   if(preen) printf("\n");
   printtotal();
