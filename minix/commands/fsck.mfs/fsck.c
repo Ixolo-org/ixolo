@@ -1886,6 +1886,15 @@ void printtotal()
 
   printf("blocksize = %5d        ", block_size);
   printf("zonesize  = %5d\n", ZONE_SIZE);
+  if (sb_has_sbx(&sb)) {
+	int k;
+
+	printf("uuid      = ");
+	for (k = 0; k < 16; k++)
+		printf("%02x%s", sb.s_uuid[k],
+		    (k == 3 || k == 5 || k == 7 || k == 9) ? "-" : "");
+	printf("\n");
+  }
   printf("\n");
   pr("%8u    Regular file%s\n", nregular, "", "s");
   pr("%8u    Director%s\n", ndirectory, "y", "ies");
