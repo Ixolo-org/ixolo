@@ -3313,11 +3313,13 @@
 ./usr/man/man3/recno.3                                  minix-man
 ./usr/man/man3/refresh.3                                minix-man
 ./usr/man/man3/refuse.3                                 minix-man
+./usr/man/man3/regasub.3                                minix-man
 ./usr/man/man3/regcomp.3                                minix-man
 ./usr/man/man3/regerror.3                               minix-man
 ./usr/man/man3/regex.3                                  minix-man
 ./usr/man/man3/regexec.3                                minix-man
 ./usr/man/man3/regfree.3                                minix-man
+./usr/man/man3/regnsub.3                                minix-man
 ./usr/man/man3/remainder.3                              minix-man
 ./usr/man/man3/remainderf.3                             minix-man
 ./usr/man/man3/remove.3                                 minix-man
