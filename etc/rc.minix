@@ -33,6 +33,12 @@ export TERM PATH
 # Local variables
 ARCH="`sysenv arch`"
 
+# Is the root file system on a USB disk?  (See the boot ramdisk's rc.)
+case "`sysenv rootdevname 2>/dev/null`" in
+usb_disk*)	usb_root=yes ;;
+*)		usb_root= ;;
+esac
+
 usage()
 {
     echo >&2 "Usage: $0 [-saf] [start|stop]"
@@ -229,7 +235,8 @@ start)
 
     # Start the USB host-controller daemon (PCI controllers).  On earm this
     # is done from /etc/usr/rc per board, so only do it elsewhere here.
-    if [ "$ARCH" != earm ] && [ -x /service/usbd ]
+    # With the root on a USB disk the boot ramdisk already started it.
+    if [ "$ARCH" != earm ] && [ -x /service/usbd ] && [ -z "$usb_root" ]
     then
 	echo -n "Starting USBD... "
 	minix-service up /service/usbd && echo "done." || echo "failed."
@@ -240,14 +247,24 @@ start)
     # Redirect output away from the boot console: when usbd is already up,
     # devmand (and its hotplug up-scripts) emit device messages, and a
     # backgrounded writer contending for the console can be killed by it.
-    devmand -d /etc/devmand -d /usr/pkg/etc/devmand >/dev/null 2>&1 &
+    # With the root on a USB disk, take over the drivers the boot ramdisk
+    # started for it (see the ramdisk's rc).
+    if [ -n "$usb_root" ] && [ -f /var/run/devmand.adopt ]
+    then	devmand_adopt="-a /var/run/devmand.adopt"
+    else	devmand_adopt=
+    fi
+    devmand $devmand_adopt -d /etc/devmand -d /usr/pkg/etc/devmand >/dev/null 2>&1 &
     echo "done."
 
     # Things should be alright now.
     ;;
 stop)
     sync
-    if [ -f /var/run/devmand.pid ]
+    # With the root on a USB disk, leave devmand and usbd running: stopping
+    # them would stop the root disk's driver before the root is unmounted.
+    if [ -n "$usb_root" ]
+    then	:
+    elif [ -f /var/run/devmand.pid ]
     then
 	kill -INT `cat /var/run/devmand.pid`
 	# without this delay the following will
@@ -256,7 +273,7 @@ stop)
 	sleep 1
     fi
 
-    if [ -x /service/usbd ]
+    if [ -x /service/usbd ] && [ -z "$usb_root" ]
     then
 	minix-service down usbd
     fi

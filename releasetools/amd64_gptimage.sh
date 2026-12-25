@@ -8,7 +8,9 @@ set -e
 # <https://github.com/nnonaka/minix>.
 #
 # Layout (see releasetools/mkgpt.py): a GPT with two partitions plus a hybrid
-# MBR.
+# MBR.  With BIOS_BOOT=yes (the default, when GRUB's i386-pc files are
+# installed) the MBR also boots GRUB on legacy-BIOS machines: boot.img in the
+# MBR, core.img in the gap before the ESP, and the same grub.cfg.
 #   - EFI System Partition (FAT): GRUB EFI loader, grub.cfg, the kernel and
 #     all boot modules.  UEFI firmware finds it via the GPT and runs GRUB,
 #     which loads the kernel via Multiboot2.
@@ -41,6 +43,12 @@ set -e
 : ${ROOT_FS_SIZE=$(( 1536*1024*1024 ))}
 : ${ROOT_FS_INODES=60000}
 
+# Legacy-BIOS boot as well as UEFI (see above).
+: ${BIOS_BOOT=yes}
+
+# Lines appended to the image's /etc/rc.conf, e.g. RC_CONF_EXTRA="wlcompd=YES".
+: ${RC_CONF_EXTRA=}
+
 if [ ! -f ${BUILDSH} ]; then
 	echo "Please invoke me from the root source dir, where ${BUILDSH} is."
 	exit 1
@@ -64,6 +72,12 @@ none		/sys		devman	rw,rslabel=devman	0	0
 none		/dev/pts	ptyfs	rw,rslabel=ptyfs	0	0
 END_FSTAB
 add_file_spec "etc/fstab" extra.fstab
+
+if [ -n "${RC_CONF_EXTRA}" ]; then
+	printf '\n# Added when the image was built.\n%s\n' "${RC_CONF_EXTRA}" \
+		>>${ROOT_DIR}/etc/rc.conf
+	add_file_spec "etc/rc.conf" extra.rcconf
+fi
 
 cp releasetools/release/cd/etc/issue ${ROOT_DIR}/etc/issue 2>/dev/null || true
 add_file_spec "etc/issue" extra.cdfiles 2>/dev/null || true
@@ -90,26 +104,41 @@ _efi_mkimage "i386-efi"   "i386-efi"   "${ESP_ROOT}/EFI/BOOT/BOOTIA32.EFI"
 cp ${MODDIR}/kernel ${ESP_ROOT}/boot/minix_default/kernel
 cp ${MODDIR}/mod??_* ${ESP_ROOT}/boot/minix_default/
 
-gen_modlines() {
+# One menu entry.  UEFI loads the kernel with Multiboot2; a legacy-BIOS boot
+# uses Multiboot (v1), with which the kernel finds ACPI the BIOS way (the
+# kernel has both headers).
+gen_entry() {	# title extra-kernel-args
+	echo "menuentry \"$1\" {"
+	echo "    if [ \"\${grub_platform}\" = pc ]; then"
+	echo "        multiboot /boot/minix_default/kernel rootdevname=${ROOTDEV} ahci=yes no_apic=0 acpi=1 $2"
 	for m in $(cd ${ESP_ROOT}/boot/minix_default && echo mod??_*); do
-		echo "    module2 /boot/minix_default/${m} ${m#mod??_}"
+		echo "        module /boot/minix_default/${m} ${m#mod??_}"
 	done
+	echo "    else"
+	echo "        multiboot2 /boot/minix_default/kernel rootdevname=${ROOTDEV} ahci=yes no_apic=0 acpi=1 $2"
+	for m in $(cd ${ESP_ROOT}/boot/minix_default && echo mod??_*); do
+		echo "        module2 /boot/minix_default/${m} ${m#mod??_}"
+	done
+	echo "    fi"
+	echo "}"
 }
 cat > ${ESP_ROOT}/EFI/BOOT/grub.cfg <<END_GRUB_CFG
-# $MINIX$  GPT/UEFI disk image: boot the MINIX root partition (${ROOTDEV}).
+# $MINIX$  GPT disk image (UEFI and BIOS): boot the MINIX root partition
+# (${ROOTDEV}).
 set timeout=5
 set default=0
 search --no-floppy --file --set=root /boot/minix_default/kernel
+# On a BIOS boot, show the menu on the first serial port too (UEFI
+# firmware already mirrors its console there).
+if [ "\${grub_platform}" = pc ]; then
+    serial --unit=0 --speed=115200
+    terminal_input console serial
+    terminal_output console serial
+fi
 
-menuentry "Ixolo (UEFI, GPT)" {
-    multiboot2 /boot/minix_default/kernel rootdevname=${ROOTDEV} ahci=yes no_apic=0 acpi=1
-$(gen_modlines)
-}
+$(gen_entry "Ixolo" "")
 
-menuentry "Ixolo (UEFI, GPT, serial console)" {
-    multiboot2 /boot/minix_default/kernel rootdevname=${ROOTDEV} ahci=yes no_apic=0 acpi=1 console=tty00
-$(gen_modlines)
-}
+$(gen_entry "Ixolo (serial console)" "console=tty00")
 END_GRUB_CFG
 
 echo "Creating EFI System Partition (FAT) image..."
@@ -128,9 +157,30 @@ echo "Creating MINIX root (MFS) partition image..."
 ${CROSS_TOOLS}/nbmkfs.mfs -b $(( ROOT_FS_SIZE / 4096 )) -i ${ROOT_FS_INODES} \
 	-I 0 ${WORK_DIR}/gptroot.img ${WORK_DIR}/proto.root
 
+BIOS_ARGS=
+if [ "${BIOS_BOOT}" = yes ]; then
+	if [ -f "${GRUB_LIBDIR}/i386-pc/boot.img" ]; then
+		echo "Building the GRUB BIOS loader (core.img)..."
+		# Find the ESP by its grub.cfg, as the EFI loaders do.
+		cat >${WORK_DIR}/grub-bios.cfg <<-'EARLY'
+			search --no-floppy --file --set=root /EFI/BOOT/grub.cfg
+			set prefix=($root)/EFI/BOOT
+			configfile ($root)/EFI/BOOT/grub.cfg
+		EARLY
+		"${GRUB_MKIMAGE}" --directory="${GRUB_LIBDIR}/i386-pc" \
+			--config=${WORK_DIR}/grub-bios.cfg --prefix=/EFI/BOOT \
+			--output=${WORK_DIR}/core.img --format=i386-pc \
+			biosdisk part_gpt part_msdos fat search search_fs_file \
+			configfile normal multiboot multiboot2 echo test serial terminal
+		BIOS_ARGS="--bios ${GRUB_LIBDIR}/i386-pc/boot.img ${WORK_DIR}/core.img"
+	else
+		echo "NOTE: no ${GRUB_LIBDIR}/i386-pc/boot.img; UEFI boot only" >&2
+	fi
+fi
+
 echo "Wrapping ESP + root in a GPT disk image (hybrid MBR)..."
 rm -f ${IMG}
-python3 releasetools/mkgpt.py ${WORK_DIR}/gptesp.img ${WORK_DIR}/gptroot.img ${IMG}
+python3 releasetools/mkgpt.py ${BIOS_ARGS} ${WORK_DIR}/gptesp.img ${WORK_DIR}/gptroot.img ${IMG}
 
 echo ""
 echo "GPT UEFI disk image at `pwd`/${IMG}"

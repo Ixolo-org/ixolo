@@ -29,6 +29,8 @@ ehci_pci_find(ehci_pci_device *dev)
 	int devind;
 	u16_t vid, did;
 	u8_t base_class, sub_class, prog_if;
+	u64_t bar, barsz;
+	int ioflag;
 
 	DEBUG_DUMP;
 
@@ -50,8 +52,16 @@ ehci_pci_find(ehci_pci_device *dev)
 			USB_MSG("Found EHCI controller: vid=0x%04X did=0x%04X",
 				vid, did);
 			dev->devind    = devind;
-			dev->base_addr = pci_attr_r32(devind, EHCI_PCI_BAR0)
-					 & EHCI_PCI_BAR0_MMIO_MASK;
+			/* BAR0 may be a 64-bit BAR, which UEFI firmware
+			 * can place above 4 GB: its low half alone is
+			 * then zero. */
+			if (pci_get_bar64(devind, EHCI_PCI_BAR0, &bar, &barsz,
+			    &ioflag) == OK && !ioflag &&
+			    bar + EHCI_MMIO_SIZE - 1 <= (u64_t)(hcd_addr)-1)
+				dev->base_addr = (hcd_addr)bar;
+			else
+				dev->base_addr = pci_attr_r32(devind,
+				    EHCI_PCI_BAR0) & EHCI_PCI_BAR0_MMIO_MASK;
 			dev->mmio_size = EHCI_MMIO_SIZE;
 			dev->irq       = pci_attr_r8(devind, EHCI_PCI_IRQ);
 			/* Claim the device so the PCI server grants us its
