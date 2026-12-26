@@ -119,6 +119,11 @@ ATF_TC_HEAD(sigalarm, tc)
 ATF_TC_BODY(sigalarm, tc)
 {
 	struct sigaction sa;
+
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: PM sends SIGALRM from alarm(3) without "
+	    "SI_TIMER and the timer in si_value");
+#endif
 	sa.sa_flags = SA_SIGINFO;
 	sa.sa_sigaction = sigalrm_action;
 	sigemptyset(&sa.sa_mask);
@@ -321,6 +326,10 @@ ATF_TC_BODY(sigfpe_flt, tc)
 #elif defined __riscv__
 	atf_tc_skip("RISC-V does not support floating-point exception traps");
 #endif
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: the kernel reports x87/SSE exceptions with "
+	    "si_code SI_NOINFO");
+#endif
 	if (sigsetjmp(sigfpe_flt_env, 0) == 0) {
 		sa.sa_flags = SA_SIGINFO;
 		sa.sa_sigaction = sigfpe_flt_action;
@@ -496,6 +505,11 @@ ATF_TC_BODY(sigbus_adraln, tc)
 	/* no way of detecting if on GXemul, so disable everywhere for now */
 	atf_tc_skip("GXemul fails to trap unaligned accesses with "
 	    "correct ENTRYHI");
+#endif
+
+#if defined(__minix) && (defined(__i386__) || defined(__x86_64__))
+	atf_tc_expect_fail("MINIX: the kernel does not set CR0.AM, so there is "
+	    "no alignment check");
 #endif
 
 	sa.sa_flags = SA_SIGINFO;

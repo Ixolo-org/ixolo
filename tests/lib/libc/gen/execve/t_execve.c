@@ -53,6 +53,11 @@ ATF_TC_BODY(t_execve_null, tc)
 {
 	int err;
 
+#ifdef __minix
+	/* execve(2) measures the path in user space before calling PM. */
+	atf_tc_expect_signal(SIGSEGV, "MINIX: execve(2) reads the path "
+	    "in user space");
+#endif
 	err = execve(NULL, NULL, NULL);
 	ATF_REQUIRE(err == -1);
 	ATF_REQUIRE_MSG(errno == EFAULT,

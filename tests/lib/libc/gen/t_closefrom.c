@@ -51,6 +51,10 @@ ATF_TC_BODY(closefrom_basic, tc)
 {
 	int fd, cur1, cur2;
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: VFS has no fcntl(F_MAXFD), which the test "
+	    "uses to count descriptors");
+#endif
 	(void)closefrom(STDERR_FILENO + 1);
 
 	fd = open(path, O_RDONLY | O_CREAT, 0400);
@@ -84,6 +88,10 @@ ATF_TC_BODY(closefrom_buffer, tc)
 	int buf[16], cur, half;
 	size_t i;
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: VFS has no fcntl(F_MAXFD), which the test "
+	    "uses to count descriptors");
+#endif
 	/*
 	 * Open a buffer of descriptors, close the half of
 	 * these and verify that the result is consistent.
@@ -139,6 +147,11 @@ ATF_TC_BODY(closefrom_one, tc)
 {
 	pid_t pid;
 	int sta;
+
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: VFS has no fcntl(F_MAXFD), which the test "
+	    "uses to count descriptors");
+#endif
 
 	pid = fork();
 	ATF_REQUIRE(pid >= 0);

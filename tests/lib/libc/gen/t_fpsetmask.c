@@ -33,6 +33,11 @@
 #include <stdio.h>
 #include <signal.h>
 #include <float.h>
+#ifdef __minix
+/* The build's clang finds its own <float.h>, which does not include
+ * ours, so _FLOAT_IEEE754 would stay undefined. */
+#include <sys/float_ieee754.h>
+#endif
 #include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
@@ -268,6 +273,11 @@ fpsetmask_unmasked(const struct ops *test_ops)
 	struct sigaction sa;
 	int r;
 	const struct ops *volatile t;
+
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: the kernel reports x87/SSE exceptions with "
+	    "si_code SI_NOINFO");
+#endif
 
 	/* mask all exceptions, clear history */
 	fpsetmask(0);

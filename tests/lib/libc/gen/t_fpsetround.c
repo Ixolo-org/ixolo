@@ -39,6 +39,11 @@
 __RCSID("$NetBSD: t_fpsetround.c,v 1.8 2024/10/29 20:04:30 riastradh Exp $");
 
 #include <float.h>
+#ifdef __minix
+/* The build's clang finds its own <float.h>, which does not include
+ * ours, so _FLOAT_IEEE754 would stay undefined. */
+#include <sys/float_ieee754.h>
+#endif
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
