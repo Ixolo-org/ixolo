@@ -11,6 +11,7 @@
 #define __LIBC12_SOURCE__
 #include <time.h>
 #include <sys/time.h>
+#include <sys/stat.h>
 #include <compat/include/time.h>
 #include <compat/sys/time.h>
 

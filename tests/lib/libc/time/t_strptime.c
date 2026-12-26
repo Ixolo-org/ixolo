@@ -38,6 +38,7 @@ __RCSID("$NetBSD: t_strptime.c,v 1.17 2024/03/26 21:52:23 rillig Exp $");
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include <atf-c.h>
@@ -440,7 +441,20 @@ ATF_TC_HEAD(Zone, tc)
 
 ATF_TC_BODY(Zone, tc)
 {
+	const char *trav = "US/../../../../etc/passwd";
+	const char *empty = "";
+	const char *trail = "2025 ";
+	struct tm tm;
+
 	ztest("%Z");
+	h_fail("", "%z");
+	h_fail("2025 ", "%Y %z");
+	memset(&tm, 0, sizeof(tm));
+	ATF_CHECK_EQ(strptime(empty, "%Z", &tm), empty);
+	memset(&tm, 0, sizeof(tm));
+	ATF_CHECK_EQ(strptime(trail, "%Y %Z", &tm), trail + 5);
+	memset(&tm, 0, sizeof(tm));
+	ATF_CHECK_EQ(strptime(trav, "%Z", &tm), trav);
 }
 
 ATF_TC(posixtime_overflow);

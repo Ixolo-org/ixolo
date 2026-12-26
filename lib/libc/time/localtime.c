@@ -43,13 +43,22 @@ __weak_alias(tzname,_tzname)
 /* Ancient UNIX or recent MS-Windows.  */
 # define S_ISREG(mode) (((mode) & S_IFMT) == S_IFREG)
 #endif
+#if defined(__minix) && defined(__LIBC12_SOURCE__)
+int __stat50(const char *, struct stat *);
+int __fstat50(int, struct stat *);
+# define tz_stat __stat50
+# define tz_fstat __fstat50
+#else
+# define tz_stat stat
+# define tz_fstat fstat
+#endif
 
 #if defined(__minix) && !defined(_REENTRANT)
 /* reentrant.h's no-op rwlock_wrlock() is empty, which (x, 0) cannot take */
 #define lock() 0
 #define unlock() ((void)0)
 #elif defined(__NetBSD__) || defined(__minix)
-#define lock() (rwlock_wrlock(&__lcl_lock), 0)
+#define lock() rwlock_wrlock(&__lcl_lock)
 #define unlock() rwlock_unlock(&__lcl_lock)
 #else
 #if defined THREAD_SAFE && THREAD_SAFE
@@ -152,7 +161,10 @@ typedef intmax_t timex_t;
 #ifndef O_CLOFORK
 # define O_CLOFORK 0
 #endif
-#if defined(__minix) && !defined(O_REGULAR)
+#ifdef __minix
+# ifdef O_REGULAR
+#  error "O_REGULAR is now defined on MINIX: verify VFS support and drop this fallback"
+# endif
 # define O_REGULAR 0	/* no O_REGULAR on MINIX (headers phase) */
 #endif
 #ifndef O_IGNORE_CTTY
@@ -309,6 +321,9 @@ static struct state *  gmtptr;
 static struct state	gmtmem;
 static struct state *const gmtptr = &gmtmem;
 #endif
+#ifdef _REENTRANT
+static mutex_t		gmt_lock = MUTEX_INITIALIZER;
+#endif
 
 #ifndef TZ_STRLEN_MAX
 # define TZ_STRLEN_MAX 255
@@ -449,6 +464,10 @@ tzgetname(const timezone_t sp, int isdst)
 {
 	int i;
 	const char *name = NULL;
+	if (sp == NULL) {
+		errno = ESRCH;
+		return NULL;
+	}
 	for (i = 0; i < sp->typecnt; ++i) {
 		const struct ttinfo *const ttisp = &sp->ttis[i];
 		if (ttisp->tt_isdst == isdst)
@@ -465,6 +484,10 @@ tzgetgmtoff(const timezone_t sp, int isdst)
 {
 	int i;
 	long l = -1;
+	if (sp == NULL) {
+		errno = ESRCH;
+		return -1;
+	}
 	for (i = 0; i < sp->typecnt; ++i) {
 		const struct ttinfo *const ttisp = &sp->ttis[i];
 
@@ -676,11 +699,11 @@ tzloadbody(char const *name, struct state *sp, char tzloadflags,
 	     no portable way to fix the races.  */
 	  if (access(name, R_OK) < 0)
 	    return errno;
-#if 0 /* handle with O_REGULAR instead */
+#if defined(__minix) || 0 /* handle with O_REGULAR instead */
 #ifdef S_ISREG
 	  {
 	    struct stat st;
-	    if (stat(name, &st) < 0)
+	    if (tz_stat(name, &st) < 0)
 	      return errno;
 	    if (!S_ISREG(st.st_mode))
 	      return EINVAL;
@@ -689,9 +712,27 @@ tzloadbody(char const *name, struct state *sp, char tzloadflags,
 #endif
 	}
 	fid = open(name, (O_RDONLY | O_BINARY | O_CLOEXEC | O_CLOFORK
-			  | O_IGNORE_CTTY | O_NOCTTY | O_REGULAR));
+			  | O_IGNORE_CTTY | O_NOCTTY | O_REGULAR
+#ifdef __minix
+			  | O_NONBLOCK
+#endif
+			  ));
 	if (fid < 0)
 	  return errno;
+#ifdef __minix
+	{
+	  struct stat st;
+	  if (tz_fstat(fid, &st) < 0) {
+	    int err = errno;
+	    close(fid);
+	    return err;
+	  }
+	  if (!S_ISREG(st.st_mode)) {
+	    close(fid);
+	    return EINVAL;
+	  }
+	}
+#endif
 
 	nread = read(fid, up->buf, sizeof up->buf);
 	if (nread < (ssize_t)tzheadsize) {
@@ -947,7 +988,7 @@ tzloadbody(char const *name, struct state *sp, char tzloadflags,
 static int
 tzload(char const *name, struct state *sp, char tzloadflags)
 {
-#ifdef ALL_STATE
+#ifndef ALL_STATE
   union local_storage *lsp = malloc(sizeof *lsp);
   if (!lsp) {
     return /*CONSTCOND*/HAVE_MALLOC_ERRNO ? errno : ENOMEM;
@@ -1639,17 +1680,20 @@ static void
 gmtcheck(void)
 {
   static bool gmt_is_set;
-  if (lock() != 0)
-    return;
+#ifdef _REENTRANT
+  mutex_lock(&gmt_lock);
+#endif
   if (! gmt_is_set) {
-#ifdef ALL_STATE
+#ifndef ALL_STATE
     gmtptr = malloc(sizeof *gmtptr);
 #endif
     if (gmtptr)
       gmtload(gmtptr);
     gmt_is_set = true;
   }
-  unlock();
+#ifdef _REENTRANT
+  mutex_unlock(&gmt_lock);
+#endif
 }
 
 #if NETBSD_INSPIRED && !USE_TIMEX_T

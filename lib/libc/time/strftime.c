@@ -187,7 +187,7 @@ strftime_z(const timezone_t sp, char * __restrict s, size_t maxsize,
 	return strftime_lz(sp, s, maxsize, format, t, _current_locale());
 }
 
-#if HAVE_STRFTIME_L
+#if HAVE_STRFTIME_L && !defined(_LIBC)
 size_t
 strftime_l(char *restrict s, size_t maxsize, char const *restrict format,
 	   struct tm const *restrict t,
@@ -632,9 +632,10 @@ label:
 #elif HAVE_TZNAME
 				if (t->tm_isdst >= 0) {
 					int oerrno = errno, dst = t->tm_isdst;
-					const char *z =
-					    tzgetname(sp, dst);
-					if (z == NULL)
+					const char *z = sp ?
+					    tzgetname(sp, dst) :
+					    tzname[dst != 0];
+					if (z == NULL && sp != NULL)
 						z = tzgetname(sp, !dst);
 					if (z != NULL)
 						pt = _add(z, pt, ptlim);

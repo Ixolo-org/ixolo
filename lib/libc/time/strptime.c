@@ -130,8 +130,20 @@ fromzone(const unsigned char **bp, struct tm *tm, int mandatory)
 
 	if (mandatory)
 		*bp = rp;
-	if (!isalnum((unsigned char)*buf))
+	if (!isalnum((unsigned char)*buf) || buf[0] == '/' || buf[0] == ':')
 		return 0;
+	{
+		const char *q = buf;
+		while (*q != '\0') {
+			if (q[0] == '.' && q[1] == '.' &&
+			    (q[2] == '\0' || q[2] == '/'))
+				return 0;
+			while (*q != '\0' && *q != '/')
+				q++;
+			while (*q == '/')
+				q++;
+		}
+	}
 	tz = tzalloc(buf);
 	if (tz == NULL)
 		return 0;
@@ -517,7 +529,7 @@ namedzone:
 				bp = zname;
 
 				/* Nautical / Military style */
-				if (delim(bp[1]) &&
+				if (*bp != '\0' && delim(bp[1]) &&
 				    ((*bp >= 'A' && *bp <= 'I') ||
 				     (*bp >= 'L' && *bp <= 'Y'))) {
 #ifdef TM_GMTOFF
@@ -538,7 +550,7 @@ namedzone:
 					continue;
 				}
 				/* 'J' is local time */
-				if (delim(bp[1]) && *bp == 'J') {
+				if (*bp != '\0' && delim(bp[1]) && *bp == 'J') {
 #ifdef TM_GMTOFF
 					tm->TM_GMTOFF = -timezone;
 #endif
