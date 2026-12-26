@@ -71,7 +71,7 @@ __dead static void usage(void);
 
 int main(int argc, char *argv[]);
 
-#ifndef __NetBSD__
+#if !defined(__NetBSD__) && !defined(__minix)	/* MINIX libc has them (netbsd-11 gen/) */
 static int signalnumber(const char *name) {
 	int i;
 	if (strncasecmp(name, "sig", 3) == 0) name += 3;

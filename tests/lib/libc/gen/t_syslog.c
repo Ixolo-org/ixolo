@@ -1,7 +1,7 @@
-/*	$NetBSD: t_syslog.c,v 1.2 2012/03/18 07:00:51 jruoho Exp $ */
+/*	$NetBSD: t_syslog.c,v 1.3 2020/07/03 03:13:10 jruoho Exp $ */
 
 /*-
- * Copyright (c) 2010 The NetBSD Foundation, Inc.
+ * Copyright (c) 2010, 2020 The NetBSD Foundation, Inc.
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -31,12 +31,14 @@
 #include <sys/types.h>
 
 #include <atf-c.h>
+#include <fcntl.h>
+#include <string.h>
 #include <syslog.h>
+#include <unistd.h>
 
 ATF_TC(syslog_pthread);
 ATF_TC_HEAD(syslog_pthread, tc)
 {
-
 	atf_tc_set_md_var(tc, "descr", "Test that syslog(3) "
 	    "works when linked to pthread(3) (PR lib/44248)");
 	atf_tc_set_md_var(tc, "timeout", "2");
@@ -47,10 +49,63 @@ ATF_TC_BODY(syslog_pthread, tc)
 	syslog(LOG_DEBUG, "from tests/lib/libc/gen/t_syslog");
 }
 
+ATF_TC(syslog_invalid_priority);
+ATF_TC_HEAD(syslog_invalid_priority, tc)
+{
+	atf_tc_set_md_var(tc, "descr", "Test that syslog(3) does "
+	    "not segfault from an invalid priority (PR lib/55041)");
+}
+
+ATF_TC_BODY(syslog_invalid_priority, tc)
+{
+	syslog(-1, "from tests/lib/libc/gen/t_syslog");
+}
+
+ATF_TC(syslog_ss_bounds);
+ATF_TC_HEAD(syslog_ss_bounds, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Test syslog_ss/syslogp_ss with LOG_NLOG, LOG_PERROR, empty msgfmt, "
+	    "and oversized messages");
+}
+
+ATF_TC_BODY(syslog_ss_bounds, tc)
+{
+	struct syslog_data sdata = SYSLOG_DATA_INIT;
+	char big[2500];
+	int nullfd, saved_err;
+
+	nullfd = open("/dev/null", O_WRONLY);
+	ATF_REQUIRE(nullfd != -1);
+	saved_err = dup(STDERR_FILENO);
+	ATF_REQUIRE(saved_err != -1);
+	ATF_REQUIRE(dup2(nullfd, STDERR_FILENO) != -1);
+	(void)close(nullfd);
+
+	sdata.log_stat = LOG_NLOG | LOG_PERROR | LOG_PID;
+	sdata.log_tag = "tag";
+
+	/* Empty and NULL msgfmt with LOG_NLOG | LOG_PERROR */
+	syslogp_ss(LOG_DEBUG, &sdata, "id", "[a k=\"%s\"]", "", "");
+	syslogp_ss(LOG_DEBUG, &sdata, "id", "[a k=\"%s\"]", NULL, "");
+
+	/* Oversized message and tag exceeding TBUF_LEN */
+	memset(big, 'x', sizeof(big) - 1);
+	big[sizeof(big) - 1] = '\0';
+	syslog_ss(LOG_DEBUG, &sdata, "%s", big);
+	sdata.log_tag = big;
+	syslog_ss(LOG_DEBUG, &sdata, "after long tag");
+
+	(void)dup2(saved_err, STDERR_FILENO);
+	(void)close(saved_err);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
 	ATF_TP_ADD_TC(tp, syslog_pthread);
+	ATF_TP_ADD_TC(tp, syslog_invalid_priority);
+	ATF_TP_ADD_TC(tp, syslog_ss_bounds);
 
 	return atf_no_error();
 }

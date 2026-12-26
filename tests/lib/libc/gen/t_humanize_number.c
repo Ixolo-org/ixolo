@@ -1,4 +1,4 @@
-/*	$NetBSD: t_humanize_number.c,v 1.8 2012/03/18 07:14:08 jruoho Exp $	*/
+/*	$NetBSD: t_humanize_number.c,v 1.10 2019/03/11 17:45:12 kre Exp $	*/
 
 /*-
  * Copyright (c) 2010, 2011 The NetBSD Foundation, Inc.
@@ -241,6 +241,7 @@ ATF_TC_BODY(humanize_number_basic, tc)
 		newline();
 		atf_tc_fail_nonfatal("Failed for table entry %d", i);
 	}
+	free(buf);
 }
 
 ATF_TC(humanize_number_big);
@@ -286,6 +287,11 @@ ATF_TC_BODY(humanize_number_big, tc)
 
 	ATF_REQUIRE(rv != -1);
 	ATF_REQUIRE(strcmp(buf, "0%d%s%d%s%s%s") != 0);
+	/*
+	 * PR lib/54053: before version 1.18 the output was nonsense
+	 * with HN_AUTOSCALE and a buffer big enough to not need scaling
+	 */
+	ATF_REQUIRE(strcmp(buf, "10000") == 0);
 
 	/*
 	 * Tight buffer.
@@ -300,6 +306,34 @@ ATF_TC_BODY(humanize_number_big, tc)
 	rv = humanize_number(buf, 3, 1, "", HN_AUTOSCALE, HN_NOSPACE);
 
 	ATF_REQUIRE(rv != -1);
+
+	/*
+	 * len - baselen in 17..19 must not overflow max = 100 * 10^j.
+	 * baselen for positive HN_NOSPACE with empty suffix is 2 (or 4 when
+	 * post == 100), so len 19..23 hits the boundary.
+	 */
+	for (size_t l = 19; l <= 23; l++) {
+		(void)memset(buf, 0, sizeof(buf));
+		rv = humanize_number(buf, l, 1000000000000000000LL, "",
+		    HN_AUTOSCALE, HN_NOSPACE);
+		ATF_REQUIRE(rv != -1);
+		ATF_REQUIRE((size_t)rv < l);
+	}
+
+	/* Exact-fit truncation (snprintf returning len) must return -1. */
+	(void)memset(buf, 0, sizeof(buf));
+	rv = humanize_number(buf, 4, 1234, "", 0, HN_NOSPACE);
+	ATF_REQUIRE_EQ(rv, -1);
+
+	/* INT64_MIN must not trigger signed overflow UB. */
+	(void)memset(buf, 0, sizeof(buf));
+	rv = humanize_number(buf, sizeof(buf), INT64_MIN, "", 0, HN_NOSPACE);
+	ATF_REQUIRE(rv != -1);
+	ATF_CHECK_STREQ(buf, "-9223372036854775808");
+	(void)memset(buf, 0, sizeof(buf));
+	rv = humanize_number(buf, 10, INT64_MIN, "", HN_AUTOSCALE, HN_NOSPACE);
+	ATF_REQUIRE(rv != -1);
+	ATF_REQUIRE(buf[0] == '-');
 }
 
 ATF_TP_ADD_TCS(tp)

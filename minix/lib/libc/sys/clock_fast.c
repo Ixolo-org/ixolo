@@ -108,7 +108,9 @@ __minix_clock_fast_res(clockid_t clock_id, struct timespec *ts)
 
 	if (__minix_clock_fast(clock_id, &now) != 0)
 		return -1;
-	ts->tv_sec = 0;
-	ts->tv_nsec = 1;
+	if (ts != NULL) {
+		ts->tv_sec = 0;
+		ts->tv_nsec = 1;
+	}
 	return 0;
 }

@@ -1,4 +1,4 @@
-/*	$NetBSD: humanize_number.c,v 1.16 2012/03/17 20:01:14 christos Exp $	*/
+/*	$NetBSD: humanize_number.c,v 1.19 2024/01/20 14:52:47 christos Exp $	*/
 
 /*
  * Copyright (c) 1997, 1998, 1999, 2002 The NetBSD Foundation, Inc.
@@ -32,7 +32,7 @@
 
 #include <sys/cdefs.h>
 #if defined(LIBC_SCCS) && !defined(lint)
-__RCSID("$NetBSD: humanize_number.c,v 1.16 2012/03/17 20:01:14 christos Exp $");
+__RCSID("$NetBSD: humanize_number.c,v 1.19 2024/01/20 14:52:47 christos Exp $");
 #endif /* LIBC_SCCS and not lint */
 
 #include "namespace.h"
@@ -47,14 +47,17 @@ int
 humanize_number(char *buf, size_t len, int64_t bytes,
     const char *suffix, int scale, int flags)
 {
-	const char *prefixes, *sep;
-	int	b, r, s1, s2, sign;
-	int64_t	divisor, max, post = 1;
-	size_t	i, baselen, maxscale;
+	const char *prefixes, *sep, *signstr;
+	int	b, i, neg, r, s1, s2;
+	uint64_t divisor, max, post = 1, ubytes;
+	size_t	baselen;
+	int	maxscale;
 
 	_DIAGASSERT(buf != NULL);
-	_DIAGASSERT(suffix != NULL);
 	_DIAGASSERT(scale >= 0);
+
+	if (suffix == NULL)
+		suffix = "";
 
 	if (flags & HN_DIVISOR_1000) {
 		/* SI for decimal multiplies */
@@ -76,36 +79,32 @@ humanize_number(char *buf, size_t len, int64_t bytes,
 	}
 
 #define	SCALE2PREFIX(scale)	(&prefixes[(scale) << 1])
-	maxscale = 7;
+	maxscale = 6;
 
-	if ((size_t)scale >= maxscale &&
-	    (scale & (HN_AUTOSCALE | HN_GETSCALE)) == 0)
+	if (scale < 0 || (scale > maxscale &&
+	    (scale & (HN_AUTOSCALE | HN_GETSCALE)) == 0))
 		return (-1);
 
-	if (buf == NULL || suffix == NULL)
+	if (buf == NULL)
 		return (-1);
 
 	if (len > 0)
 		buf[0] = '\0';
+
 	if (bytes < 0) {
-		sign = -1;
+		neg = 1;
 		baselen = 3;		/* sign, digit, prefix */
-		if (-bytes < INT64_MAX / 100)
-			bytes *= -100;
-		else {
-			bytes = -bytes;
-			post = 100;
-			baselen += 2;
-		}
+		ubytes = (uint64_t)(-(bytes + 1)) + 1;
 	} else {
-		sign = 1;
+		neg = 0;
 		baselen = 2;		/* digit, prefix */
-		if (bytes < INT64_MAX / 100)
-			bytes *= 100;
-		else {
-			post = 100;
-			baselen += 2;
-		}
+		ubytes = (uint64_t)bytes;
+	}
+	if (ubytes < (uint64_t)INT64_MAX / 100)
+		ubytes *= 100;
+	else {
+		post = 100;
+		baselen += 2;
 	}
 	if (flags & HN_NOSPACE)
 		sep = "";
@@ -120,42 +119,84 @@ humanize_number(char *buf, size_t len, int64_t bytes,
 		return (-1);
 
 	if (scale & (HN_AUTOSCALE | HN_GETSCALE)) {
-		/* See if there is additional columns can be used. */
-		for (max = 100, i = len - baselen; i-- > 0;)
-			max *= 10;
-
 		/*
-		 * Divide the number until it fits the given column.
-		 * If there will be an overflow by the rounding below,
-		 * divide once more.
+		 * max starts at 100 (10^2), so multiplying by 10 more than
+		 * 16 times would exceed INT64_MAX (100 * 10^16 == 10^18).
+		 * For len - baselen > 16, the buffer fits any int64_t
+		 * without scaling (post == 100 already accounts for +2).
 		 */
-		for (i = 0; bytes >= max - 50 && i < maxscale; i++)
-			bytes /= divisor;
+		if (len - baselen > 16)
+			i = 0;
+		else {
+			size_t j;
+			/* See if there are additional columns to be used. */
+			for (max = 100, j = len - baselen; j-- > 0;)
+				max *= 10;
 
+			/*
+			 * Divide the number until it fits the avail buffer.
+			 * If there will be an overflow by the rounding below,
+			 * (the "-50") divide once more.
+			 */
+			for (i = 0; ubytes >= max - 50 && i < maxscale; i++)
+				ubytes /= divisor;
+		}
 		if (scale & HN_GETSCALE) {
 			_DIAGASSERT(__type_fit(int, i));
-			return (int)i;
+			return i;
 		}
-	} else
-		for (i = 0; i < (size_t)scale && i < maxscale; i++)
-			bytes /= divisor;
-	bytes *= post;
+	} else {
+		/* XXX
+		 * we already know scale <= maxscale, so
+		 * i < scale ==> i < maxscale
+		 */
+		for (i = 0; i < scale && i < maxscale; i++)
+			ubytes /= divisor;
+	}
 
-	/* If a value <= 9.9 after rounding and ... */
-	if (bytes < 995 && i > 0 && flags & HN_DECIMAL) {
-		/* baselen + \0 + .N */
-		if (len < baselen + 1 + 2)
-			return (-1);
-		b = ((int)bytes + 5) / 10;
-		s1 = b / 10;
-		s2 = b % 10;
-		r = snprintf(buf, len, "%d%s%d%s%s%s",
-		    sign * s1, localeconv()->decimal_point, s2,
-		    sep, SCALE2PREFIX(i), suffix);
-	} else
-		r = snprintf(buf, len, "%" PRId64 "%s%s%s",
-		    sign * ((bytes + 50) / 100),
-		    sep, SCALE2PREFIX(i), suffix);
+	if (i == 0) {
+		/*
+		 * Cannot go the ubytes *= post route, as
+		 * that can cause overflow of ubytes
+		 *
+		 * but if we already scaled up, undo that.
+		 */
+		if (post == 1)
+			ubytes /= 100;
+
+		signstr = (neg && ubytes != 0) ? "-" : "";
+		r = snprintf(buf, len, "%s%" PRIu64 "%s%s%s",
+		    signstr, ubytes, sep, SCALE2PREFIX(0), suffix);
+	} else {
+		/*
+		 * Here this is safe, as if i > 0, we have already
+		 * divided ubytes by at least 1000, post <= 100, so ...
+		 */
+		ubytes *= post;
+
+		/* If a value <= 9.9 after rounding and ... */
+		if (ubytes < 995 && i > 0 && flags & HN_DECIMAL) {
+			/* baselen + \0 + .N */
+			if (len < baselen + 1 + 1 +
+			    strlen(localeconv()->decimal_point))
+				return (-1);
+			b = ((int)ubytes + 5) / 10;
+			s1 = b / 10;
+			s2 = b % 10;
+			signstr = (neg && (s1 != 0 || s2 != 0)) ? "-" : "";
+			r = snprintf(buf, len, "%s%d%s%d%s%s%s",
+			    signstr, s1, localeconv()->decimal_point, s2,
+			    sep, SCALE2PREFIX(i), suffix);
+		} else {
+			uint64_t val = (ubytes + 50) / 100;
+			signstr = (neg && val != 0) ? "-" : "";
+			r = snprintf(buf, len, "%s%" PRIu64 "%s%s%s",
+			    signstr, val, sep, SCALE2PREFIX(i), suffix);
+		}
+	}
+
+	if (r < 0 || (size_t)r >= len)
+		r = -1;
 
 	return (r);
 }

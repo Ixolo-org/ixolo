@@ -4,13 +4,6 @@
 # stdio sources
 .PATH: ${.CURDIR}/stdio
 
-.if defined(__MINIX)
-# NetBSD 11 defines WIDE_DOUBLE in lib/libc/include/extern.h (1.32); ours
-# (1.23) does not yet. Drop this when extern.h is merged, or %Lf loses
-# long double.
-CPPFLAGS+=-DWIDE_DOUBLE
-.endif
-
 SRCS+=	clrerr.c dprintf.c fclose.c fdopen.c feof.c ferror.c \
 	fflush.c fgetc.c fgetln.c fgetpos.c fgets.c fgetstr.c fgetwc.c \
 	fgetwln.c fgetws.c fileno.c findfp.c flags.c flockfile.c fopen.c \

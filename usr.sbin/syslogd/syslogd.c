@@ -1554,7 +1554,7 @@ printline(const char *hname, char *msg, int flags)
 	 *	 messages with no facility specified.
 	 */
 	if ((pri & LOG_FACMASK) == LOG_KERN)
-		pri = LOG_MAKEPRI(LOG_USER, LOG_PRI(pri));
+		pri = LOG_USER | LOG_PRI(pri);
 
 	if (bsdsyslog) {
 		buffer = printline_bsdsyslog(hname, p, flags, pri);

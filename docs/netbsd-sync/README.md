@@ -100,6 +100,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | 01 | `lib/libc/string`, `common/lib/libc/string`, x86_64 string asm, `<string.h>` `<strings.h>` `<wchar.h>` | #573 |
 | 02 | `lib/libc/stdio`, `<stdio.h>` | #577 |
 | 03 | `lib/libc/stdlib` (not malloc), `common/lib/libc/stdlib`, `<stdlib.h>` `<monetary.h>` `<fenv.h>`, `sys/sys/rbtree.h` | #580 |
+| 04 | `lib/libc/gen`, `lib/libc/include`, `common/lib/libc/gen`, `<glob.h>`, `sys/sys/syslog.h` | #582 |
 
 ## Phase 0: the size of the work
 
@@ -177,9 +178,9 @@ and `grep`s for its users under `minix/` first. Most `new-upstream` files in
 
 Notes for the next batches:
 
-- `lib/libc/gen/vis.c` is at 1.75.2.1, a netbsd-7 branch revision, so its
-  base is not in netbsd-11's history (`no-base`); fetch `netbsd-7` into the
-  clone, or merge it by hand.
+- A `no-base` file (its revision is on another branch, so not in
+  netbsd-11's history) is merged by hand against the trunk revision it
+  branched from, as batch 04 did for `lib/libc/gen/vis.c` (1.75.2.1).
 - `lib/libc/string/strerror_r.c` 1.6 needs the errlist cache that NetBSD
   added to the locale (`loc->cache->errlistp`): it goes with `locale/`.
 - `common/lib/libc/string/memset2.c` needs `__register_t` from
