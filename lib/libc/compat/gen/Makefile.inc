@@ -1,4 +1,4 @@
-#	$NetBSD: Makefile.inc,v 1.17 2014/01/16 20:31:42 christos Exp $
+#	$NetBSD: Makefile.inc,v 1.18 2019/09/22 22:59:38 christos Exp $
 
 #__MINIX: Not all supported yet
 .PATH: ${COMPATDIR}/gen
