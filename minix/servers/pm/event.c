@@ -100,6 +100,9 @@ resume_event(struct mproc * rmp)
 			m.m_type = PROC_EVENT;
 			m.m_pm_lsys_proc_event.endpt = rmp->mp_endpoint;
 			m.m_pm_lsys_proc_event.event = event;
+			if (event == PROC_EVENT_SIGNAL)
+				m.m_pm_lsys_proc_event.restart =
+				    rmp->mp_unpause_restart;
 
 			r = asynsend3(subs[i].endpt, &m, AMF_NOREPLY);
 			if (r != OK)

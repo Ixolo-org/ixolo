@@ -57,6 +57,16 @@ int	_lwp_detach(lwpid_t);
 int	_lwp_park(clockid_t, int, const struct timespec *, lwpid_t,
     const void *, const void *) __RENAME(___lwp_park60);
 #endif
+#ifdef __minix
+/*
+ * MINIX: a flag of _lwp_park() beside TIMER_ABSTIME.  A signal caught while
+ * the thread is parked, whose handler has SA_RESTART, restarts the park
+ * instead of ending it with EINTR: for the waits that SA_RESTART restarts
+ * (sem_wait(3), as on Linux and FreeBSD), and not for the others
+ * (clock_nanosleep(2) never restarts).
+ */
+#define	_LWP_PARK_RESTART	0x100
+#endif
 int	_lwp_unpark(lwpid_t, const void *);
 ssize_t	_lwp_unpark_all(const lwpid_t *, size_t, const void *);
 int	_lwp_setname(lwpid_t, const char *);

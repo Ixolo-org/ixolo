@@ -279,10 +279,11 @@ static void
 got_proc_event(message * m)
 {
 	endpoint_t endpt;
-	int r, has_exited;
+	int r, has_exited, restart;
 
 	endpt = m->m_pm_lsys_proc_event.endpt;
 	has_exited = (m->m_pm_lsys_proc_event.event == PROC_EVENT_EXIT);
+	restart = !has_exited && m->m_pm_lsys_proc_event.restart;
 
 	/*
 	 * Semaphores and message queues need to know about processes being
@@ -293,7 +294,7 @@ got_proc_event(message * m)
 	if (event_mask & MQ_EVENTS)
 		mq_process_event(endpt, has_exited);
 	if (event_mask & PSEM_EVENTS)
-		psem_process_event(endpt, has_exited);
+		psem_process_event(endpt, has_exited, restart);
 	if (event_mask & PSYNC_EVENTS)
 		psync_process_event(endpt, has_exited);
 	if (event_mask & MSG_EVENTS)

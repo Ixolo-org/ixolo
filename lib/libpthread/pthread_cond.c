@@ -259,8 +259,16 @@ pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	error = cancel = 0;
 	pthread_mutex_unlock(mutex);
 	while (waiter.lid && !(cancel = self->pt_cancel)) {
+#ifdef __minix
+		/* SA_RESTART restarts sem_wait(3): the park is made again,
+		 * with the same absolute time, once the handler has run. */
+		int rv = _lwp_park(clkid,
+		    TIMER_ABSTIME | (intr ? _LWP_PARK_RESTART : 0),
+		    __UNCONST(abstime), 0, NULL, NULL);
+#else
 		int rv = _lwp_park(clkid, TIMER_ABSTIME, __UNCONST(abstime),
 		    0, NULL, NULL);
+#endif
 		if (rv == 0) {
 			continue;
 		}

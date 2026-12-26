@@ -20,6 +20,7 @@
 #include "pm.h"
 #include <sys/wait.h>
 #include <sys/lwp.h>		/* LWP_DETACHED */
+#include <lwp.h>		/* _LWP_PARK_RESTART */
 #include <time.h>		/* TIMER_ABSTIME */
 #include <assert.h>
 #include <minix/callnr.h>
@@ -1011,6 +1012,8 @@ do_lwp_park(void)
    */
   rmp->mp_park_due = 0;
   rmp->mp_park_rt = FALSE;
+  rmp->mp_park_restart =
+	!!(m_in.m_lc_pm_lwp_park.flags & _LWP_PARK_RESTART);
   if (m_in.m_lc_pm_lwp_park.has_timeout) {
 	if ((r = lwp_park_due(rmp)) != OK)
 		return r;

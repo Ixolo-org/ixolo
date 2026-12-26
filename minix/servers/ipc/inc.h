@@ -85,7 +85,7 @@ int do_psem_unlink(message *);
 int do_psem_wait(message *);
 int do_psem_post(message *);
 int do_psem_getvalue(message *);
-void psem_process_event(endpoint_t, int);
+void psem_process_event(endpoint_t, int, int);
 
 /* psync.c */
 int do_psync_init(message *);
