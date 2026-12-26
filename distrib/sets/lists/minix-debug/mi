@@ -934,9 +934,11 @@
 ./usr/libdata/debug/usr/tests/lib/libc/locale/t_wctype.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/net/h_dns_server.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/net/h_hostent.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/net/h_nsd_recurse.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/net/h_protoent.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/net/h_servent.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/net/t_getprotoent.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/net/t_if_nametoindex.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/regex/h_regex.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/regex/t_exhaust.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/regex/t_regex_att.debug minix-debug     debug

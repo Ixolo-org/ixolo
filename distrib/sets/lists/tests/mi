@@ -2475,7 +2475,7 @@
 ./usr/tests/lib/libc/net/getaddrinfo/t_getaddrinfo tests-lib-tests	compattestfile,atf,minix-false
 ./usr/tests/lib/libc/net/h_dns_server		tests-lib-tests	compattestfile,atf
 ./usr/tests/lib/libc/net/h_hostent		tests-lib-tests	compattestfile,atf
-./usr/tests/lib/libc/net/h_nsd_recurse		tests-lib-tests	compattestfile,atf,minix-false
+./usr/tests/lib/libc/net/h_nsd_recurse		tests-lib-tests	compattestfile,atf
 ./usr/tests/lib/libc/net/h_protoent		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/h_servent		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/hosts			tests-lib-tests	compattestfile,atf
@@ -2483,6 +2483,7 @@
 ./usr/tests/lib/libc/net/t_ether_aton		tests-lib-tests		compattestfile,atf,minix-false
 ./usr/tests/lib/libc/net/t_getprotoent		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/t_hostent		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/net/t_if_nametoindex		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/t_nsdispatch		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/t_protoent		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/net/t_servent		tests-lib-tests		compattestfile,atf
