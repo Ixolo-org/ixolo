@@ -801,6 +801,58 @@ void restore_user_context(struct proc *p)
 }
 
 /*===========================================================================*
+ *  fpu_flags_to_code                                                         *
+ *===========================================================================*/
+static int fpu_flags_to_code(u32_t flags)
+{
+    /* The unmasked x87 or SSE exception flags that trapped, as a SIGFPE
+     * si_code; the first one set wins, in NetBSD's order (x86/fpu.c). */
+    static const int code[] = {
+        FPE_FLTINV,     /* bit 0: invalid operation */
+        FPE_FLTRES,     /* bit 1: denormal operand */
+        FPE_FLTDIV,     /* bit 2: divide by zero */
+        FPE_FLTOVF,     /* bit 3: overflow */
+        FPE_FLTUND,     /* bit 4: underflow */
+        FPE_FLTRES,     /* bit 5: precision (inexact) */
+        FPE_FLTINV,     /* bit 6: x87 stack fault */
+    };
+    unsigned int i;
+
+    for (i = 0; i < sizeof(code) / sizeof(code[0]); i++)
+        if (flags & (1U << i))
+            return code[i];
+    return FPE_FLTINV;
+}
+
+/*===========================================================================*
+ *  fpu_exception_code                                                        *
+ *===========================================================================*/
+int fpu_exception_code(struct proc *pr, int vector)
+{
+    /* The si_code of an x87 (#MF, vector 16) or SIMD (#XM, vector 19)
+     * floating-point exception 'pr' just raised.  Save its FPU state and
+     * read the status there: the FXSAVE layout, which XSAVE's legacy area
+     * shares, has the x87 control word at 0, its status word at 2 and
+     * MXCSR at 24.  The exception flags that trapped are the ones whose
+     * mask bit is clear. */
+    const unsigned char *st;
+    u16_t cw, sw;
+    u32_t mxcsr;
+
+    save_fpu(pr);
+    st = (const unsigned char *) pr->p_seg.fpu_state;
+    if (st == NULL)
+        return FPE_FLTINV;
+    if (vector == 16) {
+        memcpy(&cw, st + 0, sizeof(cw));
+        memcpy(&sw, st + 2, sizeof(sw));
+        return fpu_flags_to_code((sw & 0x7f) & ~(cw & 0x3f));
+    }
+    memcpy(&mxcsr, st + 24, sizeof(mxcsr));
+    return fpu_flags_to_code(mxcsr & ~(mxcsr >> 7) & 0x3f);
+}
+
+/*===========================================================================*
  *  fpu_sigcontext                                                            *
  *===========================================================================*/
 void fpu_sigcontext(struct proc *pr, struct sigframe_sigcontext *fr,
@@ -809,15 +861,10 @@ void fpu_sigcontext(struct proc *pr, struct sigframe_sigcontext *fr,
     int fp_error;
 
     /* amd64 always uses the FXSAVE area. */
-    fp_error = sc->sc_fpu_state.xfp_regs.fp_status &
-               ~sc->sc_fpu_state.xfp_regs.fp_control;
+    fp_error = (sc->sc_fpu_state.xfp_regs.fp_status & 0x7f) &
+               ~(sc->sc_fpu_state.xfp_regs.fp_control & 0x3f);
 
-    if      (fp_error & 0x001) fr->sf_code = FPE_FLTINV;
-    else if (fp_error & 0x004) fr->sf_code = FPE_FLTDIV;
-    else if (fp_error & 0x008) fr->sf_code = FPE_FLTOVF;
-    else if (fp_error & 0x012) fr->sf_code = FPE_FLTUND;
-    else if (fp_error & 0x020) fr->sf_code = FPE_FLTRES;
-    else                       fr->sf_code = 0;
+    fr->sf_code = fp_error ? fpu_flags_to_code(fp_error) : 0;
 }
 
 reg_t arch_get_sp(struct proc *p) { return p->p_reg.sp; }
