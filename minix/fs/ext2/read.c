@@ -124,8 +124,13 @@ ssize_t fs_peek(ino_t ino_nr, struct fsdriver_data *data, size_t bytes,
 	char *buf;
 	ssize_t r;
 
-	if (superblock->s_block_size % PAGE_SIZE == 0)
+	if (lmfs_vmcache_enabled())
 		return fs_readwrite(ino_nr, data, bytes, pos, call);
+
+	if (bytes == 0)
+		return 0;
+	if ((bytes % PAGE_SIZE) != 0 || (pos % PAGE_SIZE) != 0)
+		return EINVAL;
 
 	if ((buf = mmap(NULL, bytes, PROT_READ | PROT_WRITE,
 	    MAP_ANON | MAP_PRIVATE, -1, 0)) == MAP_FAILED)

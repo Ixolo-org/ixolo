@@ -105,7 +105,15 @@ register struct super_block *sp; /* pointer to a superblock */
   if (sp->s_magic != SUPER_MAGIC)
 	return(EINVAL);
 
-  sp->s_block_size = 1024*(1<<sp->s_log_block_size);
+  /* Reject invalid or unsupported block sizes before shifting (s_log_block_size
+   * is untrusted on-disk data and s_block_size is u16_t; only 1 KB, 2 KB and
+   * 4 KB are supported on 4 KB-page systems). */
+  if (sp->s_log_block_size > 2) {
+	printf("ext2: unsupported block size (s_log_block_size=%u)\n",
+	    sp->s_log_block_size);
+	return(EINVAL);
+  }
+  sp->s_block_size = (u16_t)(1024U << sp->s_log_block_size);
 
   /* Blocks smaller than a page (1 KB, 2 KB) are fine: the block cache then
    * does without VM's secondary cache, which works in whole pages (see
@@ -122,9 +130,10 @@ register struct super_block *sp; /* pointer to a superblock */
   sp->s_sectors_in_block = sp->s_block_size / 512;
 
   /* TODO: this code is for revision 1 (but bw compatible with 0)
-   * inode must be power of 2 and smaller, than block size.
+   * inode must be power of 2, at least 128 bytes, and <= block size.
    */
-  if ((EXT2_INODE_SIZE(sp) & (EXT2_INODE_SIZE(sp) - 1)) != 0
+  if (EXT2_INODE_SIZE(sp) < EXT2_GOOD_OLD_INODE_SIZE
+      || (EXT2_INODE_SIZE(sp) & (EXT2_INODE_SIZE(sp) - 1)) != 0
       || EXT2_INODE_SIZE(sp) > sp->s_block_size) {
 	printf("superblock->s_inode_size is incorrect...\n");
 	return(EINVAL);

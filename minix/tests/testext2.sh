@@ -27,12 +27,12 @@ mkdir -p $mp || bomb "cannot make $mp"
 ramdisk 16384 $ramdev >/dev/null || bomb "cannot set up $ramdev"
 
 # 6 MB: past the 12 direct blocks and the blocks of the single indirect
-# block (256 at 1 KB, 1024 at 4 KB).
+# block (256 at 1 KB, 512 at 2 KB, 1024 at 4 KB).
 dd if=/dev/urandom of=$src bs=65536 count=96 2>/dev/null ||
 	bomb "cannot make the test file"
 sum=`cksum <$src`
 
-for bs in 1024 4096
+for bs in 1024 2048 4096
 do
 	newfs_ext2fs -b $bs $ramdev >/dev/null 2>&1 ||
 		bomb "newfs_ext2fs failed at block size $bs"
