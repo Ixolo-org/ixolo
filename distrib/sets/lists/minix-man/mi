@@ -3576,6 +3576,8 @@
 ./usr/man/man3/strfmon.3                                minix-man
 ./usr/man/man3/strfmon_l.3                               minix-man
 ./usr/man/man3/strftime.3                               minix-man
+./usr/man/man3/strftime_l.3                             minix-man
+./usr/man/man3/strftime_lz.3                            minix-man
 ./usr/man/man3/strftime_z.3                             minix-man
 ./usr/man/man3/string.3                                 minix-man
 ./usr/man/man3/string_to_flags.3                        minix-man
@@ -3599,6 +3601,7 @@
 ./usr/man/man3/strpbrk.3                                minix-man
 ./usr/man/man3/strpct.3                                 minix-man
 ./usr/man/man3/strptime.3                               minix-man
+./usr/man/man3/strptime_l.3                             minix-man
 ./usr/man/man3/strrchr.3                                minix-man
 ./usr/man/man3/strsep.3                                 minix-man
 ./usr/man/man3/strsignal.3                              minix-man
@@ -3740,6 +3743,7 @@
 ./usr/man/man3/twalk.3                                  minix-man
 ./usr/man/man3/tzalloc.3                                minix-man
 ./usr/man/man3/tzfree.3                                 minix-man
+./usr/man/man3/tzgetgmtoff.3                            minix-man
 ./usr/man/man3/tzgetname.3                              minix-man
 ./usr/man/man3/tzset.3                                  minix-man
 ./usr/man/man3/tzsetwall.3                              minix-man

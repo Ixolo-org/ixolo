@@ -331,6 +331,7 @@ CLEANFILES+= ${f:C/\.o/.bc/}
 	localtime.o
 ${f} ${f:C/\.o/.bc/}:	${LIBCDIR}/time/${f:C/\.o/.c/}
 ${f} ${f:C/\.o/.go/}:	${LIBCDIR}/time/${f:C/\.o/.c/}
+CPPFLAGS.localtime.c+=	-DHAVE_GETTEXT=0
 OBJS+=	${f}
 CLEANFILES+= ${f}
 
