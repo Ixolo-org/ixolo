@@ -75,6 +75,15 @@ int do_fork(struct proc * caller, message * m_ptr)
   rpc->p_nr = m_ptr->m_lsys_krn_sys_fork.slot;	/* this was obliterated by copy */
   rpc->p_endpoint = _ENDPOINT(gen, rpc->p_nr);	/* new endpoint of slot */
 
+  /* The child does not inherit the parent's IPC queues.  The struct copy
+   * above gave it the head of the parent's caller queue (and the parent's
+   * link in some other process's queue).  If a service forks while other
+   * processes are blocked sending to it, the child's first receive would
+   * walk and unlink entries of a list it does not own.
+   */
+  rpc->p_caller_q = NULL;
+  rpc->p_q_link = NULL;
+
   rpc->p_reg.retreg = 0;	/* child sees pid = 0 to know it is child */
   rpc->p_user_time = 0;		/* set all the accounting times to 0 */
   rpc->p_sys_time = 0;
