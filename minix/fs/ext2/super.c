@@ -160,6 +160,10 @@ register struct super_block *sp; /* pointer to a superblock */
 	sp->s_gd_size = 32;
   }
   sp->s_desc_per_block = sp->s_block_size / sp->s_gd_size;
+  if (sp->s_desc_per_block == 0 || sp->s_blocks_per_group == 0) {
+	printf("ext2: invalid s_desc_per_block or s_blocks_per_group\n");
+	return(EINVAL);
+  }
 
   /* On a 64bit volume the total block count exceeds 32 bits; assemble the full
    * value from s_blocks_count (low) and s_blocks_count_hi (@0x150). */
@@ -172,14 +176,30 @@ register struct super_block *sp; /* pointer to a superblock */
 	sp->s_blocks_count_full = sp->s_blocks_count;
   }
 
+  if (sp->s_blocks_count_full <= sp->s_first_data_block) {
+	printf("ext2: invalid block count\n");
+	return(EINVAL);
+  }
+
   sp->s_groups_count = ((sp->s_blocks_count_full - sp->s_first_data_block - 1)
 				/ sp->s_blocks_per_group) + 1;
+
+  /* i_block[] and indirect blocks hold 32-bit block numbers, so on a volume
+   * of more than 2^32 blocks an inode without extents must get its blocks
+   * from the groups wholly below that line (Linux: s_blockfile_groups). */
+  sp->s_blockfile_groups = sp->s_groups_count;
+  {
+	u64_t max_lo = (0x100000000ULL - sp->s_first_data_block) /
+	    sp->s_blocks_per_group;
+	if (sp->s_groups_count > max_lo)
+		sp->s_blockfile_groups = (u32_t) max_lo;
+  }
 
   /* ceil(groups_count/desc_per_block) */
   sp->s_gdb_count = (sp->s_groups_count + sp->s_desc_per_block - 1)
 			/ sp->s_desc_per_block;
 
-  gd_size = sp->s_gdb_count * sp->s_block_size;
+  gd_size = (block64_t) sp->s_gdb_count * sp->s_block_size;
 
   /* The in-core array holds the descriptors at s_gd_size stride; gd_size (the
    * whole on-disk GDT) is always large enough to hold them. */
@@ -226,7 +246,7 @@ register struct super_block *sp; /* pointer to a superblock */
   sp->s_group_desc = group_descs;
 
   /* Make a few basic checks to see if super block looks reasonable. */
-  if (sp->s_inodes_count < 1 || sp->s_blocks_count < 1) {
+  if (sp->s_inodes_count < 1 || sp->s_blocks_count_full < 1) {
 	printf("not enough inodes or data blocks, \n");
 	return(EINVAL);
   }
@@ -284,7 +304,7 @@ struct super_block *sp; /* pointer to a superblock */
 
   if (group_descriptors_dirty) {
 	/* Locate the appropriate super_block. */
-	gd_size = sp->s_gdb_count * sp->s_block_size;
+	gd_size = (block64_t) sp->s_gdb_count * sp->s_block_size;
 
 	if (opt.block_with_super == 0) {
 		gdt_position = (sp->s_first_data_block + 1) * sp->s_block_size;

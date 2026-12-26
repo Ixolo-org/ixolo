@@ -156,9 +156,18 @@ struct inode *rip;		/* used for preallocation */
   block64_t block = NO_BLOCK;	/* allocated block */
   int word;			/* word in block bitmap */
   bit_t	bit = -1;
-  int group;
+  u32_t group;
   char update_bsearch = FALSE;
-  int i;
+  u32_t i;
+  u32_t ngroups;		/* groups this inode may allocate from */
+
+  /* Block numbers of an inode without extents are stored in 32 bits
+   * (i_block[], indirect blocks), so keep its blocks below 2^32. */
+  ngroups = sp->s_groups_count;
+  if (rip == NULL || !(rip->i_flags & EXT4_EXTENTS_FL))
+	ngroups = sp->s_blockfile_groups;
+  if (ngroups == 0)
+	return NO_BLOCK;
 
   if (goal >= sp->s_blocks_count_full ||
       (goal < sp->s_first_data_block && goal != 0)) {
@@ -180,11 +189,18 @@ struct inode *rip;		/* used for preallocation */
    * groups checked, it's checked again from word=0, that's why "i <=".
    */
   group = (goal - sp->s_first_data_block) / sp->s_blocks_per_group;
-  for (i = 0; i <= sp->s_groups_count; i++, group++) {
+  if (group >= ngroups) {
+	/* The goal is out of this inode's reach: start from the first
+	 * group, and don't let the result move the volume-wide hint. */
+	group = 0;
+	word = 0;
+	update_bsearch = FALSE;
+  }
+  for (i = 0; i <= ngroups; i++, group++) {
 	struct buf *bp;
 	struct group_desc *gd;
 
-	if (group >= sp->s_groups_count)
+	if (group >= ngroups)
 		group = 0;
 
 	gd = get_group_desc(group);
@@ -198,7 +214,7 @@ struct inode *rip;		/* used for preallocation */
 
 	bp = get_block(sp->s_dev, ext2_gd_block_bitmap(sp, gd), NORMAL);
 
-	if (rip->i_preallocation &&
+	if (rip != NULL && rip->i_preallocation &&
 	    gd->free_blocks_count >= (EXT2_PREALLOC_BLOCKS * 4) ) {
 		/* Try to preallocate blocks */
 		if (rip->i_prealloc_count != 0) {
@@ -247,6 +263,7 @@ struct inode *rip;		/* used for preallocation */
 			panic("ext2: allocator failed to allocate a bit in bitmap\
 				with free bits.");
 		} else {
+			put_block(bp);
 			word = 0;
 			continue;
 		}
@@ -284,7 +301,7 @@ struct inode *rip;		/* used for preallocation */
 void free_block(struct super_block *sp, block64_t bit_returned)
 {
 /* Return a block by turning off its bitmap bit. */
-  int group;		/* group number of bit_returned */
+  u32_t group;		/* group number of bit_returned */
   int bit;		/* bit_returned number within its group */
   struct buf *bp;
   struct group_desc *gd;

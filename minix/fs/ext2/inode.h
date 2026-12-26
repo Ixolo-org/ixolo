@@ -43,14 +43,16 @@ EXTERN struct inode {
     } osd1;                         /* OS dependent 1 */
     u32_t  i_block[EXT2_N_BLOCKS];  /* Pointers to blocks */
     u32_t  i_generation;            /* File version (for NFS) */
-    u32_t  i_file_acl;              /* File ACL */
+    block64_t i_file_acl;           /* Extended-attribute block; the
+                                     * low 32 bits are i_file_acl on disk,
+                                     * the rest l_i_file_acl_high */
     u32_t  i_dir_acl;               /* Directory ACL */
     u32_t  i_faddr;                 /* Fragment address */
     union {
         struct {
             u8_t    l_i_frag;       /* Fragment number */
             u8_t    l_i_fsize;      /* Fragment size */
-            u16_t   i_pad1;
+            u16_t   l_i_file_acl_high; /* i_file_acl bits 32-47 (64bit) */
             u16_t  l_i_uid_high;   /* these 2 fields    */
             u16_t  l_i_gid_high;   /* were reserved2[0] */
             u32_t   l_i_reserved2;

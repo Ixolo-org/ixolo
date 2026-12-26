@@ -475,6 +475,8 @@ static void wipe_inode(
   rip->i_file_acl = 0;
   rip->i_dir_acl = 0;
   rip->i_faddr = 0;
+  memset(&rip->osd1, 0, sizeof(rip->osd1));
+  memset(&rip->osd2, 0, sizeof(rip->osd2));
 
   for (i = 0; i < EXT2_N_BLOCKS; i++)
 	rip->i_block[i] = NO_BLOCK;

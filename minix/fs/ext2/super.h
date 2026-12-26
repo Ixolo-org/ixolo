@@ -87,6 +87,10 @@ EXTERN struct super_block {
     u32_t   s_gdb_count;            /* Number of group descriptor blocks */
     u32_t   s_desc_per_block;       /* Number of group descriptors per block */
     u32_t   s_groups_count;         /* Number of groups in the fs */
+    u32_t   s_blockfile_groups;     /* Groups whose blocks all fit in 32
+                                     * bits: the only ones a block-mapped
+                                     * (non-extent) inode may allocate from
+                                     */
     u8_t    s_blocksize_bits;       /* Used to calculate offsets
                                      * (e.g. inode block),
                                      * always s_log_block_size+10.
