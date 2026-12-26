@@ -664,14 +664,40 @@ cd9660_createSL(cd9660node *node)
 	}
 }
 
+/*
+ * The link count of a directory: 2 (its entry in the parent and ".") plus
+ * one ".." for each subdirectory.  It is counted from the tree rather than
+ * taken from the host: some host file systems (btrfs) report 1 for every
+ * directory, and a directory that only the spec file names has 1 as well.
+ * pxinfo is either a directory or the "." entry inside one.
+ */
+static uint32_t
+cd9660node_rrip_dirlinks(fsnode *pxinfo)
+{
+	fsnode *cn;
+	uint32_t links = 2;
+
+	cn = strcmp(pxinfo->name, ".") == 0 ? pxinfo->first : pxinfo->child;
+	for (; cn != NULL; cn = cn->next)
+		if (S_ISDIR(cn->type) && strcmp(cn->name, ".") != 0)
+			links++;
+	return links;
+}
+
 int
 cd9660node_rrip_px(struct ISO_SUSP_ATTRIBUTES *v, fsnode *pxinfo)
 {
+	uint32_t links;
+
+	links = pxinfo->inode->st.st_nlink;
+	if (S_ISDIR(pxinfo->inode->st.st_mode))
+		links = cd9660node_rrip_dirlinks(pxinfo);
+
 	v->attr.rr_entry.PX.h.length[0] = 36;
 	v->attr.rr_entry.PX.h.version[0] = 1;
 	cd9660_bothendian_dword(pxinfo->inode->st.st_mode,
 	    v->attr.rr_entry.PX.mode);
-	cd9660_bothendian_dword(pxinfo->inode->st.st_nlink,
+	cd9660_bothendian_dword(links,
 	    v->attr.rr_entry.PX.links);
 	cd9660_bothendian_dword(pxinfo->inode->st.st_uid,
 	    v->attr.rr_entry.PX.uid);
