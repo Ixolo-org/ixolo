@@ -444,7 +444,7 @@ static int leaf_edit(struct inode *rip, u8_t *node, u32_t first, u32_t last,
 			u64_t pbase = e.phys + (flo - estart);
 			u32_t b;
 			for (b = 0; b < fhi - flo; b++) {
-				free_block(rip->i_sp, (bit_t)(pbase + b));
+				free_block(rip->i_sp, (block64_t)(pbase + b));
 				rip->i_blocks -= sectors;
 			}
 		}

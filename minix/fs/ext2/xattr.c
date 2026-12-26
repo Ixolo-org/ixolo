@@ -274,6 +274,9 @@ static struct buf *block_xattr_region(struct inode *rip, const char **entries,
 
 	if (rip->i_file_acl == 0)
 		return NULL;
+	if (rip->i_file_acl < sp->s_first_data_block ||
+	    rip->i_file_acl >= sp->s_blocks_count_full)
+		return NULL;
 	if ((bp = get_block(rip->i_dev, rip->i_file_acl, NORMAL)) == NULL)
 		return NULL;
 	blk = b_data(bp);
