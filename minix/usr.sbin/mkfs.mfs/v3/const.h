@@ -5,7 +5,8 @@
 #define NR_DZONES       7	/* # direct zone numbers in a V2 inode */
 #define NR_TZONES      10	/* total # zone numbers in a V2 inode */
 
-#define MIN_BLOCK_SIZE		1024
+#define MIN_BLOCK_SIZE		4096	/* MFS mounts no block smaller than a
+					 * page (minix/fs/mfs/super.c) */
 #define MAX_BLOCK_SIZE		32768	/* s_block_size is 16 bits */
 #define DEFAULT_BLOCK_SIZE	4096
 
