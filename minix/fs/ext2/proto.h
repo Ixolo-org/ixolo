@@ -30,6 +30,7 @@ struct inode *get_inode(dev_t dev, ino_t numb);
 void put_inode(struct inode *rip);
 void update_times(struct inode *rip);
 void rw_inode(struct inode *rip, int rw_flag);
+int ext2_is_fast_symlink(const struct inode *rip);
 
 /* link.c */
 int fs_trunc(ino_t ino_nr, off_t start, off_t end);
@@ -95,6 +96,8 @@ block64_t ext2_gd_block_bitmap(struct super_block *sp, struct group_desc *gd);
 block64_t ext2_gd_inode_bitmap(struct super_block *sp, struct group_desc *gd);
 block64_t ext2_gd_inode_table(struct super_block *sp, struct group_desc *gd);
 block64_t ext2_free_blocks_count(struct super_block *sp);
+block64_t ext2_r_blocks_count(struct super_block *sp);
+void ext2_free_blocks_add(struct super_block *sp, int64_t delta);
 
 off_t ext2_max_size(int block_size);
 

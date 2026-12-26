@@ -163,9 +163,8 @@ ssize_t fs_rdlink(ino_t ino_nr, struct fsdriver_data *data, size_t bytes)
   if( (rip = get_inode(fs_dev, ino_nr)) == NULL)
 	  return(EINVAL);
 
-  if ((rip->i_flags & EXT4_EXTENTS_FL) ||
-      rip->i_size >= MAX_FAST_SYMLINK_LENGTH) {
-  /* normal symlink */
+  if (!ext2_is_fast_symlink(rip)) {
+  /* normal (block-backed or extent-mapped) symlink */
        	if(!(bp = get_block_map(rip, 0))) {
 		r = EIO;
 	} else {
@@ -178,9 +177,18 @@ ssize_t fs_rdlink(ino_t ino_nr, struct fsdriver_data *data, size_t bytes)
 	r = OK;
   }
   if (r == OK) {
-	/* Passed all checks */
-	if (bytes > rip->i_size)
-		bytes = rip->i_size;
+	size_t max_len = (bp != NULL) ? rip->i_sp->s_block_size :
+	    MAX_FAST_SYMLINK_LENGTH;
+	size_t slen;
+
+	if (rip->i_size < 0) {
+		put_block(bp);
+		put_inode(rip);
+		return(EIO);
+	}
+	slen = ((u64_t) rip->i_size > max_len) ? max_len : (size_t) rip->i_size;
+	if (bytes > slen)
+		bytes = slen;
 	r = fsdriver_copyout(data, 0, link_text, bytes);
 	put_block(bp);
 	if (r == OK)
@@ -535,10 +543,10 @@ off_t start, end;		/* range of bytes to free (end uninclusive) */
 
   discard_preallocated_blocks(rip);
 
-  if (rip->i_blocks == 0) {
-  /* Either hole or symlink. Freeing fast symlink using
-   * write_map() causes segfaults since it doesn't use any
-   * blocks, but uses i_block[] to store target.
+  if (rip->i_blocks == 0 || ext2_is_fast_symlink(rip)) {
+  /* Either hole or fast symlink (which may still have an external xattr
+   * block accounted in i_blocks). Freeing a fast symlink via write_map()
+   * would interpret its inline ASCII target in i_block[] as block numbers.
    */
 	return(OK);
   }
