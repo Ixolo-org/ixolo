@@ -12,6 +12,9 @@
 #include <sys/param.h>
 #include <sys/dirent.h>
 #include <assert.h>
+#include <machine/vmparam.h>	/* PAGE_SIZE, for fs_peek */
+#include <sys/mman.h>		/* mmap, for fs_peek */
+#include <minix/vm.h>		/* vm_set_cacheblock, for fs_peek */
 
 
 static struct buf *rahead(struct inode *rip, block64_t baseblock, u64_t
@@ -99,6 +102,64 @@ ssize_t fs_readwrite(ino_t ino_nr, struct fsdriver_data *data, size_t nrbytes,
   rip->i_dirt = IN_DIRTY;          /* inode is thus now dirty */
 
   return(cum_io);
+}
+
+
+/*===========================================================================*
+ *				fs_peek					     *
+ *===========================================================================*/
+ssize_t fs_peek(ino_t ino_nr, struct fsdriver_data *data, size_t bytes,
+	off_t pos, int call)
+{
+/* VM wants a page of a file, for mmap() or exec().  With blocks of a page or
+ * more, the blocks are in VM's cache, and peeking at them is reading them.
+ * Smaller blocks (1 KB, 2 KB) keep VM's cache off (lmfs_set_blocksize()), so,
+ * as isofs and vfat do, read the page into a buffer of our own and give it to
+ * VM for one-time use.  A shared mapping then sees the file as it was when
+ * the page was mapped, not later writes to it.
+ */
+	static u32_t flags = 0;	/* persistent storage for the VMMC_ flags */
+	static off_t dev_off = 0; /* a unique key for each one-time page */
+	struct fsdriver_data buf_data;
+	char *buf;
+	ssize_t r;
+
+	if (lmfs_vmcache_enabled())
+		return fs_readwrite(ino_nr, data, bytes, pos, call);
+
+	if (bytes == 0)
+		return 0;
+	if ((bytes % PAGE_SIZE) != 0 || (pos % PAGE_SIZE) != 0)
+		return EINVAL;
+
+	if ((buf = mmap(NULL, bytes, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_PRIVATE, -1, 0)) == MAP_FAILED)
+		return ENOMEM;
+
+	/* For SELF, fsdriver_copyout() uses the full pointer 'ptr', not the
+	 * 32-bit grant id. */
+	buf_data.endpt = SELF;
+	buf_data.ptr = buf;
+	buf_data.size = bytes;
+
+	r = fs_readwrite(ino_nr, &buf_data, bytes, pos, FSC_READ);
+
+	if (r >= 0) {
+		/* Past the end of the file the page is zeros. */
+		if ((size_t)r < bytes)
+			memset(&buf[r], 0, bytes - r);
+
+		r = vm_set_cacheblock(buf, fs_dev, dev_off, ino_nr, pos,
+		    &flags, bytes, VMSF_ONCE);
+		if (r == OK) {
+			dev_off += bytes;
+			r = bytes;
+		}
+	}
+
+	munmap(buf, bytes);
+
+	return r;
 }
 
 
