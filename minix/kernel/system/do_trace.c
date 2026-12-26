@@ -87,7 +87,19 @@ int do_trace(struct proc * caller, message * m_ptr)
   if (isemptyp(rp)) return(EINVAL);
   switch (tr_request) {
   case T_STOP:			/* stop process */
-	RTS_SET(rp, RTS_P_STOP);
+#ifdef CONFIG_SMP
+	/*
+	 * If rp is on another CPU, stop it synchronously via IPI before
+	 * clearing MF_SC_TRACE / MF_STEP and returning OK to PM.  Otherwise
+	 * rp keeps running in userland on the remote CPU with MF_SC_TRACE
+	 * already cleared (dropping syscall traps) and live registers
+	 * racing against T_GETUSER/T_SETUSER.
+	 */
+	if (rp->p_cpu != cpuid)
+		smp_schedule_pstop_proc(rp);
+	else
+#endif
+		RTS_SET(rp, RTS_P_STOP);
 	/* clear syscall trace and single step flags */
 	rp->p_misc_flags &= ~(MF_SC_TRACE | MF_STEP);
 	return(OK);

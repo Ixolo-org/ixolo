@@ -21,6 +21,7 @@ static struct sched_ipi_data  sched_ipi_data[CONFIG_MAX_CPUS];
 #define SCHED_IPI_STOP_PROC	1
 #define SCHED_IPI_VM_INHIBIT	2
 #define SCHED_IPI_SAVE_CTX	4
+#define SCHED_IPI_P_STOP	8
 
 static volatile unsigned ap_cpus_booted;
 /* Set when the BSP waits for the APs, with paging on (VM's page tables in
@@ -145,6 +146,15 @@ void smp_schedule_stop_proc(struct proc * p)
 	assert(RTS_ISSET(p, RTS_PROC_STOP));
 }
 
+void smp_schedule_pstop_proc(struct proc * p)
+{
+	if (proc_is_runnable(p) || *get_cpu_var_ptr(p->p_cpu, proc_ptr) == p)
+		smp_schedule_sync(p, SCHED_IPI_P_STOP);
+	else
+		RTS_SET(p, RTS_P_STOP);
+	assert(RTS_ISSET(p, RTS_P_STOP));
+}
+
 void smp_schedule_vminhibit(struct proc * p)
 {
 	if (proc_is_runnable(p))
@@ -211,6 +221,9 @@ static void sched_ipi_do(struct proc *p, unsigned flgs)
 	}
 	if (flgs & SCHED_IPI_VM_INHIBIT) {
 		RTS_SET(p, RTS_VMINHIBIT);
+	}
+	if (flgs & SCHED_IPI_P_STOP) {
+		RTS_SET(p, RTS_P_STOP);
 	}
 }
 
