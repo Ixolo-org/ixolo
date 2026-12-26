@@ -310,6 +310,8 @@ regcomp_internal(regex_t * __restrict preg,
 	 * patterns?).
 	 */
 	maxlen = ((size_t)-1 >> 1) / sizeof(*p->strip) * 2 / 3;
+	if (maxlen > (size_t)(OPDMASK / 3) * 2)
+		maxlen = (size_t)(OPDMASK / 3) * 2;
 	if (len >= maxlen) {
 		free(g);
 		return(REG_ESPACE);
@@ -390,7 +392,7 @@ regcomp_internal(regex_t * __restrict preg,
 		computejumps(p, g);
 		computematchjumps(p, g);
 		if(g->matchjump == NULL && g->charjump != NULL) {
-			free(g->charjump);
+			free(&g->charjump[CHAR_MIN]);
 			g->charjump = NULL;
 		}
 	}
@@ -1137,8 +1139,8 @@ p_bracket(struct parse *p)
 		cs->bmp['\n' >> 3] |= 1 << ('\n' & 7);
 
 	if ((ch = singleton(cs)) != OUT) {	/* optimize singleton sets */
-		ordinary(p, ch);
 		freeset(p, cs);
+		ordinary(p, ch);
 	} else
 		EMIT(OANYOF, (size_t)(cs - p->g->sets));
 }
@@ -1406,7 +1408,7 @@ p_b_coll_elem(struct parse *p,
 	return(0);
 #else
 	if (len == 1)
-		return *sp;    /* single character */
+		return (unsigned char)*sp;    /* single character */
 	SETERROR(REG_ECOLLATE);                 /* neither */
 	return 0;
 #endif
@@ -1664,7 +1666,7 @@ wgetnext(struct parse *p)
 	p->next += n;
 	return wc;
 #else
-	return *p->next++;
+	return (unsigned char)*p->next++;
 #endif
 }
 
@@ -1739,15 +1741,16 @@ singleton(cset *cs)
 {
 	wint_t i, s, n;
 
+	if (cs->invert || cs->icase || cs->nranges != 0 || cs->ntypes != 0)
+		return (OUT);
 	for (i = n = 0; i < NC; i++)
 		if (CHIN(cs, i)) {
 			n++;
 			s = i;
 		}
-	if (n == 1)
+	if (n == 1 && cs->nwides == 0)
 		return (s);
-	if (cs->nwides == 1 && cs->nranges == 0 && cs->ntypes == 0 &&
-	    cs->icase == 0)
+	if (n == 0 && cs->nwides == 1)
 		return (cs->wides[0]);
 	/* Don't bother handling the other cases. */
 	return (OUT);
@@ -1797,7 +1800,7 @@ CHaddrange(struct parse *p, cset *cs, wint_t min, wint_t max)
 
 	for (; min < NC && min <= max; min++)
 		CHadd(p, cs, min);
-	if (min >= max)
+	if (min > max)
 		return;
 	newranges = reallocarray(cs->ranges, cs->nranges + 1,
 	    sizeof(*cs->ranges));

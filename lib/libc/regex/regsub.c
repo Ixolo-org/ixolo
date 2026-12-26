@@ -35,6 +35,8 @@ __RCSID("$NetBSD: regsub.c,v 1.4 2024/01/23 15:32:54 christos Exp $");
 
 #include <sys/param.h>
 #include <ctype.h>
+#include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <regex.h>
@@ -44,6 +46,7 @@ struct str {
 	size_t s_max;
 	size_t s_len;
 	int s_fixed;
+	int s_err;
 };
 
 #define	REINCR	64
@@ -51,20 +54,31 @@ struct str {
 static int
 addspace(struct str *s, size_t len)
 {
+	size_t newmax;
 	void *v;
 
-	if (s->s_max - s->s_len > len)
+	if (s->s_err)
+		return -1;
+
+	if (s->s_len < s->s_max && s->s_max - s->s_len > len)
 		return 0;
 
 	if (s->s_fixed)
 		return -1;
 
-	s->s_max += len + REINCR;
-
-	v = realloc(s->s_ptr, s->s_max);
-	if (v == NULL)
+	if (len > SIZE_MAX - REINCR || s->s_max > SIZE_MAX - (len + REINCR)) {
+		s->s_err = 1;
 		return -1;
+	}
+	newmax = s->s_max + len + REINCR;
+
+	v = realloc(s->s_ptr, newmax);
+	if (v == NULL) {
+		s->s_err = 1;
+		return -1;
+	}
 	s->s_ptr = v;
+	s->s_max = newmax;
 
 	return 0;
 }
@@ -72,43 +86,60 @@ addspace(struct str *s, size_t len)
 static void
 addchar(struct str *s, int c)
 {
-	if (addspace(s, 1) == -1)
-		s->s_len++;
-	else
-		s->s_ptr[s->s_len++] = c;
-	if (c == 0) {
-		--s->s_len;
-		s->s_ptr[s->s_max - 1] = c;	
+	if (c == '\0') {
+		if (!s->s_err) {
+			if (s->s_len < s->s_max)
+				s->s_ptr[s->s_len] = '\0';
+			else if (s->s_fixed && s->s_max > 0)
+				s->s_ptr[s->s_max - 1] = '\0';
+			else if (!s->s_fixed && addspace(s, 0) == 0)
+				s->s_ptr[s->s_len] = '\0';
+		}
+		return;
 	}
+	if (addspace(s, 1) == 0)
+		s->s_ptr[s->s_len] = (char)c;
+	if (s->s_len == SIZE_MAX)
+		s->s_err = 1;
+	else
+		s->s_len++;
 }
 
 static void
 addnstr(struct str *s, const char *buf, size_t len)
 {
-	if (addspace(s, len) != -1)
+	if (len > 0 && addspace(s, len) == 0)
 		memcpy(s->s_ptr + s->s_len, buf, len);
-	s->s_len += len;
+	if (len > SIZE_MAX - s->s_len)
+		s->s_err = 1;
+	else
+		s->s_len += len;
 }
 
 static int
-initstr(struct str *s, char *buf, size_t len)
+initstr(struct str *s, char *buf, size_t len, int fixed)
 {
 	s->s_max = len;
-	s->s_ptr = buf == NULL ? malloc(len) : buf;
-	s->s_fixed = buf != NULL;
+	s->s_fixed = fixed;
 	s->s_len = 0;
+	s->s_err = 0;
+	if (fixed) {
+		s->s_ptr = buf;
+		return (len > 0 && buf == NULL) ? -1 : 0;
+	}
+	s->s_ptr = malloc(len);
 	return s->s_ptr == NULL ? -1 : 0;
 }
 
 static ssize_t
 regsub1(char **buf, size_t len, const char *sub,
-    const regmatch_t *rm, const char *str)
+    const regmatch_t *rm, const char *str, int fixed)
 {
         ssize_t i;
         char c; 
 	struct str s;
 
-	if (initstr(&s, *buf, len) == -1)
+	if (initstr(&s, *buf, len, fixed) == -1)
 		return -1;
 
         while ((c = *sub++) != '\0') {
@@ -132,7 +163,7 @@ regsub1(char **buf, size_t len, const char *sub,
                         if (c == '\\' && (*sub == '\\' || *sub == '&'))
                                 c = *sub++;
 			addchar(&s, c);
-                } else if (rm[i].rm_so != -1 && rm[i].rm_eo != -1) {
+                } else if (rm[i].rm_so >= 0 && rm[i].rm_eo >= rm[i].rm_so) {
                         size_t l = (size_t)(rm[i].rm_eo - rm[i].rm_so);
 			addnstr(&s, str + (size_t)rm[i].rm_so, l);
                 }
@@ -140,25 +171,28 @@ regsub1(char **buf, size_t len, const char *sub,
 
 	addchar(&s, '\0');
 	if (!s.s_fixed) {
-		if (s.s_len >= s.s_max) {
+		if (s.s_err || s.s_len >= s.s_max || s.s_len > (size_t)SSIZE_MAX) {
 			free(s.s_ptr);
+			*buf = NULL;
 			return -1;
 		}
 		*buf = s.s_ptr;
+	} else if (s.s_err || s.s_len > (size_t)SSIZE_MAX) {
+		return -1;
 	}
-	return s.s_len;
+	return (ssize_t)s.s_len;
 }
 
 ssize_t
 regnsub(char *buf, size_t len, const char *sub, const regmatch_t *rm,
     const char *str)
 {
-	return regsub1(&buf, len, sub, rm, str);
+	return regsub1(&buf, len, sub, rm, str, 1);
 }
 
 ssize_t
 regasub(char **buf, const char *sub, const regmatch_t *rm, const char *str)
 {
 	*buf = NULL;
-	return regsub1(buf, REINCR, sub, rm, str);
+	return regsub1(buf, REINCR, sub, rm, str, 0);
 }

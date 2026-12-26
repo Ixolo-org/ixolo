@@ -43,6 +43,7 @@ __RCSID("$NetBSD: t_regex_att.c,v 1.4 2021/02/23 16:00:37 christos Exp $");
 
 #include <atf-c.h>
 #include <ctype.h>
+#include <locale.h>
 #include <regex.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -621,6 +622,44 @@ ATF_TC_BODY(repetition, tc)
 	att_test(tc, "repetition");
 }
 
+ATF_TC(utf8_brackets);
+ATF_TC_HEAD(utf8_brackets, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Tests UTF-8 bracket expressions (singleton and CHaddrange)");
+}
+ATF_TC_BODY(utf8_brackets, tc)
+{
+	regex_t re;
+	const char *loc;
+
+	loc = setlocale(LC_CTYPE, "en_US.UTF-8");
+	if (loc == NULL)
+		atf_tc_skip("en_US.UTF-8 locale unavailable");
+	ATF_REQUIRE(MB_CUR_MAX > 1);
+
+	ATF_REQUIRE_EQ(regcomp(&re, "[^\xc3\xa9]", REG_EXTENDED), 0);
+	ATF_CHECK_EQ(regexec(&re, "a", 0, NULL, 0), 0);
+	ATF_CHECK_EQ(regexec(&re, "\xc3\xa9", 0, NULL, 0), REG_NOMATCH);
+	regfree(&re);
+
+	ATF_REQUIRE_EQ(regcomp(&re, "[a-z\xc3\xa9]", REG_EXTENDED), 0);
+	ATF_CHECK_EQ(regexec(&re, "m", 0, NULL, 0), 0);
+	ATF_CHECK_EQ(regexec(&re, "\xc3\xa9", 0, NULL, 0), 0);
+	regfree(&re);
+
+	ATF_REQUIRE_EQ(regcomp(&re, "[a\xc3\xa9]", REG_EXTENDED), 0);
+	ATF_CHECK_EQ(regexec(&re, "a", 0, NULL, 0), 0);
+	ATF_CHECK_EQ(regexec(&re, "\xc3\xa9", 0, NULL, 0), 0);
+	regfree(&re);
+
+	ATF_REQUIRE_EQ(regcomp(&re, "[a-\xc2\x80]", REG_EXTENDED), 0);
+	ATF_CHECK_EQ(regexec(&re, "\xc2\x80", 0, NULL, 0), 0);
+	regfree(&re);
+
+	(void)setlocale(LC_CTYPE, "C");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -631,5 +670,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, rightassoc);
 	ATF_TP_ADD_TC(tp, forcedassoc);
 	ATF_TP_ADD_TC(tp, repetition);
+	ATF_TP_ADD_TC(tp, utf8_brackets);
 	return atf_no_error();
 }

@@ -18,6 +18,8 @@ size_t __mb_cur_max = 1;
 int \
 (name)(int c) \
 { \
+	if (c < -1 || c > UCHAR_MAX) \
+		return 0; \
 	return (int)((_ctype_tab_ + 1)[c] & (bits)); \
 }
 
