@@ -1,10 +1,13 @@
-# $NetBSD: Makefile,v 1.2 2011/01/02 22:03:25 pgoyette Exp $
+# $NetBSD: Makefile,v 1.5.2.1 2025/11/20 18:46:45 martin Exp $
 
 .include <bsd.own.mk>
 
 TESTSDIR=	${TESTSBASE}/lib/libc/hash
 
 TESTS_C+=	t_sha2
+TESTS_C+=	t_hmac
+LDADD.t_hmac+=	-lcrypto
+DDADD.t_hmac+=	${LIBCRYPTO}
 
 TESTS_SH+=	t_hash
 

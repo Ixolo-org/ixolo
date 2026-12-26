@@ -2938,6 +2938,7 @@
 ./usr/include/sys/sem.h				comp-c-include
 ./usr/include/sys/sha1.h			comp-c-include
 ./usr/include/sys/sha2.h			comp-c-include
+./usr/include/sys/sha3.h			comp-c-include
 ./usr/include/sys/shm.h				comp-c-include
 ./usr/include/sys/siginfo.h			comp-c-include
 ./usr/include/sys/signal.h			comp-c-include
@@ -6692,7 +6693,7 @@
 ./usr/share/man/cat3/history_end.0		comp-c-catman		.cat
 ./usr/share/man/cat3/history_init.0		comp-c-catman		.cat
 ./usr/share/man/cat3/hline.0			comp-c-catman		.cat
-./usr/share/man/cat3/hmac.0			comp-obsolete		obsolete
+./usr/share/man/cat3/hmac.0			comp-c-catman		.cat
 ./usr/share/man/cat3/hostalias.0		comp-c-catman		.cat
 ./usr/share/man/cat3/hosts_access.0		comp-c-catman		.cat
 ./usr/share/man/cat3/hosts_ctl.0		comp-c-catman		.cat
@@ -13619,6 +13620,7 @@
 ./usr/share/man/html3/history_end.html		comp-c-htmlman		html
 ./usr/share/man/html3/history_init.html		comp-c-htmlman		html
 ./usr/share/man/html3/hline.html		comp-c-htmlman		html
+./usr/share/man/html3/hmac.html			comp-c-htmlman		html
 ./usr/share/man/html3/hostalias.html		comp-c-htmlman		html
 ./usr/share/man/html3/hosts_access.html		comp-c-htmlman		html
 ./usr/share/man/html3/hosts_ctl.html		comp-c-htmlman		html
@@ -20461,7 +20463,7 @@
 ./usr/share/man/man3/history_end.3		comp-c-man		.man
 ./usr/share/man/man3/history_init.3		comp-c-man		.man
 ./usr/share/man/man3/hline.3			comp-c-man		.man
-./usr/share/man/man3/hmac.3			comp-obsolete		obsolete
+./usr/share/man/man3/hmac.3			comp-c-man		.man
 ./usr/share/man/man3/hostalias.3		comp-c-man		.man
 ./usr/share/man/man3/hosts_access.3		comp-c-man		.man
 ./usr/share/man/man3/hosts_ctl.3		comp-c-man		.man

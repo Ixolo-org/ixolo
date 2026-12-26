@@ -2169,6 +2169,7 @@
 ./usr/man/man3/history_end.3                            minix-man
 ./usr/man/man3/history_init.3                           minix-man
 ./usr/man/man3/hline.3                                  minix-man
+./usr/man/man3/hmac.3				minix-man
 ./usr/man/man3/hostalias.3                              minix-man
 ./usr/man/man3/hosts_access.3                           minix-man
 ./usr/man/man3/hosts_ctl.3                              minix-man

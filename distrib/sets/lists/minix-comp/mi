@@ -3694,6 +3694,7 @@
 ./usr/include/sys/sem.h                                 minix-comp
 ./usr/include/sys/sha1.h                                minix-comp
 ./usr/include/sys/sha2.h                                minix-comp
+./usr/include/sys/sha3.h			minix-comp
 ./usr/include/sys/shm.h                                 minix-comp
 ./usr/include/sys/siginfo.h                             minix-comp
 ./usr/include/sys/signal.h                              minix-comp
