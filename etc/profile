@@ -8,6 +8,10 @@
 # DT_RUNPATH.  A system-wide one would come before those, and give a pkgsrc
 # program the base system's older libssl or libsqlite3 instead of its own.
 
+# Default locale: C.UTF-8, which is C with UTF-8 characters (see
+# /usr/share/locale/locale.alias).  A LANG already set is kept.
+: ${LANG:=C.UTF-8}; export LANG
+
 # Set the timezone
 export TZ=GMT0
 RC_TZ=/etc/rc.timezone

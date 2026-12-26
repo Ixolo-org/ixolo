@@ -17,8 +17,7 @@ TESTS_C+=	t_assert
 TESTS_C+=	t_basedirname
 TESTS_C+=	t_closefrom
 TESTS_C+=	t_cpuset
-# MINIX: t_ctype and h_ctype_abuse wait for the ctype guard page (locale
-# batch).
+TESTS_C+=	t_ctype
 TESTS_C+=	t_dir
 TESTS_C+=	t_floatunditf
 TESTS_C+=	t_fmtcheck
@@ -48,6 +47,7 @@ TESTS_C+=	t_timespec_get
 TESTS_C+=	t_ttyname
 TESTS_C+=	t_vis
 
+PROGS+=		h_ctype_abuse
 PROGS+=		h_execsig
 
 .if ${MKSANITIZER:Uno} != "yes" && ${MKLIBCSANITIZER:Uno} != "yes"

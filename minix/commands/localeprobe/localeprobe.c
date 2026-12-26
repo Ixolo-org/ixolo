@@ -47,7 +47,7 @@ main(void)
 	static const char utf8[] = "h\xc3\xa9llo w\xc3\xb6rld";
 	char inbuf[64], outbuf[64];
 	const char *codeset, *loc;
-	const char *in;
+	char *in;
 	char *out;
 	size_t inleft, outleft, n;
 	wchar_t wcs[64];

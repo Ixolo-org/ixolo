@@ -1332,6 +1332,9 @@
 ./usr/man/man3/bufferevent_ssl.3                        minix-man
 ./usr/man/man3/byteorder.3                              minix-man
 ./usr/man/man3/bzero.3                                  minix-man
+./usr/man/man3/c16rtomb.3                               minix-man
+./usr/man/man3/c32rtomb.3                               minix-man
+./usr/man/man3/c8rtomb.3                                minix-man
 ./usr/man/man3/cabs.3                                   minix-man
 ./usr/man/man3/cabsf.3                                  minix-man
 ./usr/man/man3/cabsl.3                                  minix-man
@@ -1611,6 +1614,7 @@
 ./usr/man/man3/dprintf.3                                minix-man
 ./usr/man/man3/drand48.3                                minix-man
 ./usr/man/man3/dup_field.3                              minix-man
+./usr/man/man3/duplocale.3                              minix-man
 ./usr/man/man3/dupwin.3                                 minix-man
 ./usr/man/man3/dynamic_field_info.3                     minix-man
 ./usr/man/man3/easprintf.3                              minix-man
@@ -1922,6 +1926,7 @@
 ./usr/man/man3/free_menu.3                              minix-man
 ./usr/man/man3/freeaddrinfo.3                           minix-man
 ./usr/man/man3/freeifaddrs.3                            minix-man
+./usr/man/man3/freelocale.3                             minix-man
 ./usr/man/man3/freopen.3                                minix-man
 ./usr/man/man3/frexp.3                                  minix-man
 ./usr/man/man3/fropen.3                                 minix-man
@@ -2764,6 +2769,9 @@
 ./usr/man/man3/math.3                                   minix-man
 ./usr/man/man3/mblen.3                                  minix-man
 ./usr/man/man3/mbrlen.3                                 minix-man
+./usr/man/man3/mbrtoc16.3                               minix-man
+./usr/man/man3/mbrtoc32.3                               minix-man
+./usr/man/man3/mbrtoc8.3                                minix-man
 ./usr/man/man3/mbrtowc.3                                minix-man
 ./usr/man/man3/mbsinit.3                                minix-man
 ./usr/man/man3/mbsrtowcs.3                              minix-man
@@ -2896,6 +2904,7 @@
 ./usr/man/man3/new_item.3                               minix-man
 ./usr/man/man3/new_menu.3                               minix-man
 ./usr/man/man3/new_page.3                               minix-man
+./usr/man/man3/newlocale.3                              minix-man
 ./usr/man/man3/newpad.3                                 minix-man
 ./usr/man/man3/newterm.3                                minix-man
 ./usr/man/man3/newwin.3                                 minix-man
