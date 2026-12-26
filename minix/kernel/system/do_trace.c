@@ -94,6 +94,11 @@ int do_trace(struct proc * caller, message * m_ptr)
 	 * rp keeps running in userland on the remote CPU with MF_SC_TRACE
 	 * already cleared (dropping syscall traps) and live registers
 	 * racing against T_GETUSER/T_SETUSER.
+	 *
+	 * Note: smp_schedule_pstop_proc() temporarily drops the BKL while
+	 * waiting for the remote CPU; this relies on single-threaded PM
+	 * being the sole caller of SYS_TRACE and SYS_CLEAR (preventing a
+	 * concurrent T_RESUME or process-slot teardown on rp).
 	 */
 	if (rp->p_cpu != cpuid)
 		smp_schedule_pstop_proc(rp);

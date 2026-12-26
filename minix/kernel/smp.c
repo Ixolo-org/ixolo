@@ -94,21 +94,44 @@ static void smp_schedule_sync(struct proc * p, unsigned task)
 	unsigned mycpu = cpuid;
 
 	/*
-	 * if some other cpu made a request to the same cpu, wait until it is
-	 * done before proceeding -- and look again each time the BKL was let
-	 * go: a third cpu may have taken the slot first (one look let both
-	 * through, and the second overwrote the first's request), and p may
-	 * have been moved meanwhile, even here.
+	 * Tell p's CPU to execute task and wait until it acks.  Re-check
+	 * p->p_cpu after every BKL release:
+	 * 1) while waiting for an earlier IPI slot to clear, a third CPU may
+	 *    take the slot first or migrate p (even to mycpu);
+	 * 2) after we post our IPI and drop the BKL, a concurrent migration
+	 *    (smp_schedule_migrate_proc) that just finished its own IPI on
+	 *    cpu can win the BKL before cpu handles ours, update p->p_cpu,
+	 *    and run p on the new CPU while the old cpu handles our IPI.
+	 *    If p->p_cpu changed, retry on the new CPU (all SCHED_IPI_*
+	 *    actions in sched_ipi_do() are idempotent).
 	 */
 	for (;;) {
-		cpu = p->p_cpu;
-		if (cpu == mycpu) {
-			/* no IPI to ourselves: do it here */
-			sched_ipi_do(p, task);
-			return;
+		for (;;) {
+			cpu = p->p_cpu;
+			if (cpu == mycpu) {
+				/* no IPI to ourselves: do it here */
+				sched_ipi_do(p, task);
+				return;
+			}
+			if (sched_ipi_data[cpu].flags == 0)
+				break;
+			BKL_UNLOCK();
+			while (sched_ipi_data[cpu].flags != 0) {
+				if (sched_ipi_data[mycpu].flags) {
+					BKL_LOCK();
+					smp_sched_handler();
+					BKL_UNLOCK();
+				}
+			}
+			BKL_LOCK();
 		}
-		if (sched_ipi_data[cpu].flags == 0)
-			break;
+
+		sched_ipi_data[cpu].data = (uintptr_t) p;
+		sched_ipi_data[cpu].flags |= task;
+		__insn_barrier();
+		arch_send_smp_schedule_ipi(cpu);
+
+		/* wait until the destination cpu finishes its job */
 		BKL_UNLOCK();
 		while (sched_ipi_data[cpu].flags != 0) {
 			if (sched_ipi_data[mycpu].flags) {
@@ -118,50 +141,40 @@ static void smp_schedule_sync(struct proc * p, unsigned task)
 			}
 		}
 		BKL_LOCK();
+		if (p->p_cpu == cpu)
+			break;
 	}
+}
 
-	sched_ipi_data[cpu].data = (uintptr_t) p;
-	sched_ipi_data[cpu].flags |= task;
-	__insn_barrier();
-	arch_send_smp_schedule_ipi(cpu);
-
-	/* wait until the destination cpu finishes its job */
-	BKL_UNLOCK();
-	while (sched_ipi_data[cpu].flags != 0) {
-		if (sched_ipi_data[mycpu].flags) {
-			BKL_LOCK();
-			smp_sched_handler();
-			BKL_UNLOCK();
-		}
-	}
-	BKL_LOCK();
+/*
+ * Set an RTS stop/inhibit flag on p.  Send a synchronous IPI not only when p
+ * is runnable, but also if p is still the remote CPU's current proc_ptr
+ * (e.g. a non-IPI flag such as RTS_SIGNALED or RTS_NO_QUANTUM was already
+ * set while p remained executing on that CPU).
+ */
+static void smp_schedule_set_rts(struct proc * p, unsigned ipi_flag,
+	int rts_flag)
+{
+	if (proc_is_runnable(p) || get_cpu_var(p->p_cpu, proc_ptr) == p)
+		smp_schedule_sync(p, ipi_flag);
+	else
+		RTS_SET(p, rts_flag);
+	assert(RTS_ISSET(p, rts_flag));
 }
 
 void smp_schedule_stop_proc(struct proc * p)
 {
-	if (proc_is_runnable(p))
-		smp_schedule_sync(p, SCHED_IPI_STOP_PROC);
-	else
-		RTS_SET(p, RTS_PROC_STOP);
-	assert(RTS_ISSET(p, RTS_PROC_STOP));
+	smp_schedule_set_rts(p, SCHED_IPI_STOP_PROC, RTS_PROC_STOP);
 }
 
 void smp_schedule_pstop_proc(struct proc * p)
 {
-	if (proc_is_runnable(p) || *get_cpu_var_ptr(p->p_cpu, proc_ptr) == p)
-		smp_schedule_sync(p, SCHED_IPI_P_STOP);
-	else
-		RTS_SET(p, RTS_P_STOP);
-	assert(RTS_ISSET(p, RTS_P_STOP));
+	smp_schedule_set_rts(p, SCHED_IPI_P_STOP, RTS_P_STOP);
 }
 
 void smp_schedule_vminhibit(struct proc * p)
 {
-	if (proc_is_runnable(p))
-		smp_schedule_sync(p, SCHED_IPI_VM_INHIBIT);
-	else
-		RTS_SET(p, RTS_VMINHIBIT);
-	assert(RTS_ISSET(p, RTS_VMINHIBIT));
+	smp_schedule_set_rts(p, SCHED_IPI_VM_INHIBIT, RTS_VMINHIBIT);
 }
 
 void smp_schedule_stop_proc_save_ctx(struct proc * p)
@@ -177,13 +190,16 @@ void smp_schedule_stop_proc_save_ctx(struct proc * p)
 /*
  * Save p's FPU registers into its FPU state if the cpu it is on still holds
  * them (the cpu has not run anything else with the FPU since, an idle one for
- * instance), and let that cpu forget them: before p is moved elsewhere.  p
- * must not be runnable, or it could take them back meanwhile.
+ * instance), and let that cpu forget them: before p is moved elsewhere.  Also
+ * synchronize if p is still that cpu's current proc_ptr (so p->p_cpu is never
+ * changed while p is still executing on its old cpu, even without eager FPU).
+ * p must not be runnable, or it could take them back meanwhile.
  */
 void smp_schedule_save_fpu(struct proc * p)
 {
 	assert(!proc_is_runnable(p));
-	if (*get_cpu_var_ptr(p->p_cpu, fpu_owner) != p)
+	if (get_cpu_var(p->p_cpu, fpu_owner) != p &&
+			get_cpu_var(p->p_cpu, proc_ptr) != p)
 		return;
 	smp_schedule_sync(p, SCHED_IPI_SAVE_CTX);
 	release_fpu(p);
