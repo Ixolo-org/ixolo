@@ -98,13 +98,16 @@ bit_t setbit(bitchunk_t *bitmap, bit_t max_bits, unsigned int word)
    * if failed return -1.
    */
   bitchunk_t *wptr, *wlim;
-  bit_t b = -1;
+  size_t nwords;
+  bit_t b = (bit_t) -1;
 
-  /* TODO: do we need to add 1? I saw a situation, when it was
-   * required, and since we check bit number with max_bits it
-   * should be safe.
-   */
-  wlim = &bitmap[FS_BITMAP_CHUNKS(max_bits >> 3)];
+  /* Search every word that holds part of the map, the last one too when
+   * max_bits is not a multiple of the word size (an inode bitmap of, say,
+   * 16 or 48 inodes per group); bits past max_bits are refused below. */
+  nwords = ((size_t) max_bits + FS_BITCHUNK_BITS - 1) / FS_BITCHUNK_BITS;
+  if (word >= nwords)
+	return (bit_t) -1;
+  wlim = &bitmap[nwords];
 
   /* Iterate over the words in block. */
   for (wptr = &bitmap[word]; wptr < wlim; wptr++) {
@@ -116,21 +119,21 @@ bit_t setbit(bitchunk_t *bitmap, bit_t max_bits, unsigned int word)
 		continue;
 
 	/* Find and allocate the free bit. */
-	k = (int) *wptr;
-	for (i = 0; (k & (1 << i)) != 0; ++i) {}
+	k = *wptr;
+	for (i = 0; (k & ((bitchunk_t) 1 << i)) != 0; ++i) {}
 
 	/* Bit number from the start of the bit map. */
-	b = (wptr - &bitmap[0]) * FS_BITCHUNK_BITS + i;
+	b = (bit_t) ((wptr - &bitmap[0]) * FS_BITCHUNK_BITS + i);
 
 	/* Don't allocate bits beyond the end of the map. */
 	if (b >= max_bits) {
-		b = -1;
+		b = (bit_t) -1;
 		continue;
 	}
 
 	/* Allocate bit number. */
-	k |= 1 << i;
-	*wptr = (int) k;
+	k |= (bitchunk_t) 1 << i;
+	*wptr = k;
 	break;
   }
 
@@ -192,13 +195,13 @@ int unsetbit(bitchunk_t *bitmap, bit_t bit)
 
   word = bit / FS_BITCHUNK_BITS;
   bit = bit % FS_BITCHUNK_BITS; /* index in word */
-  mask = 1 << bit;
+  mask = (bitchunk_t) 1 << bit;
 
-  k = (int) bitmap[word];
+  k = bitmap[word];
   if (!(k & mask))
 	return -1;
 
   k &= ~mask;
-  bitmap[word] = (int) k;
+  bitmap[word] = k;
   return 0;
 }
