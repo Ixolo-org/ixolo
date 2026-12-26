@@ -4,6 +4,9 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <fcntl.h>
+
+int _sys_fcntl(int, int, ...);
 
 /* Close every descriptor from fd up.  It cannot fail, as NetBSD's (and
  * POSIX.1-2024's, which returns nothing) cannot: there being none open is
@@ -11,13 +14,18 @@
  */
 int closefrom(int fd)
 {
-	int f, saved_errno = errno;
+	int f, max, saved_errno = errno;
 
 	if (fd < 0) {
 		errno = EBADF;
 		return -1;
 	}
-	for (f = fd; f < OPEN_MAX; f++)
+	/* Up to the highest open descriptor; all of them on a VFS without
+	 * F_MAXFD.  (_sys_fcntl: closefrom() is no cancellation point, and
+	 * libpthread makes fcntl() one.) */
+	if ((max = _sys_fcntl(0, F_MAXFD)) < 0)
+		max = (errno == EBADF) ? -1 : OPEN_MAX - 1;
+	for (f = fd; f <= max; f++)
 		(void)close(f);
 	errno = saved_errno;
 	return 0;
