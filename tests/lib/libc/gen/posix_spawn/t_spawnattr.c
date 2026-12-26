@@ -114,6 +114,7 @@ ATF_TC_BODY(t_spawnattr, tc)
 	 */
 	err = pipe(pfd);
 	ATF_REQUIRE_MSG(err == 0, "could not create pipe, errno %d", errno);
+	(void)fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
 	sprintf(helper_arg, "%d", pfd[0]);
 
 	posix_spawnattr_init(&attr);
