@@ -102,6 +102,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | 03 | `lib/libc/stdlib` (not malloc), `common/lib/libc/stdlib`, `<stdlib.h>` `<monetary.h>` `<fenv.h>`, `sys/sys/rbtree.h` | #580 |
 | 04 | `lib/libc/gen`, `lib/libc/include`, `common/lib/libc/gen`, `<glob.h>`, `sys/sys/syslog.h` | #582 |
 | 05 | `lib/libc/time` (tzcode 2013e to 2025b), `lib/libc/compat/time`, `<time.h>` `<tzfile.h>` | #603 |
+| 06 | `lib/libc/regex`, `<regex.h>` | #604 |
 
 ## Phase 0: the size of the work
 

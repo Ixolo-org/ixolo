@@ -915,7 +915,7 @@
 ./usr/lib/libc.so                                       minix-base
 ./usr/lib/libc.so.12                                    minix-base
 ./usr/lib/libc.so.12.187                                minix-base      obsolete
-./usr/lib/libc.so.12.201                                minix-base
+./usr/lib/libc.so.12.202                                minix-base
 ./usr/lib/libcom_err.so                                 minix-base      crypto
 ./usr/lib/libcom_err.so.8                               minix-base      crypto
 ./usr/lib/libcom_err.so.8.0                             minix-base      crypto

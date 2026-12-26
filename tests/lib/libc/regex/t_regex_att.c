@@ -1,4 +1,4 @@
-/*	$NetBSD: t_regex_att.c,v 1.1 2012/08/24 20:24:40 jmmv Exp $	*/
+/*	$NetBSD: t_regex_att.c,v 1.4 2021/02/23 16:00:37 christos Exp $	*/
 
 /*-
  * Copyright (c) 2011 The NetBSD Foundation, Inc.
@@ -37,17 +37,19 @@
  */
 
 #include <sys/cdefs.h>
-__RCSID("$NetBSD: t_regex_att.c,v 1.1 2012/08/24 20:24:40 jmmv Exp $");
+__RCSID("$NetBSD: t_regex_att.c,v 1.4 2021/02/23 16:00:37 christos Exp $");
 
 #include <sys/param.h>
 
-#include <stdio.h>
-#include <regex.h>
-#include <string.h>
-#include <stdlib.h>
-#include <vis.h>
-#include <ctype.h>
 #include <atf-c.h>
+#include <ctype.h>
+#include <locale.h>
+#include <regex.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <util.h>
+#include <vis.h>
 
 static const char sep[] = "\r\n\t";
 static const char delim[3] = "\\\\\0";
@@ -283,7 +285,12 @@ geterror(const char *s, int *comp, int *exec)
 		_DO(EMPTY, COMP)
 		_DO(ASSERT, COMP)
 		_DO(INVARG, COMP)
+#ifdef REG_ENOSYS
 		_DO(ENOSYS, COMP)
+#endif
+#ifdef REG_ILLSEQ
+		_DO(ILLSEQ, COMP)
+#endif
 #undef _DO
 	};
 	*comp = 0;
@@ -374,7 +381,7 @@ checkmatches(const char *matches, size_t nm, const regmatch_t *pm,
 		    " cur=%d, max=%zu", res, l, len - off);
 		off += l;
 	}
-	ATF_REQUIRE_STREQ_MSG(res, matches, " at line %zu", lineno);
+	ATF_CHECK_STREQ_MSG(res, matches, " at line %zu", lineno);
 	free(res);
 }
 
@@ -615,6 +622,44 @@ ATF_TC_BODY(repetition, tc)
 	att_test(tc, "repetition");
 }
 
+ATF_TC(utf8_brackets);
+ATF_TC_HEAD(utf8_brackets, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Tests UTF-8 bracket expressions (singleton and CHaddrange)");
+}
+ATF_TC_BODY(utf8_brackets, tc)
+{
+	regex_t re;
+	const char *loc;
+
+	loc = setlocale(LC_CTYPE, "en_US.UTF-8");
+	if (loc == NULL)
+		atf_tc_skip("en_US.UTF-8 locale unavailable");
+	ATF_REQUIRE(MB_CUR_MAX > 1);
+
+	ATF_REQUIRE_EQ(regcomp(&re, "[^\xc3\xa9]", REG_EXTENDED), 0);
+	ATF_CHECK_EQ(regexec(&re, "a", 0, NULL, 0), 0);
+	ATF_CHECK_EQ(regexec(&re, "\xc3\xa9", 0, NULL, 0), REG_NOMATCH);
+	regfree(&re);
+
+	ATF_REQUIRE_EQ(regcomp(&re, "[a-z\xc3\xa9]", REG_EXTENDED), 0);
+	ATF_CHECK_EQ(regexec(&re, "m", 0, NULL, 0), 0);
+	ATF_CHECK_EQ(regexec(&re, "\xc3\xa9", 0, NULL, 0), 0);
+	regfree(&re);
+
+	ATF_REQUIRE_EQ(regcomp(&re, "[a\xc3\xa9]", REG_EXTENDED), 0);
+	ATF_CHECK_EQ(regexec(&re, "a", 0, NULL, 0), 0);
+	ATF_CHECK_EQ(regexec(&re, "\xc3\xa9", 0, NULL, 0), 0);
+	regfree(&re);
+
+	ATF_REQUIRE_EQ(regcomp(&re, "[a-\xc2\x80]", REG_EXTENDED), 0);
+	ATF_CHECK_EQ(regexec(&re, "\xc2\x80", 0, NULL, 0), 0);
+	regfree(&re);
+
+	(void)setlocale(LC_CTYPE, "C");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -625,5 +670,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, rightassoc);
 	ATF_TP_ADD_TC(tp, forcedassoc);
 	ATF_TP_ADD_TC(tp, repetition);
+	ATF_TP_ADD_TC(tp, utf8_brackets);
 	return atf_no_error();
 }

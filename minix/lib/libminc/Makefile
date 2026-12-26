@@ -38,7 +38,7 @@ CFLAGS+=	-fno-builtin
 #
 # Customized versions of libc functions.
 #
-SRCS+= atoi.c fputs.c _snprintf.c strtol.c
+SRCS+= atoi.c fputs.c _snprintf.c strtol.c regex_c.c
 CPPFLAGS._snprintf.c+=	-I${LIBSADIR}
 
 CPPFLAGS.strtol.c+=	-D_STANDALONE
@@ -260,7 +260,7 @@ CLEANFILES+= ${f:C/\.o/.bc/}
 .for f in \
 	abort.o atexit.o _env.o exit.o getenv.o \
 	ldiv.o malloc.o setenv.o \
-	reallocarr.o _rand48.o lrand48.o srand48.o
+	reallocarr.o reallocarray.o _rand48.o lrand48.o srand48.o
 ${f} ${f:C/\.o/.bc/}:	${LIBCDIR}/stdlib/${f:C/\.o/.c/}
 ${f} ${f:C/\.o/.go/}:	${LIBCDIR}/stdlib/${f:C/\.o/.c/}
 OBJS+=	${f}

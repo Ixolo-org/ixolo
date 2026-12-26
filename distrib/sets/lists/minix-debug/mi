@@ -560,7 +560,7 @@
 ./usr/libdata/debug/usr/lib/libblacklist.so.0.0.debug   minix-debug     debug
 ./usr/libdata/debug/usr/lib/libbz2.so.1.1.debug         minix-debug     debug
 ./usr/libdata/debug/usr/lib/libc++.so.1.0.debug         minix-debug     libcxx,debug
-./usr/libdata/debug/usr/lib/libc.so.12.201.debug        minix-debug     debug
+./usr/libdata/debug/usr/lib/libc.so.12.202.debug        minix-debug     debug
 ./usr/libdata/debug/usr/lib/libcrypt.so.1.0.debug       minix-debug     debug
 ./usr/libdata/debug/usr/lib/libcrypto.so.15.0.debug      minix-debug     debug
 ./usr/libdata/debug/usr/lib/libcurses.so.7.0.debug      minix-debug     debug
@@ -921,6 +921,7 @@
 ./usr/libdata/debug/usr/tests/lib/libc/regex/h_regex.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/regex/t_exhaust.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/regex/t_regex_att.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/regex/t_regex_binary.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdio/h_intr.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdio/h_makenumbers.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdio/h_testnumbers.debug minix-debug     debug
