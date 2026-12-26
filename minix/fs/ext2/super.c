@@ -142,8 +142,9 @@ register struct super_block *sp; /* pointer to a superblock */
   sp->s_blocksize_bits = sp->s_log_block_size + 10;
   sp->s_max_size = ext2_max_size(sp->s_block_size);
   sp->s_inodes_per_block = sp->s_block_size / EXT2_INODE_SIZE(sp);
-  if (sp->s_inodes_per_block == 0 || sp->s_inodes_per_group == 0) {
-	printf("either inodes_per_block or inodes_per_group count is 0\n");
+  if (sp->s_inodes_per_block == 0 || sp->s_inodes_per_group == 0 ||
+      sp->s_inodes_per_group > (u32_t) sp->s_block_size * CHAR_BIT) {
+	printf("ext2: invalid s_inodes_per_block or s_inodes_per_group\n");
 	return(EINVAL);
   }
 
@@ -160,7 +161,8 @@ register struct super_block *sp; /* pointer to a superblock */
 	sp->s_gd_size = 32;
   }
   sp->s_desc_per_block = sp->s_block_size / sp->s_gd_size;
-  if (sp->s_desc_per_block == 0 || sp->s_blocks_per_group == 0) {
+  if (sp->s_desc_per_block == 0 || sp->s_blocks_per_group == 0 ||
+      sp->s_blocks_per_group > (u32_t) sp->s_block_size * CHAR_BIT) {
 	printf("ext2: invalid s_desc_per_block or s_blocks_per_group\n");
 	return(EINVAL);
   }
