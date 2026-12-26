@@ -560,7 +560,7 @@
 ./usr/libdata/debug/usr/lib/libblacklist.so.0.0.debug   minix-debug     debug
 ./usr/libdata/debug/usr/lib/libbz2.so.1.1.debug         minix-debug     debug
 ./usr/libdata/debug/usr/lib/libc++.so.1.0.debug         minix-debug     libcxx,debug
-./usr/libdata/debug/usr/lib/libc.so.12.198.debug        minix-debug     debug
+./usr/libdata/debug/usr/lib/libc.so.12.199.debug        minix-debug     debug
 ./usr/libdata/debug/usr/lib/libcrypt.so.1.0.debug       minix-debug     debug
 ./usr/libdata/debug/usr/lib/libcrypto.so.15.0.debug      minix-debug     debug
 ./usr/libdata/debug/usr/lib/libcurses.so.7.0.debug      minix-debug     debug
@@ -888,7 +888,7 @@
 ./usr/libdata/debug/usr/tests/lib/libc/stdio/t_fmemopen.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdio/t_fopen.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdio/t_fputc.debug minix-debug     debug
-./usr/libdata/debug/usr/tests/lib/libc/stdio/t_mktemp.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/stdio/t_mktemp.debug minix-debug     debug,obsolete
 ./usr/libdata/debug/usr/tests/lib/libc/stdio/t_open_memstream.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdio/t_popen.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdio/t_printf.debug minix-debug     debug
@@ -896,6 +896,8 @@
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/h_atexit.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/h_getopt.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/h_getopt_long.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/stdlib/h_sort.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_a64l.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_abs.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_atoi.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_div.debug minix-debug     debug
@@ -903,7 +905,10 @@
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_getenv.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_hsearch.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_mi_vector_hash.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_mktemp.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_posix_memalign.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_random.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_strfmon.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_strtod.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_strtoi.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/stdlib/t_strtol.debug minix-debug     debug

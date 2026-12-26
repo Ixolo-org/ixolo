@@ -13,8 +13,6 @@ TESTS_C+=	t_fmemopen
 TESTS_C+=	t_fopen
 TESTS_C+=	t_open_memstream
 TESTS_C+=	t_fputc
-# t_mktemp moved to ../stdlib in NetBSD; it moves with the stdlib batch.
-TESTS_C+=	t_mktemp
 TESTS_C+=	t_popen
 TESTS_C+=	t_printf
 TESTS_C+=	t_scanf
@@ -22,8 +20,6 @@ TESTS_C+=	t_scanf
 TESTS_SH+=	t_intr
 
 COPTS.t_printf.c += -Wno-format-nonliteral
-
-LDADD.t_mktemp+=	-Wl,--no-fatal-warnings
 
 PROGS+=		h_intr h_makenumbers h_testnumbers
 
