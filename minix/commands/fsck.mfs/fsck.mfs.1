@@ -2,7 +2,7 @@
 .SH NAME
 fsck \- perform file system consistency check
 .SH SYNOPSIS
-\fBfsck\fR [\fB\-aclmrs\fR]\fR [\fB\-b\fR \fIblock\fR] [\fIdevice\fR] ...\fR
+\fBfsck\fR [\fB\-adflprsy\fR] [\fB\-b\fR \fIblock\fR] [\fB\-c\fR \fIinode ...\fR] [\fB\-i\fR \fIinode ...\fR] [\fB\-z\fR \fIzone ...\fR] [\fIdevice\fR] ...
 .br
 .de FL
 .TP
@@ -28,14 +28,29 @@ check the file system with \fB\-r\fR before relying on it.
 .B \-c
 # Check and list only the specified i-nodes
 .TP 5
+.B \-d
+# Mark the file system dirty
+.TP 5
+.B \-i
+# Watch and report occurrences of the specified i-nodes
+.TP 5
 .B \-l
 # List the files and directories in the filesytem
+.TP 5
+.B \-p
+# Preen: automatically repair inconsistencies only if the file system is marked dirty
 .TP 5
 .B \-r
 # Prompt user for repairs if inconsistencies are found
 .TP 5
 .B \-s
 # List the superblock of the file system
+.TP 5
+.B \-y
+# Alias for \fB\-a\fR
+.TP 5
+.B \-z
+# Watch and report occurrences of the specified zones
 .SH EXAMPLES
 .TP 20
 .B fsck /dev/c0d0p3
