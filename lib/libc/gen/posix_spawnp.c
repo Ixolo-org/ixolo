@@ -78,6 +78,7 @@ int posix_spawnp(pid_t * __restrict pid, const char * __restrict file,
 
 	ln = strlen(file);
 	err = 0;
+	fpath[0] = '\0';
 	do {
 		/* Find the end of this path element. */
 		for (p = path; *path != 0 && *path != ':'; path++)
@@ -105,10 +106,12 @@ int posix_spawnp(pid_t * __restrict pid, const char * __restrict file,
 		 * security issue; given a way to make the path too long
 		 * the user may execute the wrong program.
 		 */
-		if (lp + ln + 2 > sizeof(fpath)) {
+		if (lp > sizeof(fpath) - 2 || ln > sizeof(fpath) - 2 - lp) {
 			(void)write(STDERR_FILENO, "posix_spawnp: ", 14);
 			(void)write(STDERR_FILENO, p, lp);
 			(void)write(STDERR_FILENO, ": path too long\n", 16);
+			if (err == 0)
+				err = ENAMETOOLONG;
 			continue;
 		}
 		memcpy(fpath, p, lp);

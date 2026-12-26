@@ -67,6 +67,7 @@ COPTS.execl.c = -Wno-stack-protector
 COPTS.execle.c = -Wno-stack-protector
 COPTS.execlp.c = -Wno-stack-protector
 COPTS.syslog.c = -Wno-format-nonliteral
+COPTS.xsyslog.c = -Wno-format-nonliteral
 
 # machine-dependent gen sources
 # m-d Makefile.inc must include sources for:

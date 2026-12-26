@@ -68,6 +68,8 @@ __assert13(const char *file, int line, const char *function,
 	int l = fmtassert(buf, sizeof(buf), file, line, function, failedexpr);
 	if (l < 0)
 		abort();
+	if ((size_t)l >= sizeof(buf))
+		l = (int)(sizeof(buf) - 1);
 	(void)write(STDERR_FILENO, buf, (size_t)l);
 	abort();
 	/* NOTREACHED */
@@ -128,10 +130,12 @@ __diagassert13(const char *file, int line, const char *function,
 	fmtassert(buf, sizeof(buf), file, line, function, failedexpr);
 	if (diagassert_flags & DIAGASSERT_STDERR) {
 		char ebuf[1024];
-		int l = snprintf_ss(ebuf, sizeof(ebuf), "%s: %s\n",
+		int l = snprintf_ss(ebuf, sizeof(ebuf), "%s: %s",
 		    getprogname(), buf);
-		if (l == -1)
+		if (l < 0)
 			abort();
+		if ((size_t)l >= sizeof(ebuf))
+			l = (int)(sizeof(ebuf) - 1);
 		(void)write(STDERR_FILENO, ebuf, (size_t)l);
 	}
 	if (diagassert_flags & DIAGASSERT_SYSLOG) {

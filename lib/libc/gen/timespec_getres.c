@@ -41,8 +41,6 @@ int
 timespec_getres(struct timespec *ts, int base)
 {
 
-	_DIAGASSERT(ts != NULL);
-
 	switch (base) {
 	case TIME_UTC:
 		if (clock_getres(CLOCK_REALTIME, ts) == -1)

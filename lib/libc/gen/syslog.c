@@ -116,7 +116,7 @@ static int
 lock(const struct syslog_data *data)
 {
 	int rv = data == &_syslog_data;
-#if !defined(__minix)	/* reentrant.h has no stubs without _REENTRANT */
+#ifdef _REENTRANT
 	if (rv)
 		mutex_lock(&syslog_mutex);
 #endif
@@ -127,7 +127,7 @@ static int
 unlock(const struct syslog_data *data)
 {
 	int rv = data == &_syslog_data;
-#if !defined(__minix)	/* reentrant.h has no stubs without _REENTRANT */
+#ifdef _REENTRANT
 	if (rv)
 		mutex_unlock(&syslog_mutex);
 #endif

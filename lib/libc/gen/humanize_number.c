@@ -47,9 +47,9 @@ int
 humanize_number(char *buf, size_t len, int64_t bytes,
     const char *suffix, int scale, int flags)
 {
-	const char *prefixes, *sep;
-	int	b, i, r, s1, s2, sign;
-	int64_t	divisor, max, post = 1;
+	const char *prefixes, *sep, *signstr;
+	int	b, i, neg, r, s1, s2;
+	uint64_t divisor, max, post = 1, ubytes;
 	size_t	baselen;
 	int	maxscale;
 
@@ -92,24 +92,19 @@ humanize_number(char *buf, size_t len, int64_t bytes,
 		buf[0] = '\0';
 
 	if (bytes < 0) {
-		sign = -1;
+		neg = 1;
 		baselen = 3;		/* sign, digit, prefix */
-		if (-bytes < INT64_MAX / 100)
-			bytes *= -100;
-		else {
-			bytes = -bytes;
-			post = 100;
-			baselen += 2;
-		}
+		ubytes = (uint64_t)(-(bytes + 1)) + 1;
 	} else {
-		sign = 1;
+		neg = 0;
 		baselen = 2;		/* digit, prefix */
-		if (bytes < INT64_MAX / 100)
-			bytes *= 100;
-		else {
-			post = 100;
-			baselen += 2;
-		}
+		ubytes = (uint64_t)bytes;
+	}
+	if (ubytes < (uint64_t)INT64_MAX / 100)
+		ubytes *= 100;
+	else {
+		post = 100;
+		baselen += 2;
 	}
 	if (flags & HN_NOSPACE)
 		sep = "";
@@ -125,12 +120,12 @@ humanize_number(char *buf, size_t len, int64_t bytes,
 
 	if (scale & (HN_AUTOSCALE | HN_GETSCALE)) {
 		/*
-		 * 19 is number of digits in biggest possible int64_t
-		 * If we don't do this, the calc of max just below can
-		 * overflow, leading to absurd results.   If the buffer
-		 * is big enough for the number, simply use it, no scaling.
+		 * max starts at 100 (10^2), so multiplying by 10 more than
+		 * 16 times would exceed INT64_MAX (100 * 10^16 == 10^18).
+		 * For len - baselen > 16, the buffer fits any int64_t
+		 * without scaling (post == 100 already accounts for +2).
 		 */
-		if (len - baselen > 19)
+		if (len - baselen > 16)
 			i = 0;
 		else {
 			size_t j;
@@ -143,8 +138,8 @@ humanize_number(char *buf, size_t len, int64_t bytes,
 			 * If there will be an overflow by the rounding below,
 			 * (the "-50") divide once more.
 			 */
-			for (i = 0; bytes >= max - 50 && i < maxscale; i++)
-				bytes /= divisor;
+			for (i = 0; ubytes >= max - 50 && i < maxscale; i++)
+				ubytes /= divisor;
 		}
 		if (scale & HN_GETSCALE) {
 			_DIAGASSERT(__type_fit(int, i));
@@ -156,47 +151,51 @@ humanize_number(char *buf, size_t len, int64_t bytes,
 		 * i < scale ==> i < maxscale
 		 */
 		for (i = 0; i < scale && i < maxscale; i++)
-			bytes /= divisor;
+			ubytes /= divisor;
 	}
 
 	if (i == 0) {
 		/*
-		 * Cannot go the bytes *= post route, as
-		 * that can cause overflow of bytes
+		 * Cannot go the ubytes *= post route, as
+		 * that can cause overflow of ubytes
 		 *
 		 * but if we already scaled up, undo that.
 		 */
 		if (post == 1)
-			bytes /= 100;
+			ubytes /= 100;
 
-		r = snprintf(buf, len, "%" PRId64 "%s%s%s",
-		    sign * bytes, sep, SCALE2PREFIX(0), suffix);
+		signstr = (neg && ubytes != 0) ? "-" : "";
+		r = snprintf(buf, len, "%s%" PRIu64 "%s%s%s",
+		    signstr, ubytes, sep, SCALE2PREFIX(0), suffix);
 	} else {
 		/*
 		 * Here this is safe, as if i > 0, we have already
-		 * divided bytes by at least 1000, post <= 100, so ...
+		 * divided ubytes by at least 1000, post <= 100, so ...
 		 */
-		bytes *= post;
+		ubytes *= post;
 
 		/* If a value <= 9.9 after rounding and ... */
-		if (bytes < 995 && i > 0 && flags & HN_DECIMAL) {
+		if (ubytes < 995 && i > 0 && flags & HN_DECIMAL) {
 			/* baselen + \0 + .N */
 			if (len < baselen + 1 + 1 +
 			    strlen(localeconv()->decimal_point))
 				return (-1);
-			b = ((int)bytes + 5) / 10;
+			b = ((int)ubytes + 5) / 10;
 			s1 = b / 10;
 			s2 = b % 10;
-			r = snprintf(buf, len, "%d%s%d%s%s%s",
-			    sign * s1, localeconv()->decimal_point, s2,
+			signstr = (neg && (s1 != 0 || s2 != 0)) ? "-" : "";
+			r = snprintf(buf, len, "%s%d%s%d%s%s%s",
+			    signstr, s1, localeconv()->decimal_point, s2,
 			    sep, SCALE2PREFIX(i), suffix);
-		} else
-			r = snprintf(buf, len, "%" PRId64 "%s%s%s",
-			    sign * ((bytes + 50) / 100),
-			    sep, SCALE2PREFIX(i), suffix);
+		} else {
+			uint64_t val = (ubytes + 50) / 100;
+			signstr = (neg && val != 0) ? "-" : "";
+			r = snprintf(buf, len, "%s%" PRIu64 "%s%s%s",
+			    signstr, val, sep, SCALE2PREFIX(i), suffix);
+		}
 	}
 
-	if ((size_t)r > len)
+	if (r < 0 || (size_t)r >= len)
 		r = -1;
 
 	return (r);

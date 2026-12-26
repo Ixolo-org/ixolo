@@ -1015,10 +1015,12 @@ fts_sort(FTS *sp, FTSENT *head, size_t nitems)
 	 * 40 so don't realloc one entry at a time.
 	 */
 	if (nitems > sp->fts_nitems) {
-		errno = reallocarr(&sp->fts_array,
+		int err = reallocarr(&sp->fts_array,
 		    nitems + 40, sizeof(*sp->fts_array));
-		if (errno)
+		if (err) {
+			errno = err;
 			return head;
+		}
 		sp->fts_nitems = fts_nitems_truncate(nitems + 40);
 	}
 	for (ap = sp->fts_array, p = head; p; p = p->fts_link)

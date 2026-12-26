@@ -957,46 +957,50 @@ match(const Char *name, const Char *pat, const Char *patend)
 	nameEnd = NULL;
 
 	while (pat < patend || *name) {
-		c = *pat;
 		if (*name == EOS)
 			nameEnd = name;
-		switch (c & M_MASK) {
-		case M_ALL:
-			while ((pat[1] & M_MASK) == M_ALL) pat++;
-			patNext = pat;
-			nameNext = name + 1;
-			pat++;
-			continue;
-		case M_ONE:
-			if (*name == EOS)
-				break;
-			pat++;
-			name++;
-			continue;
-		case M_SET:
-			ok = 0;
-			if ((k = *name) == EOS)
-				break;
-			pat++;
-			name++;
-			if ((negate_range = ((*pat & M_MASK) == M_NOT)) != EOS)
-				++pat;
-			while (((c = *pat++) & M_MASK) != M_END)
-				if ((*pat & M_MASK) == M_RNG) {
-					if (c <= k && k <= pat[1])
+		if (pat < patend) {
+			c = *pat;
+			switch (c & M_MASK) {
+			case M_ALL:
+				while (pat + 1 < patend &&
+				    (pat[1] & M_MASK) == M_ALL)
+					pat++;
+				patNext = pat;
+				nameNext = name + 1;
+				pat++;
+				continue;
+			case M_ONE:
+				if (*name == EOS)
+					break;
+				pat++;
+				name++;
+				continue;
+			case M_SET:
+				ok = 0;
+				if ((k = *name) == EOS)
+					break;
+				pat++;
+				name++;
+				if ((negate_range = ((*pat & M_MASK) == M_NOT)) != EOS)
+					++pat;
+				while (((c = *pat++) & M_MASK) != M_END)
+					if ((*pat & M_MASK) == M_RNG) {
+						if (c <= k && k <= pat[1])
+							ok = 1;
+						pat += 2;
+					} else if (c == k)
 						ok = 1;
-					pat += 2;
-				} else if (c == k)
-					ok = 1;
-			if (ok == negate_range)
-				break;
-			continue;
-		default:
-			if (*name != c)
-				break;
-			pat++;
-			name++;
-			continue;
+				if (ok == negate_range)
+					break;
+				continue;
+			default:
+				if (*name != c)
+					break;
+				pat++;
+				name++;
+				continue;
+			}
 		}
 		if (nameNext != nameStart
 		    && (nameEnd == NULL || nameNext <= nameEnd)) {

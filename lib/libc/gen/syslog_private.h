@@ -45,9 +45,10 @@ struct syslog_fun {
 	int (*unlock)(const struct syslog_data *);
 };
 
-void _vxsyslogp_r(int, struct syslog_fun *, struct syslog_data *,
+__dso_hidden void _vxsyslogp_r(int, struct syslog_fun *, struct syslog_data *,
     const char *, const char *, const char *, va_list) __sysloglike(6, 0);
-void _openlog_unlocked_r(const char *, int, int, struct syslog_data *);
-void _closelog_unlocked_r(struct syslog_data *);
+__dso_hidden void _openlog_unlocked_r(const char *, int, int,
+    struct syslog_data *);
+__dso_hidden void _closelog_unlocked_r(struct syslog_data *);
 
-extern struct syslog_fun _syslog_ss_fun;
+__dso_hidden extern struct syslog_fun _syslog_ss_fun;

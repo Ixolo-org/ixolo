@@ -341,6 +341,22 @@ ATF_TC_BODY(glob_hidden, tc)
 	    ".hidden-dir/visible-file");
 }
 
+ATF_TC(glob_star_patend);
+ATF_TC_HEAD(glob_star_patend, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Test glob(3) GLOB_STAR patterns with tokens after **");
+}
+
+ATF_TC_BODY(glob_star_patend, tc)
+{
+	run("**a", GLOB_STAR, "a");
+	run("****", GLOB_STAR,
+	    "a",
+	    "a/1", "a/3", "a/4", "a/b",
+	    "a/b/w", "a/b/x", "a/b/y", "a/b/z");
+}
+
 #if 0
 ATF_TC(glob_nocheck);
 ATF_TC_HEAD(glob_nocheck, tc)
@@ -369,6 +385,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, glob_range_not);
 	ATF_TP_ADD_TC(tp, glob_star_star);
 	ATF_TP_ADD_TC(tp, glob_hidden);
+	ATF_TP_ADD_TC(tp, glob_star_patend);
 /*
  * Remove this test for now - the GLOB_NOCHECK return value has been
  * re-defined to return a modified pattern in revision 1.33 of glob.c

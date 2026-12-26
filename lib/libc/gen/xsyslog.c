@@ -144,7 +144,7 @@ _vxsyslogp_r(int pri, struct syslog_fun *fun,
 	static const char CRLF[] = "\r\n";
 	size_t cnt, prlen, tries;
 	char ch, *p, *t;
-	int fd, saved_errno;
+	int fd, r, saved_errno;
 #define TBUF_LEN	2048
 #define FMT_LEN		1024
 #define MAXTRIES	10
@@ -199,33 +199,42 @@ _vxsyslogp_r(int pri, struct syslog_fun *fun,
 		data->log_tag = getprogname();
 
 	DEC();
-	prlen = snprintf_ss(p, tbuf_left, "%s ",
+	r = snprintf_ss(p, tbuf_left, "%s ",
 	    data->log_tag ? data->log_tag : "-");
+	prlen = r < 0 ? 0 : (size_t)r;
+	if (prlen >= tbuf_left)
+		prlen = tbuf_left - 1;
 
 	(*fun->unlock)(data);
 
 	if (data->log_stat & (LOG_PERROR|LOG_CONS)) {
 		iov[iovcnt].iov_base = p;
-		iov[iovcnt].iov_len = prlen - 1;
+		iov[iovcnt].iov_len = prlen -
+		    (prlen > 0 && p[prlen - 1] == ' ' ? 1 : 0);
 		iovcnt++;
 	}
 	DEC();
 
 	if (data->log_stat & LOG_PID) {
-		prlen = snprintf_ss(p, tbuf_left, "%d ", getpid());
+		r = snprintf_ss(p, tbuf_left, "%d ", getpid());
+		prlen = r < 0 ? 0 : (size_t)r;
+		if (prlen >= tbuf_left)
+			prlen = tbuf_left - 1;
 		if (data->log_stat & (LOG_PERROR|LOG_CONS)) {
 			iov[iovcnt].iov_base = __UNCONST("[");
 			iov[iovcnt].iov_len = 1;
 			iovcnt++;
 			iov[iovcnt].iov_base = p;
-			iov[iovcnt].iov_len = prlen - 1;
+			iov[iovcnt].iov_len = prlen -
+			    (prlen > 0 && p[prlen - 1] == ' ' ? 1 : 0);
 			iovcnt++;
 			iov[iovcnt].iov_base = __UNCONST(BRCOSP);
 			iov[iovcnt].iov_len = 3;
 			iovcnt++;
 		}
 	} else {
-		prlen = snprintf_ss(p, tbuf_left, "- ");
+		r = snprintf_ss(p, tbuf_left, "- ");
+		prlen = r < 0 ? 0 : (size_t)r;
 		if (data->log_stat & (LOG_PERROR|LOG_CONS)) {
 			iov[iovcnt].iov_base = __UNCONST(BRCOSP + 1);
 			iov[iovcnt].iov_len = 2;
@@ -290,10 +299,18 @@ _vxsyslogp_r(int pri, struct syslog_fun *fun,
 	}
 	*t = '\0';
 
-	prlen = (*fun->prfun)(p, tbuf_left, fmt_cpy, ap);
+	r = (*fun->prfun)(p, tbuf_left, fmt_cpy, ap);
+	prlen = r < 0 ? 0 : (size_t)r;
+	if (prlen >= tbuf_left)
+		prlen = tbuf_left - 1;
 	if (data->log_stat & (LOG_PERROR|LOG_CONS)) {
-		iov[iovcnt].iov_base = p + msgsdlen;
-		iov[iovcnt].iov_len = prlen - msgsdlen;
+		if (prlen > msgsdlen) {
+			iov[iovcnt].iov_base = p + msgsdlen;
+			iov[iovcnt].iov_len = prlen - msgsdlen;
+		} else {
+			iov[iovcnt].iov_base = p + prlen;
+			iov[iovcnt].iov_len = 0;
+		}
 		iovcnt++;
 	}
 
@@ -318,7 +335,7 @@ _vxsyslogp_r(int pri, struct syslog_fun *fun,
 	}
 
 	if (data->log_stat & LOG_NLOG)
-		goto out;
+		return;
 
 	/* Get connected, output the message to the local logger. */
 	(*fun->lock)(data);
@@ -359,7 +376,6 @@ _vxsyslogp_r(int pri, struct syslog_fun *fun,
 		(void)close(fd);
 	}
 
-out:
 	if (!(*fun->unlock)(data) && opened)
 		_closelog_unlocked_r(data);
 }

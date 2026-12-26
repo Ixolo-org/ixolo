@@ -56,6 +56,11 @@ ATF_TC_BODY(timespec_getres, tc)
 
 	/* now an invalid value */
 	ATF_REQUIRE_EQ(timespec_getres(&ts, INT_MAX), 0);
+
+	/* C23 permits NULL ts to query whether base is supported */
+	ATF_REQUIRE_EQ(timespec_getres(NULL, TIME_UTC), TIME_UTC);
+	ATF_REQUIRE_EQ(timespec_getres(NULL, TIME_MONOTONIC), TIME_MONOTONIC);
+	ATF_REQUIRE_EQ(timespec_getres(NULL, INT_MAX), 0);
 }
 
 ATF_TC(timespec_get);

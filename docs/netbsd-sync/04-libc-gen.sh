@@ -19,6 +19,7 @@ exec python3 releasetools/nbsync.py report --rev "$BASE" \
 	--hold 'lib/libc/gen/isctype.c=ctype guard page: locale batch' \
 	--hold 'lib/libc/gen/tolower_.c=ctype guard page: locale batch' \
 	--hold 'lib/libc/gen/toupper_.c=ctype guard page: locale batch' \
+	--hold 'common/lib/libc/gen/radixtree.c=1.34 needs sys/sys/radixtree.h update (headers phase)' \
 	--hold 'tests/lib/libc/gen/posix_spawn/Makefile=goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway' \
 	--hold 'tests/lib/libc/gen/posix_spawn/h_fileactions.c=goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway' \
 	--hold 'tests/lib/libc/gen/posix_spawn/h_spawn.c=goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway' \

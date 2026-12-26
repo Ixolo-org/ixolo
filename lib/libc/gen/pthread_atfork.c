@@ -148,10 +148,13 @@ af_alloc(unsigned int blocks)
 			if (hw_pagesize == 0 || (hw_pagesize & 0xFF) != 0)
 				return NULL;
 		}
-		atfork_storage = mmap(0, hw_pagesize, PROT_READ|PROT_WRITE,
-		    MAP_PRIVATE | MAP_ANON, -1, 0);
-		if (__predict_false(atfork_storage == NULL))
-			return NULL;
+		{
+			void *p = mmap(0, hw_pagesize, PROT_READ|PROT_WRITE,
+			    MAP_PRIVATE | MAP_ANON, -1, 0);
+			if (__predict_false(p == MAP_FAILED))
+				return NULL;
+			atfork_storage = p;
+		}
 		cb_used(atfork_storage) = 1;
 		cb_ents(atfork_storage) =
 		    (uint16_t)(hw_pagesize / sizeof(struct atfork_cb_block));

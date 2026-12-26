@@ -69,12 +69,14 @@ sl_init(void)
 	sl->sl_cur = 0;
 	sl->sl_max = _SL_CHUNKSIZE;
 	sl->sl_str = NULL;
-	errno = reallocarr(&sl->sl_str, sl->sl_max, sizeof(*sl->sl_str));
-	if (errno) {
-		int serrno = errno;
-		free(sl);
-		errno = serrno;
-		sl = NULL;
+	{
+		int err = reallocarr(&sl->sl_str, sl->sl_max,
+		    sizeof(*sl->sl_str));
+		if (err) {
+			free(sl);
+			errno = err;
+			sl = NULL;
+		}
 	}
 	return sl;
 }
@@ -91,11 +93,14 @@ sl_add(StringList *sl, char *name)
 
 	if (sl->sl_cur == sl->sl_max - 1) {
 		char	**new = sl->sl_str;
+		int	err;
 
-		errno = reallocarr(&new, (sl->sl_max + _SL_CHUNKSIZE),
+		err = reallocarr(&new, (sl->sl_max + _SL_CHUNKSIZE),
 		    sizeof(*new));
-		if (errno)
+		if (err) {
+			errno = err;
 			return -1;
+		}
 		sl->sl_max += _SL_CHUNKSIZE;
 		sl->sl_str = new;
 	}

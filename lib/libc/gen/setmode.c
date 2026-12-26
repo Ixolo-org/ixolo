@@ -162,11 +162,14 @@ common:			if (set->cmd2 & CMD2_CLR) {
 #define	ADDCMD(a, b, c, d) do {						\
 	if (set >= endset) {						\
 		BITCMD *newset;						\
+		int err;						\
 		setlen += SET_LEN_INCR;					\
 		newset = saveset;					\
-		errno = reallocarr(&newset, setlen, sizeof(*newset));	\
-		if (errno)						\
+		err = reallocarr(&newset, setlen, sizeof(*newset));	\
+		if (err) {						\
+			errno = err;					\
 			goto out;					\
+		}							\
 		set = newset + (set - saveset);				\
 		saveset = newset;					\
 		endset = newset + (setlen - 2);				\
@@ -207,9 +210,13 @@ setmode(const char *p)
 
 	setlen = SET_LEN + 2;
 	set = NULL;
-	errno = reallocarr(&set, setlen, sizeof(*set));
-	if (errno)
-		return NULL;
+	{
+		int err = reallocarr(&set, setlen, sizeof(*set));
+		if (err) {
+			errno = err;
+			return NULL;
+		}
+	}
 	saveset = set;
 	endset = set + (setlen - 2);
 

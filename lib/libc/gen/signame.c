@@ -105,7 +105,11 @@ static const char *const __signame14[] = {
 	"RT27",		/* 60 SIGRTMIN + 27 */
 	"RT28",		/* 61 SIGRTMIN + 28 */
 	"RT29",		/* 62 SIGRTMIN + 29 */
+#ifdef __minix
+	NULL,		/* 63 __SIGCANCEL (private to libpthread) */
+#else
 	"RT30",		/* 63 SIGRTMIN + 30 */
+#endif
 };
 
 const char * const *__sys_signame14 = __signame14;
