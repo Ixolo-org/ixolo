@@ -295,6 +295,27 @@ void ext2_free_xattr_block(struct inode *rip)
 
 
 /*===========================================================================*
+ *                ext2_is_fast_symlink                                       *
+ *===========================================================================*/
+int ext2_is_fast_symlink(const struct inode *rip)
+{
+/* True iff 'rip' is a fast symlink storing its target inline in i_block[].
+ * A fast symlink has no extent tree and no data blocks (only its optional
+ * external xattr block, if any, contributes to i_blocks). */
+  u32_t ea_blocks;
+
+  if ((rip->i_mode & I_TYPE) != I_SYMBOLIC_LINK)
+	return FALSE;
+  if (rip->i_flags & EXT4_EXTENTS_FL)
+	return FALSE;
+  if (rip->i_size < 0 || rip->i_size > (off_t) MAX_FAST_SYMLINK_LENGTH)
+	return FALSE;
+  ea_blocks = (rip->i_file_acl != 0) ? rip->i_sp->s_sectors_in_block : 0;
+  return (rip->i_blocks == ea_blocks) ? TRUE : FALSE;
+}
+
+
+/*===========================================================================*
  *                put_inode                                                  *
  *===========================================================================*/
 void put_inode(
@@ -314,17 +335,18 @@ void put_inode(
 
   if (--rip->i_count == 0) {    /* i_count == 0 means no one is using it now */
 	if (rip->i_links_count == NO_LINK) {
-		/* i_nlinks == NO_LINK means free the inode. */
-		/* return all the disk blocks */
+		/* i_nlinks == NO_LINK means free the inode.
+		 * Release any extended-attribute block BEFORE truncating so a
+		 * fast symlink's i_blocks drops to 0 and truncate_inode() can
+		 * never mistake its inline ASCII target in i_block[] for block
+		 * pointers.
+		 */
+		ext2_free_xattr_block(rip);
 
 		/* Ignore errors by truncate_inode in case inode is a block
 		 * special or character special file.
 		 */
 		(void) truncate_inode(rip, (off_t) 0);
-		/* Release the extended-attribute block, if any, before the
-		 * inode itself goes away (truncate_inode only frees the data
-		 * blocks reachable through the block map). */
-		ext2_free_xattr_block(rip);
 		/* free inode clears I_TYPE field, since it's used there */
 		rip->i_dirt = IN_DIRTY;
 		free_inode(rip);

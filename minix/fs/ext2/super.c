@@ -89,7 +89,7 @@ register struct super_block *sp; /* pointer to a superblock */
 	super_block_offset = SUPER_BLOCK_BYTES;
   } else {
 	/* The block number here uses 1k units */
-	super_block_offset = opt.block_with_super * 1024;
+	super_block_offset = (off_t) opt.block_with_super * 1024;
   }
 
   r = bdev_read(dev, super_block_offset, (char*) ondisk_superblock,
@@ -105,6 +105,13 @@ register struct super_block *sp; /* pointer to a superblock */
   if (sp->s_magic != SUPER_MAGIC)
 	return(EINVAL);
 
+  /* Feature flags are only defined on dynamic-rev (rev >= 1) superblocks. */
+  if (sp->s_rev_level == EXT2_GOOD_OLD_REV) {
+	sp->s_feature_compat = 0;
+	sp->s_feature_incompat = 0;
+	sp->s_feature_ro_compat = 0;
+  }
+
   /* Reject invalid or unsupported block sizes before shifting (s_log_block_size
    * is untrusted on-disk data and s_block_size is u16_t; only 1 KB, 2 KB and
    * 4 KB are supported on 4 KB-page systems). */
@@ -114,6 +121,12 @@ register struct super_block *sp; /* pointer to a superblock */
 	return(EINVAL);
   }
   sp->s_block_size = (u16_t)(1024U << sp->s_log_block_size);
+
+  if (sp->s_first_data_block != (sp->s_block_size == 1024 ? 1U : 0U)) {
+	printf("ext2: invalid s_first_data_block (%u for block size %u)\n",
+	    sp->s_first_data_block, sp->s_block_size);
+	return(EINVAL);
+  }
 
   /* Blocks smaller than a page (1 KB, 2 KB) are fine: the block cache then
    * does without VM's secondary cache, which works in whole pages (see
@@ -143,20 +156,27 @@ register struct super_block *sp; /* pointer to a superblock */
   sp->s_max_size = ext2_max_size(sp->s_block_size);
   sp->s_inodes_per_block = sp->s_block_size / EXT2_INODE_SIZE(sp);
   if (sp->s_inodes_per_block == 0 || sp->s_inodes_per_group == 0 ||
-      sp->s_inodes_per_group > (u32_t) sp->s_block_size * CHAR_BIT) {
+      sp->s_inodes_per_group > (u32_t) sp->s_block_size * CHAR_BIT ||
+      (sp->s_inodes_per_group % sp->s_inodes_per_block) != 0) {
 	printf("ext2: invalid s_inodes_per_block or s_inodes_per_group\n");
 	return(EINVAL);
   }
 
   sp->s_itb_per_group = sp->s_inodes_per_group / sp->s_inodes_per_block;
 
-  /* Group descriptors are 32 bytes, or 64 (s_desc_size in the on-disk
-   * superblock) when the 64bit feature is present.  s_gd_size is the on-disk
-   * descriptor size and the stride of the in-core descriptor array. */
+  /* Group descriptors are 32 bytes, or a power of two >= 32 (s_desc_size in
+   * the on-disk superblock) when the 64bit feature is present.  s_gd_size is
+   * the on-disk descriptor size and the stride of the in-core descriptor array. */
   if (HAS_INCOMPAT_FEATURE(sp, INCOMPAT_64BIT)) {
 	u16_t ds;
 	memcpy(&ds, (u8_t *) sp + 0xFE, sizeof(ds));	/* s_desc_size @ 0xFE */
-	sp->s_gd_size = (ds >= 32) ? ds : 32;
+	if (ds == 0)
+		ds = 32;
+	if (ds < 32 || ds > sp->s_block_size || (ds & (ds - 1)) != 0) {
+		printf("ext2: invalid s_desc_size (%u)\n", ds);
+		return(EINVAL);
+	}
+	sp->s_gd_size = ds;
   } else {
 	sp->s_gd_size = 32;
   }
@@ -183,8 +203,32 @@ register struct super_block *sp; /* pointer to a superblock */
 	return(EINVAL);
   }
 
-  sp->s_groups_count = ((sp->s_blocks_count_full - sp->s_first_data_block - 1)
-				/ sp->s_blocks_per_group) + 1;
+  {
+	u64_t ngroups64 = ((sp->s_blocks_count_full - sp->s_first_data_block - 1)
+			    / sp->s_blocks_per_group) + 1;
+	u64_t gdb64 = (ngroups64 + sp->s_desc_per_block - 1)
+			    / sp->s_desc_per_block;
+
+	/* Bound the group count and GDT size (64 MiB covers 1M 64-byte groups,
+	 * i.e. 128 PiB at 4 KB blocks) so u32_t fields cannot truncate or
+	 * overflow and a corrupt superblock cannot panic on GDT allocation. */
+	if (ngroups64 == 0 || ngroups64 >= UINT32_MAX ||
+	    gdb64 > UINT32_MAX ||
+	    gdb64 * sp->s_block_size > (64ULL * 1024 * 1024)) {
+		printf("ext2: invalid or excessive group count (%llu)\n",
+		    (unsigned long long) ngroups64);
+		return(EINVAL);
+	}
+	sp->s_groups_count = (u32_t) ngroups64;
+	sp->s_gdb_count = (u32_t) gdb64;
+  }
+
+  if (sp->s_inodes_count < 1 ||
+      (u64_t) sp->s_inodes_count >
+      (u64_t) sp->s_groups_count * sp->s_inodes_per_group) {
+	printf("ext2: invalid s_inodes_count (%u)\n", sp->s_inodes_count);
+	return(EINVAL);
+  }
 
   /* i_block[] and indirect blocks hold 32-bit block numbers, so on a volume
    * of more than 2^32 blocks an inode without extents must get its blocks
@@ -197,20 +241,25 @@ register struct super_block *sp; /* pointer to a superblock */
 		sp->s_blockfile_groups = (u32_t) max_lo;
   }
 
-  /* ceil(groups_count/desc_per_block) */
-  sp->s_gdb_count = (sp->s_groups_count + sp->s_desc_per_block - 1)
-			/ sp->s_desc_per_block;
-
   gd_size = (block64_t) sp->s_gdb_count * sp->s_block_size;
 
   /* The in-core array holds the descriptors at s_gd_size stride; gd_size (the
    * whole on-disk GDT) is always large enough to hold them. */
-  if(!(group_descs = malloc(gd_size)))
-	panic("can't allocate group desc array");
+  if(!(group_descs = malloc(gd_size))) {
+	printf("ext2: can't allocate group desc array (%llu bytes)\n",
+	    (unsigned long long) gd_size);
+	return(ENOMEM);
+  }
   ondisk_group_descs = mmap(NULL, gd_size,
 	PROT_READ|PROT_WRITE, MAP_ANON|MAP_PRIVATE, -1, 0);
-  if (ondisk_group_descs == MAP_FAILED)
-	panic("can't allocate group desc array");
+  if (ondisk_group_descs == MAP_FAILED) {
+	free(group_descs);
+	group_descs = NULL;
+	ondisk_group_descs = NULL;
+	printf("ext2: can't map group desc array (%llu bytes)\n",
+	    (unsigned long long) gd_size);
+	return(ENOMEM);
+  }
 
   /* s_first_data_block (block number, where superblock is stored)
    * is 1 for 1Kb blocks and 0 for larger blocks.
@@ -222,9 +271,9 @@ register struct super_block *sp; /* pointer to a superblock */
    *
    */
   if (opt.block_with_super == 0) {
-	gdt_position = (sp->s_first_data_block + 1) * sp->s_block_size;
+	gdt_position = (u64_t)(sp->s_first_data_block + 1) * sp->s_block_size;
   } else {
-	gdt_position = (opt.block_with_super + 1) * 1024;
+	gdt_position = (u64_t)(opt.block_with_super + 1) * 1024;
   }
 
   /* The driver requires contiguous memory chunks, so use page granularity. */
@@ -237,6 +286,10 @@ register struct super_block *sp; /* pointer to a superblock */
 	    (char *)ondisk_group_descs + off, chunk, BDEV_NOFLAGS);
 	if (r != (ssize_t)chunk) {
 		printf("Can not read group descriptors\n");
+		munmap(ondisk_group_descs, gd_size);
+		ondisk_group_descs = NULL;
+		free(group_descs);
+		group_descs = NULL;
 		return(EINVAL);
 	}
   }
@@ -309,9 +362,10 @@ struct super_block *sp; /* pointer to a superblock */
 	gd_size = (block64_t) sp->s_gdb_count * sp->s_block_size;
 
 	if (opt.block_with_super == 0) {
-		gdt_position = (sp->s_first_data_block + 1) * sp->s_block_size;
+		gdt_position = (u64_t)(sp->s_first_data_block + 1) *
+		    sp->s_block_size;
 	} else {
-		gdt_position = (opt.block_with_super + 1) * 1024;
+		gdt_position = (u64_t)(opt.block_with_super + 1) * 1024;
 	}
 
         copy_group_descriptors(sp, ondisk_group_descs, sp->s_group_desc,
@@ -380,10 +434,10 @@ block64_t ext2_gd_inode_table(struct super_block *sp, struct group_desc *gd)
   return v;
 }
 
-/* Full 64-bit free-block count: the on-disk s_free_blocks_count holds the low
- * 32 bits; the high half (s_free_blocks_count_hi @0x158) is preserved across
- * writes, so combine them.  (We maintain only the low half, which is correct as
- * long as the count does not cross a 2^32 boundary in a single session.) */
+/* Full 64-bit free-block and reserved-block counts: on a 64bit volume the
+ * on-disk s_free_blocks_count / s_r_blocks_count hold the low 32 bits and
+ * s_r_blocks_count_hi (@0x154) / s_free_blocks_count_hi (@0x158) hold the
+ * high 32 bits. */
 block64_t ext2_free_blocks_count(struct super_block *sp)
 {
   block64_t v = sp->s_free_blocks_count;
@@ -393,6 +447,34 @@ block64_t ext2_free_blocks_count(struct super_block *sp)
 	v |= (block64_t) hi << 32;
   }
   return v;
+}
+
+block64_t ext2_r_blocks_count(struct super_block *sp)
+{
+  block64_t v = sp->s_r_blocks_count;
+  if (HAS_INCOMPAT_FEATURE(sp, INCOMPAT_64BIT)) {
+	u32_t hi;
+	memcpy(&hi, (u8_t *) sp + 0x154, sizeof(hi));
+	v |= (block64_t) hi << 32;
+  }
+  return v;
+}
+
+void ext2_free_blocks_add(struct super_block *sp, int64_t delta)
+{
+  u64_t cur = ext2_free_blocks_count(sp);
+
+  if (delta >= 0) {
+	cur += (u64_t) delta;
+  } else {
+	u64_t sub = (u64_t) (-delta);
+	cur = (cur >= sub) ? (cur - sub) : 0;
+  }
+  sp->s_free_blocks_count = (u32_t) cur;
+  if (HAS_INCOMPAT_FEATURE(sp, INCOMPAT_64BIT)) {
+	u32_t hi = (u32_t) (cur >> 32);
+	memcpy((u8_t *) sp + 0x158, &hi, sizeof(hi));
+  }
 }
 
 

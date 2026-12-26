@@ -381,7 +381,7 @@ static int find_group_any(struct super_block *sp)
 static int find_group_orlov(struct super_block *sp, struct inode *parent)
 {
   int avefreei = sp->s_free_inodes_count / sp->s_groups_count;
-  int avefreeb = sp->s_free_blocks_count / sp->s_groups_count;
+  u64_t avefreeb = ext2_free_blocks_count(sp) / sp->s_groups_count;
 
   int group = -1;
   int fallback_group = -1; /* Group with at least 1 free inode */
@@ -427,7 +427,7 @@ static int find_group_orlov(struct super_block *sp, struct inode *parent)
 	/* 2 is kind of random thing for now,
 	 * but performance results are still good.
 	 */
-	int min_blocks = avefreeb / 2;
+	u64_t min_blocks = avefreeb / 2;
 	int min_inodes = avefreei / 2;
 
 	group = parent_group;

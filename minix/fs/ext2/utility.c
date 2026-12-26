@@ -152,25 +152,24 @@ bit_t setbyte(bitchunk_t *bitmap, bit_t max_bits)
   unsigned char *wptr, *wlim;
   bit_t b = -1;
 
+  if (max_bits < CHAR_BIT)
+	return (bit_t) -1;
+
   wptr = (unsigned char*) &bitmap[0];
-  /* TODO: do we need to add 1? I saw a situation, when it was
-   * required, and since we check bit number with max_bits it
-   * should be safe.
-   */
   wlim = &wptr[(max_bits >> 3)];
 
-  /* Iterate over the words in block. */
+  /* Iterate over the bytes in block. */
   for ( ; wptr < wlim; wptr++) {
 	/* Is it a free byte? */
-	if (*wptr | 0)
+	if (*wptr != 0)
 		continue;
 
 	/* Bit number from the start of the bit map. */
-	b = (wptr - (unsigned char*) &bitmap[0]) * CHAR_BIT;
+	b = (bit_t) ((wptr - (unsigned char*) &bitmap[0]) * CHAR_BIT);
 
 	/* Don't allocate bits beyond the end of the map. */
-	if (b + CHAR_BIT >= max_bits) {
-		b = -1;
+	if (b + CHAR_BIT > max_bits) {
+		b = (bit_t) -1;
 		continue;
 	}
 

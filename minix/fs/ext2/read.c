@@ -129,7 +129,8 @@ ssize_t fs_peek(ino_t ino_nr, struct fsdriver_data *data, size_t bytes,
 
 	if (bytes == 0)
 		return 0;
-	if ((bytes % PAGE_SIZE) != 0 || (pos % PAGE_SIZE) != 0)
+	if (pos < 0 || bytes > INT_MAX ||
+	    (bytes % PAGE_SIZE) != 0 || (pos % PAGE_SIZE) != 0)
 		return EINVAL;
 
 	if ((buf = mmap(NULL, bytes, PROT_READ | PROT_WRITE,
