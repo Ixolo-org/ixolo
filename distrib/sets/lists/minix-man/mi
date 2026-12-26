@@ -1195,6 +1195,7 @@
 ./usr/man/man3/asinh.3                                  minix-man
 ./usr/man/man3/asinhf.3                                 minix-man
 ./usr/man/man3/asprintf.3                               minix-man
+./usr/man/man3/asprintf_l.3                              minix-man
 ./usr/man/man3/assume_default_colors.3                  minix-man
 ./usr/man/man3/at_quick_exit.3                          minix-man
 ./usr/man/man3/atan.3                                   minix-man
@@ -1893,6 +1894,7 @@
 ./usr/man/man3/fpgetround.3                             minix-man
 ./usr/man/man3/fpgetsticky.3                            minix-man
 ./usr/man/man3/fprintf.3                                minix-man
+./usr/man/man3/fprintf_l.3                               minix-man
 ./usr/man/man3/fpsetmask.3                              minix-man
 ./usr/man/man3/fpsetprec.3                              minix-man
 ./usr/man/man3/fpsetround.3                             minix-man
@@ -1916,6 +1918,7 @@
 ./usr/man/man3/fropen.3                                 minix-man
 ./usr/man/man3/fropen2.3                                minix-man
 ./usr/man/man3/fscanf.3                                 minix-man
+./usr/man/man3/fscanf_l.3                                minix-man
 ./usr/man/man3/fseek.3                                  minix-man
 ./usr/man/man3/fseeko.3                                 minix-man
 ./usr/man/man3/fsetpos.3                                minix-man
@@ -3063,6 +3066,7 @@
 ./usr/man/man3/powf.3                                   minix-man
 ./usr/man/man3/prefresh.3                               minix-man
 ./usr/man/man3/printf.3                                 minix-man
+./usr/man/man3/printf_l.3                                minix-man
 ./usr/man/man3/printw.3                                 minix-man
 ./usr/man/man3/proc_compare.3                           minix-man
 ./usr/man/man3/prop_array.3                             minix-man
@@ -3379,6 +3383,7 @@
 ./usr/man/man3/scale_menu.3                             minix-man
 ./usr/man/man3/scandir.3                                minix-man
 ./usr/man/man3/scanf.3                                  minix-man
+./usr/man/man3/scanf_l.3                                 minix-man
 ./usr/man/man3/scanw.3                                  minix-man
 ./usr/man/man3/scrl.3                                   minix-man
 ./usr/man/man3/scroll.3                                 minix-man
@@ -3510,10 +3515,13 @@
 ./usr/man/man3/snprintb.3                               minix-man
 ./usr/man/man3/snprintb_m.3                             minix-man
 ./usr/man/man3/snprintf.3                               minix-man
+./usr/man/man3/snprintf_l.3                              minix-man
+./usr/man/man3/snprintf_ss.3                             minix-man
 ./usr/man/man3/snvis.3                                  minix-man
 ./usr/man/man3/sockaddr_snprintf.3                      minix-man
 ./usr/man/man3/sockatmark.3                             minix-man
 ./usr/man/man3/sprintf.3                                minix-man
+./usr/man/man3/sprintf_l.3                               minix-man
 ./usr/man/man3/sqrt.3                                   minix-man
 ./usr/man/man3/sqrtf.3                                  minix-man
 ./usr/man/man3/sqrtl.3                                  minix-man
@@ -3522,6 +3530,7 @@
 ./usr/man/man3/srand48.3                                minix-man
 ./usr/man/man3/srandom.3                                minix-man
 ./usr/man/man3/sscanf.3                                 minix-man
+./usr/man/man3/sscanf_l.3                                minix-man
 ./usr/man/man3/ssl.3                                    minix-man       crypto
 ./usr/man/man3/ssp.3                                    minix-man
 ./usr/man/man3/standend.3                               minix-man
@@ -3747,22 +3756,30 @@
 ./usr/man/man3/uuid_to_string.3                         minix-man
 ./usr/man/man3/valloc.3                                 minix-man
 ./usr/man/man3/vasprintf.3                              minix-man
+./usr/man/man3/vasprintf_l.3                             minix-man
 ./usr/man/man3/vdprintf.3                               minix-man
 ./usr/man/man3/verr.3                                   minix-man
 ./usr/man/man3/verrc.3                                  minix-man
 ./usr/man/man3/verrx.3                                  minix-man
 ./usr/man/man3/vfprintf.3                               minix-man
+./usr/man/man3/vfprintf_l.3                              minix-man
 ./usr/man/man3/vfscanf.3                                minix-man
+./usr/man/man3/vfscanf_l.3                               minix-man
 ./usr/man/man3/vfwprintf.3                              minix-man
 ./usr/man/man3/vfwscanf.3                               minix-man
 ./usr/man/man3/vis.3                                    minix-man
 ./usr/man/man3/vline.3                                  minix-man
 ./usr/man/man3/vprintf.3                                minix-man
+./usr/man/man3/vprintf_l.3                               minix-man
 ./usr/man/man3/vscanf.3                                 minix-man
+./usr/man/man3/vscanf_l.3                                minix-man
 ./usr/man/man3/vsnprintf.3                              minix-man
+./usr/man/man3/vsnprintf_l.3                             minix-man
 ./usr/man/man3/vsnprintf_ss.3                           minix-man
 ./usr/man/man3/vsprintf.3                               minix-man
+./usr/man/man3/vsprintf_l.3                              minix-man
 ./usr/man/man3/vsscanf.3                                minix-man
+./usr/man/man3/vsscanf_l.3                               minix-man
 ./usr/man/man3/vswprintf.3                              minix-man
 ./usr/man/man3/vswscanf.3                               minix-man
 ./usr/man/man3/vsyslog.3                                minix-man

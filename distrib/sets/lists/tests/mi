@@ -2537,12 +2537,16 @@
 ./usr/tests/lib/libc/stdio			tests-lib-tests	compattestfile,atf
 ./usr/tests/lib/libc/stdio/Atffile		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/Kyuafile		tests-lib-tests		compattestfile,atf,kyua
+./usr/tests/lib/libc/stdio/h_intr		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdio/h_makenumbers	tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdio/h_testnumbers	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_clearerr		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_fflush		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_fmemopen		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_fopen		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_format		tests-obsolete		obsolete
 ./usr/tests/lib/libc/stdio/t_fputc		tests-lib-tests		compattestfile,atf
+./usr/tests/lib/libc/stdio/t_intr		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_mktemp		tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_open_memstream	tests-lib-tests		compattestfile,atf
 ./usr/tests/lib/libc/stdio/t_popen		tests-lib-tests		compattestfile,atf
