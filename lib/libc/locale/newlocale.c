@@ -1,4 +1,4 @@
-/* $NetBSD: newlocale.c,v 1.3 2013/09/13 13:13:32 joerg Exp $ */
+/* $NetBSD: newlocale.c,v 1.5 2024/01/20 14:52:48 christos Exp $ */
 
 /*-
  * Copyright (c)2008, 2011 Citrus Project,
@@ -27,7 +27,7 @@
  */
 
 #include <sys/cdefs.h>
-__RCSID("$NetBSD: newlocale.c,v 1.3 2013/09/13 13:13:32 joerg Exp $");
+__RCSID("$NetBSD: newlocale.c,v 1.5 2024/01/20 14:52:48 christos Exp $");
 
 #include "namespace.h"
 #include <assert.h>
@@ -57,9 +57,12 @@ newlocale(int mask, const char *name, locale_t src)
 	if (src == NULL)
 		src = _current_locale();
 	memcpy(dst, src, sizeof(*src));
-	strlcpy(&head[0], name, sizeof(head));
+	if (strlcpy(&head[0], name, sizeof(head)) >= sizeof(head)) {
+		free(dst);
+		return (locale_t)NULL;
+	}
 	tokens[0] = (const char *)&head[0];
-	tail = strchr(tokens[0], '/');
+	tail = __UNCONST(strchr(tokens[0], '/'));
 	if (tail == NULL) {
 		for (i = 1; i < _LC_LAST; ++i) {
 			if (mask & (1 << i)) {

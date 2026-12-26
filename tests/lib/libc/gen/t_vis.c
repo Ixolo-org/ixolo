@@ -210,10 +210,6 @@ ATF_TC_BODY(strvis_overflow_mb, tc)
 	int n;
 
 	setlocale(LC_CTYPE, "en_US.UTF-8");
-#ifdef __minix
-	atf_tc_expect_fail("MINIX: the en_US.UTF-8 ctype table predates "
-	    "Unicode 9, so U+1F951 is not printable");
-#endif
 
 	for (i = 0; i < sizeof(dst) - 1; i++) {
 		memset(dst, STRVIS_OVERFLOW_MARKER, sizeof(dst));

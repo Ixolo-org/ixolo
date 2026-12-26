@@ -1,4 +1,4 @@
-#	$NetBSD: Makefile.inc,v 1.8 2010/05/30 08:28:53 tnozaki Exp $
+#	$NetBSD: Makefile.inc,v 1.10 2023/06/03 09:09:09 lukem Exp $
 
 # sources
 .PATH: ${ARCHDIR}/citrus ${.CURDIR}/citrus ${.CURDIR}/citrus/modules
@@ -56,3 +56,7 @@ CPPFLAGS.citrus_lc_monetary.c+=	-I${LIBCDIR}/locale
 CPPFLAGS.citrus_lc_numeric.c+=	-I${LIBCDIR}/locale
 CPPFLAGS.citrus_lc_time.c+=	-I${LIBCDIR}/locale
 CPPFLAGS.citrus_lc_messages.c+=	-I${LIBCDIR}/locale
+
+COPTS.citrus_iconv.c+=		${CC_WNO_FORMAT_TRUNCATION}
+COPTS.citrus_csmapper.c+=	${CC_WNO_FORMAT_TRUNCATION}
+
