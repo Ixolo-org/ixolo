@@ -51,6 +51,10 @@ SUBDIR=		rpc
 .endif # defined(__MINIX)
 SUBDIR+=	../common/include/prop
 SUBDIR+=	../common/include/ppath
+.if !defined(__MINIX)
+# __MINIX: the RPC headers are not installed (see SUBDIR above)
+SUBDIR+=	../common/include/rpc
+.endif
 
 .include <bsd.prog.mk>
 .include <bsd.subdir.mk>
