@@ -98,8 +98,10 @@ hcd_os_interrupt_disable(int irq)
 void *
 hcd_os_regs_init(hcd_addr phys_addr, unsigned long addr_len)
 {
+#ifdef __arm__
 	/* Memory range where we need privileged access */
 	struct minix_mem_range mr;
+#endif
 
 	/* NULL unless initialization was fully completed */
 	void * virt_reg_base;
@@ -112,25 +114,28 @@ hcd_os_regs_init(hcd_addr phys_addr, unsigned long addr_len)
 	USB_ASSERT(0 != phys_addr, "Invalid base address!");
 	USB_ASSERT(0 != addr_len, "Invalid base length!");
 
-	/* Set memory range for peripheral */
+#ifdef __arm__
+	/* Non-PCI SoC MMIO: acquire the range directly.  On PCI platforms,
+	 * pci_reserve() already grants the controller's BAR memory ranges
+	 * via SYS_PRIV_ADD_MEM, so usbd does not need PRIVCTL. */
 	mr.mr_base = phys_addr;
 	mr.mr_limit = phys_addr + addr_len - 1;
 
-	/* Try getting access to memory range */
-	if (EXIT_SUCCESS == sys_privctl(SELF, SYS_PRIV_ADD_MEM, &mr)) {
-
-		/* And map it uncached for MMIO register access */
-		virt_reg_base = vm_map_phys_cached(SELF, (void *)phys_addr,
-			addr_len, VM_MAP_PHYS_UC);
-
-		/* Check for mapping errors to allow us returning NULL */
-		if (MAP_FAILED == virt_reg_base) {
-			USB_MSG("Mapping memory with vm_map_phys_cached() failed");
-			virt_reg_base = NULL;
-		}
-
-	} else
+	if (EXIT_SUCCESS != sys_privctl(SELF, SYS_PRIV_ADD_MEM, &mr)) {
 		USB_MSG("Acquiring memory with sys_privctl() failed");
+		return NULL;
+	}
+#endif
+
+	/* Map it uncached for MMIO register access */
+	virt_reg_base = vm_map_phys_cached(SELF, (void *)phys_addr,
+		addr_len, VM_MAP_PHYS_UC);
+
+	/* Check for mapping errors to allow us returning NULL */
+	if (MAP_FAILED == virt_reg_base) {
+		USB_MSG("Mapping memory with vm_map_phys_cached() failed");
+		virt_reg_base = NULL;
+	}
 
 	return virt_reg_base;
 }

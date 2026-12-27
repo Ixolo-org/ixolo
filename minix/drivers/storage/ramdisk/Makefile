@@ -128,7 +128,7 @@ PROGRAMS+=		sleep
 dir.sleep:=	bin/sleep
 USBFILES=	devmand/usb_hub.cfg devmand/usb_storage.cfg \
 		devmand/scripts/block
-USBCONF=	usbd:minix/drivers/usb/usbd/usbd.conf \
+USBCONF=	usbd:minix/drivers/usb/usbd/base/amd64/usbd.conf \
 		usb_hub:minix/drivers/usb/usb_hub/usb_hub.conf \
 		usb_storage:minix/drivers/usb/usb_storage/usb_storage.conf
 .endif
