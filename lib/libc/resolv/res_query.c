@@ -414,7 +414,7 @@ res_nquerydomain(res_state statp,
 			return (-1);
 		}
 		if (n && name[--n] == '.') {
-			snprintf(nbuf, sizeof(nbuf), "%*s", (int)n, name);
+			snprintf(nbuf, sizeof(nbuf), "%.*s", (int)n, name);
 		} else
 			longname = name;
 	} else {

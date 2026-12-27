@@ -2844,7 +2844,7 @@ res_querydomainN(const char *name, const char *domain,
 			return -1;
 		}
 		if (n > 0 && name[--n] == '.') {
-			snprintf(nbuf, sizeof(nbuf), "%*s", (int)n, name);
+			snprintf(nbuf, sizeof(nbuf), "%.*s", (int)n, name);
 		} else
 			longname = name;
 	} else {
