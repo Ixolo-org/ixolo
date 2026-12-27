@@ -105,6 +105,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | 06 | `lib/libc/regex`, `<regex.h>` | #604 |
 | 07 | `lib/libc/locale`, `citrus`, `iconv`, `share/locale`, `<locale.h>` `<langinfo.h>` `<uchar.h>` `<iconv.h>`; default locale C.UTF-8 | #610 |
 | 08 | `lib/libc/compat`, `<dirent.h>`, `sys/compat/sys/{resource,time_types}.h` | #613 |
+| 09 | `lib/libc/net`, `resolv`, `inet`, `nameser`, `isc`, `<netdb.h>` `<resolv.h>` `<arpa/*.h>` | #614 |
 
 ## Phase 0: the size of the work
 

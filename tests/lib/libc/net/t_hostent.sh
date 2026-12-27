@@ -48,6 +48,9 @@ res="-r ${dir}/resolv.conf"
 # server listening on its loopback address.
 
 start_dns_server() {
+	# __minix: the DNS cases run their server in a rump kernel.
+	command -v rump_server >/dev/null 2>&1 ||
+	    atf_skip "needs rump_server and librumphijack (no rump on MINIX)"
 	export RUMP_SERVER=unix:///tmp/rumpserver
 	rump_server -lrumpdev -lrumpnet -lrumpnet_net -lrumpnet_netinet \
 	    -lrumpnet_netinet6 -lrumpnet_local $RUMP_SERVER
@@ -56,6 +59,7 @@ start_dns_server() {
 }
 
 stop_dns_server() {
+	[ -f dns_server_$1.pid ] || return 0	# __minix: skipped, see above
 	export RUMP_SERVER=unix:///tmp/rumpserver
 	kill $(cat dns_server_$1.pid)
 	rump.halt
