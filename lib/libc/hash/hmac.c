@@ -31,6 +31,8 @@
 #include <sys/cdefs.h>
 __RCSID("$NetBSD: hmac.c,v 1.5 2017/10/05 09:59:04 roy Exp $");
 
+#include "namespace.h"
+#include <limits.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -101,6 +103,17 @@ static const struct hmac {
 	},
 };
 
+static void
+hmac_update(const struct hmac *h, void *c, const uint8_t *buf, size_t len)
+{
+	while (len > 0) {
+		unsigned int n = len > UINT_MAX ? UINT_MAX : (unsigned int)len;
+		(*h->update)(c, buf, n);
+		buf += n;
+		len -= n;
+	}
+}
+
 static const struct hmac *
 hmac_find(const char *name)
 {
@@ -130,7 +143,7 @@ hmac(const char *name,
 
 	if (klen > h->blocksize) {
 		(*h->init)(c);
-		(*h->update)(c, k, (unsigned int)klen);
+		hmac_update(h, c, k, klen);
 		(*h->final)(d, c);
 		k = (void *)d;
 		klen = h->digsize;
@@ -143,22 +156,23 @@ hmac(const char *name,
 	}
 
 	p = dlen >= h->digsize ? digest : d;
-	if (p != digest) {
-		memcpy(p, digest, dlen);
-		memset((char *)p + dlen, 0, h->digsize - dlen);
-	}
 	(*h->init)(c);
 	(*h->update)(c, ipad, (unsigned int)h->blocksize);
-	(*h->update)(c, text, (unsigned int)tlen);
+	hmac_update(h, c, text, tlen);
 	(*h->final)(p, c);
 
 	(*h->init)(c);
 	(*h->update)(c, opad, (unsigned int)h->blocksize);
-	(*h->update)(c, digest, (unsigned int)h->digsize);
+	(*h->update)(c, p, (unsigned int)h->digsize);
 	(*h->final)(p, c);
 
 	if (p != digest)
 		memcpy(digest, p, dlen);
+
+	explicit_memset(ipad, 0, sizeof(ipad));
+	explicit_memset(opad, 0, sizeof(opad));
+	explicit_memset(d, 0, sizeof(d));
+	explicit_memset(c, 0, sizeof(c));
 
 	return (ssize_t)h->digsize;
 }

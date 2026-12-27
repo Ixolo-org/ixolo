@@ -53,6 +53,7 @@ __RCSID("$NetBSD: mpool.c,v 1.23 2016/09/24 21:31:25 christos Exp $");
 
 #ifdef __weak_alias
 __weak_alias(mpool_close,_mpool_close)
+__weak_alias(mpool_delete,_mpool_delete)
 __weak_alias(mpool_filter,_mpool_filter)
 __weak_alias(mpool_get,_mpool_get)
 __weak_alias(mpool_new,_mpool_new)
@@ -183,6 +184,7 @@ mpool_delete(MPOOL *mp, void *page)
 	TAILQ_REMOVE(head, bp, hq);
 	TAILQ_REMOVE(&mp->lqh, bp, q);
 
+	mp->curcache--;
 	free(bp);
 	return RET_SUCCESS;
 }
@@ -267,9 +269,8 @@ mpool_get(MPOOL *mp, pgno_t pgno, unsigned int flags)
 
 	/* Set the page number, pin the page. */
 	bp->pgno = pgno;
-	if (!(flags & MPOOL_IGNOREPIN))
-		bp->flags = MPOOL_PINNED;
-bp->flags |= MPOOL_INUSE;
+	bp->flags = (flags & MPOOL_IGNOREPIN) ? MPOOL_INUSE :
+	    (MPOOL_PINNED | MPOOL_INUSE);
 
 	/*
 	 * Add the page to the head of the hash chain and the tail

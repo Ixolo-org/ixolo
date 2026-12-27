@@ -7,7 +7,7 @@ TESTSDIR=	${TESTSBASE}/lib/libc/hash
 TESTS_C+=	t_sha2
 TESTS_C+=	t_hmac
 LDADD.t_hmac+=	-lcrypto
-DDADD.t_hmac+=	${LIBCRYPTO}
+DPADD.t_hmac+=	${LIBCRYPTO}
 
 TESTS_SH+=	t_hash
 

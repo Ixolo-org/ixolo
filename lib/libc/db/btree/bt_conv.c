@@ -109,14 +109,17 @@ __bt_pgin(void *t, pgno_t pg, void *pp)
 			p += sizeof(uint32_t);
 			flags = *(uint8_t *)p;
 			if (flags & (P_BIGKEY | P_BIGDATA)) {
+				char *bp;
+
 				p += sizeof(uint8_t);
+				bp = p;
 				if (flags & P_BIGKEY) {
 					P_32_SWAP(p);
 					p += sizeof(pgno_t);
 					P_32_SWAP(p);
 				}
 				if (flags & P_BIGDATA) {
-					p += ksize;
+					p = bp + ksize;
 					P_32_SWAP(p);
 					p += sizeof(pgno_t);
 					P_32_SWAP(p);
@@ -168,14 +171,17 @@ __bt_pgout(void *t, pgno_t pg, void *pp)
 			p += sizeof(uint32_t);
 			flags = *(uint8_t *)p;
 			if (flags & (P_BIGKEY | P_BIGDATA)) {
+				char *bp;
+
 				p += sizeof(uint8_t);
+				bp = p;
 				if (flags & P_BIGKEY) {
 					P_32_SWAP(p);
 					p += sizeof(pgno_t);
 					P_32_SWAP(p);
 				}
 				if (flags & P_BIGDATA) {
-					p += ksize;
+					p = bp + ksize;
 					P_32_SWAP(p);
 					p += sizeof(pgno_t);
 					P_32_SWAP(p);

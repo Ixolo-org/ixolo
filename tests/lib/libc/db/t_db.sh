@@ -937,10 +937,10 @@ bsize_torture_body()
 	mkdir ${TMPDIR}
 	AVAIL=$( df -m ${TMPDIR} | awk '{if (int($4) > 0) print $4}' )
 	LIST="2048 4096 8192 16384"
-	if [ $AVAIL -gt 30 ]; then
+	if [ "${AVAIL:-0}" -gt 30 ]; then
 		LIST="$LIST 32768"
 	fi
-	if [ $AVAIL -gt 60 ]; then
+	if [ "${AVAIL:-0}" -gt 60 ]; then
 		LIST="$LIST 65536"
 	fi
 	for i in $LIST

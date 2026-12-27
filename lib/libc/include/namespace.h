@@ -170,9 +170,9 @@
 #define SHA3_256_Init		_SHA3_256_Init
 #define SHA3_256_Update		_SHA3_256_Update
 #define SHA3_256_Final		_SHA3_256_Final
-#define SHA3_384_Init		_SHA3_284_Init
-#define SHA3_384_Update		_SHA3_284_Update
-#define SHA3_384_Final		_SHA3_284_Final
+#define SHA3_384_Init		_SHA3_384_Init
+#define SHA3_384_Update		_SHA3_384_Update
+#define SHA3_384_Final		_SHA3_384_Final
 #define SHA3_512_Init		_SHA3_512_Init
 #define SHA3_512_Update		_SHA3_512_Update
 #define SHA3_512_Final		_SHA3_512_Final
@@ -535,6 +535,7 @@
 #define mktime_z		_mktime_z
 #define mmap			_mmap
 #define mpool_close		_mpool_close
+#define mpool_delete		_mpool_delete
 #define mpool_filter		_mpool_filter
 #define mpool_get		_mpool_get
 #define mpool_new		_mpool_new

@@ -128,9 +128,45 @@ ATF_TC_BODY(t_hmac, tc)
 	test();
 }
 
+ATF_TC(t_hmac_truncated);
+
+ATF_TC_HEAD(t_hmac_truncated, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Test hmac with digest buffer smaller than full digest size");
+}
+
+ATF_TC_BODY(t_hmac_truncated, tc)
+{
+	static const uint8_t key[] = "truncation-test-key";
+	static const uint8_t data[] = "payload-for-truncated-hmac";
+	static const size_t lens[] = { 16, 1, 0 };
+	uint8_t full[EVP_MAX_MD_SIZE];
+	ssize_t r;
+
+	r = hmac("sha256", key, sizeof(key) - 1, data, sizeof(data) - 1,
+	    full, sizeof(full));
+	ATF_REQUIRE_EQ(r, 32);
+
+	for (size_t i = 0; i < __arraycount(lens); i++) {
+		uint8_t buf[32];
+		size_t dlen = lens[i];
+
+		memset(buf, 0xa5, sizeof(buf));
+		r = hmac("sha256", key, sizeof(key) - 1, data, sizeof(data) - 1,
+		    buf, dlen);
+		ATF_REQUIRE_EQ(r, 32);
+		if (dlen > 0)
+			ATF_REQUIRE_EQ(memcmp(buf, full, dlen), 0);
+		for (size_t j = dlen; j < sizeof(buf); j++)
+			ATF_REQUIRE_EQ(buf[j], 0xa5);
+	}
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, t_hmac);
+	ATF_TP_ADD_TC(tp, t_hmac_truncated);
 	return atf_no_error();
 }
 

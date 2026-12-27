@@ -591,9 +591,9 @@ __get_page(HTAB *hashp, char *p, uint32_t bucket, int is_bucket, int is_disk,
 int
 __put_page(HTAB *hashp, char *p, uint32_t bucket, int is_bucket, int is_bitmap)
 {
-	int fd, page, size;
+	int fd, page, size, saved_errno;
 	ssize_t wsize;
-	char pbuf[MAX_BSIZE];
+	char *pbuf = NULL;
 
 	size = HASH_BSIZE(hashp);
 	if ((hashp->fp == -1) && (hashp->fp = __dbtemp("_hash", NULL)) == -1)
@@ -604,7 +604,11 @@ __put_page(HTAB *hashp, char *p, uint32_t bucket, int is_bucket, int is_bitmap)
 		int i;
 		int max;
 
+		if ((pbuf = malloc((size_t)hashp->BSIZE)) == NULL)
+			return (-1);
 		memcpy(pbuf, p, size);
+		if (size < hashp->BSIZE)
+			memset(pbuf + size, 0, (size_t)(hashp->BSIZE - size));
 		if (is_bitmap) {
 			max = (uint32_t)hashp->BSIZE >> 2;	/* divide by 4 */
 			for (i = 0; i < max; i++)
@@ -621,7 +625,11 @@ __put_page(HTAB *hashp, char *p, uint32_t bucket, int is_bucket, int is_bitmap)
 		page = BUCKET_TO_PAGE(bucket);
 	else
 		page = OADDR_TO_PAGE(bucket);
-	if ((wsize = pwrite(fd, p, (size_t)size, (off_t)page << hashp->BSHIFT)) == -1)
+	wsize = pwrite(fd, p, (size_t)size, (off_t)page << hashp->BSHIFT);
+	saved_errno = errno;
+	free(pbuf);
+	errno = saved_errno;
+	if (wsize == -1)
 		/* Errno is set */
 		return (-1);
 	if (wsize != size) {
