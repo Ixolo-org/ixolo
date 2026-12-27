@@ -39,7 +39,7 @@ usage()
 Usage: ${prog} [-L base,ext] [-b] [-y] [-i idir] [-a arch] [-m machine]
 	    [-s setsdir] [-S] [-M metalog] [-N etcdir] [-F setlistdir]
 	    [-d dest] [-t targetdir] [setname ...]
-	-L base,x,ext	Make specified lists
+	-L base,ext	Make specified lists
 	-b		Make netbsd lists
 		[Default: make netbsd lists]
 	-y		Only make extsrc lists

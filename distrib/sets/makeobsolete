@@ -17,7 +17,7 @@ usage()
 {
 	cat 1>&2 <<USAGE
 Usage: ${0##*/} [-a arch] [-m machine] [-s setsdir] [setname ...]
-	-L base,x,ext	make specified lists
+	-L base,ext	make specified lists
 	-b		make netbsd lists
 	-y 		only make extsrc lists
 	-a arch		set arch (e.g, m68k, mips, powerpc)	[${MACHINE_ARCH}]

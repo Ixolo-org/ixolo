@@ -165,9 +165,6 @@ checkflist: .PRECIOUS .PHONY check_DESTDIR sanitise_METALOG
 	${SETSCMD} ${.CURDIR}/checkflist \
 	    ${MAKEFLIST_FLAGS} ${CHECKFLIST_FLAGS} ${METALOG.unpriv}
 
-checkflist-x11: .PHONY check_DESTDIR
-	${SETSCMD} ./checkflist -x ${CHECKFLIST_FLAGS}
-
 checkflist-extsrc: .PHONY check_DESTDIR
 	${SETSCMD} ./checkflist -y ${CHECKFLIST_FLAGS}
 

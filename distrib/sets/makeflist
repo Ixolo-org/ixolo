@@ -13,8 +13,8 @@ lists=
 usage()
 {
 	cat 1>&2 <<USAGE
-Usage: ${0##*/} [-L base,x,ext] [-bxyo] [-a arch] [-m machine] [-s setsdir] [setname [...]]
-	-L base,x,ext	print specified lists
+Usage: ${0##*/} [-L base,ext] [-byo] [-a arch] [-m machine] [-s setsdir] [setname [...]]
+	-L base,ext	print specified lists
 	-b		print netbsd lists
 	-y		print make extsrc lists
 	-l		just list the selected set names, not the contents
