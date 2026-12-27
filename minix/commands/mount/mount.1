@@ -40,11 +40,19 @@ mount \- mount a file system
 .TP 20
 .B mount \-a
 # Mount all file systems listed in /etc/fstab except \/.
+.TP 20
+.B mount UUID=6f1c...e2 /mnt
+# Mount the file system with that UUID on \fI/mnt\fP
 .SH DESCRIPTION
 .PP
 The file system contained on the special file \fIspecial\fP is mounted on
 \fIfile\fP. If the value of "\fBnone\fP" is given for \fIspecial\fP,
 the file system is mounted without a block special device underneath it.
+A \fIspecial\fP of the form \fBUUID=\fIuuid\fR names the disk,
+partition or subpartition under \fI/dev\fP whose file system has that UUID:
+an MFS v4 file system made with the superblock extension (\fBfsck_mfs\fP
+prints its UUID), or an ext2, ext3 or ext4 one.  The same form works in the
+first field of \fI/etc/fstab\fP.
 In the first example above, the root directory of the file system in drive 1
 can be accessed as
 .B /user

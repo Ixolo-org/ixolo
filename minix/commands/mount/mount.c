@@ -11,6 +11,8 @@
 #include <minix/minlib.h>
 #include <stdio.h>
 #include <fstab.h>
+#include <limits.h>
+#include <util.h>
 
 #define MINIX_FS_TYPE "mfs"
 
@@ -19,8 +21,21 @@ void list(void);
 void usage(void);
 void update_mtab(char *dev, char *mountpoint, char *fstype, int mountflags);
 int mount_all(void);
+static char *resolve(const char *spec, char *buf, size_t len);
 
 static int write_mtab = 1;
+
+/* Turn a special file given as UUID=<uuid> into the device that holds the
+ * file system with that UUID (see getfsspecname(3)); others are unchanged.
+ */
+static char *resolve(const char *spec, char *buf, size_t len)
+{
+  if (getfsspecname(buf, len, spec) == NULL) {
+	fprintf(stderr, "mount: %s: %s\n", spec, buf);
+	return NULL;
+  }
+  return buf;
+}
 
 int main(argc, argv)
 int argc;
@@ -28,6 +43,7 @@ char *argv[];
 {
   int all = 0, i, v = 0, mountflags, srvflags;
   char **ap, *opt, *err, *type, *args, *device;
+  char devbuf[PATH_MAX];
 
   if (argc == 1) list();	/* just list /etc/mtab */
   mountflags = 0;
@@ -66,6 +82,8 @@ char *argv[];
 
   device = argv[1];
   if (!strcmp(device, "none")) device = NULL;
+  else if ((device = resolve(device, devbuf, sizeof(devbuf))) == NULL)
+	return(EXIT_FAILURE);
 
   if ((type == NULL || !strcmp(type, MINIX_FS_TYPE)) && device != NULL) {
 	/* auto-detect type and/or version */
@@ -82,12 +100,19 @@ char *argv[];
 
   if (minix_mount(device, argv[2], mountflags, srvflags, type, args) < 0) {
 	err = strerror(errno);
-	fprintf(stderr, "mount: Can't mount %s on %s: %s\n",
-		argv[1], argv[2], err);
+	if (device != NULL && strcmp(device, argv[1]) != 0)
+		fprintf(stderr, "mount: Can't mount %s (%s) on %s: %s\n",
+			device, argv[1], argv[2], err);
+	else
+		fprintf(stderr, "mount: Can't mount %s on %s: %s\n",
+			argv[1], argv[2], err);
 	return(EXIT_FAILURE);
   }
 
-  printf("%s is mounted on %s\n", argv[1], argv[2]);
+  if (device != NULL && strcmp(device, argv[1]) != 0)
+	printf("%s (%s) is mounted on %s\n", device, argv[1], argv[2]);
+  else
+	printf("%s is mounted on %s\n", argv[1], argv[2]);
   return(EXIT_SUCCESS);
 }
 
@@ -129,7 +154,7 @@ mount_all()
 	struct fstab *fs;
 	struct statvfs svfs;
 	int ro, mountflags;
-	char mountpoint[PATH_MAX];
+	char mountpoint[PATH_MAX], devbuf[PATH_MAX];
   	char *device, *err;
 
 	while ((fs = getfsent()) != NULL) {
@@ -179,6 +204,9 @@ mount_all()
 		 */
 		if (!strcmp(device, "none"))
 			device = NULL;
+		else if ((device = resolve(device, devbuf,
+		    sizeof(devbuf))) == NULL)
+			return(EXIT_FAILURE);
 
 		if (minix_mount(device, mountpoint, mountflags, 0, fs->fs_vfstype,
 		    fs->fs_mntops) != 0) {
