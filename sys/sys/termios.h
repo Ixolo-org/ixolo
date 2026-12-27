@@ -301,8 +301,12 @@ __END_DECLS
  */
 #include <sys/ttycom.h>
 
+#ifndef _KERNEL
+__BEGIN_DECLS
 int	tcgetwinsize(int, struct winsize *);
 int	tcsetwinsize(int, const struct winsize *);
+__END_DECLS
+#endif /* !_KERNEL */
 
 /*
  * END OF PROTECTED INCLUDE.

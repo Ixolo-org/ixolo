@@ -184,7 +184,7 @@ dl_iterate_phdr_setup(void)
 	const Elf_Phdr *phlimit = phdr + dlpi_phnum;
 
 	for (; phdr < phlimit; ++phdr) {
-		if (phdr->p_type == PT_PHDR)
+		if (phdr->p_type == PT_PHDR) {
 #ifdef __minix
 			/*
 			 * The bias is where the program headers are less where
@@ -196,6 +196,8 @@ dl_iterate_phdr_setup(void)
 #else
 			dlpi_addr = (uintptr_t)phdr - phdr->p_vaddr;
 #endif
+			break;
+		}
 	}
 }
 
@@ -214,9 +216,7 @@ dl_iterate_phdr(int (*callback)(struct dl_phdr_info *, size_t, void *),
 		 * and smaller and such stores are atomic.
 		 */
 		dl_iterate_phdr_setup();
-#if !defined(__minix)
 		membar_producer();
-#endif /* !defined(__minix) */
 		setup_done = true;
 	}
 	membar_consumer();

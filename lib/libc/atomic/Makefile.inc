@@ -77,11 +77,14 @@ MLINKS+=atomic_add.3 atomic_add_32.3 \
 	atomic_swap.3 atomic_swap_64.3 \
 	atomic_ops.3 atomic.3 \
 	membar_ops.3 membar.3 \
-	membar_ops.3 membar_acquire.3 \
-	membar_ops.3 membar_release.3 \
 	membar_ops.3 membar_enter.3 \
 	membar_ops.3 membar_exit.3 \
 	membar_ops.3 membar_producer.3 \
 	membar_ops.3 membar_consumer.3 \
 	membar_ops.3 membar_datadep_consumer.3 \
 	membar_ops.3 membar_sync.3
+.if !defined(__MINIX)
+MLINKS+= \
+	membar_ops.3 membar_acquire.3 \
+	membar_ops.3 membar_release.3
+.endif

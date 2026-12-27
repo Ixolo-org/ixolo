@@ -154,11 +154,11 @@ float_raise( fp_except newflags )
 	    info.si_code = FPE_FLTINV;
 	else if (flags & float_flag_inexact)
 	    info.si_code = FPE_FLTRES;
-#if !defined(__minix)
-/* LSC FIXME: This kind of remove any interest to the function. We should
-               be using the minix equivalent, or do something appropriate. */
+#if defined(__minix)
+	kill(getpid(), SIGFPE);
+#else
 	sigqueueinfo(getpid(), &info);
-#endif /* !defined(__minix) */
+#endif
 
 	/*
 	 * Restore the old signal mask, except with SIGFPE unmasked
