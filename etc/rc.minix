@@ -249,8 +249,8 @@ start)
     # backgrounded writer contending for the console can be killed by it.
     # With the root on a USB disk, take over the drivers the boot ramdisk
     # started for it (see the ramdisk's rc).
-    if [ -n "$usb_root" ] && [ -f /var/run/devmand.adopt ]
-    then	devmand_adopt="-a /var/run/devmand.adopt"
+    if [ -n "$usb_root" ] && [ -f /dev/devmand.adopt ]
+    then	devmand_adopt="-a /dev/devmand.adopt"
     else	devmand_adopt=
     fi
     devmand $devmand_adopt -d /etc/devmand -d /usr/pkg/etc/devmand >/dev/null 2>&1 &

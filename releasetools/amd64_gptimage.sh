@@ -110,12 +110,12 @@ cp ${MODDIR}/mod??_* ${ESP_ROOT}/boot/minix_default/
 gen_entry() {	# title extra-kernel-args
 	echo "menuentry \"$1\" {"
 	echo "    if [ \"\${grub_platform}\" = pc ]; then"
-	echo "        multiboot /boot/minix_default/kernel rootdevname=${ROOTDEV} ahci=yes no_apic=0 acpi=1 $2"
+	echo "        multiboot /boot/minix_default/kernel rootdevname=${ROOTDEV} no_apic=0 acpi=1 $2"
 	for m in $(cd ${ESP_ROOT}/boot/minix_default && echo mod??_*); do
 		echo "        module /boot/minix_default/${m} ${m#mod??_}"
 	done
 	echo "    else"
-	echo "        multiboot2 /boot/minix_default/kernel rootdevname=${ROOTDEV} ahci=yes no_apic=0 acpi=1 $2"
+	echo "        multiboot2 /boot/minix_default/kernel rootdevname=${ROOTDEV} no_apic=0 acpi=1 $2"
 	for m in $(cd ${ESP_ROOT}/boot/minix_default && echo mod??_*); do
 		echo "        module2 /boot/minix_default/${m} ${m#mod??_}"
 	done
@@ -183,7 +183,11 @@ rm -f ${IMG}
 python3 releasetools/mkgpt.py ${BIOS_ARGS} ${WORK_DIR}/gptesp.img ${WORK_DIR}/gptroot.img ${IMG}
 
 echo ""
-echo "GPT UEFI disk image at `pwd`/${IMG}"
+if [ -n "${BIOS_ARGS}" ]; then
+	echo "GPT UEFI+BIOS disk image at `pwd`/${IMG}"
+else
+	echo "GPT UEFI disk image at `pwd`/${IMG}"
+fi
 echo ""
 echo "Boot under QEMU + OVMF:"
 echo "  qemu-system-x86_64 --enable-kvm -m 1G -machine q35 \\"

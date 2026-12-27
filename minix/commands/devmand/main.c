@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <getopt.h>
@@ -30,8 +31,9 @@ static int safe_execvp(const char *file, char *const argv[])
 		exit(127);
 	}
 
-	if (waitpid(pid, &status, 0) == -1) {
-		return -1;
+	while (waitpid(pid, &status, 0) == -1) {
+		if (errno != EINTR)
+			return -1;
 	}
 
 	if (WIFEXITED(status)) {
@@ -64,6 +66,7 @@ static enum dev_type determine_type(char *path);
 static int get_major();
 static void create_pid_file();
 static void put_major(int major);
+static int major_is_taken(int major);
 static void take_major(int major);
 static void save_instances(void);
 static void adopt_instances(const char *file);
@@ -80,7 +83,8 @@ static LIST_HEAD(usb_driver_inst_head, devmand_driver_instance) instances =
     LIST_HEAD_INITIALIZER(instances);
 
 
-static int _run = 1;
+static volatile sig_atomic_t _run = 1;
+static volatile sig_atomic_t _handoff = 0;
 struct global_args {
 	char *path;
 	char *adopt_file;
@@ -135,8 +139,9 @@ static int execute_command(const char *cmd, char *const argv[])
 		execvp(cmd, argv);
 		exit(127);
 	} else {
-		if (waitpid(pid, &status, 0) == -1) {
-			return -1;
+		while (waitpid(pid, &status, 0) == -1) {
+			if (errno != EINTR)
+				return -1;
 		}
 		if (WIFEXITED(status)) {
 			return WEXITSTATUS(status);
@@ -519,8 +524,15 @@ static void cleanup() {
 }
 
 static void sig_int(int sig) {
+	(void)sig;
 	dbg("devman: Received SIGINT... cleaning up.");
 	_run = 0;
+}
+
+static void sig_term(int sig) {
+	(void)sig;
+	_run = 0;
+	_handoff = 1;
 }
 
 /*===========================================================================*
@@ -615,23 +627,39 @@ int main(int argc, char *argv[])
 	create_pid_file();
 
 	parse_config();
-	LIST_FOREACH(driver, &drivers, list) {
-		if (driver->upscript) {
-			run_cleanscript(driver);
-		}
-	}
 
 	/* All major numbers are free, except those of adopted instances. */
 	memset(&major_bitmap, 0xff, sizeof(major_bitmap));
 	if (args.adopt_file != NULL)
 		adopt_instances(args.adopt_file);
+
+	LIST_FOREACH(driver, &drivers, list) {
+		if (driver->upscript) {
+			struct devmand_driver_instance *inst;
+			int adopted = 0;
+			LIST_FOREACH(inst, &instances, list) {
+				if (inst->drv == driver) {
+					adopted = 1;
+					break;
+				}
+			}
+			if (!adopted)
+				run_cleanscript(driver);
+		}
+	}
 	save_instances();
 
 	signal(SIGINT, sig_int);
+	signal(SIGTERM, sig_term);
 
 	main_loop();
 
-	cleanup();
+	if (_handoff) {
+		save_instances();
+		unlink("/var/run/devmand.pid");
+	} else {
+		cleanup();
+	}
 
 	return 0;
 }
@@ -753,6 +781,16 @@ static void put_major(int major) {
 }
 
 /*===========================================================================*
+ *               major_is_taken                                              *
+ *===========================================================================*/
+static int major_is_taken(int major) {
+	int m = major - args.major_offset;
+	if (m < 0 || m >= 8 * (int)sizeof(major_bitmap))
+		return 1;
+	return !(major_bitmap[m / 8] & (1 << (m % 8)));
+}
+
+/*===========================================================================*
  *               take_major                                                  *
  *===========================================================================*/
 static void take_major(int major) {
@@ -812,11 +850,38 @@ static void adopt_instances(const char *file)
 			if (strcmp(drv->name, name) == 0)
 				break;
 		}
-		if (drv == NULL || major < args.major_offset ||
+		if (drv == NULL || dev_id < 0 || major < args.major_offset ||
 		    major >= args.major_offset + 8 * (int)sizeof(major_bitmap) ||
+		    major_is_taken(major) ||
 		    find_instance(dev_id) != NULL) {
 			fprintf(stderr, "devmand: not adopting %s", line);
 			continue;
+		}
+		if (drv->devprefix != NULL) {
+			char expected[DEVMAND_DRIVER_LABEL_LEN];
+			int n = snprintf(expected, sizeof(expected), "%s%d",
+			    drv->devprefix, dev_id);
+			if (n < 0 || (size_t)n >= sizeof(expected) ||
+			    strcmp(label, expected) != 0) {
+				fprintf(stderr, "devmand: not adopting %s",
+				    line);
+				continue;
+			}
+		} else {
+			size_t i;
+			int ok = (label[0] != '\0');
+			for (i = 0; label[i] != '\0'; i++) {
+				unsigned char c = (unsigned char)label[i];
+				if (!isalnum(c) && c != '_' && c != '-') {
+					ok = 0;
+					break;
+				}
+			}
+			if (!ok) {
+				fprintf(stderr, "devmand: not adopting %s",
+				    line);
+				continue;
+			}
 		}
 		if ((inst = calloc(1, sizeof(*inst))) == NULL)
 			break;
@@ -905,6 +970,9 @@ static void usb_intf_add_event(char *path, int dev_id)
 	struct devmand_driver_instance *drv_inst;
 	int major, ret;
 
+	if (find_instance(dev_id) != NULL)
+		return;
+
 	/* generate usb_match_id */
 	id = generate_usb_device_id(path,TRUE);
 	if (id == NULL) {
@@ -939,6 +1007,7 @@ static void usb_intf_add_event(char *path, int dev_id)
 		fprintf(stderr, "WARN: ran out of major numbers\n"
 		                "      cannot start driver %s for %s\n",
 							   drv->name, path);
+		free(drv_inst);
 		return;
 	}
 
@@ -1150,8 +1219,8 @@ static void main_loop()
  *===========================================================================*/
 static void display_usage(const char *name)
 {
-	printf("Usage: %s [{-p|--pathname} PATH_TO_SYS}"
-	       " [{-d|--config-dir} CONFIG_DIR] [-v|--verbose]" 
-	       " [[x||--check-config]\n", name);
+	printf("Usage: %s [{-p|--pathname} PATH_TO_SYS]"
+	       " [{-d|--config-dir} CONFIG_DIR] [-a|--adopt FILE]"
+	       " [-v|--verbose] [-x|--check-config]\n", name);
 }
 

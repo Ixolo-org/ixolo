@@ -369,16 +369,25 @@ xhci_bios_handoff(void)
 {
 	hcd_reg4 hcc1 = HCD_RD4(xhci_cap, XHCI_CAP_HCCPARAMS1);
 	unsigned xecp = XHCI_HCC1_XECP(hcc1);
+	unsigned long off;
 	void *cap;
 	int guard;
 
 	if (xecp == 0)
 		return;
-	cap = XHCI_AT(xhci_cap, xecp * 4u);
+	off = (unsigned long)xecp * 4UL;
 
 	for (guard = 0; guard < 64; guard++) {
-		hcd_reg4 v = HCD_RD4(cap, 0);
-		unsigned id = XHCI_ECAP_ID(v), next = XHCI_ECAP_NEXT(v);
+		hcd_reg4 v;
+		unsigned id, next;
+
+		if (off > xhci_dev.mmio_size ||
+		    xhci_dev.mmio_size - off < 4UL)
+			break;
+		cap = XHCI_AT(xhci_cap, off);
+		v = HCD_RD4(cap, 0);
+		id = XHCI_ECAP_ID(v);
+		next = XHCI_ECAP_NEXT(v);
 
 		if (id == XHCI_ECAP_ID_LEGACY) {
 			int i;
@@ -393,7 +402,7 @@ xhci_bios_handoff(void)
 		}
 		if (next == 0)
 			break;
-		cap = XHCI_AT(cap, next * 4u);
+		off += (unsigned long)next * 4UL;
 	}
 }
 
@@ -664,6 +673,7 @@ int
 xhci_init(void)
 {
 	hcd_reg4 cap0, hcs1, hcc1;
+	unsigned long caplen, rtsoff, dboff;
 
 	DEBUG_DUMP;
 
@@ -689,11 +699,24 @@ xhci_init(void)
 
 	xhci_cap = xhci_dev.regs;
 	cap0 = HCD_RD4(xhci_cap, XHCI_CAP_CAPLENGTH);
-	xhci_op = XHCI_AT(xhci_cap, XHCI_CAPLENGTH(cap0));
-	xhci_rt = XHCI_AT(xhci_cap,
-			  HCD_RD4(xhci_cap, XHCI_CAP_RTSOFF) & XHCI_RTSOFF_MASK);
-	xhci_db = XHCI_AT(xhci_cap,
-			  HCD_RD4(xhci_cap, XHCI_CAP_DBOFF) & XHCI_DBOFF_MASK);
+	caplen = (unsigned long)XHCI_CAPLENGTH(cap0);
+	rtsoff = (unsigned long)(HCD_RD4(xhci_cap, XHCI_CAP_RTSOFF) &
+				 XHCI_RTSOFF_MASK);
+	dboff  = (unsigned long)(HCD_RD4(xhci_cap, XHCI_CAP_DBOFF) &
+				 XHCI_DBOFF_MASK);
+	if (caplen < 0x20UL ||
+	    caplen > xhci_dev.mmio_size || xhci_dev.mmio_size - caplen < 0x400UL ||
+	    rtsoff > xhci_dev.mmio_size || xhci_dev.mmio_size - rtsoff < 0x40UL ||
+	    dboff > xhci_dev.mmio_size || xhci_dev.mmio_size - dboff < 4UL) {
+		USB_MSG("xHCI: register offsets out of range (cap=0x%lx "
+			"rt=0x%lx db=0x%lx size=0x%lx)",
+			caplen, rtsoff, dboff, xhci_dev.mmio_size);
+		xhci_pci_unmap(&xhci_dev);
+		return EXIT_FAILURE;
+	}
+	xhci_op = XHCI_AT(xhci_cap, caplen);
+	xhci_rt = XHCI_AT(xhci_cap, rtsoff);
+	xhci_db = XHCI_AT(xhci_cap, dboff);
 
 	hcs1 = HCD_RD4(xhci_cap, XHCI_CAP_HCSPARAMS1);
 	hcc1 = HCD_RD4(xhci_cap, XHCI_CAP_HCCPARAMS1);
@@ -707,7 +730,7 @@ xhci_init(void)
 		"ctx=%uB", XHCI_HCIVERSION(cap0), XHCI_CAPLENGTH(cap0),
 		xhci_max_slots, xhci_max_ports, xhci_ctx_size);
 
-	if (xhci_mem_init() != EXIT_SUCCESS) {
+	if (xhci_mem_init((hcc1 & XHCI_HCC1_AC64) != 0) != EXIT_SUCCESS) {
 		xhci_pci_unmap(&xhci_dev);
 		return EXIT_FAILURE;
 	}

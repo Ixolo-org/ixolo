@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
+#include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
 #include <minix/minlib.h>
@@ -147,6 +148,24 @@ mount_all()
 		    !strcmp(svfs.f_mntonname, mountpoint))
 			continue; /* Already mounted, e.g. /sys when the boot
 				   * ramdisk mounted it for a USB root disk */
+		{
+			struct stat st, pst;
+			char parent[PATH_MAX];
+			char *slash;
+
+			strlcpy(parent, mountpoint, sizeof(parent));
+			slash = strrchr(parent, '/');
+			if (slash != NULL) {
+				if (slash == parent)
+					slash[1] = '\0';
+				else
+					*slash = '\0';
+				if (stat(mountpoint, &st) == 0 &&
+				    stat(parent, &pst) == 0 &&
+				    st.st_dev != pst.st_dev)
+					continue; /* Already mounted */
+			}
+		}
 		if (has_opt(fs->fs_mntops, "ro"))
 			ro = 1;
 		if (ro) {

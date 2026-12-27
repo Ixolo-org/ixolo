@@ -14,6 +14,7 @@
 #include <minix/clkconf.h>		/* clkconf_* */
 #endif
 #include <minix/syslib.h>		/* sys_privctl */
+#include <minix/vm.h>			/* vm_map_phys_cached, VM_MAP_PHYS_UC */
 
 #include <usbd/hcd_common.h>
 #include <usbd/hcd_interface.h>
@@ -113,17 +114,18 @@ hcd_os_regs_init(hcd_addr phys_addr, unsigned long addr_len)
 
 	/* Set memory range for peripheral */
 	mr.mr_base = phys_addr;
-	mr.mr_limit = phys_addr + addr_len;
+	mr.mr_limit = phys_addr + addr_len - 1;
 
 	/* Try getting access to memory range */
 	if (EXIT_SUCCESS == sys_privctl(SELF, SYS_PRIV_ADD_MEM, &mr)) {
 
-		/* And map it where we want it */
-		virt_reg_base = vm_map_phys(SELF, (void *)phys_addr, addr_len);
+		/* And map it uncached for MMIO register access */
+		virt_reg_base = vm_map_phys_cached(SELF, (void *)phys_addr,
+			addr_len, VM_MAP_PHYS_UC);
 
 		/* Check for mapping errors to allow us returning NULL */
 		if (MAP_FAILED == virt_reg_base) {
-			USB_MSG("Mapping memory with vm_map_phys() failed");
+			USB_MSG("Mapping memory with vm_map_phys_cached() failed");
 			virt_reg_base = NULL;
 		}
 

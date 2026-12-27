@@ -38,10 +38,14 @@ ESP_TYPE_GUID = bytes([                   # EFI System Partition
 DATA_TYPE_GUID = bytes([                  # Linux filesystem data (generic)
     0xAF, 0x3D, 0xC6, 0x0F, 0x83, 0x84, 0x72, 0x47,
     0x8E, 0x79, 0x3D, 0x69, 0xD8, 0x47, 0x7D, 0xE4])
+BIOS_BOOT_GUID = bytes([                  # BIOS Boot Partition (21686148-...)
+    0x48, 0x61, 0x68, 0x21, 0x49, 0x64, 0x6F, 0x6E,
+    0x74, 0x4E, 0x65, 0x65, 0x64, 0x45, 0x46, 0x49])
 
 DISK_GUID = bytes(range(0x10, 0x20))
 ESP_PART_GUID = bytes(range(0x20, 0x30))
 ROOT_PART_GUID = bytes(range(0x30, 0x40))
+BIOS_PART_GUID = bytes(range(0x40, 0x50))
 
 MBR_PROTECTIVE = 0xEE
 MBR_MINIX = 0x81
@@ -107,6 +111,24 @@ def main():
     first_usable = 2 + ENTRIES_LBAS                # 34
     last_usable = root_last
 
+    core = None
+    core_first = first_usable                      # LBA 34
+    boot = None
+    if bios:
+        boot = open(bios[0], 'rb').read()
+        core, core_sec = read_padded(bios[1])
+        if len(boot) != SECTOR:
+            sys.stderr.write("mkgpt: %s is not one sector\n" % bios[0])
+            return 1
+        if core_sec < 2:
+            sys.stderr.write("mkgpt: %s must be at least 2 sectors\n"
+                             % bios[1])
+            return 1
+        if core_first + core_sec > esp_first:
+            sys.stderr.write("mkgpt: core.img (%d sectors) does not fit "
+                             "before the ESP\n" % core_sec)
+            return 1
+
     # --- GPT partition entry array ---
     def part(type_guid, part_guid, first, last, name):
         return struct.pack('<16s16sQQQ72s', type_guid, part_guid,
@@ -115,6 +137,11 @@ def main():
                     "EFI System Partition") +
                part(DATA_TYPE_GUID, ROOT_PART_GUID, root_first, root_last,
                     "MINIX root"))
+    if bios:
+        # Protect core.img from GPT-aware partitioning tools; omitted from the
+        # hybrid MBR so MINIX still sees the root as p1.
+        entries += part(BIOS_BOOT_GUID, BIOS_PART_GUID,
+                        core_first, esp_first - 1, "BIOS boot partition")
     entries += b'\x00' * (ENTRY_SIZE * NUM_ENTRIES - len(entries))
     entries_crc = zlib.crc32(entries) & 0xffffffff
 
@@ -147,18 +174,7 @@ def main():
                                    root_first, root_sec)
     mbr[510], mbr[511] = 0x55, 0xAA
 
-    core = None
-    core_first = first_usable                     # LBA 34
     if bios:
-        boot = open(bios[0], 'rb').read()
-        core, core_sec = read_padded(bios[1])
-        if len(boot) != SECTOR:
-            sys.stderr.write("mkgpt: %s is not one sector\n" % bios[0])
-            return 1
-        if core_first + core_sec > esp_first:
-            sys.stderr.write("mkgpt: core.img (%d sectors) does not fit "
-                             "before the ESP\n" % core_sec)
-            return 1
         mbr[0:MBR_CODE_SIZE] = boot[0:MBR_CODE_SIZE]
         # Where boot.img loads core.img's first sector (diskboot.img) from.
         struct.pack_into('<Q', mbr, GRUB_BOOT_MACHINE_KERNEL_SECTOR,

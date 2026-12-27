@@ -100,7 +100,7 @@ dir.acpi:=	minix/drivers/power/acpi
 .endif
 # Needed to boot on UEFI/q35-class machines, whose CD/disk is on a SATA
 # (AHCI) controller rather than legacy IDE.  See the 'ahci=yes' branch in rc.
-.if ${MKSMALL} != "yes"
+.if ${MKSMALL} != "yes" && ${MKIMAGEONLY} == "no"
 PROGRAMS+=		ahci
 dir.ahci:=	minix/drivers/storage/ahci
 # NVMe storage, for booting/mounting root from an NVMe disk.  See the
@@ -153,7 +153,7 @@ CPPFLAGS+= -I${NETBSDSRCDIR}/servers
 CLEANFILES += ${PROGRAMS} ${SCRIPTS} ${ETC} image image.c
 CLEANFILES += proto.gen proto.dev proto.dev.mtree
 CLEANFILES += ${PROG_LIBEXEC}
-CLEANFILES += ${.OBJDIR}/etc/*
+CLEANFILES += ${ETC:C/^/etc\//} etc/master.passwd etc/pwd.db etc/spwd.db etc/passwd
 
 #############################################################
 # LSC Below this point the rules should not be modified

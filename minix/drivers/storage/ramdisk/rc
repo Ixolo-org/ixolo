@@ -198,9 +198,9 @@ then	rdrcv "RDRC: amd64 branch entered"
 	# not in a fixed order, so the root is found by probing (see below).
 	if [ X"$usb_root" = Xyes ]
 	then	echo "Starting USB for the root file system"
-		minix-service up /service/devman -label devman
+		minix-service -c up /service/devman -label devman
 		mount -e -n -t devman none /sys
-		minix-service up /service/usbd
+		minix-service -c up /service/usbd
 		devmand -v -d /etc/devmand </dev/null >/var/run/devmand.log 2>&1 &
 		usb_devmand=$!
 	fi
@@ -260,7 +260,10 @@ then
 	usb_tries=0
 	while [ -z "$usb_found" ] && [ $usb_tries -lt 60 ]
 	do	for d in /dev/usb_disk*$usb_part
-		do	if [ -b "$d" ] && $FSCK -p "$d" >/dev/null 2>&1
+		do	if [ -z "$usb_part" ]
+			then	case "$d" in *p*) continue ;; esac
+			fi
+			if [ -b "$d" ] && $FSCK -p "$d" >/dev/null 2>&1
 			then	usb_found=$d
 				break
 			fi
@@ -282,10 +285,11 @@ then
 	fi
 	rootdevname=$usb_found
 
-	# Stop devmand without its cleanup (which would stop the drivers it
-	# started), and hand its list of drivers to the devmand of the
-	# running system, which adopts them (devmand --adopt).
-	kill -9 $usb_devmand 2>/dev/null || :
+	# Stop devmand gracefully (SIGTERM hands off without stopping the
+	# drivers it started), and hand its list of drivers to the devmand of
+	# the running system, which adopts them (devmand --adopt).
+	kill -TERM $usb_devmand 2>/dev/null || :
+	wait $usb_devmand 2>/dev/null || :
 	usb_instances=$(while read -r l; do echo "$l"; done \
 		</var/run/devmand.instances)
 	umount -e /sys >/dev/null
@@ -312,12 +316,11 @@ if ! sysenv bootramdisk >/dev/null; then
 
 	if [ X"$usb_root" = Xyes ]
 	then	mount -e -n -t devman none /sys
-		echo "$usb_instances" >/var/run/devmand.adopt
-		# The root disk's device nodes, until devmand recreates them.
-		usb_disk=${rootdevname#/dev/}
-		usb_disk=${usb_disk%%p*}
+		echo "$usb_instances" >/dev/devmand.adopt
+		# Recreate device nodes for all adopted USB disks until devmand
+		# takes them over (avoiding /var in case it is a separate mount).
 		echo "$usb_instances" | while read -r id maj lbl drv
-		do	if [ X"$lbl" = X"$usb_disk" ]
+		do	if [ X"$drv" = Xusb_storage ]
 			then	sh /etc/devmand/scripts/block clean $lbl
 				sh /etc/devmand/scripts/block up $lbl $maj $id
 			fi

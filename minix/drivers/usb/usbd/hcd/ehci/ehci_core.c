@@ -166,6 +166,9 @@ ehci_hc_start(void)
 	sentinel->overlay.alt_next = EHCI_PTR_TERMINATE;
 	sentinel->overlay.token    = 0;
 
+	/* Keep all 32-bit QH/qTD/buffer pointers in the low 4 GB segment */
+	HCD_WR4(ehci_dev.op_regs, EHCI_CTRLDSSEGMENT, 0);
+
 	/* Point ASYNCLISTADDR at the sentinel */
 	HCD_WR4(ehci_dev.op_regs, EHCI_ASYNCLISTADDR,
 		(hcd_reg4)ehci_qh_phys(EHCI_QH_SENTINEL));
