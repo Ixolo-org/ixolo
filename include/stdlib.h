@@ -306,10 +306,8 @@ __aconst char *devname(dev_t, mode_t) __RENAME(__devname50);
 
 int	 humanize_number(char *, size_t, int64_t, const char *, int, int);
 int	 dehumanize_number(const char *, int64_t *);
-#ifndef __minix	/* not in libc until lib/libc/hash/hmac.c is merged */
 ssize_t	 hmac(const char *, const void *, size_t, const void *, size_t, void *,
    size_t);
-#endif
 
 devmajor_t getdevmajor(const char *, mode_t);
 int	 getloadavg(double [], int);
