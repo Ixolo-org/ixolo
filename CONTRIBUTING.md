@@ -36,7 +36,8 @@ listed in an xfail file with the reason) until it is ready.
 
 ## Building and testing
 
-The README has the full instructions. In short:
+The README has the full instructions. On a running Ixolo system the source
+tree is at `/usr/src`. To cross-build from another system, in short:
 
 ```sh
 sh build.sh -c clang-22 -j16 -mamd64 -O ../build -U tools release
