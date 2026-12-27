@@ -1,7 +1,8 @@
 # Phase 2 proposal: the headers
 
-Status: **proposal, waiting for David's decision.** Nothing in phase 2 starts
-before the decisions below are answered (HANDOFF.md, "Phase 2").
+Status: **decided 2026-12-27** (libc.so.13 instead of compat aliases; all four
+server PRs allowed; kernel-only headers replaced). Step 1 is #621; step 2 is
+`p2-02-headers-fixups`.
 
 Scope: `include/`, `sys/sys/`, `sys/netinet/`, `sys/net/`, compared with
 netbsd-11 at 654655e59c0 using `releasetools/nbsync.py report`.
@@ -120,7 +121,16 @@ Each step is one PR, stacked, with build, ATF and the quick suite at 1 and
    - `siginfo.h`, where the x86_64 layout is unchanged;
    - the netinet `__packed` removals, where sizes are unchanged.
 8. Decision 3(d): UNIX-domain credentials.
-9. Decision 3(b): routing socket.
+9. Decision 3(b): routing socket. Also carries the IPv6 neighbour-discovery
+   headers moved out of step 2: `netinet6/in6_var.h`, `netinet6/nd6.h`,
+   `netinet/icmp6.h`, the new `net/nd.h`, plus `usr.sbin/ndp`. netbsd-11
+   renumbers `SIOC[GS]IFINFO_IN6` (108/109 → 113/114), shrinks
+   `struct nd_ifinfo`, drops `ND6_IFF_{ACCEPT,OVERRIDE}_RTADV` and the
+   prefix/router-list ioctls and sysctls, all of which lwip uses. And
+   `net/bpf.h` with `net/bpfdesc.h`: `BIOC[GS]SEESENT` becomes
+   `BIOC[GS]DIRECTION` (`BPF_D_IN/INOUT/OUT`), `bde_seesent` becomes
+   `bde_direction` (lwip bpfdev, netstat, libpcap). And
+   `netinet/tcp_var.h` with `netinet/tcpip.h` and `usr.bin/netstat`.
 10. Decision 3(c): interface media.
 11. Decision 3(a): statvfs.
 12. Decision 4: kernel-only headers.

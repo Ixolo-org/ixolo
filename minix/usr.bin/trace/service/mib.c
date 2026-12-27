@@ -408,6 +408,10 @@ static const struct sysctl_tab root_tab[] = {
  * currently the largest, so we base the buffer size on its length.
  * TODO: merge this buffer with ioctlbuf.
  */
+#ifndef KERN_MAXID
+/* netbsd-11 dropped KERN_MAXID; KERN_ENTROPY (86) is its last kern id. */
+#define KERN_MAXID	87
+#endif
 static char sysctlbuf[sizeof(struct sysctlnode) * KERN_MAXID];
 
 static const struct flags sysctl_flags[] = {

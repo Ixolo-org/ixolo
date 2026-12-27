@@ -1,0 +1,28 @@
+# nbsync report of 705e2710935 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+include/protocols/dumprestore.h	1.16	1.20	clean-pristine	
+include/sched.h	1.12	1.15	clean-pristine	
+sys/arch/amd64/include/signal.h	1.29	1.13	no-base	rev 1.29 not found; MINIX: includes <sys/sigtypes.h> for struct sigcontext, since <sys/ptrace.h> now pulls in <sys/siginfo.h> first
+sys/arch/i386/include/signal.h	1.29	1.31	clean-merged	minix; MINIX: as amd64
+sys/net/bpf.h	1.67	1.82	conflicts	1; minix; kept: netbsd-11 turns BIOC[GS]SEESENT into BIOC[GS]DIRECTION with BPF_D_IN/INOUT/OUT, and netstat then reads bde_direction; both are contracts with lwip bpfdev, so it goes with the routing-socket step
+sys/net/if.h	1.193	1.308.2.1	clean-pristine	kept (routing-socket step) plus netbsd-11's if_index_t typedef
+sys/net/if_arp.h	1.30	1.43	clean-pristine	
+sys/netinet/icmp_var.h	1.30	1.32	clean-pristine	
+sys/netinet/igmp_var.h	1.24	1.27	clean-pristine	
+sys/netinet/in_var.h	1.74	1.105	clean-pristine	
+sys/netinet/ip_icmp.h	1.34	1.44	clean-pristine	
+sys/netinet/ip_var.h	1.108	1.135	clean-pristine	netbsd-11; needs if_index_t, which MINIX's <net/if.h> now defines (from netbsd-11's)
+sys/netinet/pim_var.h	1.2	1.4	clean-pristine	
+sys/netinet/tcp_var.h	1.177	1.199	clean-pristine	kept: netbsd-11 moves struct tcpiphdr in from tcpip.h and reshapes struct tcpcb, which usr.bin/netstat reads; it goes with the netstat sync in the routing-socket step
+sys/netinet/udp_var.h	1.40	1.48	clean-pristine	netbsd-11: UDPCTL_MAXID is gone; lwip keeps 7 locally for its extra nodes
+sys/netinet6/ip6_var.h	1.64	1.94	clean-pristine	
+sys/netinet6/pim6_var.h	1.14	1.15	clean-pristine	
+sys/netinet6/udp6_var.h	1.28	1.31	clean-pristine	
+sys/sys/mount.h	1.217	1.241	clean-merged	minix; netbsd-11: <sys/uio.h> and <sys/queue.h> now come only with _KERNEL or __EXPOSE_MOUNT; libsockevent, libvtreefs and pfs include <sys/queue.h> themselves
+sys/sys/pset.h	1.4	1.7	clean-pristine	
+sys/sys/ptrace.h	1.46	1.77.2.1	clean-merged	minix; netbsd-11, with PT_SET_SIGINFO..PT_GET_SIGPASS (19-27) behind !__minix: PM does not implement them
+sys/sys/queue.h	1.68	1.77	clean-merged	minix
+sys/sys/sched.h	1.75	1.94	conflicts	1; minix; netbsd-11 keeping MINIX's _sched_inherit() and SCHED_INHERIT_* (see minix/lib/libc/sys/lwp_stubs.c)
+sys/sys/socketvar.h	1.139	1.171	clean-pristine	
+sys/sys/sysctl.h	1.217	1.241	clean-pristine	netbsd-11: the *_MAXID and CTL_*_NAMES macros are gone; trace sizes its buffer with a local KERN_MAXID
+usr.sbin/traceroute/traceroute.c	1.84	1.84	local-only	upstream unchanged; netbsd-11 again: the netbsd-11 <netinet/ip_icmp.h> has struct icmp_ext_hdr/icmp_ext_obj_hdr, which MINIX had defined locally

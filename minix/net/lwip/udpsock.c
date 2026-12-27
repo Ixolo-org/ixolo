@@ -58,6 +58,10 @@ static ssize_t udpsock_pcblist(struct rmib_call *, struct rmib_node *,
 	struct rmib_oldp *, struct rmib_newp *);
 
 /* The CTL_NET {PF_INET,PF_INET6} IPPROTO_UDP subtree. */
+#ifndef UDPCTL_MAXID
+/* netbsd-11 dropped UDPCTL_MAXID; MINIX's extra nodes keep their numbers. */
+#define UDPCTL_MAXID	7
+#endif
 /* TODO: add many more and make some of them writable.. */
 static struct rmib_node net_inet_udp_table[] = {
 /* 1*/	[UDPCTL_CHECKSUM]	= RMIB_INT(RMIB_RO, 1, "checksum",

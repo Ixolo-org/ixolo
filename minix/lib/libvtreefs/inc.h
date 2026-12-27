@@ -2,6 +2,7 @@
 #include <minix/vtreefs.h>
 #include <minix/fsdriver.h>
 
+#include <sys/queue.h>
 #include <assert.h>
 
 #include "glo.h"
