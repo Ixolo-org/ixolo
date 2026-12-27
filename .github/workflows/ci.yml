@@ -13,7 +13,7 @@ name: ci
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, "release/**"]
   pull_request:
   workflow_dispatch:
     inputs:

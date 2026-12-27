@@ -307,17 +307,15 @@ the kernel and servers Ixolo inherited:
 
 ## Contributing
 
-Pull requests are welcome. Whether you are fixing bugs, porting drivers, or
-improving documentation:
+Pull requests are welcome, whether you are fixing bugs, porting drivers or
+improving documentation. All work happens on the `main` branch through pull
+requests, and releases are tags. [`CONTRIBUTING.md`](CONTRIBUTING.md) has the
+workflow, the testing expectations and the code style;
+[`docs/RELEASING.md`](docs/RELEASING.md) describes how a release is made, and
+[`SECURITY.md`](SECURITY.md) how to report a vulnerability.
 
-- Open pull requests against `main`, the default branch.
-- The source tree is at `/usr/src` on a running Ixolo system.
-- Call the system *Ixolo* and the kernel *MINIX*, and never rename the
-  identifiers listed in [`docs/NAMING.md`](docs/NAMING.md).
-- Please follow existing BSD code style.
-- Prefer `strlcpy`/`strlcat` over `strcpy`/`strcat`; `snprintf` over `sprintf`.
-- For security-sensitive changes, reference the relevant CWE in the commit
-  message.
+Call the system *Ixolo* and the kernel *MINIX*, and never rename the
+identifiers listed in [`docs/NAMING.md`](docs/NAMING.md).
 
 ---
 

@@ -18,6 +18,20 @@ site in the same week.
 
 ---
 
+## Next release: 0.1.0
+
+The first release under the name Ixolo, and the first that is not marked as
+a pre-release on GitHub (`3.4.0`, from May 2026, is one). It goes out when
+the NetBSD 11 userland is in `main`:
+
+- the rest of the NetBSD 11 sync, phases 2 to 6 of
+  [`netbsd-sync/HANDOFF.md`](netbsd-sync/HANDOFF.md): headers, the libraries
+  other than libc, the utilities, `ld.elf_so`, `share/`;
+- nothing under "Open bugs" below that blocks a release;
+- a manual run of the release workflow that builds and boots the full image.
+
+The steps are in [`RELEASING.md`](RELEASING.md).
+
 ## Kernel and core servers
 
 **Redefine `SUSPEND` as `EDONTREPLY`.** Both mean "don't reply now"; VFS

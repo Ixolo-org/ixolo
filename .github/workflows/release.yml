@@ -1,0 +1,184 @@
+# Build a full amd64 release and publish it as a draft GitHub Release.
+#
+# Runs when a version tag (v0.2.0, v0.2.0-rc.1) is pushed; docs/RELEASING.md
+# has the steps that lead up to that.  A manual run builds the same image
+# from any branch and keeps it as a workflow artifact, without creating a
+# release.
+#
+# Unlike ci.yml, this builds the on-target toolchain (no MKLLVMCMDS=no), so
+# the image is installable and self-hosting.  That is hours of extra build
+# time on a hosted runner: if the build job nears the six-hour limit, move
+# it to a larger or self-hosted runner.
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  OBJ: obj.amd64
+  JOBS: 4
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      iso: ${{ steps.version.outputs.iso }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The tag must be the version the tree says it is: DISTRO_RELEASE is
+      # what the banner, /etc/os-release and uname -v will show.
+      - name: Check the version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          tree=$(sed -n 's/^#define DISTRO_RELEASE "\(.*\)"/\1/p' \
+            minix/include/minix/config.h)
+          test -n "$tree" || { echo "::error::DISTRO_RELEASE not found"; exit 1; }
+          if [ "$REF_TYPE" = "tag" ]; then
+            version=${REF_NAME#v}
+            # v0.2.0-rc.1 is a candidate of 0.2.0.
+            if [ "${version%%-*}" != "$tree" ]; then
+              echo "::error::tag $REF_NAME does not match DISTRO_RELEASE \"$tree\""
+              exit 1
+            fi
+          else
+            version="$tree-$(git rev-parse --short HEAD)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "iso=ixolo-$version-amd64.iso" >> "$GITHUB_OUTPUT"
+
+      # grub-efi-*-bin: the image script builds a hybrid BIOS+UEFI ISO when
+      # it finds grub-mkimage (UEFI=yes makes a missing one an error instead
+      # of a silent BIOS-only image).
+      - name: Host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang zlib1g-dev python3 \
+            grub-common grub-efi-amd64-bin grub-efi-ia32-bin
+
+      # Same key and same command as ci.yml, so a release normally reuses
+      # the toolchain that CI on main already built.
+      - name: Restore cross toolchain
+        id: tooldir
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            obj.amd64/tooldir.Linux-x86_64
+            obj.amd64/tools
+          key: tooldir-${{ runner.os }}-${{ hashFiles('build.sh', 'tools/**', 'share/mk/**', 'external/apache2/llvm/**', 'usr.bin/make/**', 'minix/usr.sbin/mkfs.mfs/**', 'minix/commands/partition/**', 'minix/usr.bin/toproto/**') }}
+
+      - name: Build the cross toolchain
+        if: steps.tooldir.outputs.cache-hit != 'true'
+        run: |
+          sh build.sh -m amd64 -U -u -j${JOBS} -O ${OBJ} -V MKLLVMCMDS=no tools
+
+      - name: Build the amd64 release
+        run: |
+          sh build.sh -m amd64 -U -u -j${JOBS} -O ${OBJ} release
+
+      - name: Build the ISO
+        env:
+          ISO: ${{ steps.version.outputs.iso }}
+        run: |
+          OBJ=${OBJ} UEFI=yes CREATE_IMAGE_ONLY=1 IMG=${ISO} \
+            bash releasetools/amd64_cdimage.sh
+          sha256sum ${ISO} > ${ISO}.sha256
+          cat ${ISO}.sha256
+
+      - name: Upload the image
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-image
+          path: |
+            ${{ steps.version.outputs.iso }}
+            ${{ steps.version.outputs.iso }}.sha256
+          retention-days: 14
+          compression-level: 0
+
+  # The image has to boot before it is offered for download.  The full
+  # suites already ran on this commit in ci.yml.
+  boot:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 qemu-system-x86
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-image
+
+      - name: Open /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot test
+        env:
+          ISO: ${{ needs.build.outputs.iso }}
+        run: |
+          sha256sum -c ${ISO}.sha256
+          for smp in 1 2; do
+            python3 releasetools/qemutest.py --iso ${ISO} --smp ${smp} \
+              --suite boot --log-dir qemutest-logs/boot-smp${smp}
+          done
+
+      - name: Upload boot logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-boot-logs
+          path: qemutest-logs
+          if-no-files-found: ignore
+
+  # A draft: a maintainer adds the notes from RELEASE_NOTES.md and
+  # publishes it.  Tags with a hyphen (v0.2.0-rc.1) become prereleases.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [build, boot]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-image
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+          ISO: ${{ needs.build.outputs.iso }}
+        run: |
+          pre=""
+          case "$TAG" in *-*) pre="--prerelease" ;; esac
+          gh release create "$TAG" "$ISO" "$ISO.sha256" \
+            --draft $pre --verify-tag --generate-notes \
+            --title "Ixolo $VERSION"
