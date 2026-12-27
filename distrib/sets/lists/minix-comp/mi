@@ -3490,8 +3490,6 @@
 ./usr/include/rmd160.h                                  minix-comp
 ./usr/include/rmt.h                                     minix-comp
 ./usr/include/rpcsvc                                    minix-comp
-./usr/include/rpcsvc/yp_prot.h                          minix-comp
-./usr/include/rpcsvc/ypclnt.h                           minix-comp
 ./usr/include/saslc.h                                   minix-comp      crypto
 ./usr/include/sched.h                                   minix-comp
 ./usr/include/search.h                                  minix-comp

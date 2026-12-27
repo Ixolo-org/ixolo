@@ -1,4 +1,4 @@
-/*	$NetBSD: yp_prot.h,v 1.18 2013/01/23 17:27:35 mbalmer Exp $	*/
+/*	$NetBSD: yp_prot.h,v 1.22 2024/05/30 03:33:31 msaitoh Exp $	*/
 
 /*
  * Copyright (c) 1992, 1993 Theo de Raadt <deraadt@fsa.ca>
@@ -28,6 +28,8 @@
 
 #ifndef _RPCSVC_YP_PROT_H_
 #define _RPCSVC_YP_PROT_H_
+
+#include <rpc/rpc.h> /* for XDR */
 
 /*
  * YPSERV PROTOCOL:
@@ -262,13 +264,14 @@ struct ypbind_setdom {
  * YPPUSH PROTOCOL:
  * 
  * Sun says:
- * "Protocol between clients (ypxfr, only) and yppush
+ * "Protocol between clients (ypxfr, only) and yppush:
+ * 
  *  yppush speaks a protocol in the transient range, which
  *  is supplied to ypxfr as a command-line parameter when it
  *  is activated by ypserv."
  * 
- * This protocol is not implimented, naturally, because this YP
- * implimentation only does the client side.
+ * This protocol is not implemented, naturally, because this YP
+ * implementation only does the client side.
  */
 #define YPPUSHVERS		((unsigned long)1)
 #define YPPUSHVERS_ORIG		((unsigned long)1)

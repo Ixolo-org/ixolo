@@ -1,4 +1,4 @@
-/*	$NetBSD: types.h,v 1.15 2005/12/26 19:01:47 perry Exp $	*/
+/*	$NetBSD: types.h,v 1.4 2021/08/02 12:56:22 andvar Exp $	*/
 
 /*
  * Sun RPC is a product of Sun Microsystems, Inc. and is provided for
@@ -62,6 +62,17 @@ typedef   int32_t rpc_inline_t;
 #	define NULL	0
 #endif
 
+#if defined(_KERNEL) || defined(_STANDALONE)
+
+#define warn(msg,...) /**/
+
+#include <sys/kmem.h>
+
+#define mem_alloc(bsize)	kmem_alloc(bsize, KM_SLEEP)
+#define mem_free(ptr, bsize)	kmem_free(ptr, bsize)
+
+#else /* _KERNEL || _STANDALONE */
+
 #define mem_alloc(bsize)	calloc((size_t)1, bsize)
 #define mem_free(ptr, bsize)	free(ptr)
 
@@ -84,7 +95,7 @@ struct netbuf {
 };
 
 /*
- * The format of the addres and options arguments of the XTI t_bind call.
+ * The format of the address and options arguments of the XTI t_bind call.
  * Only provided for compatibility, it should not be used.
  */
 
@@ -103,5 +114,7 @@ struct __rpc_sockinfo {
 	int si_socktype;
 	int si_alen;
 };
+
+#endif /* _KERNEL || _STANDALONE */
 
 #endif /* !_RPC_TYPES_H_ */

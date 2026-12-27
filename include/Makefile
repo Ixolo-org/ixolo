@@ -29,8 +29,6 @@ INCS+=	protocols/dumprestore.h protocols/routed.h protocols/rwhod.h \
 
 INCS+=	hesiod.h
 
-INCS+=	rpcsvc/yp_prot.h rpcsvc/ypclnt.h
-
 INCS+=  ssp/ssp.h ssp/stdio.h ssp/string.h ssp/strings.h ssp/unistd.h
 
 .if (${MACHINE_ARCH} != "vax")
@@ -51,6 +49,12 @@ SUBDIR=		rpc
 .endif # defined(__MINIX)
 SUBDIR+=	../common/include/prop
 SUBDIR+=	../common/include/ppath
+.if !defined(__MINIX)
+# __MINIX: the RPC headers are not installed (see SUBDIR above);
+# rpcsvc/yp_prot.h includes <rpc/rpc.h> and MKYP=no.
+INCS+=	rpcsvc/yp_prot.h rpcsvc/ypclnt.h
+SUBDIR+=	../common/include/rpc
+.endif
 
 .include <bsd.prog.mk>
 .include <bsd.subdir.mk>
