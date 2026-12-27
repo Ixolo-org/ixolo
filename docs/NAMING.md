@@ -69,7 +69,7 @@ Only text that a *person* reads:
 | `/etc/os-release` (new) | `NAME="Ixolo"`, `ID=ixolo`, `ID_LIKE=minix` |
 | `/etc/release` first line | `Ixolo 0.1.0 (MINIX 3.4.0)/amd64` |
 | Wayland output manufacturer (`wlcompd`) | `Ixolo` |
-| GitHub repository | `davmont/ixolo` (was `davmont/minix`; GitHub redirects the old URL) |
+| GitHub repository | `Ixolo-org/ixolo` (was `davmont/ixolo` and `davmont/minix`; GitHub redirects the old URLs) |
 
 ## What it deliberately did not change
 
