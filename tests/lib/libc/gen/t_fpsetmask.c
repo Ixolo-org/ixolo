@@ -274,11 +274,6 @@ fpsetmask_unmasked(const struct ops *test_ops)
 	int r;
 	const struct ops *volatile t;
 
-#ifdef __minix
-	atf_tc_expect_fail("MINIX: the kernel reports x87/SSE exceptions with "
-	    "si_code SI_NOINFO");
-#endif
-
 	/* mask all exceptions, clear history */
 	fpsetmask(0);
 	fpsetsticky(0);
