@@ -1,0 +1,381 @@
+# nbsync report of 79c9ed3c1af against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+include/dirent.h	1.35	1.38	conflicts	3; unmarked local change; taken from netbsd-11: MINIX already had the POSIX.1-2008 alphasort/scandir signatures (struct dirent **, __alphasort30/__scandir30); upstream adds the _XOPEN_SOURCE >= 700 visibility
+lib/libc/compat/Makefile	1.6	1.6	local-only	upstream unchanged
+lib/libc/compat/Makefile.inc	1.7	1.7	local-only	upstream unchanged
+lib/libc/compat/arch/aarch64/Makefile.inc	1.1	1.2	clean-pristine	
+lib/libc/compat/arch/aarch64/sys/Makefile.inc		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat_Ovfork.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat___semctl.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat___sigreturn14.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat_msgctl.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat_quotactl.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat_shmctl.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat_sigaction.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat_sigpending.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat_sigprocmask.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat_sigreturn.S		1.1	new-upstream	
+lib/libc/compat/arch/aarch64/sys/compat_sigsuspend.S		1.1	new-upstream	
+lib/libc/compat/arch/alpha/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/alpha/gen/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/alpha/gen/compat__setjmp.S	1.4	1.5	clean-pristine	
+lib/libc/compat/arch/alpha/gen/compat_setjmp.S	1.2	1.3	clean-pristine	
+lib/libc/compat/arch/alpha/gen/compat_sigsetjmp.S	1.1	1.1	identical	
+lib/libc/compat/arch/alpha/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/alpha/sys/compat_Ovfork.S	1.1	1.1	identical	
+lib/libc/compat/arch/alpha/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/alpha/sys/compat___sigreturn14.S	1.1	1.1	identical	
+lib/libc/compat/arch/alpha/sys/compat___sigtramp1.S	1.1	1.1	identical	
+lib/libc/compat/arch/alpha/sys/compat_msgctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/alpha/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/alpha/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/alpha/sys/compat_sigaction.S	1.2	1.2	identical	
+lib/libc/compat/arch/alpha/sys/compat_sigpending.S	1.1	1.1	identical	
+lib/libc/compat/arch/alpha/sys/compat_sigprocmask.S	1.1	1.1	identical	
+lib/libc/compat/arch/alpha/sys/compat_sigreturn.S	1.1	1.1	identical	
+lib/libc/compat/arch/alpha/sys/compat_sigsuspend.S	1.1	1.1	identical	
+lib/libc/compat/arch/arm/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/arm/gen/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/arm/gen/compat_setjmp.S	1.4	1.5.10.2	clean-pristine	
+lib/libc/compat/arch/arm/gen/compat_sigsetjmp.S	1.3	1.3	identical	
+lib/libc/compat/arch/arm/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/arm/sys/compat_Ovfork.S	1.3	1.3	identical	
+lib/libc/compat/arch/arm/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/arm/sys/compat___sigreturn14.S	1.1	1.1	identical	
+lib/libc/compat/arch/arm/sys/compat___sigtramp1.S	1.3	1.3	identical	
+lib/libc/compat/arch/arm/sys/compat_msgctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/arm/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/arm/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/arm/sys/compat_sigaction.S	1.2	1.2	identical	
+lib/libc/compat/arch/arm/sys/compat_sigpending.S	1.3	1.3	identical	
+lib/libc/compat/arch/arm/sys/compat_sigprocmask.S	1.3	1.3	identical	
+lib/libc/compat/arch/arm/sys/compat_sigreturn.S	1.2	1.2	identical	
+lib/libc/compat/arch/arm/sys/compat_sigsuspend.S	1.3	1.3	identical	
+lib/libc/compat/arch/hppa/Makefile.inc	1.3	1.3	identical	
+lib/libc/compat/arch/hppa/gen/Makefile.inc	1.1	1.1	identical	
+lib/libc/compat/arch/hppa/locale/compat_setlocale32.c	1.1	1.1	identical	
+lib/libc/compat/arch/hppa/sys/Makefile.inc	1.2	1.3	clean-pristine	
+lib/libc/compat/arch/hppa/sys/compat_Ovfork.S	1.2	1.3	clean-pristine	
+lib/libc/compat/arch/hppa/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/hppa/sys/compat___sigreturn14.S	1.1	1.1	identical	
+lib/libc/compat/arch/hppa/sys/compat___sigtramp1.S		1.1	new-upstream	
+lib/libc/compat/arch/hppa/sys/compat_msgctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/hppa/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/hppa/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/hppa/sys/compat_sigaction.S	1.2	1.2	identical	
+lib/libc/compat/arch/hppa/sys/compat_sigpending.S	1.2	1.6	clean-pristine	
+lib/libc/compat/arch/hppa/sys/compat_sigprocmask.S	1.2	1.6	clean-pristine	
+lib/libc/compat/arch/hppa/sys/compat_sigreturn.S	1.2	1.6	clean-pristine	
+lib/libc/compat/arch/hppa/sys/compat_sigsuspend.S	1.2	1.6	clean-pristine	
+lib/libc/compat/arch/i386/Makefile.inc		1.3	new-upstream	
+lib/libc/compat/arch/i386/gen/Makefile.inc		1.3	new-upstream	
+lib/libc/compat/arch/i386/gen/compat_setjmp.S		1.4	new-upstream	
+lib/libc/compat/arch/i386/gen/compat_sigsetjmp.S		1.4	new-upstream	
+lib/libc/compat/arch/i386/sys/Makefile.inc		1.2	new-upstream	
+lib/libc/compat/arch/i386/sys/compat_Ovfork.S		1.3	new-upstream	
+lib/libc/compat/arch/i386/sys/compat___semctl.S		1.2	new-upstream	
+lib/libc/compat/arch/i386/sys/compat___sigreturn14.S		1.3	new-upstream	
+lib/libc/compat/arch/i386/sys/compat___sigtramp1.S		1.3	new-upstream	
+lib/libc/compat/arch/i386/sys/compat_msgctl.S		1.2	new-upstream	
+lib/libc/compat/arch/i386/sys/compat_quotactl.S		1.2	new-upstream	
+lib/libc/compat/arch/i386/sys/compat_shmctl.S		1.2	new-upstream	
+lib/libc/compat/arch/i386/sys/compat_sigaction.S		1.2	new-upstream	
+lib/libc/compat/arch/i386/sys/compat_sigpending.S		1.2	new-upstream	
+lib/libc/compat/arch/i386/sys/compat_sigprocmask.S		1.3	new-upstream	
+lib/libc/compat/arch/i386/sys/compat_sigreturn.S		1.3	new-upstream	
+lib/libc/compat/arch/i386/sys/compat_sigsuspend.S		1.3	new-upstream	
+lib/libc/compat/arch/ia64/Makefile.inc	1.1	1.1	identical	
+lib/libc/compat/arch/ia64/sys/Makefile.inc	1.2	1.4	clean-pristine	
+lib/libc/compat/arch/ia64/sys/compat_Ovfork.S		1.1	new-upstream	
+lib/libc/compat/arch/ia64/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/ia64/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/ia64/sys/compat_sigprocmask.S		1.1	new-upstream	
+lib/libc/compat/arch/ia64/sys/compat_sigsuspend.S		1.1	new-upstream	
+lib/libc/compat/arch/m68k/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/gen/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/gen/compat_setjmp.S	1.3	1.3	identical	
+lib/libc/compat/arch/m68k/gen/compat_sigsetjmp.S	1.3	1.3	identical	
+lib/libc/compat/arch/m68k/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/sys/compat_Ovfork.S	1.3	1.3	identical	
+lib/libc/compat/arch/m68k/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/sys/compat___sigreturn14.S	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/sys/compat___sigtramp1.S	1.3	1.3	identical	
+lib/libc/compat/arch/m68k/sys/compat_msgctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/sys/compat_sigaction.S	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/sys/compat_sigpending.S	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/sys/compat_sigprocmask.S	1.4	1.4	identical	
+lib/libc/compat/arch/m68k/sys/compat_sigreturn.S	1.2	1.2	identical	
+lib/libc/compat/arch/m68k/sys/compat_sigsuspend.S	1.3	1.3	identical	
+lib/libc/compat/arch/mips/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/mips/gen/Makefile.inc	1.3	1.3	identical	
+lib/libc/compat/arch/mips/gen/compat_setjmp.S	1.2	1.7	clean-pristine	
+lib/libc/compat/arch/mips/gen/compat_sigsetjmp.S	1.2	1.4	clean-pristine	
+lib/libc/compat/arch/mips/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/mips/sys/compat_Ovfork.S	1.2	1.2	identical	
+lib/libc/compat/arch/mips/sys/compat___semctl.S	1.4	1.4	identical	
+lib/libc/compat/arch/mips/sys/compat___sigreturn14.S	1.2	1.2	identical	
+lib/libc/compat/arch/mips/sys/compat___sigtramp1.S	1.4	1.4	identical	
+lib/libc/compat/arch/mips/sys/compat_msgctl.S	1.3	1.3	identical	
+lib/libc/compat/arch/mips/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/mips/sys/compat_shmctl.S	1.3	1.3	identical	
+lib/libc/compat/arch/mips/sys/compat_sigaction.S	1.3	1.3	identical	
+lib/libc/compat/arch/mips/sys/compat_sigpending.S	1.2	1.3	clean-pristine	
+lib/libc/compat/arch/mips/sys/compat_sigprocmask.S	1.2	1.2	identical	
+lib/libc/compat/arch/mips/sys/compat_sigreturn.S	1.2	1.2	identical	
+lib/libc/compat/arch/mips/sys/compat_sigsuspend.S	1.2	1.2	identical	
+lib/libc/compat/arch/or1k/Makefile.inc			no-id	
+lib/libc/compat/arch/powerpc/Makefile.inc	1.3	1.3	identical	
+lib/libc/compat/arch/powerpc/gen/Makefile.inc	1.3	1.3	identical	
+lib/libc/compat/arch/powerpc/gen/compat_setjmp.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc/gen/compat_sigsetjmp.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc/sys/compat_Ovfork.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc/sys/compat___sigreturn14.S	1.1	1.1	identical	
+lib/libc/compat/arch/powerpc/sys/compat___sigtramp1.S	1.3	1.3	identical	
+lib/libc/compat/arch/powerpc/sys/compat_msgctl.S	1.1	1.1	identical	
+lib/libc/compat/arch/powerpc/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc/sys/compat_sigaction13.S	1.1	1.1	identical	
+lib/libc/compat/arch/powerpc/sys/compat_sigpending13.S	1.3	1.3	identical	
+lib/libc/compat/arch/powerpc/sys/compat_sigprocmask13.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc/sys/compat_sigreturn13.S	1.1	1.1	identical	
+lib/libc/compat/arch/powerpc/sys/compat_sigsuspend13.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc64/Makefile.inc	1.1	1.1	identical	
+lib/libc/compat/arch/powerpc64/gen/Makefile.inc	1.1	1.1	identical	
+lib/libc/compat/arch/powerpc64/sys/Makefile.inc	1.3	1.4	clean-pristine	
+lib/libc/compat/arch/powerpc64/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc64/sys/compat_missing.c		1.2	new-upstream	
+lib/libc/compat/arch/powerpc64/sys/compat_msgctl.S	1.1	1.1	identical	
+lib/libc/compat/arch/powerpc64/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/powerpc64/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/riscv/Makefile.inc	1.1	1.2	clean-pristine	
+lib/libc/compat/arch/riscv/sys/Makefile.inc		1.1	new-upstream	
+lib/libc/compat/arch/riscv/sys/compat_Ovfork.S		1.1	new-upstream	
+lib/libc/compat/arch/riscv/sys/compat_msgctl.S		1.1	new-upstream	
+lib/libc/compat/arch/riscv/sys/compat_quotactl.S		1.1	new-upstream	
+lib/libc/compat/arch/riscv/sys/compat_shmctl.S		1.1	new-upstream	
+lib/libc/compat/arch/riscv/sys/compat_sigaction.S		1.1	new-upstream	
+lib/libc/compat/arch/riscv/sys/compat_sigpending.S		1.1	new-upstream	
+lib/libc/compat/arch/riscv/sys/compat_sigprocmask.S		1.1	new-upstream	
+lib/libc/compat/arch/riscv/sys/compat_sigreturn.S		1.1	new-upstream	
+lib/libc/compat/arch/riscv/sys/compat_sigsuspend.S		1.1	new-upstream	
+lib/libc/compat/arch/sh3/Makefile.inc	1.3	1.3	identical	
+lib/libc/compat/arch/sh3/gen/Makefile.inc	1.3	1.3	identical	
+lib/libc/compat/arch/sh3/gen/compat_setjmp.S	1.3	1.3	identical	
+lib/libc/compat/arch/sh3/gen/compat_sigsetjmp.S	1.5	1.5	identical	
+lib/libc/compat/arch/sh3/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/sh3/sys/compat_Ovfork.S	1.2	1.2	identical	
+lib/libc/compat/arch/sh3/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sh3/sys/compat___sigreturn14.S	1.1	1.1	identical	
+lib/libc/compat/arch/sh3/sys/compat___sigtramp1.S	1.2	1.2	identical	
+lib/libc/compat/arch/sh3/sys/compat_msgctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sh3/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sh3/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sh3/sys/compat_sigaction.S	1.2	1.2	identical	
+lib/libc/compat/arch/sh3/sys/compat_sigpending.S	1.2	1.2	identical	
+lib/libc/compat/arch/sh3/sys/compat_sigprocmask.S	1.3	1.3	identical	
+lib/libc/compat/arch/sh3/sys/compat_sigreturn.S	1.1	1.1	identical	
+lib/libc/compat/arch/sh3/sys/compat_sigsuspend.S	1.3	1.3	identical	
+lib/libc/compat/arch/sparc/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/sparc/gen/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/sparc/gen/compat_setjmp.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc/gen/compat_sigsetjmp.S	1.3	1.3	identical	
+lib/libc/compat/arch/sparc/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/sparc/sys/compat_Ovfork.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc/sys/compat___sigreturn14.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc/sys/compat___sigtramp1.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc/sys/compat_msgctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc/sys/compat_sigaction.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc/sys/compat_sigpending.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc/sys/compat_sigprocmask.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc/sys/compat_sigreturn.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc/sys/compat_sigsuspend.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc64/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/gen/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/gen/compat_setjmp.S	1.1	1.2	clean-pristine	
+lib/libc/compat/arch/sparc64/gen/compat_sigsetjmp.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/sys/compat_Ovfork.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc64/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/sys/compat___sigreturn14.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc64/sys/compat___sigtramp1.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/sys/compat_msgctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/sys/compat_sigaction.S	1.2	1.2	identical	
+lib/libc/compat/arch/sparc64/sys/compat_sigpending.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc64/sys/compat_sigprocmask.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc64/sys/compat_sigreturn.S	1.1	1.1	identical	
+lib/libc/compat/arch/sparc64/sys/compat_sigsuspend.S	1.1	1.1	identical	
+lib/libc/compat/arch/vax/Makefile.inc	1.3	1.3	identical	
+lib/libc/compat/arch/vax/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat_Ovfork.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat___sigreturn14.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat___sigtramp2.S	1.3	1.3	identical	
+lib/libc/compat/arch/vax/sys/compat_msgctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat_sigaction13.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat_sigpending13.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat_sigprocmask13.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat_sigreturn13.S	1.2	1.2	identical	
+lib/libc/compat/arch/vax/sys/compat_sigsuspend13.S	1.2	1.2	identical	
+lib/libc/compat/arch/x86_64/Makefile.inc	1.5	1.5	identical	
+lib/libc/compat/arch/x86_64/gen/Makefile.inc	1.1	1.1	identical	
+lib/libc/compat/arch/x86_64/sys/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/arch/x86_64/sys/compat_Ovfork.S	1.3	1.3	identical	
+lib/libc/compat/arch/x86_64/sys/compat___semctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/x86_64/sys/compat___sigreturn14.S	1.1	1.1	identical	
+lib/libc/compat/arch/x86_64/sys/compat_msgctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/x86_64/sys/compat_quotactl.S	1.2	1.2	identical	
+lib/libc/compat/arch/x86_64/sys/compat_shmctl.S	1.2	1.2	identical	
+lib/libc/compat/arch/x86_64/sys/compat_sigaction.S	1.2	1.2	identical	
+lib/libc/compat/arch/x86_64/sys/compat_sigpending.S	1.2	1.2	identical	
+lib/libc/compat/arch/x86_64/sys/compat_sigprocmask.S	1.3	1.3	identical	
+lib/libc/compat/arch/x86_64/sys/compat_sigreturn.S	1.1	1.1	identical	
+lib/libc/compat/arch/x86_64/sys/compat_sigsuspend.S	1.3	1.3	identical	
+lib/libc/compat/db/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/db/hash/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/db/hash/compat_ndbmdatum.c	1.2	1.2	identical	
+lib/libc/compat/gen/Makefile.inc	1.17	1.18	conflicts	1; minix; MINIX builds a subset of the compat wrappers (old NetBSD ABIs it never shipped); upstream ID, MINIX SRCS kept. compat___getmntinfo13.c waits for the statvfs __*90 rename (phase 2)
+lib/libc/compat/gen/compat___fts13.c	1.11	1.11	identical	
+lib/libc/compat/gen/compat___fts30.c	1.8	1.8	identical	
+lib/libc/compat/gen/compat___fts31.c	1.6	1.6	identical	
+lib/libc/compat/gen/compat___fts32.c	1.5	1.5	identical	
+lib/libc/compat/gen/compat___fts50.c	1.2	1.2	identical	
+lib/libc/compat/gen/compat___getmntinfo13.c		1.1	new-upstream	not added: needs the statvfs __*90 rename (phase 2)
+lib/libc/compat/gen/compat___glob13.c	1.2	1.2	identical	
+lib/libc/compat/gen/compat___unvis13.c	1.1	1.1	identical	
+lib/libc/compat/gen/compat__readdir_unlocked30.c	1.1	1.1	identical	
+lib/libc/compat/gen/compat_alloca.c			no-id	
+lib/libc/compat/gen/compat_alphasort.c	1.1	1.2	clean-pristine	
+lib/libc/compat/gen/compat_devname.c	1.2	1.2	identical	
+lib/libc/compat/gen/compat_errlist.c	1.2	1.3	clean-pristine	
+lib/libc/compat/gen/compat_frexp_ieee754.c	1.5	1.6	clean-pristine	
+lib/libc/compat/gen/compat_fts.c	1.8	1.8	identical	
+lib/libc/compat/gen/compat_getmntinfo.c	1.4	1.4	identical	
+lib/libc/compat/gen/compat_getpwent.c	1.3	1.3	identical	
+lib/libc/compat/gen/compat_glob.c	1.4	1.4	identical	
+lib/libc/compat/gen/compat_lastlogx.c	1.2	1.2	identical	
+lib/libc/compat/gen/compat_ldexp_ieee754.c	1.5	1.9	clean-pristine	
+lib/libc/compat/gen/compat_modf_ieee754.c	1.4	1.6	clean-pristine	
+lib/libc/compat/gen/compat_opendir.c	1.1	1.2	clean-pristine	kept at 1.1: 1.2 needs <compat/sys/statvfs.h> and __fstatvfs190 from the statvfs rename (phase 2)
+lib/libc/compat/gen/compat_readdir.c	1.3	1.3	identical	
+lib/libc/compat/gen/compat_scandir.c	1.1	1.2	clean-pristine	
+lib/libc/compat/gen/compat_siglist.c	1.1	1.2	clean-pristine	
+lib/libc/compat/gen/compat_signame.c	1.1	1.2	clean-pristine	
+lib/libc/compat/gen/compat_sigsetops.c	1.3	1.3	identical	
+lib/libc/compat/gen/compat_syslog.c	1.2	1.3	clean-pristine	
+lib/libc/compat/gen/compat_time.c	1.4	1.4	identical	
+lib/libc/compat/gen/compat_times.c	1.4	1.4	identical	
+lib/libc/compat/gen/compat_timezone.c	1.5	1.5	identical	
+lib/libc/compat/gen/compat_unvis.c	1.3	1.3	identical	
+lib/libc/compat/gen/compat_utime.c	1.2	1.2	identical	
+lib/libc/compat/gen/compat_utmp.c	1.2	1.2	identical	
+lib/libc/compat/gen/compat_utmpx.c	1.4	1.4	identical	
+lib/libc/compat/include/aio.h	1.2	1.2	identical	
+lib/libc/compat/include/dirent.h	1.7	1.8	clean-merged	unmarked local change
+lib/libc/compat/include/errno.h		1.1	new-upstream	added: included by compat_errlist.c from netbsd-11
+lib/libc/compat/include/extern.h		1.1	new-upstream	added: included by compat_syslog.c and __cmsg_alignbytes.c from netbsd-11
+lib/libc/compat/include/fstypes.h	1.4	1.4	identical	
+lib/libc/compat/include/fts.h	1.1	1.1	identical	
+lib/libc/compat/include/glob.h	1.1	1.1	identical	
+lib/libc/compat/include/locale.h	1.1	1.2	clean-pristine	
+lib/libc/compat/include/lwp.h	1.4	1.5	clean-pristine	
+lib/libc/compat/include/mqueue.h	1.2	1.2	identical	
+lib/libc/compat/include/ndbm.h	1.1	1.1	identical	
+lib/libc/compat/include/ns.h	1.1	1.1	identical	
+lib/libc/compat/include/pwd.h	1.2	1.2	identical	
+lib/libc/compat/include/rpc/pmap_clnt.h	1.2	1.2	identical	
+lib/libc/compat/include/rpc/rpcb_clnt.h	1.2	1.2	identical	
+lib/libc/compat/include/sched.h		1.1	new-upstream	added: included by compat_sched.c from netbsd-11
+lib/libc/compat/include/setjmp.h	1.2	1.2	identical	
+lib/libc/compat/include/signal.h	1.2	1.4	clean-pristine	
+lib/libc/compat/include/stdio.h	1.1	1.1	identical	
+lib/libc/compat/include/stdlib.h	1.7	1.7	identical	
+lib/libc/compat/include/time.h	1.5	1.5	identical	
+lib/libc/compat/include/unistd.h	1.2	1.5	clean-pristine	
+lib/libc/compat/include/utime.h	1.2	1.2	identical	
+lib/libc/compat/include/utmp.h	1.2	1.2	identical	
+lib/libc/compat/include/utmpx.h	1.3	1.3	identical	
+lib/libc/compat/include/vis.h	1.2	1.2	identical	
+lib/libc/compat/locale/Makefile.inc	1.1	1.1	identical	
+lib/libc/compat/locale/compat_setlocale1.c	1.2	1.3	clean-pristine	
+lib/libc/compat/locale/compat_setlocale32.c	1.2	1.2	identical	
+lib/libc/compat/net/Makefile.inc	1.2	1.3	clean-pristine	
+lib/libc/compat/net/__cmsg_alignbytes.c	1.1	1.2	clean-pristine	
+lib/libc/compat/net/compat_ns_addr.c	1.3	1.4	clean-pristine	
+lib/libc/compat/net/compat_ns_ntoa.c	1.2	1.2	identical	
+lib/libc/compat/rpc/Makefile.inc	1.2	1.2	identical	
+lib/libc/compat/rpc/compat_pmap_rmtcall.c	1.2	1.2	identical	
+lib/libc/compat/rpc/compat_rpcb.c	1.2	1.2	identical	
+lib/libc/compat/shlib_version	1.1	1.1	identical	
+lib/libc/compat/stdio/Makefile.inc	1.1	1.1	identical	
+lib/libc/compat/stdio/compat_fgetpos.c	1.1	1.1	identical	
+lib/libc/compat/stdio/compat_fsetpos.c	1.2	1.2	identical	
+lib/libc/compat/stdlib/Makefile.inc	1.4	1.4	identical	
+lib/libc/compat/stdlib/compat_putenv.c	1.3	1.3	identical	
+lib/libc/compat/stdlib/compat_random.c	1.3	1.3	identical	
+lib/libc/compat/stdlib/compat_unsetenv.c	1.4	1.4	identical	
+lib/libc/compat/sys/Lint_Ovfork.c	1.1	1.3	clean-pristine	
+lib/libc/compat/sys/Makefile.inc	1.9	1.12	conflicts	1; minix; MINIX builds a subset (most wrap syscalls MINIX does not have); upstream ID, MINIX SRCS kept. compat_dup3.c, compat_statvfs.c and compat___fhstatvfs*.c wait for the dup3/statvfs renames (phase 2)
+lib/libc/compat/sys/compat___fhstat30.c	1.6	1.6	identical	
+lib/libc/compat/sys/compat___fhstatvfs140.c		1.1	new-upstream	not added: MINIX has no fhstatvfs
+lib/libc/compat/sys/compat___fhstatvfs40.c		1.1	new-upstream	not added: MINIX has no fhstatvfs
+lib/libc/compat/sys/compat___lwp_park50.c	1.2	1.3	clean-pristine	
+lib/libc/compat/sys/compat___msgctl13.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat___ntp_gettime30.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat___semctl13.c	1.6	1.6	identical	
+lib/libc/compat/sys/compat___shmctl13.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat___sigaction14_sigtramp.c		1.2	new-upstream	not added: needs the sigaction __sigaction_siginfo rename (phase 2)
+lib/libc/compat/sys/compat___stat13.c	1.6	1.6	identical	
+lib/libc/compat/sys/compat___stat30.c	1.4	1.4	identical	
+lib/libc/compat/sys/compat__lwp_park.c	1.2	1.3	clean-pristine	
+lib/libc/compat/sys/compat_adjtime.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_aio_suspend.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_clock.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_dup3.c		1.3	new-upstream	not added: needs the dup3 __dup3100 rename (phase 2)
+lib/libc/compat/sys/compat_fhopen.c	1.4	1.5	clean-pristine	
+lib/libc/compat/sys/compat_fhstatvfs.c	1.3	1.5	clean-pristine	
+lib/libc/compat/sys/compat_fhstatvfs1.c	1.3	1.5	clean-pristine	
+lib/libc/compat/sys/compat_getdents.c	1.6	1.6	identical	
+lib/libc/compat/sys/compat_getdirentries.c	1.3	1.3	identical	
+lib/libc/compat/sys/compat_getfh.c	1.6	1.7	clean-pristine	
+lib/libc/compat/sys/compat_getrusage.c	1.4	1.5	clean-pristine	netbsd-11 plus a __minix definition of __rusage_to_rusage50, which libc exported: no symbol is removed
+lib/libc/compat/sys/compat_gettimeofday.c	1.4	1.4	identical	
+lib/libc/compat/sys/compat_itimer.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_kevent.c	1.2	1.4	clean-pristine	
+lib/libc/compat/sys/compat_lfs_segwait.c	1.2	1.3	clean-pristine	
+lib/libc/compat/sys/compat_mknod.c	1.4	1.5	clean-pristine	
+lib/libc/compat/sys/compat_mount.c	1.2	1.3	clean-pristine	
+lib/libc/compat/sys/compat_mqueue.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_msync.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_nanosleep.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_ntp_gettime.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_sched.c	1.2	1.3	clean-pristine	
+lib/libc/compat/sys/compat_select.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_semctl.c	1.6	1.6	identical	
+lib/libc/compat/sys/compat_settimeofday.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_sigaltstack.c	1.5	1.5	identical	
+lib/libc/compat/sys/compat_sigtimedwait.c	1.2	1.3	clean-pristine	
+lib/libc/compat/sys/compat_socket.c	1.1	1.1	identical	
+lib/libc/compat/sys/compat_stat.c	1.4	1.4	identical	
+lib/libc/compat/sys/compat_statfs.c	1.7	1.9	clean-pristine	
+lib/libc/compat/sys/compat_statvfs.c		1.1	new-upstream	not added: needs the statvfs __*90 rename (phase 2)
+lib/libc/compat/sys/compat_timer.c	1.2	1.2	identical	
+lib/libc/compat/sys/compat_utimes.c	1.2	1.3	clean-pristine	
+lib/libc/compat/sys/compat_wait4.c	1.3	1.4	clean-pristine	
+lib/libc/compat/sys/getdirentries.3	1.1	1.1	identical	
+lib/libc/compat/time/Makefile.inc	1.3	1.3	identical	
+lib/libc/compat/time/compat_asctime.c	1.1	1.1	identical	
+lib/libc/compat/time/compat_difftime.c	1.2	1.2	identical	
+lib/libc/compat/time/compat_localtime.c	1.4	1.4	local-only	upstream unchanged
+sys/compat/sys/resource.h	1.5	1.7	clean-pristine	taken from netbsd-11: rusage_to_rusage50 is an inline here now; it also copies ru_last, which the old libc copy missed
+sys/compat/sys/time_types.h	1.1	1.6	clean-pristine	taken from netbsd-11: needed by resource.h (string.h); the converters zero the old structures first

@@ -89,15 +89,7 @@ raw2int(SCR *sp, const char * str, ssize_t len, CONVWIN *cw, size_t *tolen,
  * len contains the number of bytes put in the buffer
  */
 #ifdef USE_ICONV
-/*
- * iconv() takes `const char **` for the input on POSIX-correct libcs
- * (including MINIX); the legacy NetBSD prototype uses bare `char **`.
- */
-#if defined(__minix)
-#define ICONV_INBUF_T const char **
-#else
 #define ICONV_INBUF_T char **
-#endif
 #define CONVERT(str, left, src, len)				    	\
     do {								\
 	size_t outleft;							\

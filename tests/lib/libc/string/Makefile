@@ -18,6 +18,7 @@ TESTS_C+=	t_strcat
 TESTS_C+=	t_strchr
 TESTS_C+=	t_strchrnul
 TESTS_C+=	t_strcmp
+TESTS_C+=	t_strcoll
 TESTS_C+=	t_stpcpy
 TESTS_C+=	t_strcpy
 TESTS_C+=	t_strcspn
