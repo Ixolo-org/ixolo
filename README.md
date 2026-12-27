@@ -314,6 +314,9 @@ workflow, the testing expectations and the code style;
 [`docs/RELEASING.md`](docs/RELEASING.md) describes how a release is made, and
 [`SECURITY.md`](SECURITY.md) how to report a vulnerability.
 
+Call the system *Ixolo* and the kernel *MINIX*, and never rename the
+identifiers listed in [`docs/NAMING.md`](docs/NAMING.md).
+
 ---
 
 ## License
