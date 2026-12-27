@@ -1,4 +1,4 @@
-#	$NetBSD: Makefile.inc,v 1.9 2013/03/29 02:09:58 christos Exp $
+#	$NetBSD: Makefile.inc,v 1.12 2024/05/19 22:25:47 christos Exp $
 
 #__MINIX: Not everything is imported yet.
 .PATH: ${COMPATDIR}/sys
