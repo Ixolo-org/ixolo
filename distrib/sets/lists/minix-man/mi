@@ -2774,6 +2774,7 @@
 ./usr/man/man3/mbrtoc8.3                                minix-man
 ./usr/man/man3/mbrtowc.3                                minix-man
 ./usr/man/man3/mbsinit.3                                minix-man
+./usr/man/man3/mbsnrtowcs.3                             minix-man
 ./usr/man/man3/mbsrtowcs.3                              minix-man
 ./usr/man/man3/mbstowcs.3                               minix-man
 ./usr/man/man3/mbtowc.3                                 minix-man
@@ -3875,6 +3876,7 @@
 ./usr/man/man3/wcsncmp.3                                minix-man
 ./usr/man/man3/wcsncpy.3                                minix-man
 ./usr/man/man3/wcsnlen.3                                minix-man
+./usr/man/man3/wcsnrtombs.3                             minix-man
 ./usr/man/man3/wcspbrk.3                                minix-man
 ./usr/man/man3/wcsrchr.3                                minix-man
 ./usr/man/man3/wcsrtombs.3                              minix-man

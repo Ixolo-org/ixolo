@@ -859,6 +859,7 @@
 ./usr/libdata/debug/usr/tests/lib/libc/db/h_db.debug    minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/db/t_db_hash_seq.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/gen/execve/t_execve.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/gen/h_ctype_abuse.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/gen/h_execsig.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/gen/posix_spawn/h_fileactions.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/gen/posix_spawn/h_spawn.debug minix-debug     debug
@@ -871,6 +872,7 @@
 ./usr/libdata/debug/usr/tests/lib/libc/gen/t_basedirname.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/gen/t_closefrom.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/gen/t_cpuset.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/lib/libc/gen/t_ctype.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/gen/t_dir.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/gen/t_floatunditf.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/lib/libc/gen/t_fmtcheck.debug minix-debug     debug
