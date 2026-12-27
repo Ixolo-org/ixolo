@@ -338,15 +338,6 @@
 #define	_SC_SIGQUEUE_MAX		  93
 #define	_SC_REALTIME_SIGNALS		  94
 #define	_SC_RTSIG_MAX			  95
-
-#define	_SC_TIMER_MAX			88
-#define	_SC_SEM_NSEMS_MAX		89
-#define	_SC_CPUTIME			90
-#define	_SC_THREAD_CPUTIME		91
-#define	_SC_DELAYTIMER_MAX		92
-#define	_SC_SIGQUEUE_MAX		93
-#define	_SC_REALTIME_SIGNALS		94
-#define	_SC_RTSIG_MAX			95
 #ifdef __minix
 /* Asynchronous I/O (librt), which NetBSD does not number. */
 #define	_SC_PRIORITIZED_IO		96
@@ -355,7 +346,9 @@
 
 /* Extensions found in Solaris and Linux. */
 #define	_SC_PHYS_PAGES			 121
+#ifndef __minix	/* not implemented in MINIX sysconf() yet */
 #define	_SC_AVPHYS_PAGES		 122
+#endif /* !__minix */
 
 #ifdef _NETBSD_SOURCE
 /* Commonly provided sysconf() extensions */

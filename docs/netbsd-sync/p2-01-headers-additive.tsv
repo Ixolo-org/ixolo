@@ -9,15 +9,15 @@ include/bm.h	1.5	1.7	clean-pristine
 include/cdbw.h	1.2	1.3	clean-pristine	
 include/ctype.h	1.34	1.35	clean-pristine	
 include/db.h	1.27	1.27	identical	
-include/dlfcn.h	1.24	1.26	clean-pristine	
+include/dlfcn.h	1.24	1.26	clean-pristine	netbsd-11 plus Dl_info exposed under _POSIX_C_SOURCE >= 202405L for dladdr()
 include/err.h	1.17	1.18	clean-pristine	
 include/fmtmsg.h	1.3	1.4	clean-pristine	
 include/kvm.h	1.16	1.17	clean-pristine	
 include/link_aout.h	1.21	1.23	clean-pristine	
 include/login_cap.h	1.11	1.13	clean-pristine	
-include/lwp.h	1.12	1.15	clean-merged	minix
+include/lwp.h	1.12	1.15	clean-merged	minix; keeping const struct timespec * on _lwp_park() on MINIX (PM does not write back remaining time)
 include/malloc.h	1.3	1.8	clean-pristine	netbsd-11, with the jemalloc 5 API (mallocx, mallctl, malloc_conf_*, ...) behind !__minix: MINIX keeps the older jemalloc
-include/math.h	1.63	1.72	clean-pristine	
+include/math.h	1.63	1.72	clean-pristine	netbsd-11, with sincos*/cospi*/sinpi*/tanpi*/lgammal_r behind !__minix: not in MINIX libm yet
 include/md2.h	1.9	1.9	identical	
 include/mpool.h	1.16	1.16	identical	
 include/netdb.h	1.72	1.72	identical	
@@ -36,7 +36,7 @@ include/spawn.h	1.4	1.5	clean-pristine	netbsd-11, with posix_spawn_file_actions_
 include/ssp/string.h	1.13	1.14	clean-pristine	
 include/stdnoreturn.h		1.2	new-upstream	added
 include/ucontext.h	1.7	1.12	clean-pristine	
-include/util.h	1.69	1.70.2.1	clean-pristine	
+include/util.h	1.69	1.70.2.1	clean-pristine	netbsd-11, with STRPCT_* and strpct_r/strspct_r/strpct_round behind !__minix: not in MINIX libutil yet
 include/utmp.h	1.12	1.13	clean-pristine	
 include/utmpx.h	1.17	1.18	clean-pristine	
 sys/net/ethertypes.h	1.18	1.22	clean-pristine	
@@ -47,7 +47,7 @@ sys/sys/acct.h	1.27	1.28	clean-pristine
 sys/sys/aio.h	1.12	1.13	clean-pristine	
 sys/sys/ansi.h	1.14	1.15	clean-pristine	
 sys/sys/aout_mids.h	1.6	1.7	clean-merged	unmarked local change
-sys/sys/atomic.h	1.13	1.27	clean-pristine	
+sys/sys/atomic.h	1.13	1.27	clean-pristine	netbsd-11, with membar_acquire/membar_release behind !__minix: not exported by MINIX libc yet
 sys/sys/bitops.h	1.11	1.16	clean-pristine	
 sys/sys/boot_flag.h	1.7	1.8	clean-pristine	
 sys/sys/bootblock.h	1.57	1.61	clean-pristine	
@@ -68,11 +68,11 @@ sys/sys/disklabel_rdb.h	1.2	1.5	clean-pristine
 sys/sys/endian.h	1.29	1.37.2.1	clean-pristine	
 sys/sys/exec.h	1.149	1.162	clean-pristine	
 sys/sys/extattr.h	1.9	1.11	clean-pristine	
-sys/sys/fcntl.h	1.46	1.57.2.1	clean-merged	minix; netbsd-11; <sys/stat.h> still comes with _NETBSD_SOURCE on MINIX until getty, ld.elf_so and others get their explicit includes; O_EXEC, O_CLOFORK, O_REGULAR, FD_CLOFORK, F_DUPFD_CLOFORK, F_DUPFD_CLOBOTH, F_GETPATH and the file seals behind !__minix: MINIX VFS does not implement them yet
+sys/sys/fcntl.h	1.46	1.57.2.1	clean-merged	minix; netbsd-11; <sys/stat.h> still comes with _NETBSD_SOURCE on MINIX until getty, ld.elf_so and others get their explicit includes; O_EXEC, O_CLOFORK, O_REGULAR, FD_CLOFORK, F_DUPFD_CLOFORK, F_DUPFD_CLOBOTH, F_GETPATH, FEXEC, and file seals behind !__minix (also excluded from _KERNEL O_MASK/FMASK); removed duplicate unguarded posix_fallocate()
 sys/sys/fd_set.h	1.5	1.8	clean-merged	minix
 sys/sys/fdio.h	1.4	1.6	clean-pristine	
 sys/sys/featuretest.h	1.10	1.13	clean-merged	minix
-sys/sys/filio.h	1.10	1.11	clean-pristine	
+sys/sys/filio.h	1.10	1.11	clean-pristine	netbsd-11, with FIOSEEKDATA/FIOSEEKHOLE behind !__minix: not in MINIX VFS yet
 sys/sys/flashio.h	1.4	1.5	clean-pristine	
 sys/sys/gmon.h	1.10	1.11	clean-pristine	
 sys/sys/ieee754.h	1.15	1.18	clean-pristine	
@@ -95,7 +95,7 @@ sys/sys/sha1.h	1.16	1.16	identical
 sys/sys/sha2.h	1.3	1.4	clean-pristine	
 sys/sys/shm.h	1.49	1.56	clean-merged	minix
 sys/sys/sigtypes.h	1.10	1.13	clean-pristine	
-sys/sys/spawn.h	1.5	1.7	clean-pristine	
+sys/sys/spawn.h	1.5	1.7	clean-pristine	netbsd-11, with FAE_CHDIR/FAE_FCHDIR and chdir member behind !__minix until MINIX posix_spawn handles them
 sys/sys/stat.h	1.68	1.70	clean-pristine	
 sys/sys/stdarg.h	1.4	1.7	clean-pristine	
 sys/sys/stdint.h	1.7	1.8	clean-pristine	kept: 1.8 guards the intN_t typedefs with _BSD_INTN_T_, which must change together with sys/types.h (PHASE2 step 4)
@@ -108,8 +108,8 @@ sys/sys/timex.h	1.18	1.20	clean-pristine
 sys/sys/tls.h	1.1	1.2	clean-pristine	
 sys/sys/trace.h	1.11	1.12	clean-pristine	
 sys/sys/tree.h	1.20	1.21	clean-pristine	
-sys/sys/unistd.h	1.55	1.65	clean-merged	minix; netbsd-11; _POSIX_CPUTIME, _POSIX_THREAD_CPUTIME and _POSIX_THREAD_PRIO_PROTECT are true on MINIX (PM serves the CPU-time clocks, libpthread has PRIO_PROTECT)
+sys/sys/unistd.h	1.55	1.65	clean-merged	minix; netbsd-11; _POSIX_CPUTIME, _POSIX_THREAD_CPUTIME and _POSIX_THREAD_PRIO_PROTECT are true on MINIX (and wired up in sysconf.c); _SC_AVPHYS_PAGES behind !__minix; removed duplicate _SC_TIMER_MAX.._SC_RTSIG_MAX block
 sys/sys/uuid.h	1.6	1.8	clean-pristine	
 sys/sys/vmmeter.h	1.19	1.20	clean-pristine	
 sys/sys/wdog.h	1.3	1.6	clean-pristine	
-tools/compat/nl_types.h	1.3	1.3	local-only	upstream unchanged; MINIX: __LOCALE_T_DECLARED on glibc hosts, whose <string.h> has its own locale_t
+tools/compat/nl_types.h	1.3	1.3	local-only	upstream unchanged; MINIX: __LOCALE_T_DECLARED on non-NetBSD hosts, whose <string.h> has its own locale_t

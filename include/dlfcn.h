@@ -41,14 +41,14 @@ typedef	_BSD_SSIZE_T_	ssize_t;
 #undef	_BSD_SSIZE_T_
 #endif
 
-#if defined(_NETBSD_SOURCE)
+#if (_POSIX_C_SOURCE - 0 >= 202405L) || defined(_NETBSD_SOURCE)
 typedef struct _dl_info {
 	const char	*dli_fname;	/* File defining the symbol */
 	void		*dli_fbase;	/* Base address */
 	const char	*dli_sname;	/* Symbol name */
 	const void	*dli_saddr;	/* Symbol address */
 } Dl_info;
-#endif /* defined(_NETBSD_SOURCE) */
+#endif /* (_POSIX_C_SOURCE - 0 >= 202405L) || defined(_NETBSD_SOURCE) */
 
 /*
  * User interface to the run-time linker.

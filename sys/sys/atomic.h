@@ -181,8 +181,10 @@ uint8_t 	atomic_cas_8(volatile uint8_t *, uint8_t, uint8_t);
 /*
  * Memory barrier operations
  */
+#ifndef __minix	/* not exported by MINIX libc yet */
 void		membar_acquire(void);
 void		membar_release(void);
+#endif /* !__minix */
 void		membar_producer(void);
 void		membar_consumer(void);
 void		membar_sync(void);

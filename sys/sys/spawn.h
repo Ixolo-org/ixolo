@@ -47,7 +47,11 @@ struct posix_spawnattr {
 	sigset_t		sa_sigmask;
 };
 
+#ifdef __minix	/* chdir actions not implemented in MINIX posix_spawn yet */
+enum fae_action { FAE_OPEN, FAE_DUP2, FAE_CLOSE };
+#else
 enum fae_action { FAE_OPEN, FAE_DUP2, FAE_CLOSE, FAE_CHDIR, FAE_FCHDIR };
+#endif
 typedef struct posix_spawn_file_actions_entry {
 	enum fae_action fae_action;
 
@@ -65,10 +69,12 @@ typedef struct posix_spawn_file_actions_entry {
 			int newfildes;
 #define fae_newfildes	fae_data.dup2.newfildes
 		} dup2;
+#ifndef __minix
 		struct {
 			char *path;
 #define fae_chdir_path	fae_data.chdir.path
 		} chdir;
+#endif /* !__minix */
 	} fae_data;
 } posix_spawn_file_actions_entry_t;
 

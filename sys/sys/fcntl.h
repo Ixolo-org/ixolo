@@ -143,6 +143,12 @@
 #define	OFLAGS(fflags)	((fflags) - 1)
 
 /* all bits settable during open(2) */
+#ifdef __minix
+#define	O_MASK		(O_ACCMODE|O_NONBLOCK|O_APPEND|O_SHLOCK|O_EXLOCK|\
+			 O_ASYNC|O_SYNC|O_CREAT|O_TRUNC|O_EXCL|O_DSYNC|\
+			 O_RSYNC|O_NOCTTY|O_ALT_IO|O_NOFOLLOW|O_DIRECT|\
+			 O_DIRECTORY|O_CLOEXEC|O_NOSIGPIPE)
+#else
 #define	O_MASK		(O_ACCMODE|O_NONBLOCK|O_APPEND|O_SHLOCK|O_EXLOCK|\
 			 O_ASYNC|O_SYNC|O_CREAT|O_TRUNC|O_EXCL|O_DSYNC|\
 			 O_RSYNC|O_NOCTTY|O_ALT_IO|O_NOFOLLOW|O_DIRECT|\
@@ -150,6 +156,7 @@
 			 O_REGULAR|O_EXEC)
 
 #define	FEXEC		O_EXEC
+#endif /* __minix */
 #define	FMARK		0x00001000	/* mark during gc() */
 #define	FDEFER		0x00002000	/* defer for next gc pass */
 #define	FHASLOCK	0x00004000	/* descriptor holds advisory lock */
@@ -160,7 +167,11 @@
 #define	FCNTLFLAGS	(FAPPEND|FASYNC|FFSYNC|FNONBLOCK|FDSYNC|FRSYNC|FALTIO|\
 			 FDIRECT|FNOSIGPIPE)
 /* bits to save after open(2) */
+#ifdef __minix
+#define	FMASK		(FREAD|FWRITE|FCNTLFLAGS)
+#else
 #define	FMASK		(FREAD|FWRITE|FCNTLFLAGS|FEXEC)
+#endif /* __minix */
 #endif /* _KERNEL */
 
 /*
@@ -356,7 +367,6 @@ int	fcntl(int, int, ...);
 int	flock(int, int);
 #endif /* _NETBSD_SOURCE */
 int	posix_fadvise(int, off_t, off_t, int);
-int	posix_fallocate(int, off_t, off_t);
 
 /*
  * The Open Group Base Specifications, Issue 6; IEEE Std 1003.1-2001 (POSIX)

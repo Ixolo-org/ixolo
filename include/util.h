@@ -61,6 +61,7 @@ typedef __va_list va_list;
 #define	PW_POLICY_BYPASSWD	1
 #define	PW_POLICY_BYGROUP	2
 
+#ifndef __minix	/* strpct_r/strspct_r/strpct_round not in MINIX libutil yet */
 /* Definitions for the strpct() functions rounding modes */
 #define	STRPCT_RTN		0U	/* Round to nearest */
 #define	STRPCT_RAZ		2U	/* Round away from zero */
@@ -69,6 +70,7 @@ typedef __va_list va_list;
 #define	STRPCT_RAI		7U	/* Round away from +Inf (to -Inf) */
 /* Do not alter those 5 values, the implementation depends upon them */
 #define	STRPCT_RQRY		8U	/* Any value not one of the above */
+#endif /* !__minix */
 
 __BEGIN_DECLS
 struct disklabel;
@@ -145,10 +147,12 @@ int		sockaddr_snprintf(char *, size_t, const char *,
     const struct sockaddr *);
 char 	       *strpct(char *, size_t, uintmax_t, uintmax_t, size_t);
 char 	       *strspct(char *, size_t, intmax_t, intmax_t, size_t);
+#ifndef __minix	/* not in MINIX libutil yet */
 char 	       *strpct_r(char *, size_t, uintmax_t, uintmax_t, size_t,
     uint32_t);
 char 	       *strspct_r(char *,size_t, intmax_t, intmax_t, size_t, uint32_t);
 uint32_t	strpct_round(uint32_t);
+#endif /* !__minix */
 int		string_to_flags(char **, unsigned long *, unsigned long *);
 int		ttyaction(const char *, const char *, const char *);
 int		ttylock(const char *, int, pid_t *);
