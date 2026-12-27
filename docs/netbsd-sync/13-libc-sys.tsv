@@ -13,7 +13,7 @@ lib/libc/sys/Lint_pipe.c	1.2	1.3	clean-pristine
 lib/libc/sys/Lint_ptrace.c	1.2	1.5	clean-pristine	
 lib/libc/sys/Lint_sbrk.c	1.3	1.4	clean-pristine	
 lib/libc/sys/Lint_syscall.c	1.4	1.5	clean-pristine	
-lib/libc/sys/Makefile.inc	1.227	1.259	conflicts	4; minix; upstream 1.259 with the MINIX blocks kept: the new wrappers (accept4, eventfd, ppoll, epoll, ...) and man pages are in the !__MINIX branches only
+lib/libc/sys/Makefile.inc	1.227	1.259	conflicts	4; minix; upstream 1.259 with the MINIX blocks kept: the new wrappers (accept4, eventfd, ppoll, ...) and man pages are in the !__MINIX branches only (epoll is not wired into Makefile.inc upstream either)
 lib/libc/sys/__quotactl.2	1.3	1.4	clean-pristine	
 lib/libc/sys/__sigaction_siginfo.c		1.2	new-upstream	added, not built on MINIX (the sigaction rename comes with libc.so.13, phase 2)
 lib/libc/sys/_exit.2	1.18	1.20	clean-pristine	
@@ -135,7 +135,7 @@ lib/libc/sys/ntp_adjtime.2	1.10	1.12	clean-pristine
 lib/libc/sys/ntp_adjtime.c	1.13	1.13	identical	
 lib/libc/sys/open.2	1.56	1.67	clean-pristine	
 lib/libc/sys/pathconf.2	1.28	1.28	identical	
-lib/libc/sys/pipe.2	1.30	1.34	clean-pristine	
+lib/libc/sys/pipe.2	1.30	1.34	clean-pristine	taken from netbsd-11 with O_CLOFORK noted as not currently implemented on MINIX
 lib/libc/sys/pmc_control.2	1.7		removed-upstream	removed in 11959bb0c83 2018-07-12
 lib/libc/sys/poll.2	1.28	1.38	clean-pristine	
 lib/libc/sys/posix_fadvise.2	1.5	1.6	clean-pristine	
