@@ -1,4 +1,4 @@
-/*	$NetBSD: endian.h,v 1.29 2014/03/18 14:28:37 riastradh Exp $	*/
+/*	$NetBSD: endian.h,v 1.37.2.1 2025/11/28 10:58:02 martin Exp $	*/
 
 /*
  * Copyright (c) 1987, 1991, 1993
@@ -45,14 +45,16 @@
 #define	_PDP_ENDIAN	3412	/* LSB first in word, MSW first in long */
 
 
-#if defined(_XOPEN_SOURCE) || defined(_NETBSD_SOURCE)
+#if defined(_XOPEN_SOURCE) || \
+    (_POSIX_C_SOURCE - 0) >= 200112L || \
+    defined(_NETBSD_SOURCE)
 #ifndef _LOCORE
 
 /* C-family endian-ness definitions */
 
 #include <sys/ansi.h>
 #include <sys/cdefs.h>
-#include <sys/types.h>
+#include <sys/stdint.h>
 
 #ifndef in_addr_t
 typedef __in_addr_t	in_addr_t;
@@ -72,7 +74,7 @@ uint16_t ntohs(uint16_t) __constfunc;
 __END_DECLS
 
 #endif /* !_LOCORE */
-#endif /* _XOPEN_SOURCE || _NETBSD_SOURCE */
+#endif /* _XOPEN_SOURCE || _POSIX_C_SOURCE >= 200112L || _NETBSD_SOURCE */
 
 
 #include <machine/endian_machdep.h>
@@ -110,17 +112,17 @@ __END_DECLS
  * Macros for network/external number representation conversion.
  */
 #if BYTE_ORDER == BIG_ENDIAN && !defined(__lint__)
-#define	ntohl(x)	(x)
-#define	ntohs(x)	(x)
-#define	htonl(x)	(x)
-#define	htons(x)	(x)
+#define	ntohl(x)	__CAST(uint32_t, (x))
+#define	ntohs(x)	__CAST(uint16_t, (x))
+#define	htonl(x)	__CAST(uint32_t, (x))
+#define	htons(x)	__CAST(uint16_t, (x))
 
-#define	NTOHL(x)	(void) (x)
-#define	NTOHS(x)	(void) (x)
-#define	HTONL(x)	(void) (x)
-#define	HTONS(x)	(void) (x)
+#define	NTOHL(x)	__CAST(void, (x))
+#define	NTOHS(x)	__CAST(void, (x))
+#define	HTONL(x)	__CAST(void, (x))
+#define	HTONS(x)	__CAST(void, (x))
 
-#else	/* LITTLE_ENDIAN || !defined(__lint__) */
+#else	/* LITTLE_ENDIAN || defined(__lint__) */
 
 #define	ntohl(x)	bswap32(__CAST(uint32_t, (x)))
 #define	ntohs(x)	bswap16(__CAST(uint16_t, (x)))
@@ -131,7 +133,7 @@ __END_DECLS
 #define	NTOHS(x)	(x) = ntohs(__CAST(uint16_t, (x)))
 #define	HTONL(x)	(x) = htonl(__CAST(uint32_t, (x)))
 #define	HTONS(x)	(x) = htons(__CAST(uint16_t, (x)))
-#endif	/* LITTLE_ENDIAN || !defined(__lint__) */
+#endif	/* LITTLE_ENDIAN || defined(__lint__) */
 
 /*
  * Macros to convert to a specific endianness.
@@ -139,9 +141,9 @@ __END_DECLS
 
 #if BYTE_ORDER == BIG_ENDIAN
 
-#define htobe16(x)	(x)
-#define htobe32(x)	(x)
-#define htobe64(x)	(x)
+#define htobe16(x)	__CAST(uint16_t, (x))
+#define htobe32(x)	__CAST(uint32_t, (x))
+#define htobe64(x)	__CAST(uint64_t, (x))
 #define htole16(x)	bswap16(__CAST(uint16_t, (x)))
 #define htole32(x)	bswap32(__CAST(uint32_t, (x)))
 #define htole64(x)	bswap64(__CAST(uint64_t, (x)))
@@ -158,9 +160,9 @@ __END_DECLS
 #define htobe16(x)	bswap16(__CAST(uint16_t, (x)))
 #define htobe32(x)	bswap32(__CAST(uint32_t, (x)))
 #define htobe64(x)	bswap64(__CAST(uint64_t, (x)))
-#define htole16(x)	(x)
-#define htole32(x)	(x)
-#define htole64(x)	(x)
+#define htole16(x)	__CAST(uint16_t, (x))
+#define htole32(x)	__CAST(uint32_t, (x))
+#define htole64(x)	__CAST(uint64_t, (x))
 
 #define HTOBE16(x)	(x) = bswap16(__CAST(uint16_t, (x)))
 #define HTOBE32(x)	(x) = bswap32(__CAST(uint32_t, (x)))
@@ -190,10 +192,12 @@ __END_DECLS
  * to/from an octet stream.
  */
 
-#if __GNUC_PREREQ__(2, 95)
+#ifdef _NETBSD_SOURCE
+
+#if __GNUC_PREREQ__(2, 95) && !defined(__HAVE_SLOW_BSWAP_BUILTIN)
 
 #define __GEN_ENDIAN_ENC(bits, endian) \
-static __inline __unused void \
+static __inline void __unused \
 endian ## bits ## enc(void *dst, uint ## bits ## _t u) \
 { \
 	u = hto ## endian ## bits (u); \
@@ -209,7 +213,7 @@ __GEN_ENDIAN_ENC(64, le)
 #undef __GEN_ENDIAN_ENC
 
 #define __GEN_ENDIAN_DEC(bits, endian) \
-static __inline __unused uint ## bits ## _t \
+static __inline uint ## bits ## _t __unused \
 endian ## bits ## dec(const void *buf) \
 { \
 	uint ## bits ## _t u; \
@@ -225,7 +229,7 @@ __GEN_ENDIAN_DEC(32, le)
 __GEN_ENDIAN_DEC(64, le)
 #undef __GEN_ENDIAN_DEC
 
-#else	/* !(GCC >= 2.95) */
+#else	/* !(GCC >= 2.95 && !__HAVE_SLOW_BSWAP_BUILTIN) */
 
 static __inline void __unused
 be16enc(void *buf, uint16_t u)
@@ -334,6 +338,8 @@ le64dec(const void *buf)
 }
 
 #endif	/* GCC >= 2.95 */
+
+#endif	/* _NETBSD_SOURCE */
 
 #endif /* !_LOCORE */
 #endif /* _XOPEN_SOURCE || _NETBSD_SOURCE */

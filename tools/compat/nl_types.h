@@ -11,6 +11,11 @@
 #endif
 /* #endif defined(__minix) */
 
+/* __minix: glibc's <string.h>, already included by compat_defs.h, declares
+ * its own locale_t; keep <nl_types.h> (catopen_l) from redeclaring it. */
+#if defined(__GLIBC__) && !defined(__LOCALE_T_DECLARED)
+#define __LOCALE_T_DECLARED
+#endif
 #include "../../include/nl_types.h"
 #elif defined(__GNUC__)
 #include_next <nl_types.h>

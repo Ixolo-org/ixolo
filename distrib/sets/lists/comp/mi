@@ -2760,6 +2760,7 @@
 ./usr/include/stdint.h				comp-c-include
 ./usr/include/stdio.h				comp-c-include
 ./usr/include/stdlib.h				comp-c-include
+./usr/include/stdnoreturn.h			comp-c-include
 ./usr/include/string.h				comp-c-include
 ./usr/include/stringlist.h			comp-c-include
 ./usr/include/strings.h				comp-c-include
@@ -2936,6 +2937,7 @@
 ./usr/include/sys/select.h			comp-c-include
 ./usr/include/sys/selinfo.h			comp-c-include
 ./usr/include/sys/sem.h				comp-c-include
+./usr/include/sys/semaphore.h			comp-c-include
 ./usr/include/sys/sha1.h			comp-c-include
 ./usr/include/sys/sha2.h			comp-c-include
 ./usr/include/sys/sha3.h			comp-c-include

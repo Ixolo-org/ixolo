@@ -3515,6 +3515,7 @@
 ./usr/include/stdint.h                                  minix-comp
 ./usr/include/stdio.h                                   minix-comp
 ./usr/include/stdlib.h                                  minix-comp
+./usr/include/stdnoreturn.h                             minix-comp
 ./usr/include/string.h                                  minix-comp
 ./usr/include/stringlist.h                              minix-comp
 ./usr/include/strings.h                                 minix-comp
@@ -3690,6 +3691,7 @@
 ./usr/include/sys/select.h                              minix-comp
 ./usr/include/sys/selinfo.h                             minix-comp
 ./usr/include/sys/sem.h                                 minix-comp
+./usr/include/sys/semaphore.h                           minix-comp
 ./usr/include/sys/sha1.h                                minix-comp
 ./usr/include/sys/sha2.h                                minix-comp
 ./usr/include/sys/sha3.h			minix-comp
