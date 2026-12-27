@@ -5879,7 +5879,6 @@
 ./var/db/obsolete				base-sys-root
 ./var/db/obsolete/base				base-sys-root
 ./var/db/postfix				base-postfix-root
-./var/db/xdm					base-sys-root
 ./var/db/xkb					base-sys-root
 ./var/empty					base-obsolete		obsolete
 ./var/games					base-games-root

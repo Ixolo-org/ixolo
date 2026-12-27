@@ -825,7 +825,6 @@
 ./var/chroot/tcpdump		mode=0755
 ./var/db
 ./var/db/obsolete
-./var/db/xdm
 ./var/db/xkb
 ./var/games			uname=games gname=games mode=0775
 ./var/heimdal
