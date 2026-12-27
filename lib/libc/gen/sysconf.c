@@ -432,8 +432,8 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 	case _SC_THREAD_PRIORITY_SCHEDULING:
 #endif /* !__minix */
 	case _SC_THREAD_PRIO_INHERIT:
-	case _SC_THREAD_PRIO_PROTECT:
 #ifndef __minix
+	case _SC_THREAD_PRIO_PROTECT:
 	case _SC_THREAD_PROCESS_SHARED:
 #endif
 		return -1;
@@ -453,7 +453,13 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 	case _SC_TIMER_MAX:
 		return _POSIX_TIMER_MAX;
 	case _SC_DELAYTIMER_MAX:
-		return INT_MAX;
+		return DELAYTIMER_MAX;
+	case _SC_CPUTIME:
+		return _POSIX_CPUTIME;
+	case _SC_THREAD_CPUTIME:
+		return _POSIX_THREAD_CPUTIME;
+	case _SC_THREAD_PRIO_PROTECT:
+		return _POSIX_THREAD_PRIO_PROTECT;
 	/* A process-private semaphore is only memory; the shared ones a
 	 * user other than root may have are the binding limit. */
 	case _SC_SEM_NSEMS_MAX:

@@ -1,4 +1,4 @@
-/*	$NetBSD: lwp.h,v 1.12 2014/01/31 20:44:17 christos Exp $	*/
+/*	$NetBSD: lwp.h,v 1.15 2024/11/04 15:45:22 christos Exp $	*/
 
 /*-
  * Copyright (c) 2000 The NetBSD Foundation, Inc.
@@ -54,8 +54,13 @@ void	_lwp_setprivate(void *);
 int	_lwp_kill(lwpid_t, int);
 int	_lwp_detach(lwpid_t);
 #ifndef __LIBC12_SOURCE__
+#ifdef __minix
 int	_lwp_park(clockid_t, int, const struct timespec *, lwpid_t,
     const void *, const void *) __RENAME(___lwp_park60);
+#else
+int	_lwp_park(clockid_t, int, struct timespec *, lwpid_t,
+    const void *, const void *) __RENAME(___lwp_park60);
+#endif
 #endif
 #ifdef __minix
 /*
