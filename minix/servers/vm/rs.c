@@ -243,11 +243,29 @@ static int rs_memctl_make_vm_instance(struct vmproc *new_vm_vmp)
 		return r;
 	}
 
+	flags = 0;
+	verify = FALSE;
+#if defined(__x86_64__)
+	/* The new VM instance needs to reach VM's page tables and its own, at
+	 * the addresses VM has them, and VM's other pages.  They are all in
+	 * VM's own window: share that.  The rest of VM is its image and heap,
+	 * below the kernel's mappings: preallocate the new instance's page
+	 * tables there, so that VM's heap can be transferred without
+	 * allocating anything.
+	 */
+	r = pt_ptalloc_in_range(&new_vm_vmp->vm_pt,
+		VM_OWN_HEAPBASE, VM_HOLE_START, flags, verify);
+	if(r != OK) {
+		return r;
+	}
+	r = pt_share_vmwindow(new_vm_vmp);
+	if(r != OK) {
+		return r;
+	}
+#else
 	/* Preallocate page tables for the entire address space for both
 	 * VM and the new VM instance.
 	 */
-	flags = 0;
-	verify = FALSE;
 	r = pt_ptalloc_in_range(&this_vm_vmp->vm_pt,
 		VM_OWN_HEAPBASE, VM_DATATOP, flags, verify);
 	if(r != OK) {
@@ -268,6 +286,7 @@ static int rs_memctl_make_vm_instance(struct vmproc *new_vm_vmp)
 	if(r != OK) {
 		return r;
 	}
+#endif
 
 	pt_assert(&this_vm_vmp->vm_pt);
 	pt_assert(&new_vm_vmp->vm_pt);

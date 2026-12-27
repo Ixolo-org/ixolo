@@ -363,7 +363,15 @@ int swap_proc_dyn_data(struct vmproc *src_vmp, struct vmproc *dst_vmp,
 		printf("VM: swap_proc_dyn_data: tranferring memory mapped regions from old (%d) to new VM (%d)\n",
 			src_vmp->vm_endpoint, dst_vmp->vm_endpoint);
 #endif
+#if defined(__x86_64__)
+		/* Only VM's heap: the two instances share the window with its
+		 * other pages (see pt_share_vmwindow()).  The stack is between
+		 * the two here, and the new VM is running on its own.
+		 */
+		r = pt_map_in_range(src_vmp, dst_vmp, VM_OWN_HEAPBASE, VM_MMAPTOP);
+#else
 		r = pt_map_in_range(src_vmp, dst_vmp, VM_OWN_HEAPBASE, VM_OWN_MMAPTOP);
+#endif
 		if(r != OK) {
 			printf("swap_proc_dyn_data: pt_map_in_range failed\n");
 			return r;
