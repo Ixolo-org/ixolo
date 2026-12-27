@@ -57,6 +57,7 @@
 #define XHCI_HCS2_MAX_SCRATCHPAD(v)					\
 	(((((v) >> 21) & 0x1Fu) << 5) | (((v) >> 27) & 0x1Fu))
 
+#define XHCI_HCC1_AC64		(1u << 0)	/* 64-bit Addressing Capability */
 #define XHCI_HCC1_CSZ		(1u << 2)	/* Context Size: 1=64B, 0=32B */
 #define XHCI_HCC1_XECP(v)	(((v) >> 16) & 0xFFFFu)	/* ext-cap ptr (dwords) */
 
