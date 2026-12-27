@@ -1218,6 +1218,7 @@
 ./usr/man/man3/atoi.3                                   minix-man
 ./usr/man/man3/atol.3                                   minix-man
 ./usr/man/man3/atoll.3                                  minix-man
+./usr/man/man3/atomic.3                                 minix-man
 ./usr/man/man3/atomic_add.3                             minix-man
 ./usr/man/man3/atomic_add_32.3                          minix-man
 ./usr/man/man3/atomic_add_32_nv.3                       minix-man
@@ -1227,6 +1228,7 @@
 ./usr/man/man3/atomic_add_int_nv.3                      minix-man
 ./usr/man/man3/atomic_add_long.3                        minix-man
 ./usr/man/man3/atomic_add_long_nv.3                     minix-man
+./usr/man/man3/atomic_add_nv.3                          minix-man
 ./usr/man/man3/atomic_add_ptr.3                         minix-man
 ./usr/man/man3/atomic_add_ptr_nv.3                      minix-man
 ./usr/man/man3/atomic_and.3                             minix-man
@@ -1234,6 +1236,7 @@
 ./usr/man/man3/atomic_and_32_nv.3                       minix-man
 ./usr/man/man3/atomic_and_64.3                          minix-man
 ./usr/man/man3/atomic_and_64_nv.3                       minix-man
+./usr/man/man3/atomic_and_nv.3                          minix-man
 ./usr/man/man3/atomic_and_uint.3                        minix-man
 ./usr/man/man3/atomic_and_uint_nv.3                     minix-man
 ./usr/man/man3/atomic_and_ulong.3                       minix-man
@@ -1243,6 +1246,7 @@
 ./usr/man/man3/atomic_cas_32_ni.3                       minix-man
 ./usr/man/man3/atomic_cas_64.3                          minix-man
 ./usr/man/man3/atomic_cas_64_ni.3                       minix-man
+./usr/man/man3/atomic_cas_ni.3                          minix-man
 ./usr/man/man3/atomic_cas_ptr.3                         minix-man
 ./usr/man/man3/atomic_cas_ptr_ni.3                      minix-man
 ./usr/man/man3/atomic_cas_uint.3                        minix-man
@@ -1254,6 +1258,7 @@
 ./usr/man/man3/atomic_dec_32_nv.3                       minix-man
 ./usr/man/man3/atomic_dec_64.3                          minix-man
 ./usr/man/man3/atomic_dec_64_nv.3                       minix-man
+./usr/man/man3/atomic_dec_nv.3                          minix-man
 ./usr/man/man3/atomic_dec_ptr.3                         minix-man
 ./usr/man/man3/atomic_dec_ptr_nv.3                      minix-man
 ./usr/man/man3/atomic_dec_uint.3                        minix-man
@@ -1265,6 +1270,7 @@
 ./usr/man/man3/atomic_inc_32_nv.3                       minix-man
 ./usr/man/man3/atomic_inc_64.3                          minix-man
 ./usr/man/man3/atomic_inc_64_nv.3                       minix-man
+./usr/man/man3/atomic_inc_nv.3                          minix-man
 ./usr/man/man3/atomic_inc_ptr.3                         minix-man
 ./usr/man/man3/atomic_inc_ptr_nv.3                      minix-man
 ./usr/man/man3/atomic_inc_uint.3                        minix-man
@@ -1277,6 +1283,7 @@
 ./usr/man/man3/atomic_or_32_nv.3                        minix-man
 ./usr/man/man3/atomic_or_64.3                           minix-man
 ./usr/man/man3/atomic_or_64_nv.3                        minix-man
+./usr/man/man3/atomic_or_nv.3                           minix-man
 ./usr/man/man3/atomic_or_uint.3                         minix-man
 ./usr/man/man3/atomic_or_uint_nv.3                      minix-man
 ./usr/man/man3/atomic_or_ulong.3                        minix-man
@@ -1380,6 +1387,7 @@
 ./usr/man/man3/cdbr_find.3                              minix-man
 ./usr/man/man3/cdbr_get.3                               minix-man
 ./usr/man/man3/cdbr_open.3                              minix-man
+./usr/man/man3/cdbr_open_mem.3                          minix-man
 ./usr/man/man3/cdbw.3                                   minix-man
 ./usr/man/man3/cdbw_close.3                             minix-man
 ./usr/man/man3/cdbw_open.3                              minix-man
@@ -2782,11 +2790,15 @@
 ./usr/man/man3/md2.3                                    minix-man
 ./usr/man/man3/md4.3                                    minix-man
 ./usr/man/man3/md5.3                                    minix-man
+./usr/man/man3/membar.3                                 minix-man
+./usr/man/man3/membar_acquire.3                         minix-man
 ./usr/man/man3/membar_consumer.3                        minix-man
+./usr/man/man3/membar_datadep_consumer.3                minix-man
 ./usr/man/man3/membar_enter.3                           minix-man
 ./usr/man/man3/membar_exit.3                            minix-man
 ./usr/man/man3/membar_ops.3                             minix-man
 ./usr/man/man3/membar_producer.3                        minix-man
+./usr/man/man3/membar_release.3                         minix-man
 ./usr/man/man3/membar_sync.3                            minix-man
 ./usr/man/man3/memccpy.3                                minix-man
 ./usr/man/man3/memchr.3                                 minix-man
@@ -3683,9 +3695,11 @@
 ./usr/man/man3/tcgetattr.3                              minix-man
 ./usr/man/man3/tcgetpgrp.3                              minix-man
 ./usr/man/man3/tcgetsid.3                               minix-man
+./usr/man/man3/tcgetwinsize.3                           minix-man
 ./usr/man/man3/tcsendbreak.3                            minix-man
 ./usr/man/man3/tcsetattr.3                              minix-man
 ./usr/man/man3/tcsetpgrp.3                              minix-man
+./usr/man/man3/tcsetwinsize.3                           minix-man
 ./usr/man/man3/tdelete.3                                minix-man
 ./usr/man/man3/telldir.3                                minix-man
 ./usr/man/man3/tempnam.3                                minix-man

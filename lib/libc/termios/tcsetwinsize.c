@@ -1,11 +1,11 @@
-/*	$NetBSD: atexit.h,v 1.11 2008/04/28 20:23:00 martin Exp $	*/
+/*	$NetBSD: tcsetwinsize.c,v 1.1 2017/10/25 06:32:59 kre Exp $	*/
 
 /*-
- * Copyright (c) 2003 The NetBSD Foundation, Inc.
+ * Copyright (c) 2017 The NetBSD Foundation, Inc.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
- * by Jason R. Thorpe.
+ * by 
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -29,5 +29,20 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
-int	__cxa_atexit(void (*)(void *), void *, void *);
-void	__cxa_finalize(void *);
+#include <sys/cdefs.h>
+#if defined(LIBC_SCCS) && !defined(lint)
+__RCSID("$NetBSD: tcsetwinsize.c,v 1.1 2017/10/25 06:32:59 kre Exp $");
+#endif /* LIBC_SCCS and not lint */
+
+#ifndef _NETBSD_SOURCE
+#define _NETBSD_SOURCE		/* need the ioctl values to be in <termios.h> */
+#endif
+
+#include <sys/ioctl.h>
+#include <termios.h>
+
+int
+tcsetwinsize(int fd, const struct winsize *ws)
+{
+	return ioctl(fd, TIOCSWINSZ, ws);
+}

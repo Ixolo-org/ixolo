@@ -1,0 +1,176 @@
+# nbsync report of c5ab2ae2ddf against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+lib/libc/atomic/Makefile.inc	1.2	1.5	clean-pristine	
+lib/libc/atomic/atomic_add.3	1.1	1.1	identical	
+lib/libc/atomic/atomic_and.3	1.1	1.2	clean-pristine	
+lib/libc/atomic/atomic_cas.3	1.5	1.5	identical	
+lib/libc/atomic/atomic_dec.3	1.1	1.1	identical	
+lib/libc/atomic/atomic_inc.3	1.1	1.1	identical	
+lib/libc/atomic/atomic_ops.3	1.5	1.9	clean-pristine	
+lib/libc/atomic/atomic_or.3	1.1	1.2	clean-pristine	
+lib/libc/atomic/atomic_swap.3	1.1	1.1	identical	
+lib/libc/atomic/membar_ops.3	1.4	1.10	clean-pristine	
+lib/libc/cdb/Makefile.inc	1.3	1.4	clean-pristine	
+lib/libc/cdb/cdb.5	1.6	1.6	identical	
+lib/libc/cdb/cdbr.3	1.4	1.7	clean-pristine	
+lib/libc/cdb/cdbw.3	1.8	1.9	clean-pristine	
+lib/libc/cdb/cdbw.c	1.5	1.9	clean-pristine	
+lib/libc/compat-43/Makefile.inc	1.16	1.16	local-only	upstream unchanged
+lib/libc/compat-43/creat.3	1.16	1.17	clean-pristine	
+lib/libc/compat-43/creat.c	1.10	1.10	identical	
+lib/libc/compat-43/getdtablesize.3	1.14	1.14	identical	
+lib/libc/compat-43/getdtablesize.c	1.10	1.10	identical	
+lib/libc/compat-43/gethostid.3	1.12	1.13	clean-pristine	
+lib/libc/compat-43/gethostid.c	1.6	1.6	identical	
+lib/libc/compat-43/getwd.c	1.15	1.15	identical	
+lib/libc/compat-43/killpg.3	1.16	1.16	identical	
+lib/libc/compat-43/killpg.c	1.8	1.10	clean-pristine	
+lib/libc/compat-43/sethostid.c	1.7	1.7	identical	
+lib/libc/compat-43/setpgrp.c	1.8	1.8	identical	
+lib/libc/compat-43/setrgid.c	1.12	1.12	identical	
+lib/libc/compat-43/setruid.3	1.10	1.10	identical	
+lib/libc/compat-43/setruid.c	1.13	1.13	identical	
+lib/libc/compat-43/sigblock.3	1.17	1.17	identical	
+lib/libc/compat-43/sigcompat.c	1.13	1.13	identical	
+lib/libc/compat-43/sigpause.3	1.15	1.16	clean-pristine	
+lib/libc/compat-43/sigsetmask.3	1.19	1.19	identical	
+lib/libc/compat-43/sigvec.3	1.26	1.27	clean-pristine	
+lib/libc/compiler_rt/Makefile.inc	1.27	1.54	clean-merged	minix; kept: 1.54 lists sources of the netbsd-11 sys/external/bsd/compiler_rt, which MINIX does not have yet; merged with it
+lib/libc/dlfcn/Makefile.inc	1.3	1.3	identical	
+lib/libc/dlfcn/dlfcn_elf.c	1.13	1.17	conflicts	1; minix; taken from netbsd-11, except the PT_PHDR load bias: netbsd-11 subtracts p_vaddr from the PT_PHDR entry's own address, which is wrong when PT_PHDR is not the first header; MINIX keeps dlpi_phdr (test181)
+lib/libc/gmon/Makefile.inc	1.11	1.16	clean-pristine	
+lib/libc/gmon/gmon.c	1.35	1.37	clean-merged	minix
+lib/libc/gmon/moncontrol.3	1.10	1.10	identical	
+lib/libc/include/__sysctl.h		1.1	new-upstream	added: used by misc/stack_protector.c
+lib/libc/include/arc4random.h		1.4	new-upstream	added (used by gen/arc4random.c when that is merged)
+lib/libc/include/atexit.h		1.2	new-upstream	moved from lib/libc/stdlib as upstream
+lib/libc/include/env.h	1.3	1.3	identical	
+lib/libc/include/extern.h	1.32	1.32	identical	
+lib/libc/include/fd_setsize.h			no-id	
+lib/libc/include/futex_private.h		1.2	new-upstream	not added: MINIX has no futex(2)
+lib/libc/include/isc/assertions.h	1.5	1.5	identical	
+lib/libc/include/isc/dst.h	1.2	1.2	identical	
+lib/libc/include/isc/eventlib.h	1.3	1.3	identical	
+lib/libc/include/isc/heap.h	1.1.1.4	1.1.1.4	identical	
+lib/libc/include/isc/list.h	1.6	1.6	identical	
+lib/libc/include/isc/memcluster.h	1.1.1.4	1.1.1.4	identical	
+lib/libc/include/namespace.h	1.206	1.206	local-only	upstream unchanged
+lib/libc/include/pathnames.h	1.6	1.6	identical	
+lib/libc/include/port_after.h			no-id	
+lib/libc/include/port_before.h			no-id	
+lib/libc/include/reentrant.h	1.23.2.1	1.23.2.1	local-only	upstream unchanged
+lib/libc/include/resolv_mt.h	1.1.1.3	1.1.1.3	identical	
+lib/libc/include/tsd.h	1.1	1.1	identical	
+lib/libc/md/Makefile.inc	1.7	1.7	identical	
+lib/libc/md/md2hl.c	1.5	1.5	identical	
+lib/libc/md/md4.copyright	1.1	1.1	identical	
+lib/libc/md/md4hl.c	1.7	1.7	identical	
+lib/libc/md/md5.copyright	1.1	1.1	identical	
+lib/libc/md/md5hl.c	1.7	1.7	identical	
+lib/libc/md/mdX.3	1.10	1.12	clean-pristine	
+lib/libc/md/mdXhl.c	1.13	1.13	identical	
+lib/libc/misc/Makefile.inc	1.2	1.5	clean-merged	unmarked local change
+lib/libc/misc/initfini.c	1.11	1.17	clean-merged	minix; kept: 1.17 needs csu-common.h and the matching lib/csu (environ/__progname as common symbols); merged with lib/csu
+lib/libc/misc/stack_protector.c	1.9	1.10	clean-merged	minix
+lib/libc/softfloat/Makefile.inc	1.20	1.21	clean-merged	minix
+lib/libc/softfloat/README.NetBSD	1.2	1.2	identical	
+lib/libc/softfloat/README.txt	1.1	1.1	identical	
+lib/libc/softfloat/bits32/softfloat-macros			no-id	
+lib/libc/softfloat/bits32/softfloat.c	1.3	1.3	identical	
+lib/libc/softfloat/bits64/softfloat-macros	1.3	1.3	identical	
+lib/libc/softfloat/bits64/softfloat.c	1.13	1.15	clean-pristine	
+lib/libc/softfloat/eqdf2.c	1.1	1.1	local-only	upstream unchanged
+lib/libc/softfloat/eqsf2.c	1.1	1.1	local-only	upstream unchanged
+lib/libc/softfloat/eqtf2.c	1.1	1.1	identical	
+lib/libc/softfloat/fpgetmask.c	1.4	1.4	identical	
+lib/libc/softfloat/fpgetround.c	1.3	1.3	identical	
+lib/libc/softfloat/fpgetsticky.c	1.3	1.3	identical	
+lib/libc/softfloat/fpsetmask.c	1.5	1.5	identical	
+lib/libc/softfloat/fpsetround.c	1.4	1.4	identical	
+lib/libc/softfloat/fpsetsticky.c	1.4	1.4	identical	
+lib/libc/softfloat/gedf2.c	1.1	1.1	local-only	upstream unchanged
+lib/libc/softfloat/gesf2.c	1.1	1.1	local-only	upstream unchanged
+lib/libc/softfloat/getf2.c	1.1	1.1	identical	
+lib/libc/softfloat/gexf2.c	1.2	1.2	identical	
+lib/libc/softfloat/gtdf2.c	1.1	1.1	identical	
+lib/libc/softfloat/gtsf2.c	1.1	1.1	identical	
+lib/libc/softfloat/gttf2.c	1.1	1.1	identical	
+lib/libc/softfloat/gtxf2.c	1.2	1.2	identical	
+lib/libc/softfloat/ledf2.c	1.1	1.1	local-only	upstream unchanged
+lib/libc/softfloat/lesf2.c	1.1	1.1	local-only	upstream unchanged
+lib/libc/softfloat/letf2.c	1.1	1.1	identical	
+lib/libc/softfloat/ltdf2.c	1.1	1.1	identical	
+lib/libc/softfloat/ltsf2.c	1.1	1.1	identical	
+lib/libc/softfloat/lttf2.c	1.1	1.1	identical	
+lib/libc/softfloat/nedf2.c	1.1	1.1	identical	
+lib/libc/softfloat/negdf2.c	1.1	1.1	identical	
+lib/libc/softfloat/negsf2.c	1.1	1.1	identical	
+lib/libc/softfloat/negtf2.c	1.1	1.1	identical	
+lib/libc/softfloat/negxf2.c	1.2	1.2	identical	
+lib/libc/softfloat/nesf2.c	1.1	1.1	identical	
+lib/libc/softfloat/netf2.c	1.1	1.1	identical	
+lib/libc/softfloat/nexf2.c	1.2	1.2	identical	
+lib/libc/softfloat/softfloat-for-gcc.h	1.12	1.12	identical	
+lib/libc/softfloat/softfloat-history.txt	1.1	1.1	identical	
+lib/libc/softfloat/softfloat-source.txt	1.2	1.2	identical	
+lib/libc/softfloat/softfloat-specialize	1.9	1.11	conflicts	1; minix; MINIX guard around sigqueueinfo() kept (no such call; see minix/lib/libc/sys/MISSING_SYSCALLS); softfloat is not built on x86
+lib/libc/softfloat/softfloat.txt	1.2	1.2	identical	
+lib/libc/softfloat/templates/milieu.h			no-id	
+lib/libc/softfloat/templates/softfloat-specialize			no-id	
+lib/libc/softfloat/templates/softfloat.h			no-id	
+lib/libc/softfloat/timesoftfloat.c	1.1	1.1	identical	
+lib/libc/softfloat/timesoftfloat.txt	1.1	1.2	clean-pristine	
+lib/libc/softfloat/unorddf2.c	1.1	1.1	identical	
+lib/libc/softfloat/unordsf2.c	1.1	1.1	identical	
+lib/libc/softfloat/unordtf2.c	1.2	1.2	identical	
+lib/libc/ssp/Makefile.inc	1.5	1.6	clean-pristine	
+lib/libc/ssp/__builtin_object_size.3	1.10	1.11	clean-pristine	
+lib/libc/ssp/fgets_chk.c	1.6	1.6	identical	
+lib/libc/ssp/gets_chk.c	1.7	1.7	identical	
+lib/libc/ssp/memcpy_chk.c	1.7	1.7	identical	
+lib/libc/ssp/memmove_chk.c	1.5	1.6	clean-pristine	
+lib/libc/ssp/memset_chk.c	1.5	1.5	identical	
+lib/libc/ssp/snprintf_chk.c	1.5	1.5	identical	
+lib/libc/ssp/sprintf_chk.c	1.6	1.6	identical	
+lib/libc/ssp/ssp.3	1.8	1.9	clean-pristine	
+lib/libc/ssp/ssp_redirect.c		1.3.4.1	new-upstream	added: <ssp/ssp.h> already renamed getcwd/read/readlink to __ssp_protected_* under _FORTIFY_SOURCE, but libc lacked them; new in libc 12.205
+lib/libc/ssp/stpcpy_chk.c	1.6	1.6	identical	
+lib/libc/ssp/stpncpy_chk.c	1.3	1.3	identical	
+lib/libc/ssp/strcat_chk.c	1.5	1.5	identical	
+lib/libc/ssp/strcpy_chk.c	1.8	1.8	identical	
+lib/libc/ssp/strncat_chk.c	1.5	1.5	local-only	upstream unchanged
+lib/libc/ssp/strncpy_chk.c	1.6	1.6	identical	
+lib/libc/ssp/vsnprintf_chk.c	1.5	1.5	identical	
+lib/libc/ssp/vsprintf_chk.c	1.6	1.6	identical	
+lib/libc/stdlib/atexit.h	1.11		removed-upstream	removed in 7aae3ef0575 2017-07-11
+lib/libc/termios/Makefile.inc	1.4	1.5	clean-pristine	
+lib/libc/termios/cfgetispeed.c	1.8	1.8	identical	
+lib/libc/termios/cfgetospeed.c	1.8	1.8	identical	
+lib/libc/termios/cfmakeraw.c	1.10	1.10	identical	
+lib/libc/termios/cfsetispeed.c	1.8	1.8	identical	
+lib/libc/termios/cfsetospeed.c	1.8	1.8	identical	
+lib/libc/termios/cfsetspeed.c	1.8	1.8	identical	
+lib/libc/termios/tcdrain.c	1.9	1.9	identical	
+lib/libc/termios/tcflow.c	1.9	1.9	identical	
+lib/libc/termios/tcflush.c	1.10	1.10	identical	
+lib/libc/termios/tcgetattr.c	1.10	1.10	identical	
+lib/libc/termios/tcgetpgrp.3	1.11	1.11	identical	
+lib/libc/termios/tcgetpgrp.c	1.10	1.10	identical	
+lib/libc/termios/tcgetsid.3	1.5	1.6	clean-pristine	
+lib/libc/termios/tcgetsid.c	1.7	1.7	identical	
+lib/libc/termios/tcgetwinsize.3		1.2	new-upstream	added
+lib/libc/termios/tcgetwinsize.c		1.1	new-upstream	added: tcgetwinsize/tcsetwinsize (POSIX.1-2024), new in libc 12.205
+lib/libc/termios/tcsendbreak.3	1.9	1.9	identical	
+lib/libc/termios/tcsendbreak.c	1.10	1.10	identical	
+lib/libc/termios/tcsetattr.3	1.13	1.13	identical	
+lib/libc/termios/tcsetattr.c	1.9	1.9	identical	
+lib/libc/termios/tcsetpgrp.3	1.10	1.10	identical	
+lib/libc/termios/tcsetpgrp.c	1.9	1.9	identical	
+lib/libc/termios/tcsetwinsize.c		1.1	new-upstream	added
+lib/libc/thread-stub/Makefile.inc	1.4	1.4	local-only	upstream unchanged
+lib/libc/thread-stub/__isthreaded.c	1.3	1.3	identical	
+lib/libc/thread-stub/thread-stub-init.c	1.2	1.2	identical	
+lib/libc/thread-stub/thread-stub.c	1.27	1.33.2.1	conflicts	3; minix; taken from netbsd-11: the exported __libc_tsd and sched_yield via _sys_sched_yield were MINIX backports of the same changes
+lib/libc/tls/Makefile.inc	1.2	1.3	clean-pristine	
+lib/libc/tls/tls.c	1.8	1.16	conflicts	6; minix; kept: MINIX static-PIE handling (AT_BASE, PT_GNU_RELRO guard) and the TLS variant II alignment fix; upstream reworked the same layout, so it is merged with ld.elf_so (phase 4)
+sys/sys/termios.h	1.32	1.36	clean-pristine	taken from netbsd-11: additive (more baud rates, struct winsize visible, tcgetwinsize prototypes)

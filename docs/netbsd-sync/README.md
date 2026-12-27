@@ -108,6 +108,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | 09 | `lib/libc/net`, `resolv`, `inet`, `nameser`, `isc`, `<netdb.h>` `<resolv.h>` `<arpa/*.h>` | #614 |
 | 10 | `lib/libc/db`, `hash` (hmac, SHA-3), `<db.h>` `<sys/sha3.h>` and the hash headers | (PR) |
 | 11 | `lib/libc/rpc`, `yp`, `<rpc/*.h>` `<rpcsvc/*.h>`; not built on MINIX | (PR) |
+| 12 | small `lib/libc` dirs: `termios` (tcgetwinsize), `ssp`, `atomic`, `cdb`, `compat-43`, `thread-stub`, `dlfcn`, `misc`, `gmon`, `softfloat`, `include` | (PR) |
 
 ## Phase 0: the size of the work
 
