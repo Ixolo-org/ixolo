@@ -344,6 +344,7 @@ cause_sigalrm(int arg)
 {
   int proc_nr_n;
   register struct mproc *rmp;
+  struct pm_siginfo saved;
 
   /* get process from timer */
   if(pm_isokendpt(arg, &proc_nr_n) != OK) {
@@ -364,7 +365,15 @@ cause_sigalrm(int arg)
 	set_alarm(rmp, rmp->mp_interval[ITIMER_REAL]);
   else rmp->mp_flags &= ~ALARM_ON;
 
+  /* A timer raised it: si_code SI_TIMER, and as on NetBSD, si_value the
+   * timer, ITIMER_REAL.  The status (a POSIX timer's id elsewhere) names
+   * no timer of timer_create(2), so ptimer_delivered() leaves those alone.
+   */
+  saved = sig_origin;
+  set_sig_origin(SI_TIMER, 0, 0, -1, 0);
+  sig_origin.ps_value = ITIMER_REAL;
   mp = &mproc[0];		/* pretend the signal comes from PM */
 
   check_sig(rmp->mp_pid, SIGALRM, FALSE /* ksig */);
+  sig_origin = saved;
 }
