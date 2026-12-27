@@ -71,10 +71,23 @@ __RCSID("$NetBSD: getfsspecname.c,v 1.5 2014/05/25 13:46:07 christos Exp $");
 #define UUID_EXT2_MAGIC		0xef53
 #define UUID_EXT2_UUID_OFF	104	/* s_uuid */
 
+static uint16_t
+uuid_le16(const unsigned char *p)
+{
+	return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t
+uuid_le32(const unsigned char *p)
+{
+	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+	    ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
 static int
 uuid_parse(const char *s, unsigned char u[16])
 {
-	int i, n = 0, hi = -1;
+	int i, n = 0, hi = -1, nonzero = 0;
 
 	for (; *s != '\0'; s++) {
 		if (*s == '-')
@@ -90,10 +103,14 @@ uuid_parse(const char *s, unsigned char u[16])
 			hi = -1;
 		}
 	}
-	return (n == 16 && hi < 0) ? 0 : -1;
+	if (n != 16 || hi >= 0)
+		return -1;
+	for (i = 0; i < 16; i++)
+		nonzero |= u[i];
+	return nonzero ? 0 : -1;
 }
 
-/* Is `name' a block device name: cNdN, cNdNpN or cNdNpNsN? */
+/* Is `name' a block device name: cNdN[pN[sN]] or usb_diskN[pN[sN]]? */
 static int
 uuid_diskname(const char *name)
 {
@@ -101,7 +118,17 @@ uuid_diskname(const char *name)
 	static const char parts[] = "cdps";
 	int i;
 
-	for (i = 0; parts[i] != '\0' && *p != '\0'; i++) {
+	if (strncmp(p, "usb_disk", 8) == 0) {
+		p += 8;
+		if (!isdigit((unsigned char)*p))
+			return 0;
+		while (isdigit((unsigned char)*p))
+			p++;
+		i = 2; /* allow optional pN and sN suffixes below */
+	} else {
+		i = 0;
+	}
+	for (; parts[i] != '\0' && *p != '\0'; i++) {
 		if (*p++ != parts[i] || !isdigit((unsigned char)*p))
 			return 0;
 		while (isdigit((unsigned char)*p))
@@ -120,7 +147,7 @@ uuid_lookup(char *buf, size_t bufsiz, const char *name)
 	uint16_t magic;
 	uint32_t rocompat;
 	DIR *d;
-	int fd, savee;
+	int fd, n, savee = errno;
 
 	if (uuid_parse(name, want) != 0) {
 		snprintf(buf, bufsiz, "bad UUID `%s'", name);
@@ -136,23 +163,25 @@ uuid_lookup(char *buf, size_t bufsiz, const char *name)
 	while ((de = readdir(d)) != NULL) {
 		if (!uuid_diskname(de->d_name))
 			continue;
-		snprintf(path, sizeof(path), "/dev/%s", de->d_name);
+		n = snprintf(path, sizeof(path), "/dev/%s", de->d_name);
+		if (n < 0 || (size_t)n >= sizeof(path))
+			continue;
 		if (stat(path, &st) == -1 || !S_ISBLK(st.st_mode))
 			continue;
-		if ((fd = open(path, O_RDONLY)) == -1)
+		if ((fd = open(path, O_RDONLY | O_CLOEXEC)) == -1)
 			continue;
 		if (pread(fd, sb, sizeof(sb), UUID_SB_OFFSET) != sizeof(sb)) {
 			close(fd);
 			continue;
 		}
 		close(fd);
-		memcpy(&magic, sb + UUID_MFS_MAGIC_OFF, sizeof(magic));
-		memcpy(&rocompat, sb + UUID_MFS_ROCOMPAT_OFF, sizeof(rocompat));
+		magic = uuid_le16(sb + UUID_MFS_MAGIC_OFF);
+		rocompat = uuid_le32(sb + UUID_MFS_ROCOMPAT_OFF);
 		if (magic == UUID_MFS_V4_MAGIC &&
 		    (rocompat & UUID_MFS_RO_COMPAT_SBX) &&
 		    memcmp(sb + UUID_MFS_UUID_OFF, want, 16) == 0)
 			goto found;
-		memcpy(&magic, sb + UUID_EXT2_MAGIC_OFF, sizeof(magic));
+		magic = uuid_le16(sb + UUID_EXT2_MAGIC_OFF);
 		if (magic == UUID_EXT2_MAGIC &&
 		    memcmp(sb + UUID_EXT2_UUID_OFF, want, 16) == 0)
 			goto found;
@@ -163,7 +192,13 @@ uuid_lookup(char *buf, size_t bufsiz, const char *name)
 	return NULL;
 found:
 	closedir(d);
-	strlcpy(buf, path, bufsiz);
+	if (strlcpy(buf, path, bufsiz) >= bufsiz) {
+		if (bufsiz > 0)
+			snprintf(buf, bufsiz, "device path too long: %s", path);
+		errno = ENAMETOOLONG;
+		return NULL;
+	}
+	errno = savee;
 	return buf;
 }
 #endif /* defined(__minix) */

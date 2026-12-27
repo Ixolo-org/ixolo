@@ -28,13 +28,11 @@ static int write_mtab = 1;
  */
 static char *resolve(const char *spec, char *buf, size_t len)
 {
-  const char *dev;
-
-  if ((dev = getfsspecname(buf, len, spec)) == NULL) {
+  if (getfsspecname(buf, len, spec) == NULL) {
 	fprintf(stderr, "mount: %s: %s\n", spec, buf);
 	return NULL;
   }
-  return (char *) dev;
+  return buf;
 }
 
 int main(argc, argv)
@@ -100,8 +98,12 @@ char *argv[];
 
   if (minix_mount(device, argv[2], mountflags, srvflags, type, args) < 0) {
 	err = strerror(errno);
-	fprintf(stderr, "mount: Can't mount %s on %s: %s\n",
-		argv[1], argv[2], err);
+	if (device != NULL && strcmp(device, argv[1]) != 0)
+		fprintf(stderr, "mount: Can't mount %s (%s) on %s: %s\n",
+			device, argv[1], argv[2], err);
+	else
+		fprintf(stderr, "mount: Can't mount %s on %s: %s\n",
+			argv[1], argv[2], err);
 	return(EXIT_FAILURE);
   }
 

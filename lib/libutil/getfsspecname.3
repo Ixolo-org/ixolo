@@ -72,9 +72,12 @@ of the form
 .Dq UUID=uuid
 (32 hexadecimal digits, dashes optional) is translated to the
 .Pa /dev/cNdN ,
-.Pa cNdNpN
+.Pa cNdNpN ,
+.Pa cNdNpNsN ,
+.Pa /dev/usb_diskN ,
+.Pa usb_diskNpN
 or
-.Pa cNdNpNsN
+.Pa usb_diskNpNsN
 device whose file system has that UUID: an MFS v4 file system with the
 superblock extension, or an ext2, ext3 or ext4 one.
 .Sh RETURN VALUES
