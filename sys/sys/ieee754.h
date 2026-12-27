@@ -1,4 +1,4 @@
-/*	$NetBSD: ieee754.h,v 1.15 2014/02/01 16:39:52 matt Exp $	*/
+/*	$NetBSD: ieee754.h,v 1.18 2024/05/12 10:34:56 rillig Exp $	*/
 
 /*
  * Copyright (c) 1992, 1993
@@ -52,7 +52,7 @@
 /*
  * <sys/ieee754.h> defines the layout of IEEE 754 floating point types.
  * Only single-precision and double-precision types are defined here;
- * 128-bit long doubles are define here IFF __HAVE_LONG_DOUBLE equals 128.
+ * 128-bit long doubles are defined here IFF __HAVE_LONG_DOUBLE equals 128.
  * Otherwise extended types, if available, are defined in the machine-dependent
  * header.
  */
@@ -90,13 +90,13 @@
 
 struct ieee_single {
 #if _BYTE_ORDER == _BIG_ENDIAN
-	u_int	sng_sign:1;
-	u_int	sng_exp:SNG_EXPBITS;
-	u_int	sng_frac:SNG_FRACBITS;
+	unsigned int	sng_sign:1;
+	unsigned int	sng_exp:SNG_EXPBITS;
+	unsigned int	sng_frac:SNG_FRACBITS;
 #else
-	u_int	sng_frac:SNG_FRACBITS;
-	u_int	sng_exp:SNG_EXPBITS;
-	u_int	sng_sign:1;
+	unsigned int	sng_frac:SNG_FRACBITS;
+	unsigned int	sng_exp:SNG_EXPBITS;
+	unsigned int	sng_sign:1;
 #endif
 };
 
@@ -107,15 +107,15 @@ struct ieee_single {
 
 struct ieee_double {
 #if _BYTE_ORDER == _BIG_ENDIAN
-	u_int	dbl_sign:1;
-	u_int	dbl_exp:DBL_EXPBITS;
-	u_int	dbl_frach:DBL_FRACHBITS;
-	u_int	dbl_fracl:DBL_FRACLBITS;
+	unsigned int	dbl_sign:1;
+	unsigned int	dbl_exp:DBL_EXPBITS;
+	unsigned int	dbl_frach:DBL_FRACHBITS;
+	unsigned int	dbl_fracl:DBL_FRACLBITS;
 #else
-	u_int	dbl_fracl:DBL_FRACLBITS;
-	u_int	dbl_frach:DBL_FRACHBITS;
-	u_int	dbl_exp:DBL_EXPBITS;
-	u_int	dbl_sign:1;
+	unsigned int	dbl_fracl:DBL_FRACLBITS;
+	unsigned int	dbl_frach:DBL_FRACHBITS;
+	unsigned int	dbl_exp:DBL_EXPBITS;
+	unsigned int	dbl_sign:1;
 #endif
 };
 
@@ -131,7 +131,7 @@ struct ieee_double {
 	(a)[1] = (uint32_t)((u).extu_ext.ext_fracl >> 32);	\
 	(a)[2] = (uint32_t)((u).extu_ext.ext_frach >>  0);	\
 	(a)[3] = (uint32_t)((u).extu_ext.ext_frach >> 32);	\
-} while(/*CONSTCOND*/0)
+} while (0)
 
 struct ieee_ext {
 #if _BYTE_ORDER == _BIG_ENDIAN

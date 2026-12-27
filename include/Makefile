@@ -19,8 +19,8 @@ INCS=	a.out.h aio.h ar.h assert.h atomic.h \
 	paths.h pwd.h quota.h randomid.h ranlib.h re_comp.h regex.h regexp.h \
 	resolv.h res_update.h rmt.h sched.h search.h semaphore.h setjmp.h \
 	string.h sgtty.h signal.h spawn.h stab.h stddef.h stdio.h \
-	stdlib.h strings.h stringlist.h struct.h sysexits.h tar.h time.h \
-	ttyent.h tzfile.h ucontext.h ulimit.h unistd.h util.h utime.h utmp.h \
+	stdlib.h stdnoreturn.h strings.h stringlist.h struct.h sysexits.h tar.h time.h \
+	ttyent.h tzfile.h uchar.h ucontext.h ulimit.h unistd.h util.h utime.h utmp.h \
 	utmpx.h uuid.h vis.h wchar.h wctype.h wordexp.h
 INCS+=	arpa/ftp.h arpa/inet.h arpa/nameser.h arpa/nameser_compat.h \
 	arpa/telnet.h arpa/tftp.h
@@ -28,8 +28,6 @@ INCS+=	protocols/dumprestore.h protocols/routed.h protocols/rwhod.h \
 	protocols/talkd.h protocols/timed.h
 
 INCS+=	hesiod.h
-
-INCS+=	rpcsvc/yp_prot.h rpcsvc/ypclnt.h
 
 INCS+=  ssp/ssp.h ssp/stdio.h ssp/string.h ssp/strings.h ssp/unistd.h
 
@@ -51,6 +49,12 @@ SUBDIR=		rpc
 .endif # defined(__MINIX)
 SUBDIR+=	../common/include/prop
 SUBDIR+=	../common/include/ppath
+.if !defined(__MINIX)
+# __MINIX: the RPC headers are not installed (see SUBDIR above);
+# rpcsvc/yp_prot.h includes <rpc/rpc.h> and MKYP=no.
+INCS+=	rpcsvc/yp_prot.h rpcsvc/ypclnt.h
+SUBDIR+=	../common/include/rpc
+.endif
 
 .include <bsd.prog.mk>
 .include <bsd.subdir.mk>

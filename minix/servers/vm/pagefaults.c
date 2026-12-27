@@ -34,7 +34,16 @@ struct pf_state {
         endpoint_t ep;
         vir_bytes vaddr;
 	u32_t err;
+	int asked;		/* how many times VFS was asked for the page */
 };
+
+/* How many times VM asks VFS for one file page in a row.  A shared mapping's
+ * write fault asks again when the file system took the write access it gave
+ * back before VM could use it (EAGAIN from map_pf()): this is a race with
+ * the file system writing the page out, which it rarely loses twice, but a
+ * file system that keeps doing it must not keep the process faulting forever.
+ */
+#define MAX_ASK		16
 
 struct hm_state {
 	endpoint_t caller;	/* KERNEL or process? if NONE, no callback */
@@ -45,6 +54,7 @@ struct hm_state {
 	int wrflag;		/* must it be writable or not */
 	int valid;		/* sanity check */
 	int vfs_avail;		/* may vfs be called to satisfy this range? */
+	int asked;		/* times VFS was asked for the current page */
 #define VALID	0xc0ff1
 };
 
@@ -73,14 +83,15 @@ static void pf_cont(struct vmproc *vmp, message *m, void *arg, void *statearg);
 
 static void handle_memory_continue(struct vmproc *vmp, message *m, void *arg, void *statearg);
 
-static void handle_pagefault(endpoint_t ep, vir_bytes addr, u32_t err, int retry)
+static void handle_pagefault(endpoint_t ep, vir_bytes addr, u32_t err,
+	int asked)
 {
 	struct vmproc *vmp, *rvmp;
 	int s, result;
 	struct vir_region *region;
 	vir_bytes offset;
 	int p, wr = PFERR_WRITE(err);
-	int io = 0;
+	int io = 0, retry = (asked > 0);
 	/* Track repeats of (ep,addr) to detect VM never satisfying a fault. */
 	static endpoint_t pfdbg_last_ep = NONE;
 	static vir_bytes pfdbg_last_addr = 0;
@@ -175,14 +186,23 @@ static void handle_pagefault(endpoint_t ep, vir_bytes addr, u32_t err, int retry
 
 	/* Access is allowed; handle it.  Fill via the region-owner (rvmp): for a
 	 * thread that is the group leader, whose page tables are shared. */
+	result = EAGAIN;
 	if(retry) {
 		result = map_pf(rvmp, region, offset, wr, NULL, NULL, 0, &io);
 		assert(result != SUSPEND);
-	} else {
+		if(result == EAGAIN && asked >= MAX_ASK) {
+			printf("VM: pagefault: %d lost write access to a "
+			    "file page %d times, giving up\n", ep, asked);
+			result = ENXIO;
+		}
+	}
+	if(result == EAGAIN) {
+		/* First time, or the file system took the page back. */
 		struct pf_state state;
 		state.ep = ep;
 		state.vaddr = addr;
 		state.err = err;
+		state.asked = asked + 1;
 		result = map_pf(rvmp, region, offset, wr, pf_cont,
 			&state, sizeof(state), &io);
 	}
@@ -236,7 +256,7 @@ static void pf_cont(struct vmproc *vmp, message *m,
 	struct pf_state *state = statearg;
 	int p;
 	if(vm_isokendpt(state->ep, &p) != OK) return;	/* signal */
-	handle_pagefault(state->ep, state->vaddr, state->err, 1);
+	handle_pagefault(state->ep, state->vaddr, state->err, state->asked);
 }
 
 static void handle_memory_continue(struct vmproc *vmp, message *m,
@@ -353,6 +373,7 @@ int handle_memory_start(struct vmproc *vmp, vir_bytes mem, vir_bytes len,
 	state.transid = transid;
 	state.valid = VALID;
 	state.vfs_avail = vfs_avail;
+	state.asked = 0;
 
 	r = handle_memory_step(&state, FALSE /*retry*/);
 
@@ -484,7 +505,9 @@ static int handle_memory_step(struct hm_state *hmstate, int retry)
 			 * Upon the second try for this range, do not allow
 			 * calling into VFS again.  This prevents eternal loops
 			 * in case the FS messes up, and allows one-shot pages
-			 * to be mapped in on the second call.
+			 * to be mapped in on the second call.  The exception
+			 * is a page the FS took back meanwhile (EAGAIN), up
+			 * to MAX_ASK times.
 			 */
 			if((region->def_memtype == &mem_type_mappedfile &&
 			    (!hmstate->vfs_avail || retry)) ||
@@ -493,7 +516,19 @@ static int handle_memory_step(struct hm_state *hmstate, int retry)
 				    offset, sublen, hmstate->wrflag, NULL,
 				    NULL, 0);
 				assert(r != SUSPEND);
-			} else {
+				/* The file system took the page back before
+				 * it could be used: ask again, as
+				 * handle_pagefault() does, if VFS may be.
+				 */
+				if(r == EAGAIN && (!retry ||
+				    !hmstate->vfs_avail ||
+				    hmstate->caller == NONE ||
+				    hmstate->asked >= MAX_ASK))
+					r = ENXIO;
+			} else
+				r = EAGAIN;
+			if(r == EAGAIN) {
+				hmstate->asked++;
 				r = map_handle_memory(hmstate->vmp, region,
 				    offset, sublen, hmstate->wrflag,
 				    handle_memory_continue, hmstate,
@@ -501,6 +536,7 @@ static int handle_memory_step(struct hm_state *hmstate, int retry)
 			}
 
 			if(r != OK) return r;
+			hmstate->asked = 0;
 
 			hmstate->len -= sublen;
 			hmstate->mem += sublen;

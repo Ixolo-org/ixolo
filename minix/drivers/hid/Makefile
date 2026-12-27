@@ -1,7 +1,7 @@
 .include <bsd.own.mk>
 
-.if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "x86_64"
+.if ${MACHINE_ARCH} == "x86_64"
 SUBDIR+=	pckbd
-.endif # i386 || x86_64
+.endif # x86_64
 
 .include <bsd.subdir.mk>

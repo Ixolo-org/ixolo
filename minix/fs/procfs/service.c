@@ -117,13 +117,11 @@ service_get_policies(struct policies * pol, index_t slot)
 		{ .label = "vbox", .policy_str = "" },
 		/* fs */
 		{ .label = "ext2", .policy_str = "" },
-		{ .label = "hgfs", .policy_str = "" },
 		{ .label = "isofs", .policy_str = "" },
 		{ .label = "mfs", .policy_str = "restart" },
 		{ .label = "pfs", .policy_str = "restart" },
 		{ .label = "procfs", .policy_str = "restart" },
 		{ .label = "ptyfs", .policy_str = "" },
-		{ .label = "vbfs", .policy_str = "" },
 		/* net */
 		{ .label = "lwip", .policy_str = "reset" },
 		/* servers */

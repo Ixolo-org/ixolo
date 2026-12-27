@@ -240,7 +240,7 @@ void ext2_free_xattr_block(struct inode *rip)
   struct super_block *sp = rip->i_sp;
   struct ext2_xattr_header *xh;
   struct buf *bp;
-  block_t b = rip->i_file_acl;
+  block64_t b = rip->i_file_acl;
   u32_t refcount;
 
   if (b == NO_BLOCK)
@@ -254,9 +254,9 @@ void ext2_free_xattr_block(struct inode *rip)
 	return;
 
   /* Refuse to touch an out-of-range block number. */
-  if (b < sp->s_first_data_block || b >= sp->s_blocks_count) {
-	ext2_debug("ext2: inode %d has bad i_file_acl %u\n",
-	    (int) rip->i_num, b);
+  if (b < sp->s_first_data_block || b >= sp->s_blocks_count_full) {
+	ext2_debug("ext2: inode %d has bad i_file_acl %llu\n",
+	    (int) rip->i_num, (unsigned long long) b);
 	return;
   }
 
@@ -268,8 +268,8 @@ void ext2_free_xattr_block(struct inode *rip)
   if ((u32_t) conv4(le_CPU, xh->h_magic) != EXT2_EXT_ATTR_MAGIC) {
 	/* Not a recognizable xattr block: leave it untouched rather than risk
 	 * corrupting an unrelated block. */
-	ext2_debug("ext2: inode %d i_file_acl %u missing xattr magic\n",
-	    (int) rip->i_num, b);
+	ext2_debug("ext2: inode %d i_file_acl %llu missing xattr magic\n",
+	    (int) rip->i_num, (unsigned long long) b);
 	put_block(bp);
 	return;
   }
@@ -295,6 +295,27 @@ void ext2_free_xattr_block(struct inode *rip)
 
 
 /*===========================================================================*
+ *                ext2_is_fast_symlink                                       *
+ *===========================================================================*/
+int ext2_is_fast_symlink(const struct inode *rip)
+{
+/* True iff 'rip' is a fast symlink storing its target inline in i_block[].
+ * A fast symlink has no extent tree and no data blocks (only its optional
+ * external xattr block, if any, contributes to i_blocks). */
+  u32_t ea_blocks;
+
+  if ((rip->i_mode & I_TYPE) != I_SYMBOLIC_LINK)
+	return FALSE;
+  if (rip->i_flags & EXT4_EXTENTS_FL)
+	return FALSE;
+  if (rip->i_size < 0 || rip->i_size > (off_t) MAX_FAST_SYMLINK_LENGTH)
+	return FALSE;
+  ea_blocks = (rip->i_file_acl != 0) ? rip->i_sp->s_sectors_in_block : 0;
+  return (rip->i_blocks == ea_blocks) ? TRUE : FALSE;
+}
+
+
+/*===========================================================================*
  *                put_inode                                                  *
  *===========================================================================*/
 void put_inode(
@@ -314,17 +335,18 @@ void put_inode(
 
   if (--rip->i_count == 0) {    /* i_count == 0 means no one is using it now */
 	if (rip->i_links_count == NO_LINK) {
-		/* i_nlinks == NO_LINK means free the inode. */
-		/* return all the disk blocks */
+		/* i_nlinks == NO_LINK means free the inode.
+		 * Release any extended-attribute block BEFORE truncating so a
+		 * fast symlink's i_blocks drops to 0 and truncate_inode() can
+		 * never mistake its inline ASCII target in i_block[] for block
+		 * pointers.
+		 */
+		ext2_free_xattr_block(rip);
 
 		/* Ignore errors by truncate_inode in case inode is a block
 		 * special or character special file.
 		 */
 		(void) truncate_inode(rip, (off_t) 0);
-		/* Release the extended-attribute block, if any, before the
-		 * inode itself goes away (truncate_inode only frees the data
-		 * blocks reachable through the block map). */
-		ext2_free_xattr_block(rip);
 		/* free inode clears I_TYPE field, since it's used there */
 		rip->i_dirt = IN_DIRTY;
 		free_inode(rip);
@@ -467,10 +489,15 @@ static void icopy(
 	for (i = 0; i < EXT2_N_BLOCKS; i++)
 		rip->i_block[i] = conv4(norm, dip->i_block[i]);
 	rip->i_generation = conv4(norm,dip->i_generation);
-	rip->i_file_acl	= conv4(norm,dip->i_file_acl);
+	rip->i_file_acl	= (u32_t) conv4(norm,dip->i_file_acl);
 	rip->i_dir_acl  = conv4(norm,dip->i_dir_acl);
 	rip->i_faddr	= conv4(norm,dip->i_faddr);
 	memcpy(&rip->osd2, &dip->osd2, sizeof(rip->osd2));
+	/* A 64bit volume may put the extended-attribute block above 2^32. */
+	if (rip->i_sp != NULL &&
+	    HAS_INCOMPAT_FEATURE(rip->i_sp, INCOMPAT_64BIT))
+		rip->i_file_acl |= (block64_t) (u16_t)
+		    conv2(norm, dip->osd2.linux2.l_i_file_acl_high) << 32;
 	/* For a regular file, i_dir_acl is really i_size_high: fold the high 32
 	 * bits into the 64-bit in-core size (RO_COMPAT_LARGE_FILE volumes). */
 	if ((rip->i_mode & I_TYPE) == I_REGULAR)
@@ -506,10 +533,14 @@ static void icopy(
 	for (i = 0; i < EXT2_N_BLOCKS; i++)
 		dip->i_block[i] = conv4(norm, rip->i_block[i]);
 	dip->i_generation  = conv4(norm,rip->i_generation);
-	dip->i_file_acl = conv4(norm,rip->i_file_acl);
+	dip->i_file_acl = conv4(norm,(u32_t) rip->i_file_acl);
 	/* i_dir_acl / i_size_high was already written above. */
 	dip->i_faddr	= conv4(norm,rip->i_faddr);
 	memcpy(&dip->osd2, &rip->osd2, sizeof(dip->osd2));
+	if (rip->i_sp != NULL &&
+	    HAS_INCOMPAT_FEATURE(rip->i_sp, INCOMPAT_64BIT))
+		dip->osd2.linux2.l_i_file_acl_high =
+		    conv2(norm, (u16_t) (rip->i_file_acl >> 32));
   }
 }
 

@@ -2,10 +2,7 @@
 
 #include "mib.h"
 
-#if defined(__i386__)
-static const char mach[] = "i386";	/* machine (cpu) type */
-static const char arch[] = "i386";	/* architecture */
-#elif defined(__arm__)
+#if   defined(__arm__)
 static const char mach[] = "evbarm";	/* machine (cpu) type */
 static const char arch[] = "evbarm";	/* architecture */
 #elif defined(__x86_64__) || defined(__amd64__)

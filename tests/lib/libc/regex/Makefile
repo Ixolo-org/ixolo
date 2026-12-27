@@ -1,30 +1,29 @@
-# $NetBSD: Makefile,v 1.9 2012/08/24 20:24:40 jmmv Exp $
+# $NetBSD: Makefile,v 1.13 2025/01/02 01:45:19 kre Exp $
 
-MKMAN=	no
+NOMAN=
 
 .include <bsd.own.mk>
 
 TESTSDIR?=	${TESTSBASE}/lib/libc/regex
 IMPLEMENTATION?=	-DREGEX_SPENCER -DSKIP_LEFTASSOC
 
+LIBC= 		${NETBSDSRCDIR}/lib/libc
 BINDIR=		${TESTSDIR}
 PROGS?=		h_regex
 SRCS.h_regex=	main.c split.c debug.c
-CPPFLAGS+=	-I${NETBSDSRCDIR}/lib/libc/regex ${IMPLEMENTATION}
+CPPFLAGS+=	-I${LIBC}/regex ${IMPLEMENTATION} -DNLS
 
 TESTS_SH?=	t_regex
 TESTS_C=	t_regex_att
-.if !defined(__MINIX)
+TESTS_C+=	t_regex_binary
 TESTS_C+=	t_exhaust
-.else
-# this test fails in a way which breaks the test run
-# Thre following is normaly done in bsd.test.mk
-PROGS+=	t_exhaust
-BINDIR.t_exhaust=  ${TESTSDIR}
-LDADD.t_exhaust+= -latf-c
-DPADD.t_exhaust+= ${LIBATF_C}
-MAN.t_exhaust=	# empty
-.endif # !defined(__MINIX)
+
+.PATH: ${LIBC}/regex
+REGEXSRCS = regcomp.c regerror.c regexec.c regsub.c
+SRCS.t_regex_binary=	t_regex_binary.c ${REGEXSRCS}
+.for s in ${REGEXSRCS}
+CPPFLAGS.$s+= -UNLS -I${LIBC}/include
+.endfor
 
 FILESDIR=	${TESTSDIR}/data
 FILES+=		README

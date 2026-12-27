@@ -2760,6 +2760,7 @@
 ./usr/include/stdint.h				comp-c-include
 ./usr/include/stdio.h				comp-c-include
 ./usr/include/stdlib.h				comp-c-include
+./usr/include/stdnoreturn.h			comp-c-include
 ./usr/include/string.h				comp-c-include
 ./usr/include/stringlist.h			comp-c-include
 ./usr/include/strings.h				comp-c-include
@@ -2936,8 +2937,10 @@
 ./usr/include/sys/select.h			comp-c-include
 ./usr/include/sys/selinfo.h			comp-c-include
 ./usr/include/sys/sem.h				comp-c-include
+./usr/include/sys/semaphore.h			comp-c-include
 ./usr/include/sys/sha1.h			comp-c-include
 ./usr/include/sys/sha2.h			comp-c-include
+./usr/include/sys/sha3.h			comp-c-include
 ./usr/include/sys/shm.h				comp-c-include
 ./usr/include/sys/siginfo.h			comp-c-include
 ./usr/include/sys/signal.h			comp-c-include
@@ -3043,6 +3046,7 @@
 ./usr/include/tss/tss_typedef.h			comp-c-include		tpm
 ./usr/include/ttyent.h				comp-c-include
 ./usr/include/tzfile.h				comp-c-include
+./usr/include/uchar.h		comp-c-include
 ./usr/include/ucontext.h			comp-c-include
 ./usr/include/ufs/ext2fs/ext2fs.h		comp-c-include
 ./usr/include/ufs/ext2fs/ext2fs_dinode.h	comp-c-include
@@ -5207,6 +5211,7 @@
 ./usr/share/man/cat3/atoi.0			comp-c-catman		.cat
 ./usr/share/man/cat3/atol.0			comp-c-catman		.cat
 ./usr/share/man/cat3/atoll.0			comp-c-catman		.cat
+./usr/share/man/cat3/atomic.0			comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_add.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_add_32.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_add_32_nv.0		comp-c-catman		.cat
@@ -5216,6 +5221,7 @@
 ./usr/share/man/cat3/atomic_add_int_nv.0	comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_add_long.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_add_long_nv.0	comp-c-catman		.cat
+./usr/share/man/cat3/atomic_add_nv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_add_ptr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_add_ptr_nv.0	comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_and.0		comp-c-catman		.cat
@@ -5223,6 +5229,7 @@
 ./usr/share/man/cat3/atomic_and_32_nv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_and_64.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_and_64_nv.0		comp-c-catman		.cat
+./usr/share/man/cat3/atomic_and_nv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_and_uint.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_and_uint_nv.0	comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_and_ulong.0		comp-c-catman		.cat
@@ -5232,6 +5239,7 @@
 ./usr/share/man/cat3/atomic_cas_32_ni.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_cas_64.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_cas_64_ni.0		comp-c-catman		.cat
+./usr/share/man/cat3/atomic_cas_ni.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_cas_ptr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_cas_ptr_ni.0	comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_cas_uint.0		comp-c-catman		.cat
@@ -5243,6 +5251,7 @@
 ./usr/share/man/cat3/atomic_dec_32_nv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_dec_64.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_dec_64_nv.0		comp-c-catman		.cat
+./usr/share/man/cat3/atomic_dec_nv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_dec_ptr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_dec_ptr_nv.0	comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_dec_uint.0		comp-c-catman		.cat
@@ -5254,6 +5263,7 @@
 ./usr/share/man/cat3/atomic_inc_32_nv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_inc_64.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_inc_64_nv.0		comp-c-catman		.cat
+./usr/share/man/cat3/atomic_inc_nv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_inc_ptr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_inc_ptr_nv.0	comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_inc_uint.0		comp-c-catman		.cat
@@ -5266,6 +5276,7 @@
 ./usr/share/man/cat3/atomic_or_32_nv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_or_64.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_or_64_nv.0		comp-c-catman		.cat
+./usr/share/man/cat3/atomic_or_nv.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_or_uint.0		comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_or_uint_nv.0	comp-c-catman		.cat
 ./usr/share/man/cat3/atomic_or_ulong.0		comp-c-catman		.cat
@@ -5474,6 +5485,7 @@
 ./usr/share/man/cat3/cdbr_find.0		comp-c-catman		.cat
 ./usr/share/man/cat3/cdbr_get.0			comp-c-catman		.cat
 ./usr/share/man/cat3/cdbr_open.0		comp-c-catman		.cat
+./usr/share/man/cat3/cdbr_open_mem.0		comp-c-catman		.cat
 ./usr/share/man/cat3/cdbw.0			comp-c-catman		.cat
 ./usr/share/man/cat3/cdbw_close.0		comp-c-catman		.cat
 ./usr/share/man/cat3/cdbw_open.0		comp-c-catman		.cat
@@ -6691,7 +6703,7 @@
 ./usr/share/man/cat3/history_end.0		comp-c-catman		.cat
 ./usr/share/man/cat3/history_init.0		comp-c-catman		.cat
 ./usr/share/man/cat3/hline.0			comp-c-catman		.cat
-./usr/share/man/cat3/hmac.0			comp-obsolete		obsolete
+./usr/share/man/cat3/hmac.0			comp-c-catman		.cat
 ./usr/share/man/cat3/hostalias.0		comp-c-catman		.cat
 ./usr/share/man/cat3/hosts_access.0		comp-c-catman		.cat
 ./usr/share/man/cat3/hosts_ctl.0		comp-c-catman		.cat
@@ -7692,11 +7704,15 @@
 ./usr/share/man/cat3/md5.0			comp-c-catman		.cat
 ./usr/share/man/cat3/mdc2.0			comp-obsolete		obsolete
 ./usr/share/man/cat3/mdoc.0			comp-obsolete		obsolete
+./usr/share/man/cat3/membar.0			comp-c-catman		.cat
+./usr/share/man/cat3/membar_acquire.0		comp-c-catman		.cat
 ./usr/share/man/cat3/membar_consumer.0		comp-c-catman		.cat
+./usr/share/man/cat3/membar_datadep_consumer.0	comp-c-catman		.cat
 ./usr/share/man/cat3/membar_enter.0		comp-c-catman		.cat
 ./usr/share/man/cat3/membar_exit.0		comp-c-catman		.cat
 ./usr/share/man/cat3/membar_ops.0		comp-c-catman		.cat
 ./usr/share/man/cat3/membar_producer.0		comp-c-catman		.cat
+./usr/share/man/cat3/membar_release.0		comp-c-catman		.cat
 ./usr/share/man/cat3/membar_sync.0		comp-c-catman		.cat
 ./usr/share/man/cat3/memccpy.0			comp-c-catman		.cat
 ./usr/share/man/cat3/memchr.0			comp-c-catman		.cat
@@ -8752,6 +8768,7 @@
 ./usr/share/man/cat3/set_menu_userptr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/set_menu_win.0		comp-c-catman		.cat
 ./usr/share/man/cat3/set_new_page.0		comp-c-catman		.cat
+./usr/share/man/cat3/set_rpc_maxgrouplist.0	comp-c-catman		.cat
 ./usr/share/man/cat3/set_term.0			comp-c-catman		.cat
 ./usr/share/man/cat3/set_top_row.0		comp-c-catman		.cat
 ./usr/share/man/cat3/setbuf.0			comp-c-catman		.cat
@@ -9064,9 +9081,11 @@
 ./usr/share/man/cat3/tcgetattr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/tcgetpgrp.0		comp-c-catman		.cat
 ./usr/share/man/cat3/tcgetsid.0			comp-c-catman		.cat
+./usr/share/man/cat3/tcgetwinsize.0		comp-c-catman		.cat
 ./usr/share/man/cat3/tcsendbreak.0		comp-c-catman		.cat
 ./usr/share/man/cat3/tcsetattr.0		comp-c-catman		.cat
 ./usr/share/man/cat3/tcsetpgrp.0		comp-c-catman		.cat
+./usr/share/man/cat3/tcsetwinsize.0		comp-c-catman		.cat
 ./usr/share/man/cat3/tdelete.0			comp-c-catman		.cat
 ./usr/share/man/cat3/telldir.0			comp-c-catman		.cat
 ./usr/share/man/cat3/tempnam.0			comp-c-catman		.cat
@@ -12192,6 +12211,7 @@
 ./usr/share/man/html3/atoi.html			comp-c-htmlman		html
 ./usr/share/man/html3/atol.html			comp-c-htmlman		html
 ./usr/share/man/html3/atoll.html		comp-c-htmlman		html
+./usr/share/man/html3/atomic.html		comp-c-htmlman		html
 ./usr/share/man/html3/atomic_add.html		comp-c-htmlman		html
 ./usr/share/man/html3/atomic_add_32.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_add_32_nv.html	comp-c-htmlman		html
@@ -12201,6 +12221,7 @@
 ./usr/share/man/html3/atomic_add_int_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_add_long.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_add_long_nv.html	comp-c-htmlman		html
+./usr/share/man/html3/atomic_add_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_add_ptr.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_add_ptr_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_and.html		comp-c-htmlman		html
@@ -12208,6 +12229,7 @@
 ./usr/share/man/html3/atomic_and_32_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_and_64.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_and_64_nv.html	comp-c-htmlman		html
+./usr/share/man/html3/atomic_and_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_and_uint.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_and_uint_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_and_ulong.html	comp-c-htmlman		html
@@ -12217,6 +12239,7 @@
 ./usr/share/man/html3/atomic_cas_32_ni.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_cas_64.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_cas_64_ni.html	comp-c-htmlman		html
+./usr/share/man/html3/atomic_cas_ni.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_cas_ptr.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_cas_ptr_ni.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_cas_uint.html	comp-c-htmlman		html
@@ -12228,6 +12251,7 @@
 ./usr/share/man/html3/atomic_dec_32_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_dec_64.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_dec_64_nv.html	comp-c-htmlman		html
+./usr/share/man/html3/atomic_dec_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_dec_ptr.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_dec_ptr_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_dec_uint.html	comp-c-htmlman		html
@@ -12239,6 +12263,7 @@
 ./usr/share/man/html3/atomic_inc_32_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_inc_64.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_inc_64_nv.html	comp-c-htmlman		html
+./usr/share/man/html3/atomic_inc_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_inc_ptr.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_inc_ptr_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_inc_uint.html	comp-c-htmlman		html
@@ -12251,6 +12276,7 @@
 ./usr/share/man/html3/atomic_or_32_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_or_64.html		comp-c-htmlman		html
 ./usr/share/man/html3/atomic_or_64_nv.html	comp-c-htmlman		html
+./usr/share/man/html3/atomic_or_nv.html		comp-c-htmlman		html
 ./usr/share/man/html3/atomic_or_uint.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_or_uint_nv.html	comp-c-htmlman		html
 ./usr/share/man/html3/atomic_or_ulong.html	comp-c-htmlman		html
@@ -12448,6 +12474,7 @@
 ./usr/share/man/html3/cdbr_find.html		comp-c-htmlman		html
 ./usr/share/man/html3/cdbr_get.html		comp-c-htmlman		html
 ./usr/share/man/html3/cdbr_open.html		comp-c-htmlman		html
+./usr/share/man/html3/cdbr_open_mem.html	comp-c-htmlman		html
 ./usr/share/man/html3/cdbw.html			comp-c-htmlman		html
 ./usr/share/man/html3/cdbw_close.html		comp-c-htmlman		html
 ./usr/share/man/html3/cdbw_open.html		comp-c-htmlman		html
@@ -13618,6 +13645,7 @@
 ./usr/share/man/html3/history_end.html		comp-c-htmlman		html
 ./usr/share/man/html3/history_init.html		comp-c-htmlman		html
 ./usr/share/man/html3/hline.html		comp-c-htmlman		html
+./usr/share/man/html3/hmac.html			comp-c-htmlman		html
 ./usr/share/man/html3/hostalias.html		comp-c-htmlman		html
 ./usr/share/man/html3/hosts_access.html		comp-c-htmlman		html
 ./usr/share/man/html3/hosts_ctl.html		comp-c-htmlman		html
@@ -14585,11 +14613,15 @@
 ./usr/share/man/html3/md4.html			comp-c-htmlman		html
 ./usr/share/man/html3/md5.html			comp-c-htmlman		html
 ./usr/share/man/html3/mdoc.html			comp-obsolete		obsolete
+./usr/share/man/html3/membar.html		comp-c-htmlman		html
+./usr/share/man/html3/membar_acquire.html	comp-c-htmlman		html
 ./usr/share/man/html3/membar_consumer.html	comp-c-htmlman		html
+./usr/share/man/html3/membar_datadep_consumer.html	comp-c-htmlman		html
 ./usr/share/man/html3/membar_enter.html		comp-c-htmlman		html
 ./usr/share/man/html3/membar_exit.html		comp-c-htmlman		html
 ./usr/share/man/html3/membar_ops.html		comp-c-htmlman		html
 ./usr/share/man/html3/membar_producer.html	comp-c-htmlman		html
+./usr/share/man/html3/membar_release.html	comp-c-htmlman		html
 ./usr/share/man/html3/membar_sync.html		comp-c-htmlman		html
 ./usr/share/man/html3/memccpy.html		comp-c-htmlman		html
 ./usr/share/man/html3/memchr.html		comp-c-htmlman		html
@@ -15634,6 +15666,7 @@
 ./usr/share/man/html3/set_menu_userptr.html	comp-c-htmlman		html
 ./usr/share/man/html3/set_menu_win.html		comp-c-htmlman		html
 ./usr/share/man/html3/set_new_page.html		comp-c-htmlman		html
+./usr/share/man/html3/set_rpc_maxgrouplist.html	comp-c-htmlman		html
 ./usr/share/man/html3/set_term.html		comp-c-htmlman		html
 ./usr/share/man/html3/set_top_row.html		comp-c-htmlman		html
 ./usr/share/man/html3/setbuf.html		comp-c-htmlman		html
@@ -15915,9 +15948,11 @@
 ./usr/share/man/html3/tcgetattr.html		comp-c-htmlman		html
 ./usr/share/man/html3/tcgetpgrp.html		comp-c-htmlman		html
 ./usr/share/man/html3/tcgetsid.html		comp-c-htmlman		html
+./usr/share/man/html3/tcgetwinsize.html		comp-c-htmlman		html
 ./usr/share/man/html3/tcsendbreak.html		comp-c-htmlman		html
 ./usr/share/man/html3/tcsetattr.html		comp-c-htmlman		html
 ./usr/share/man/html3/tcsetpgrp.html		comp-c-htmlman		html
+./usr/share/man/html3/tcsetwinsize.html		comp-c-htmlman		html
 ./usr/share/man/html3/tdelete.html		comp-c-htmlman		html
 ./usr/share/man/html3/telldir.html		comp-c-htmlman		html
 ./usr/share/man/html3/tempnam.html		comp-c-htmlman		html
@@ -18976,6 +19011,7 @@
 ./usr/share/man/man3/atoi.3			comp-c-man		.man
 ./usr/share/man/man3/atol.3			comp-c-man		.man
 ./usr/share/man/man3/atoll.3			comp-c-man		.man
+./usr/share/man/man3/atomic.3			comp-c-man		.man
 ./usr/share/man/man3/atomic_add.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_add_32.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_add_32_nv.3		comp-c-man		.man
@@ -18985,6 +19021,7 @@
 ./usr/share/man/man3/atomic_add_int_nv.3	comp-c-man		.man
 ./usr/share/man/man3/atomic_add_long.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_add_long_nv.3	comp-c-man		.man
+./usr/share/man/man3/atomic_add_nv.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_add_ptr.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_add_ptr_nv.3	comp-c-man		.man
 ./usr/share/man/man3/atomic_and.3		comp-c-man		.man
@@ -18992,6 +19029,7 @@
 ./usr/share/man/man3/atomic_and_32_nv.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_and_64.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_and_64_nv.3		comp-c-man		.man
+./usr/share/man/man3/atomic_and_nv.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_and_uint.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_and_uint_nv.3	comp-c-man		.man
 ./usr/share/man/man3/atomic_and_ulong.3		comp-c-man		.man
@@ -19001,6 +19039,7 @@
 ./usr/share/man/man3/atomic_cas_32_ni.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_cas_64.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_cas_64_ni.3		comp-c-man		.man
+./usr/share/man/man3/atomic_cas_ni.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_cas_ptr.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_cas_ptr_ni.3	comp-c-man		.man
 ./usr/share/man/man3/atomic_cas_uint.3		comp-c-man		.man
@@ -19012,6 +19051,7 @@
 ./usr/share/man/man3/atomic_dec_32_nv.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_dec_64.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_dec_64_nv.3		comp-c-man		.man
+./usr/share/man/man3/atomic_dec_nv.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_dec_ptr.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_dec_ptr_nv.3	comp-c-man		.man
 ./usr/share/man/man3/atomic_dec_uint.3		comp-c-man		.man
@@ -19023,6 +19063,7 @@
 ./usr/share/man/man3/atomic_inc_32_nv.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_inc_64.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_inc_64_nv.3		comp-c-man		.man
+./usr/share/man/man3/atomic_inc_nv.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_inc_ptr.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_inc_ptr_nv.3	comp-c-man		.man
 ./usr/share/man/man3/atomic_inc_uint.3		comp-c-man		.man
@@ -19035,6 +19076,7 @@
 ./usr/share/man/man3/atomic_or_32_nv.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_or_64.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_or_64_nv.3		comp-c-man		.man
+./usr/share/man/man3/atomic_or_nv.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_or_uint.3		comp-c-man		.man
 ./usr/share/man/man3/atomic_or_uint_nv.3	comp-c-man		.man
 ./usr/share/man/man3/atomic_or_ulong.3		comp-c-man		.man
@@ -19243,6 +19285,7 @@
 ./usr/share/man/man3/cdbr_find.3		comp-c-man		.man
 ./usr/share/man/man3/cdbr_get.3			comp-c-man		.man
 ./usr/share/man/man3/cdbr_open.3		comp-c-man		.man
+./usr/share/man/man3/cdbr_open_mem.3		comp-c-man		.man
 ./usr/share/man/man3/cdbw.3			comp-c-man		.man
 ./usr/share/man/man3/cdbw_close.3		comp-c-man		.man
 ./usr/share/man/man3/cdbw_open.3		comp-c-man		.man
@@ -20460,7 +20503,7 @@
 ./usr/share/man/man3/history_end.3		comp-c-man		.man
 ./usr/share/man/man3/history_init.3		comp-c-man		.man
 ./usr/share/man/man3/hline.3			comp-c-man		.man
-./usr/share/man/man3/hmac.3			comp-obsolete		obsolete
+./usr/share/man/man3/hmac.3			comp-c-man		.man
 ./usr/share/man/man3/hostalias.3		comp-c-man		.man
 ./usr/share/man/man3/hosts_access.3		comp-c-man		.man
 ./usr/share/man/man3/hosts_ctl.3		comp-c-man		.man
@@ -21461,11 +21504,15 @@
 ./usr/share/man/man3/md5.3			comp-c-man		.man
 ./usr/share/man/man3/mdc2.3			comp-obsolete		obsolete
 ./usr/share/man/man3/mdoc.3			comp-obsolete		obsolete
+./usr/share/man/man3/membar.3			comp-c-man		.man
+./usr/share/man/man3/membar_acquire.3		comp-c-man		.man
 ./usr/share/man/man3/membar_consumer.3		comp-c-man		.man
+./usr/share/man/man3/membar_datadep_consumer.3	comp-c-man		.man
 ./usr/share/man/man3/membar_enter.3		comp-c-man		.man
 ./usr/share/man/man3/membar_exit.3		comp-c-man		.man
 ./usr/share/man/man3/membar_ops.3		comp-c-man		.man
 ./usr/share/man/man3/membar_producer.3		comp-c-man		.man
+./usr/share/man/man3/membar_release.3		comp-c-man		.man
 ./usr/share/man/man3/membar_sync.3		comp-c-man		.man
 ./usr/share/man/man3/memccpy.3			comp-c-man		.man
 ./usr/share/man/man3/memchr.3			comp-c-man		.man
@@ -22521,6 +22568,7 @@
 ./usr/share/man/man3/set_menu_userptr.3		comp-c-man		.man
 ./usr/share/man/man3/set_menu_win.3		comp-c-man		.man
 ./usr/share/man/man3/set_new_page.3		comp-c-man		.man
+./usr/share/man/man3/set_rpc_maxgrouplist.3	comp-c-man		.man
 ./usr/share/man/man3/set_term.3			comp-c-man		.man
 ./usr/share/man/man3/set_top_row.3		comp-c-man		.man
 ./usr/share/man/man3/setbuf.3			comp-c-man		.man
@@ -22829,9 +22877,11 @@
 ./usr/share/man/man3/tcgetattr.3		comp-c-man		.man
 ./usr/share/man/man3/tcgetpgrp.3		comp-c-man		.man
 ./usr/share/man/man3/tcgetsid.3			comp-c-man		.man
+./usr/share/man/man3/tcgetwinsize.3		comp-c-man		.man
 ./usr/share/man/man3/tcsendbreak.3		comp-c-man		.man
 ./usr/share/man/man3/tcsetattr.3		comp-c-man		.man
 ./usr/share/man/man3/tcsetpgrp.3		comp-c-man		.man
+./usr/share/man/man3/tcsetwinsize.3		comp-c-man		.man
 ./usr/share/man/man3/tdelete.3			comp-c-man		.man
 ./usr/share/man/man3/telldir.3			comp-c-man		.man
 ./usr/share/man/man3/tempnam.3			comp-c-man		.man

@@ -3,9 +3,21 @@
 PROG_CXX=	llvm-cxxfilt
 NOMAN=		yes
 
+# Also the system's c++filt.
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-cxxfilt ${BINDIR}/c++filt
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-cxxfilt
+
+TABLEGEN_SRC=		Opts.td
+TABLEGEN_OUTPUT= \
+	Opts.inc|-gen-opt-parser-defs
+
+.include "${.PARSEDIR}/../../tablegen.mk"
 
 SRCS=	llvm-cxxfilt.cpp
 

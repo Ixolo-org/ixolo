@@ -220,6 +220,7 @@ _CONFIG_STR=	awk '$$1 == "\#define" && $$2 == KEY { split($$0, a, "\""); print a
 DISTRO_NAME!=	${_CONFIG_STR:S/KEY/"DISTRO_NAME"/}
 DISTRO_ID!=	${_CONFIG_STR:S/KEY/"DISTRO_ID"/}
 DISTRO_RELEASE!=	${_CONFIG_STR:S/KEY/"DISTRO_RELEASE"/}
+DISTRO_PKG_ABI!=	${_CONFIG_STR:S/KEY/"DISTRO_PKG_ABI"/}
 _RELEASE_HEADER=	${DISTRO_NAME} ${DISTRO_RELEASE} (MINIX ${DISTRIBVER})/${MACHINE}
 .else
 _RELEASE_HEADER=	NetBSD ${DISTRIBVER}/${MACHINE}
@@ -265,6 +266,7 @@ etc-os-release: .EXEC .MAKE ${_MINIX_CONFIG_H}
 		echo 'HOME_URL="https://www.ixolo.org/"'; \
 		echo 'DOCUMENTATION_URL="https://www.ixolo.org/"'; \
 		echo 'BUG_REPORT_URL="https://github.com/davmont/ixolo/issues"'; \
+		echo 'IXOLO_PKG_ABI=${DISTRO_PKG_ABI}'; \
 	) >${.OBJDIR}/${.TARGET}
 .endif
 
@@ -499,6 +501,8 @@ install-etc-files-safe: .PHONY .MAKE check_DESTDIR MAKEDEV
 		${BINOWN} ${BINGRP}	${BINMODE}	${NETBSDSRCDIR}/etc/devmand/ ${DESTDIR}/etc/devmand/ usb_storage.cfg \
 		${BINOWN} ${BINGRP}	${BINMODE}	${NETBSDSRCDIR}/etc/devmand/scripts/ ${DESTDIR}/etc/devmand/scripts/ block  \
 		${BINOWN} ${BINGRP}	${BINMODE}	${NETBSDSRCDIR}/etc/devmand/scripts/ ${DESTDIR}/etc/devmand/scripts/ singlechar \
+		${BINOWN} ${BINGRP}	${NONBINMODE}	${NETBSDSRCDIR}/etc/pkg/ ${DESTDIR}/etc/pkg/ ixolo-packages.gpg \
+		${BINOWN} ${BINGRP}	644		${NETBSDSRCDIR}/etc/pkg/ ${DESTDIR}/usr/pkg/etc/ pkg_install.conf \
 
 	${_MKMSG_INSTALL} ${DESTDIR}${tdir}${files:T}
 	if [ ! -e ${tdir} ]; then \

@@ -38,7 +38,7 @@ typedef struct {
         struct {
             u8_t    l_i_frag;       /* Fragment number */
             u8_t    l_i_fsize;      /* Fragment size */
-            u16_t   i_pad1;
+            u16_t   l_i_file_acl_high; /* i_file_acl bits 32-47 (64bit) */
             u16_t  l_i_uid_high;   /* these 2 fields    */
             u16_t  l_i_gid_high;   /* were reserved2[0] */
             u32_t   l_i_reserved2;

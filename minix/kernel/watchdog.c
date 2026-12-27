@@ -5,7 +5,7 @@
  */
 
 #include "watchdog.h"
-#include "arch/i386/glo.h"
+#include "arch/x86_64/glo.h"
 
 unsigned watchdog_local_timer_ticks = 0U;
 struct arch_watchdog *watchdog;

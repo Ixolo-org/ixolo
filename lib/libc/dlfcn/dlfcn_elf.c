@@ -1,4 +1,4 @@
-/*	$NetBSD: dlfcn_elf.c,v 1.13 2012/06/24 15:26:03 christos Exp $	*/
+/*	$NetBSD: dlfcn_elf.c,v 1.17 2023/07/04 19:24:25 riastradh Exp $	*/
 
 /*
  * Copyright (c) 2000 Takuya SHIOZAKI
@@ -27,7 +27,7 @@
 
 #include <sys/cdefs.h>
 #if defined(LIBC_SCCS) && !defined(lint)
-__RCSID("$NetBSD: dlfcn_elf.c,v 1.13 2012/06/24 15:26:03 christos Exp $");
+__RCSID("$NetBSD: dlfcn_elf.c,v 1.17 2023/07/04 19:24:25 riastradh Exp $");
 #endif /* LIBC_SCCS and not lint */
 
 #include "namespace.h"
@@ -38,6 +38,7 @@ __RCSID("$NetBSD: dlfcn_elf.c,v 1.13 2012/06/24 15:26:03 christos Exp $");
 #include <string.h>
 #include <stdbool.h>
 
+#undef dl_iterate_phdr
 #undef dlopen
 #undef dlclose
 #undef dlsym
@@ -75,6 +76,7 @@ __weak_alias(__dlerror,___dlerror)
 __weak_alias(__dladdr,___dladdr)
 __weak_alias(__dlinfo,___dlinfo)
 __weak_alias(__dl_iterate_phdr,___dl_iterate_phdr)
+__weak_alias(__dl_cxa_refcount, ___dl_cxa_refcount)
 #endif
 
 /*
@@ -175,22 +177,26 @@ dl_iterate_phdr_setup(void)
 		}
 	}
 
-	/*
-	 * The program's load bias is where its program headers are less
-	 * where it was linked to have them (from NetBSD-current).  A static
-	 * PIE is loaded at a random base, and AT_BASE is 0 for it: it has
-	 * no interpreter.
-	 */
-	if (dlpi_phdr != NULL) {
-		const Elf_Phdr *ph = dlpi_phdr;
-		const Elf_Phdr *phlimit = ph + dlpi_phnum;
+	if (!dlpi_phdr)
+		return;
 
-		for (; ph < phlimit; ++ph) {
-			if (ph->p_type == PT_PHDR) {
-				dlpi_addr = (Elf_Addr)((uintptr_t)dlpi_phdr -
-				    ph->p_vaddr);
-				break;
-			}
+	const Elf_Phdr *phdr = (const Elf_Phdr *)dlpi_phdr;
+	const Elf_Phdr *phlimit = phdr + dlpi_phnum;
+
+	for (; phdr < phlimit; ++phdr) {
+		if (phdr->p_type == PT_PHDR) {
+#ifdef __minix
+			/*
+			 * The bias is where the program headers are less where
+			 * they were linked to be: dlpi_phdr, not the PT_PHDR
+			 * entry, which need not be at index 0 (test181's
+			 * t181_alt puts it elsewhere).
+			 */
+			dlpi_addr = (uintptr_t)dlpi_phdr - phdr->p_vaddr;
+#else
+			dlpi_addr = (uintptr_t)phdr - phdr->p_vaddr;
+#endif
+			break;
 		}
 	}
 }
@@ -210,11 +216,10 @@ dl_iterate_phdr(int (*callback)(struct dl_phdr_info *, size_t, void *),
 		 * and smaller and such stores are atomic.
 		 */
 		dl_iterate_phdr_setup();
-#if !defined(__minix)
 		membar_producer();
-#endif /* !defined(__minix) */
 		setup_done = true;
 	}
+	membar_consumer();
 
 	memset(&phdr_info, 0, sizeof(phdr_info));
 	phdr_info.dlpi_addr = dlpi_addr;
@@ -223,4 +228,12 @@ dl_iterate_phdr(int (*callback)(struct dl_phdr_info *, size_t, void *),
 	phdr_info.dlpi_name = dlpi_name;
 
 	return callback(&phdr_info, sizeof(phdr_info), data);
+}
+
+void ___dl_cxa_refcount(void *, ssize_t);
+
+/*ARGSUSED*/
+void
+___dl_cxa_refcount(void *dso_symbol, ssize_t delta)
+{
 }

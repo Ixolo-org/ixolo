@@ -187,6 +187,10 @@ FILESDIR=	/var/db
 # Must be paired with the correct I18NMODULE_MAJOR in citrus/Makefile.inc.
 CSHLIBFLAGS+=	-D_I18N_DYNAMIC
 
+# Tell ctype(3) that this is a dynamic libc, so if appropriate it
+# should allocate a guard page.
+CSHLIBFLAGS+=	-D_CTYPE_DYNAMIC
+
 .include <bsd.lib.mk>
 
 # force the dynamic linker to initialize libc first

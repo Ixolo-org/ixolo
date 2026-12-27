@@ -10,7 +10,7 @@ BINDIR=		/service
 
 # Install the privilege/IPC config to /etc/system.conf.d so minix-service
 # picks it up when usbd is brought up.
-FILES=		${.CURDIR}/../../usbd.conf
+FILES=		usbd.conf
 FILESNAME=	usbd
 FILESDIR=	/etc/system.conf.d
 

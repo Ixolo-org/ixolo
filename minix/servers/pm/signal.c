@@ -68,6 +68,7 @@ static void for_each_group_slot(struct mproc *rmp,
 static int unpause(struct mproc *rmp, int restart);
 static int sig_send(struct mproc *rmp, int signo);
 static void sig_proc_exit(struct mproc *rmp, int signo);
+static void kq_tell_signal(struct mproc *rmp, int signo);
 static void discard_signal(struct mproc *rmp, int signo);
 static void jc_notify_parent(struct mproc *leader, int code);
 static void job_stop(struct mproc *rmp, int signo);
@@ -257,6 +258,37 @@ int do_sigprocmask(void)
 }
 
 /*===========================================================================*
+ *				process_sig_for				     *
+ *===========================================================================*/
+static int
+process_sig_for(const struct mproc *rmp)
+{
+/* A signal pending for the process of the thread 'rmp' (at its main thread's
+ * slot), which the main thread blocks and 'rmp' does not: the highest, or 0.
+ * Such a signal found no thread to take it when it came, as when the one
+ * thread that takes it was running its handler; POSIX has it go to the first
+ * thread that unblocks it.
+ */
+  const struct mproc *leader;
+  int i;
+
+  if ((rmp->mp_flags & (IN_USE | EXITING | MP_LWP | MP_LWP_ZOMBIE |
+      MP_LWP_TEARDOWN)) != (IN_USE | MP_LWP))
+	return 0;
+  leader = process_of((struct mproc *) rmp);
+  if (leader == rmp || (leader->mp_flags & (IN_USE | EXITING |
+      MP_GROUP_DYING)) != IN_USE)
+	return 0;
+  for (i = _NSIG - 1; i >= 1; i--) {
+	if (sigismember(&leader->mp_sigpending, i) &&
+	    sigismember(&leader->mp_sigmask, i) &&
+	    !sigismember(&rmp->mp_sigmask, i))
+		return i;
+  }
+  return 0;
+}
+
+/*===========================================================================*
  *				has_pending_unblocked			     *
  *===========================================================================*/
 static int
@@ -269,7 +301,7 @@ has_pending_unblocked(const struct mproc *rmp)
 	    !sigismember(&rmp->mp_sigmask, i))
 		return TRUE;
   }
-  return FALSE;
+  return process_sig_for(rmp) != 0;
 }
 
 /*===========================================================================*
@@ -865,6 +897,13 @@ sig_proc(
   if (process_of(rmp)->mp_flags & MP_GROUP_DYING)
 	return;
 
+  /* A signal newly posted (not one that was held back and is now being
+   * delivered: those come with 'trace' FALSE) counts for kqueue's
+   * EVFILT_SIGNAL, whether it is then caught, ignored or blocked.
+   */
+  if (trace && process_of(rmp)->mp_kqsig)
+	kq_tell_signal(process_of(rmp), signo);
+
   slot = (int) (rmp - mproc);
 
   /* A realtime signal does not merge with an instance of it still pending:
@@ -1364,6 +1403,31 @@ job_continue(struct mproc *rmp)
 }
 
 /*===========================================================================*
+ *				kq_tell_signal				     *
+ *===========================================================================*/
+static void
+kq_tell_signal(
+	struct mproc *rmp,		/* the process, as its leader's slot */
+	int signo			/* the signal posted to it */
+)
+{
+/* Tell VFS of a signal posted to a process that has kqueue knotes for
+ * signals.  VFS does not answer.  If the message cannot be queued, the
+ * signal goes uncounted: better than holding up the signal.
+ */
+  message m;
+  int r;
+
+  memset(&m, 0, sizeof(m));
+  m.m_type = VFS_PM_KQ_SIGNAL;
+  m.VFS_PM_ENDPT = rmp->mp_endpoint;
+  m.VFS_PM_SLOT = (int) (rmp - mproc);
+  m.VFS_PM_KQ_SIGNO = signo;
+  if ((r = asynsend3(VFS_PROC_NR, &m, AMF_NOREPLY)) != OK)
+	printf("PM: cannot tell VFS of signal %d: %d\n", signo, r);
+}
+
+/*===========================================================================*
  *				sig_proc_exit				     *
  *===========================================================================*/
 static void
@@ -1544,8 +1608,27 @@ check_pending(register struct mproc *rmp)
 			 * cases, the process is stopped.
 			 */
 			assert(rmp->mp_flags & PROC_STOPPED);
-			break;
+			return;
 		}
+	}
+  }
+
+  /* Then the signals of the process that this thread now takes. */
+  while ((i = process_sig_for(rmp)) != 0) {
+	struct mproc *leader = process_of(rmp);
+	struct pm_siginfo saved = sig_origin;
+
+	ksig = sigismember(&leader->mp_ksigpending, i);
+	sig_origin = mpsiginfo[leader - mproc][i];
+	sigdelset(&leader->mp_sigpending, i);
+	sigdelset(&leader->mp_ksigpending, i);
+	sigq_next(leader, i);		/* the next instance, if queued */
+	sig_proc(rmp, i, FALSE /*trace*/, ksig);
+	sig_origin = saved;
+
+	if (rmp->mp_flags & (VFS_CALL | EVENT_CALL | MP_EXEC_DETHREAD)) {
+		assert(rmp->mp_flags & PROC_STOPPED);
+		return;
 	}
   }
 }
@@ -1642,6 +1725,7 @@ unpause(
   m.m_type = VFS_PM_UNPAUSE;
   m.VFS_PM_ENDPT = rmp->mp_endpoint;
   m.VFS_PM_RESTART = restart;
+  rmp->mp_unpause_restart = restart;	/* for publish_event() after */
 
   tell_vfs(rmp, &m);
 
@@ -1736,11 +1820,14 @@ sig_send(
   /* Was the process suspended in PM? Then interrupt the blocking call:
    * with EINTR, or -- for a wait() and a handler with SA_RESTART -- with
    * ERESTARTSYS, which makes the C library call again.  sigsuspend() always
-   * returns EINTR (POSIX), and so do sigtimedwait(), _lwp_park() and
-   * _lwp_wait(), as on NetBSD: libpthread parks or joins again if it must. */
+   * returns EINTR (POSIX), and so do sigtimedwait() and _lwp_wait(), as on
+   * NetBSD: libpthread joins again if it must.  So does _lwp_park(), unless
+   * the caller asked for a restart (_LWP_PARK_RESTART: sem_wait(3)); an
+   * absolute clock_nanosleep(2), which parks too, never restarts. */
   if (rmp->mp_flags & (WAITING | SIGSUSPENDED | SIGWAITING | MP_LWP_PARKED |
       MP_LWP_JOINING)) {
-	int restart = (rmp->mp_flags & WAITING) && (sigflags & SA_RESTART);
+	int restart = (sigflags & SA_RESTART) && ((rmp->mp_flags & WAITING) ||
+	    ((rmp->mp_flags & MP_LWP_PARKED) && rmp->mp_park_restart));
 	int parked = (rmp->mp_flags & MP_LWP_PARKED);
 
 	if (rmp->mp_flags & (SIGWAITING | MP_LWP_PARKED))

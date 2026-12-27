@@ -49,6 +49,8 @@
 #include "mfs/inode.h"
 #include "mfs/type.h"
 #include "mfs/mfsdir.h"
+#include "mfs/crc32c.h"
+#include <stddef.h>
 #include <minix/fslib.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -61,6 +63,10 @@
 unsigned int fs_version = 2, block_size = 0;
 int inode_size = 64;		/* on-disk inode size: 64 (d2) or 128 (d4) */
 int wide_inode = 0;		/* nonzero: V4 FS with the 128-byte d4 inode */
+int large_fs = 0;		/* nonzero: V4 FS with MFS_INCOMPAT_LARGE */
+long restore_from = -1;		/* -b: block of the backup superblock */
+u32_t n_imap, n_zmap;		/* bit map sizes in blocks: the 16-bit fields,
+				 * or the 32-bit ones of MFS_INCOMPAT_LARGE */
 
 #define BITSHIFT	  5	/* = log2(#bits(int)) */
 
@@ -80,7 +86,7 @@ int wide_inode = 0;		/* nonzero: V4 FS with the 128-byte d4 inode */
  */
 #define BITMASK		((1 << BITSHIFT) - 1)
 #define WORDOFBIT(b)	((b) >> BITSHIFT)
-#define POWEROFBIT(b)	(1 << ((int) (b) & BITMASK))
+#define POWEROFBIT(b)	((bitchunk_t) 1 << ((b) & BITMASK))
 #define setbit(w, b)	(w[WORDOFBIT(b)] |= POWEROFBIT(b))
 #define clrbit(w, b)	(w[WORDOFBIT(b)] &= ~POWEROFBIT(b))
 #define bitset(w, b)	(w[WORDOFBIT(b)] & POWEROFBIT(b))
@@ -101,6 +107,8 @@ struct m_inode {
   gid_t i_gid;
   off_t i_size;
   time_t i_atime, i_mtime, i_ctime, i_crtime;
+  u32_t i_ns[4];	/* nanoseconds of those (V4 wide inode), kept as is */
+  u32_t i_orphan_next;	/* next on the orphan list (V4), kept as is */
   u32_t i_flags;
   u32_t i_xattr_zone;
   zone_t i_zone[V2_NR_TZONES];
@@ -117,9 +125,10 @@ struct m_inode {
 #define FIRST		((zone_nr) sb.s_firstdatazone)	/* as the name says */
 
 /* # blocks of each type */
-#define N_IMAP		(sb.s_imap_blocks)
-#define N_ZMAP		(sb.s_zmap_blocks)
+#define N_IMAP		(n_imap)
+#define N_ZMAP		(n_zmap)
 #define N_ILIST		((sb.s_ninodes+INODES_PER_BLOCK-1) / INODES_PER_BLOCK)
+#define MAX_BMAP_BLOCKS	((u32_t) (((u64_t) UINT32_MAX / (block_size * 8)) + 1))
 #define N_DATA		(sb.s_zones - FIRST)
 
 /* Block address of each type */
@@ -138,7 +147,9 @@ struct m_inode {
 char *prog, *fsck_device;		/* program name (fsck), device name */
 int firstcnterr;		/* is this the first inode ref cnt error? */
 bitchunk_t *imap, *spec_imap;	/* inode bit maps */
-bitchunk_t *zmap, *spec_zmap;	/* zone bit maps */
+bitchunk_t *zmap;		/* zone bit map */
+static zone_nr *watch_zones;	/* sorted zones listed with -z */
+static size_t nwatch_zones;
 bitchunk_t *dirmap;		/* directory (inode) bit map */
 char *rwbuf;			/* one block buffer cache */
 block_nr thisblk;		/* block in buffer cache */
@@ -157,9 +168,11 @@ int dev;			/* file descriptor of the device */
 #define DOTDOT	2
 
 /* Counters for each type of inode/zone. */
-int nfreeinode, nregular, ndirectory, nblkspec, ncharspec, nbadinode;
-int nsock, npipe, nsyml, ztype[NLEVEL];
+long nfreeinode, nregular, ndirectory, nblkspec, ncharspec, nbadinode;
+long nsock, npipe, nsyml;
+u64_t ztype[NLEVEL];
 long nfreezone;
+bitchunk_t *orphmap;		/* inodes on the orphan list (V4), or NULL */
 
 int repair, notrepaired = 0, automatic, listing, listsuper;	/* flags */
 int preen = 0, markdirty = 0;
@@ -185,26 +198,29 @@ void devread(long block, long offset, char *buf, int size);
 void devwrite(long block, long offset, char *buf, int size);
 void pr(char *fmt, int cnt, char *s, char *p);
 void lpr(char *fmt, long cnt, char *s, char *p);
-bit_nr getnumber(char *s);
+u64_t getnumber(char *s);
 char **getlist(char ***argv, char *type);
 void lsuper(void);
+static int sb_has_sbx(struct super_block *s);
+static u32_t sb_csum(struct super_block *s);
 #define SUPER_GET	0
 #define SUPER_PUT	1
 void rw_super(int mode);
 void chksuper(void);
 void lsi(char **clist);
-bitchunk_t *allocbitmap(int nblk);
-void loadbitmap(bitchunk_t *bitmap, block_nr bno, int nblk);
-void dumpbitmap(bitchunk_t *bitmap, block_nr bno, int nblk);
-void fillbitmap(bitchunk_t *bitmap, bit_nr lwb, bit_nr upb, char
+bitchunk_t *allocbitmap(u32_t nblk);
+void dumpbitmap(bitchunk_t *bitmap, block_nr bno, u32_t nblk);
+void fillbitmap(bitchunk_t *bitmap, u64_t lwb, u64_t upb, char
 	**list);
+static void fill_watch_zones(char **list);
+static int watch_zone_has(zone_nr zno);
 void freebitmap(bitchunk_t *p);
 void getbitmaps(void);
 void putbitmaps(void);
-void chkword(unsigned w1, unsigned w2, bit_nr bit, char *type, int *n,
-	int *report, bit_t);
-void chkmap(bitchunk_t *cmap, bitchunk_t *dmap, bit_nr bit, block_nr
-	blkno, int nblk, char *type);
+void chkword(bitchunk_t w1, bitchunk_t w2, u64_t bit, char *type, u64_t *n,
+	int *report, u64_t phys);
+void chkmap(bitchunk_t *cmap, bit_nr bit, block_nr blkno, u32_t nblk,
+	char *type);
 void chkilist(void);
 void read_inode(ino_t ino, struct m_inode *ip);
 void write_inode(ino_t ino, struct m_inode *ip);
@@ -245,6 +261,16 @@ void initvars()
 {
   register int level;
 
+  fs_version = 2;
+  block_size = 0;
+  inode_size = 64;
+  wide_inode = 0;
+  large_fs = 0;
+  n_imap = 0;
+  n_zmap = 0;
+  rwbuf = NULL;
+  nullbuf = NULL;
+  notrepaired = 0;
   nregular = ndirectory = nblkspec = ncharspec =
   nbadinode = nsock = npipe = nsyml = 0;
   for (level = 0; level < NLEVEL; level++) ztype[level] = 0;
@@ -341,9 +367,11 @@ unsigned nelem, elsize;
 {
   char *p;
 
+  if (elsize != 0 && (size_t) nelem > SIZE_MAX / elsize)
+  	fatal("out of memory");
   if ((p = (char *)malloc((size_t)nelem * elsize)) == 0) {
-  	fprintf(stderr, "Tried to allocate %dkB\n",
-  		nelem*elsize/1024);
+  	fprintf(stderr, "Tried to allocate %zukB\n",
+  		((size_t)nelem * elsize) / 1024);
   	fatal("out of memory");
   }
   memset((void *) p, 0, (size_t)nelem * elsize);
@@ -401,7 +429,7 @@ int nlcr;
 void devopen()
 {
   if ((dev = open(fsck_device,
-    (repair || markdirty) ? O_RDWR : O_RDONLY)) < 0) {
+    (repair || markdirty || restore_from >= 0) ? O_RDWR : O_RDONLY)) < 0) {
 	perror(fsck_device);
 	fatal("couldn't open device to fsck");
   }
@@ -509,15 +537,20 @@ long cnt;
 }
 
 /* Convert string to number. */
-bit_nr getnumber(s)
+u64_t getnumber(s)
 register char *s;
 {
-  register bit_nr n = 0;
+  register u64_t n = 0;
 
   if (s == NULL)
 	return NO_BIT;
-  while (isdigit(*s))
-	n = (n << 1) + (n << 3) + *s++ - '0';
+  while (isdigit((unsigned char) *s)) {
+	unsigned d = (unsigned) (*s++ - '0');
+	if (n > (UINT64_MAX - d) / 10)
+		n = UINT64_MAX;
+	else
+		n = n * 10 + d;
+  }
   return (*s == '\0') ? n : NO_BIT;
 }
 
@@ -564,7 +597,16 @@ void lsuper()
 	if (input(buf, 80)) sb.s_max_size = atol(buf);
 	printf("block size    = %d", sb.s_block_size);
 	if (input(buf, 80)) sb.s_block_size = atol(buf);
+	if (sb_has_sbx(&sb)) {
+		int k;
+		printf("uuid          = ");
+		for (k = 0; k < 16; k++)
+			printf("%02x%s", sb.s_uuid[k],
+			    (k == 3 || k == 5 || k == 7 || k == 9) ? "-" : "");
+		printf("\nbackup block  = %u\n", sb.s_backup_block);
+	}
 	if (yes("ok now")) {
+		if (sb_has_sbx(&sb)) sb.s_sb_csum = sb_csum(&sb);
 		devwrite(0, OFFSET_SUPER_BLOCK, (char *) &sb, sizeof(sb));
 		return;
 	}
@@ -576,13 +618,60 @@ void lsuper()
 }
 
 /* Get the super block from either disk or user.  Do some initial checks. */
+/* The superblock extension (MFS_RO_COMPAT_SBX) carries a CRC-32C of the
+ * superblock up to the checksum field. */
+static int sb_has_sbx(struct super_block *s)
+{
+  return(s->s_magic == SUPER_V4 && (s->s_feature_ro_compat & MFS_RO_COMPAT_SBX));
+}
+
+static u32_t sb_csum(struct super_block *s)
+{
+  return(mfs_crc32c(s, offsetof(struct super_block, s_sb_csum)));
+}
+
+/* -b: copy the backup superblock at block 'bno' over the primary one.  The
+ * block size is not known yet: try each one, and take the copy that has the
+ * V4 magic, that block size, that backup location and a good checksum. */
+static void restore_super(long bno)
+{
+  struct super_block b;
+  unsigned bs;
+
+  for (bs = 4096; bs <= 32768; bs <<= 1) {
+	if (lseek(dev, (off_t) bno * bs, SEEK_SET) < 0 ||
+	    read(dev, &b, sizeof(b)) != sizeof(b))
+		continue;
+	if (b.s_magic != SUPER_V4 || b.s_block_size != bs ||
+	    !sb_has_sbx(&b) || b.s_backup_block != (u32_t) bno ||
+	    b.s_sb_csum != sb_csum(&b))
+		continue;
+	/* The backup is as mkfs.mfs made it: clean, with an empty orphan
+	 * list.  Neither need be true now, so the restored superblock says
+	 * dirty, and only a full check (fsck_mfs -r) marks it clean again. */
+	b.s_flags &= ~MFSFLAG_CLEAN;
+	b.s_sb_csum = sb_csum(&b);
+	if (lseek(dev, OFFSET_SUPER_BLOCK, SEEK_SET) < 0 ||
+	    write(dev, &b, sizeof(b)) != sizeof(b))
+		fatal("couldn't write the restored super block");
+	printf("restored the super block from block %ld (%u-byte blocks)\n",
+		bno, bs);
+	changed = 1;
+	return;
+  }
+  fatal("no valid backup super block at that block number");
+}
+
 void rw_super(int put)
 {
+  if(put != SUPER_PUT && restore_from >= 0)
+	restore_super(restore_from);
   if(lseek(dev, OFFSET_SUPER_BLOCK, SEEK_SET) < 0) {
   	perror("lseek");
   	fatal("couldn't seek to super block.");
   }
   if(put == SUPER_PUT)  {
+    if (sb_has_sbx(&sb)) sb.s_sb_csum = sb_csum(&sb);
     if(write(dev, &sb, sizeof(sb)) != sizeof(sb)) {
   	fatal("couldn't write super block.");
     }
@@ -590,6 +679,11 @@ void rw_super(int put)
   }
   if(read(dev, &sb, sizeof(sb)) != sizeof(sb)) {
   	fatal("couldn't read super block.");
+  }
+  if (sb_has_sbx(&sb) && sb.s_sb_csum != sb_csum(&sb)) {
+	printf("super block checksum mismatch; \"fsck_mfs -b %u %s\" "
+	    "restores the backup\n", sb.s_backup_block, fsck_device);
+	fatal("bad super block");
   }
   if (listsuper) lsuper();
   if (sb.s_magic == SUPER_MAGIC) fatal("Cannot handle V1 file systems");
@@ -605,8 +699,13 @@ void rw_super(int put)
   	 * not understand rather than misreading it.  See mfs/MFSV4_DESIGN.md. */
   	if (sb.s_feature_incompat &
   	    ~(u32_t)(MFS_INCOMPAT_WIDE_INODE | MFS_INCOMPAT_JOURNAL |
-  	    MFS_INCOMPAT_XATTR_BLOCK))
+  	    MFS_INCOMPAT_XATTR_BLOCK | MFS_INCOMPAT_LARGE))
   		fatal("fsck.mfs: MFS4 file system uses unsupported incompat features");
+  	if (sb.s_feature_incompat & MFS_INCOMPAT_LARGE) {
+  		if (!(sb.s_feature_incompat & MFS_INCOMPAT_WIDE_INODE))
+  			fatal("large-file feature without wide inodes");
+  		large_fs = 1;
+  	}
   	fs_version = 3;
   	block_size = sb.s_block_size;
   	if (sb.s_feature_incompat & MFS_INCOMPAT_WIDE_INODE) {
@@ -618,8 +717,20 @@ void rw_super(int put)
   }
   if (sb.s_ninodes <= 0) fatal("no inodes");
   if (sb.s_zones <= 0) fatal("no zones");
-  if (sb.s_imap_blocks <= 0) fatal("no imap");
-  if (sb.s_zmap_blocks <= 0) fatal("no zmap");
+  if (large_fs) {
+	n_imap = sb.s_v4_reserved[2];
+	n_zmap = sb.s_v4_reserved[3];
+  } else {
+	n_imap = (sb.s_imap_blocks > 0) ? sb.s_imap_blocks : 0;
+	n_zmap = (sb.s_zmap_blocks > 0) ? sb.s_zmap_blocks : 0;
+  }
+  if (N_IMAP == 0) fatal("no imap");
+  if (N_ZMAP == 0) fatal("no zmap");
+  if (block_size < 1024 || (block_size & (block_size - 1)) != 0)
+	fatal("bad block size");
+  /* No more bit map blocks than a 32-bit bit number can address. */
+  if (N_IMAP > MAX_BMAP_BLOCKS || N_ZMAP > MAX_BMAP_BLOCKS)
+	fatal("bit map too large");
   if (sb.s_firstdatazone != 0 && sb.s_firstdatazone <= 4)
 	fatal("first data zone too small");
   if (sb.s_log_zone_size < 0) fatal("zone size < block size");
@@ -639,26 +750,34 @@ void chksuper()
   if (sb.s_magic != SUPER_V2 && sb.s_magic != SUPER_V3 &&
   	sb.s_magic != SUPER_V4)
   	fatal("bad magic number in super block");
-  if (sb.s_imap_blocks < n) {
-  	printf("need %d bocks for inode bitmap; only have %d\n",
-  		n, sb.s_imap_blocks);
+  if (N_IMAP < (u32_t) n) {
+  	printf("need %d bocks for inode bitmap; only have %u\n",
+  		n, N_IMAP);
   	fatal("too few imap blocks");
   }
-  if (sb.s_imap_blocks != n) {
+  if (N_IMAP != (u32_t) n) {
 	pr("warning: expected %d imap_block%s", n, "", "s");
-	printf(" instead of %d\n", sb.s_imap_blocks);
+	printf(" instead of %u\n", N_IMAP);
   }
   n = bitmapsize((bit_t) sb.s_zones, block_size);
-  if (sb.s_zmap_blocks < n) fatal("too few zmap blocks");
-  if (sb.s_zmap_blocks != n) {
+  if (N_ZMAP < (u32_t) n) fatal("too few zmap blocks");
+  if (N_ZMAP != (u32_t) n) {
 	pr("warning: expected %d zmap_block%s", n, "", "s");
-	printf(" instead of %d\n", sb.s_zmap_blocks);
+	printf(" instead of %u\n", N_ZMAP);
   }
   if (sb.s_log_zone_size >= 8 * sizeof(block_nr))
 	fatal("log_zone_size too large");
   if (sb.s_log_zone_size > 8) printf("warning: large log_zone_size (%d)\n",
 	       sb.s_log_zone_size);
-  sb.s_firstdatazone = (BLK_ILIST + N_ILIST + SCALE - 1) >> sb.s_log_zone_size;
+  {
+	/* In 64 bits: the 32-bit sum can wrap on a corrupt superblock. */
+	u64_t fdz = ((u64_t) BLK_IMAP + N_IMAP + N_ZMAP +
+		((u64_t) sb.s_ninodes + INODES_PER_BLOCK - 1) / INODES_PER_BLOCK +
+		SCALE - 1) >> sb.s_log_zone_size;
+	if (fdz >= sb.s_zones)
+		fatal("inode table larger than the file system");
+	sb.s_firstdatazone = (zone_t) fdz;
+  }
   if (sb.s_firstdatazone_old != 0) {
 	if (sb.s_firstdatazone_old >= sb.s_zones)
 		fatal("first data zone too large");
@@ -686,14 +805,14 @@ void chksuper()
   }
 }
 
-int inoblock(int inn)
+block_nr inoblock(ino_t inn)
 {
-  return (int)(((u64_t)(inn - 1) * INODE_SIZE) / block_size) + BLK_ILIST;
+  return (block_nr)(((u64_t)(inn - 1) * INODE_SIZE) / block_size + BLK_ILIST);
 }
 
-int inooff(int inn)
+long inooff(ino_t inn)
 {
-  return (int)(((u64_t)(inn - 1) * INODE_SIZE) % block_size);
+  return (long)(((u64_t)(inn - 1) * INODE_SIZE) % block_size);
 }
 
 /* Read inode 'ino' from disk into the layout-agnostic in-memory inode 'ip',
@@ -714,6 +833,11 @@ void read_inode(ino_t ino, struct m_inode *ip)
 	ip->i_mtime = (time_t) d4.d4_mtime;
 	ip->i_ctime = (time_t) d4.d4_ctime;
 	ip->i_crtime = (time_t) d4.d4_crtime;
+	ip->i_ns[0] = d4.d4_atime_ns;
+	ip->i_ns[1] = d4.d4_mtime_ns;
+	ip->i_ns[2] = d4.d4_ctime_ns;
+	ip->i_ns[3] = d4.d4_crtime_ns;
+	ip->i_orphan_next = d4.d4_orphan_next;
 	ip->i_flags = d4.d4_flags;
 	ip->i_xattr_zone = d4.d4_xattr_zone;
 	for (k = 0; k < V2_NR_TZONES; k++) ip->i_zone[k] = d4.d4_zone[k];
@@ -729,6 +853,8 @@ void read_inode(ino_t ino, struct m_inode *ip)
 	ip->i_mtime = (time_t) d2.d2_mtime;
 	ip->i_ctime = (time_t) d2.d2_ctime;
 	ip->i_crtime = 0;
+	ip->i_ns[0] = ip->i_ns[1] = ip->i_ns[2] = ip->i_ns[3] = 0;
+	ip->i_orphan_next = 0;
 	ip->i_flags = 0;
 	ip->i_xattr_zone = 0;
 	for (k = 0; k < V2_NR_TZONES; k++) ip->i_zone[k] = d2.d2_zone[k];
@@ -753,6 +879,11 @@ void write_inode(ino_t ino, struct m_inode *ip)
 	d4.d4_mtime = ip->i_mtime;
 	d4.d4_ctime = ip->i_ctime;
 	d4.d4_crtime = ip->i_crtime;
+	d4.d4_atime_ns = ip->i_ns[0];
+	d4.d4_mtime_ns = ip->i_ns[1];
+	d4.d4_ctime_ns = ip->i_ns[2];
+	d4.d4_crtime_ns = ip->i_ns[3];
+	d4.d4_orphan_next = ip->i_orphan_next;
 	d4.d4_flags = ip->i_flags;
 	d4.d4_xattr_zone = ip->i_xattr_zone;
 	for (k = 0; k < V2_NR_TZONES; k++) d4.d4_zone[k] = ip->i_zone[k];
@@ -779,15 +910,20 @@ void write_inode(ino_t ino, struct m_inode *ip)
 void lsi(clist)
 char **clist;
 {
-  register bit_nr bit;
+  register u64_t bit;
   register ino_t ino;
   d_inode inode, *ip = &inode;
   char buf[80];
 
   if (clist == 0) return;
   while ((bit = getnumber(*clist++)) != NO_BIT) {
-	setbit(spec_imap, bit);
-	ino = bit;
+	if (bit < 1 || bit > (u64_t) sb.s_ninodes) {
+		printf("inode number %llu out of range (ignored)\n",
+		    (unsigned long long) bit);
+		continue;
+	}
+	setbit(spec_imap, (bit_nr) bit);
+	ino = (ino_t) bit;
 	do {
 		read_inode(ino, ip);
 		printf("inode %llu:\n", (unsigned long long)ino);
@@ -807,61 +943,106 @@ char **clist;
 
 /* Allocate `nblk' blocks worth of bitmap. */
 bitchunk_t *allocbitmap(nblk)
-int nblk;
+u32_t nblk;
 {
   register bitchunk_t *bitmap;
 
+  if (nblk == 0) fatal("internal error (allocbitmap)");
   bitmap = (bitchunk_t *) alloc((unsigned) nblk, block_size);
   *bitmap |= 1;
   return(bitmap);
-}
-
-/* Load the bitmap starting at block `bno' from disk. */
-void loadbitmap(bitmap, bno, nblk)
-bitchunk_t *bitmap;
-block_nr bno;
-int nblk;
-{
-  register int i;
-  register bitchunk_t *p;
-
-  p = bitmap;
-  for (i = 0; i < nblk; i++, bno++, p += WORDS_PER_BLOCK)
-	devread(bno, 0, (char *) p, block_size);
-  *bitmap |= 1;
 }
 
 /* Write the bitmap starting at block `bno' to disk. */
 void dumpbitmap(bitmap, bno, nblk)
 bitchunk_t *bitmap;
 block_nr bno;
-int nblk;
+u32_t nblk;
 {
-  register int i;
+  register u32_t i;
   register bitchunk_t *p = bitmap;
 
   for (i = 0; i < nblk; i++, bno++, p += WORDS_PER_BLOCK)
 	devwrite(bno, 0, (char *) p, block_size);
 }
 
+static int cmp_zone(const void *a, const void *b)
+{
+  zone_nr za = *(const zone_nr *) a;
+  zone_nr zb = *(const zone_nr *) b;
+
+  return (za > zb) - (za < zb);
+}
+
+/* Record the zone numbers given with -z so markzone() can report them.
+ * Keeping them in a small sorted array avoids allocating a second full-volume
+ * zone bitmap (512 MiB at 16 TiB with 4 KB blocks).
+ */
+static void fill_watch_zones(char **list)
+{
+  char **p;
+  u64_t bit;
+  size_t n = 0;
+
+  if (list == NULL) return;
+  for (p = list; (bit = getnumber(*p++)) != NO_BIT; )
+	if (bit < (u64_t) FIRST || bit >= (u64_t) sb.s_zones)
+		printf("zone number %llu out of range (ignored)\n",
+		    (unsigned long long) bit);
+	else
+		n++;
+  if (n == 0) return;
+  if (n > SIZE_MAX / sizeof(*watch_zones))
+	fatal("out of memory");
+  watch_zones = (zone_nr *) malloc(n * sizeof(*watch_zones));
+  if (watch_zones == NULL) {
+	fprintf(stderr, "Tried to allocate %zukB\n",
+	    (n * sizeof(*watch_zones)) / 1024);
+	fatal("out of memory");
+  }
+  nwatch_zones = 0;
+  for (p = list; (bit = getnumber(*p++)) != NO_BIT; )
+	if (bit >= (u64_t) FIRST && bit < (u64_t) sb.s_zones)
+		watch_zones[nwatch_zones++] = (zone_nr) bit;
+  qsort(watch_zones, nwatch_zones, sizeof(*watch_zones), cmp_zone);
+}
+
+static int watch_zone_has(zone_nr zno)
+{
+  size_t lo = 0, hi = nwatch_zones;
+
+  while (lo < hi) {
+	size_t mid = lo + (hi - lo) / 2;
+	if (watch_zones[mid] < zno)
+		lo = mid + 1;
+	else if (watch_zones[mid] > zno)
+		hi = mid;
+	else
+		return 1;
+  }
+  return 0;
+}
+
 /* Set the bits given by `list' in the bitmap. */
 void fillbitmap(bitmap, lwb, upb, list)
 bitchunk_t *bitmap;
-bit_nr lwb, upb;
+u64_t lwb, upb;
 char **list;
 {
-  register bit_nr bit;
+  register u64_t bit;
 
   if (list == 0) return;
   while ((bit = getnumber(*list++)) != NO_BIT)
 	if (bit < lwb || bit >= upb) {
 		if (bitmap == spec_imap)
-			printf("inode number %d ", bit);
+			printf("inode number %llu ",
+			    (unsigned long long) bit);
 		else
-			printf("zone number %d ", bit);
+			printf("zone number %llu ",
+			    (unsigned long long) bit);
 		printf("out of range (ignored)\n");
 	} else
-		setbit(bitmap, bit - lwb + 1);
+		setbit(bitmap, (bit_nr) (bit - lwb + 1));
 }
 
 /* Deallocate the bitmap `p'. */
@@ -877,7 +1058,8 @@ void getbitmaps()
   imap = allocbitmap(N_IMAP);
   zmap = allocbitmap(N_ZMAP);
   spec_imap = allocbitmap(N_IMAP);
-  spec_zmap = allocbitmap(N_ZMAP);
+  watch_zones = NULL;
+  nwatch_zones = 0;
   dirmap = allocbitmap(N_IMAP);
 }
 
@@ -887,7 +1069,9 @@ void putbitmaps()
   freebitmap(imap);
   freebitmap(zmap);
   freebitmap(spec_imap);
-  freebitmap(spec_zmap);
+  free(watch_zones);
+  watch_zones = NULL;
+  nwatch_zones = 0;
   freebitmap(dirmap);
 }
 
@@ -895,11 +1079,12 @@ void putbitmaps()
  * identical.  Print what's the matter with them.
  */
 void chkword(w1, w2, bit, type, n, report, phys)
-unsigned w1, w2;
+bitchunk_t w1, w2;
 char *type;
-bit_nr bit;
-int *n, *report;
-bit_nr phys;
+u64_t bit;
+u64_t *n;
+int *report;
+u64_t phys;
 {
   for (; (w1 | w2); w1 >>= 1, w2 >>= 1, bit++, phys++)
 	if ((w1 ^ w2) & 1 && ++(*n) % MAXPRINT == 0 && *report &&
@@ -908,42 +1093,66 @@ bit_nr phys;
 	else {
 	    if (*report) {
 		if ((w1 & 1) && !(w2 & 1))
-			printf("%s %d is missing\n", type, bit);
+			printf("%s %llu is missing\n", type,
+			    (unsigned long long) bit);
 		else if (!(w1 & 1) && (w2 & 1))
-			printf("%s %d is not free\n", type, bit);
+			printf("%s %llu is not free\n", type,
+			    (unsigned long long) bit);
 	    }
 	}
 }
 
 /* Check if the given (correct) bitmap is identical with the one that is
- * on the disk.  If not, ask if the disk should be repaired.
+ * on the disk.  If not, ask if the disk should be repaired.  The disk's map
+ * is read CHKMAP_CHUNK blocks at a time, so that no second copy of a large
+ * map is needed.
  */
-void chkmap(cmap, dmap, bit, blkno, nblk, type)
-bitchunk_t *cmap, *dmap;
+#define CHKMAP_CHUNK	16
+void chkmap(cmap, bit, blkno, nblk, type)
+bitchunk_t *cmap;
 bit_nr bit;
 block_nr blkno;
-int nblk;
+u32_t nblk;
 char *type;
 {
-  register bitchunk_t *p = dmap, *q = cmap;
-  int report = 1, nerr = 0;
-  int w = nblk * WORDS_PER_BLOCK;
-  bit_nr phys = 0;
+  register bitchunk_t *p, *q = cmap;
+  bitchunk_t *dmap;
+  int report = 1;
+  u64_t nerr = 0;
+  u32_t i, n, left, chunk;
+  int w;
+  block_nr b;
+  u64_t curbit = bit;
+  u64_t phys = 0;
 
   printf("Checking %s map. ", type);
   if(!preen) printf("\n");
   fflush(stdout);
-  loadbitmap(dmap, blkno, nblk);
-  do {
-	if (*p != *q) chkword(*p, *q, bit, type, &nerr, &report, phys);
-	p++;
-	q++;
-	bit += 8 * sizeof(bitchunk_t);
-	phys += 8 * sizeof(bitchunk_t);
-  } while (--w > 0);
+  chunk = nblk < CHKMAP_CHUNK ? nblk : CHKMAP_CHUNK;
+  if (chunk == 0) return;
+  dmap = allocbitmap(chunk);
+  for (left = nblk, b = blkno; left > 0; left -= n, b += n) {
+	n = left < chunk ? left : chunk;
+	for (i = 0; i < n; i++)
+		devread((long) (b + i), 0,
+		    (char *) (dmap + (size_t) i * WORDS_PER_BLOCK),
+		    block_size);
+	/* Bit 0 of a map is never free (allocbitmap() sets it in cmap). */
+	if (b == blkno) dmap[0] |= 1;
+	for (p = dmap, w = (int) (n * WORDS_PER_BLOCK); w > 0; w--) {
+		if (*p != *q)
+			chkword(*p, *q, curbit, type, &nerr, &report, phys);
+		p++;
+		q++;
+		curbit += 8 * sizeof(bitchunk_t);
+		phys += 8 * sizeof(bitchunk_t);
+	}
+  }
+  freebitmap(dmap);
 
   if ((!repair || automatic) && !report) printf("etc. ");
-  if (nerr > MAXPRINT || nerr > 10) printf("%d errors found. ", nerr);
+  if (nerr > MAXPRINT || nerr > 10)
+	printf("%llu errors found. ", (unsigned long long) nerr);
   if (nerr != 0 && yes("install a new map")) dumpbitmap(cmap, blkno, nblk);
   if (nerr > 0) printf("\n");
 }
@@ -1310,11 +1519,12 @@ off_t pos;
 {
   printf("%s zone in ", mess);
   printpath(1, 0);
-  printf("zno = %d, type = ", zno);
+  printf("zno = %u, type = ", (unsigned) zno);
   switch (level) {
       case 0:	printf("DATA");	break;
       case 1:	printf("SINGLE INDIRECT");	break;
       case 2:	printf("DOUBLE INDIRECT");	break;
+      case 3:	printf("TRIPLE INDIRECT");	break;
       default:	printf("VERY INDIRECT");
   }
   printf(", pos = %lld)\n", (long long)pos);
@@ -1336,18 +1546,145 @@ off_t pos;
 	return(0);
   }
   if (bitset(zmap, bit)) {
-	setbit(spec_zmap, bit);
 	errzone("duplicate", zno, level, pos);
 	return(0);
   }
   nfreezone--;
-  if (bitset(spec_zmap, bit)) errzone("found", zno, level, pos);
+  if (nwatch_zones != 0 && watch_zone_has(zno))
+	errzone("found", zno, level, pos);
   setbit(zmap, bit);
   return(1);
 }
 
+/* Count a zone, and every zone under it if it is an indirect block of the
+ * given level, as in use: for the inodes on the orphan list, which no
+ * directory reaches (or not past their size).  A zone already counted is left
+ * alone; MFS frees these at the next read-write mount.
+ */
+static void mark_orphan_zone(zone_nr zno, int level)
+{
+  zone_nr indirect[CINDIR];
+  bit_nr bit;
+  long offset;
+  int i;
+
+  if (zno == NO_ZONE) return;
+  if (zno < FIRST || zno >= sb.s_zones) {
+	printf("orphan list: out-of-range zone %u\n", (unsigned) zno);
+	return;
+  }
+  bit = (bit_nr) zno - FIRST + 1;
+  if (!bitset(zmap, bit)) {
+	setbit(zmap, bit);
+	nfreezone--;
+  }
+  if (level == 0) return;
+  for (offset = 0; offset < NR_INDIRECTS * (long) ZONE_NUM_SIZE;
+      offset += INDCHUNK) {
+	devread(ztob(zno), offset, (char *) indirect, INDCHUNK);
+	for (i = 0; i < CINDIR; i++)
+		mark_orphan_zone(indirect[i], level - 1);
+  }
+}
+
+/* The orphan list (MFS_RO_COMPAT_ORPHAN): files deleted while open and
+ * truncates that were cut short.  MFS finishes them at the next read-write
+ * mount; until then their inodes and zones are in use.
+ *
+ * scanorphans() walks the list before the tree, so that the tree walk can
+ * tell a listed inode from one whose next-pointer is stale.  A damaged list
+ * (a bad or free inode, or a loop) can be cleared: its inodes are then
+ * reached by no directory and no list, and the inode and zone checks free
+ * them, as MFS would have.  Left alone, MFS drops it at the next read-write
+ * mount, and the file system is not marked clean.
+ */
+static void scanorphans(void)
+{
+  struct m_inode m;
+  u32_t ino;
+  char *bad = NULL;
+
+  orphmap = NULL;
+  /* MFS keeps the list only with the wide inode, which holds the links. */
+  if (sb.s_magic != SUPER_V4 ||
+      !(sb.s_feature_ro_compat & MFS_RO_COMPAT_ORPHAN) ||
+      !(sb.s_feature_incompat & MFS_INCOMPAT_WIDE_INODE))
+	return;
+  orphmap = allocbitmap(N_IMAP);
+  for (ino = sb.s_orphan_head; ino != 0 && ino != ORPHAN_TAIL;
+      ino = m.i_orphan_next) {
+	if (ino <= ROOT_INODE || ino > sb.s_ninodes) {
+		bad = "names an inode out of range";
+		break;
+	}
+	if (bitset(orphmap, (bit_nr) ino)) {
+		bad = "loops";
+		break;
+	}
+	read_inode((ino_t) ino, &m);
+	if (m.i_mode == I_NOT_ALLOC) {
+		bad = "names a free inode";
+		break;
+	}
+	setbit(orphmap, (bit_nr) ino);
+  }
+  if (bad == NULL)
+	return;
+  printf("orphan list %s (inode %u)", bad, ino);
+  if (yes(". clear the orphan list")) {
+	sb.s_orphan_head = 0;
+	rw_super(SUPER_PUT);
+	changed = 1;
+	freebitmap(orphmap);
+	orphmap = allocbitmap(N_IMAP);	/* nothing is listed now */
+  } else
+	notrepaired = 1;	/* the listed inodes before the damage count */
+}
+
+/* Count the listed inodes and their zones as in use: no directory reaches
+ * them (or not past their size).
+ */
+static void chkorphans(void)
+{
+  struct m_inode m;
+  u32_t ino, n = 0;
+  int k, level;
+
+  if (orphmap == NULL)
+	return;
+  for (ino = ROOT_INODE + 1; ino <= sb.s_ninodes && ino != 0; ino++) {
+	if (!bitset(orphmap, (bit_nr) ino))
+		continue;
+	n++;
+	read_inode((ino_t) ino, &m);
+	if (!bitset(imap, (bit_nr) ino)) {
+		setbit(imap, (bit_nr) ino);
+		nfreeinode--;
+	}
+	if (m.i_xattr_zone != NO_ZONE)
+		mark_orphan_zone((zone_nr) m.i_xattr_zone, 0);
+	if ((m.i_mode & I_TYPE) == I_BLOCK_SPECIAL ||
+	    (m.i_mode & I_TYPE) == I_CHAR_SPECIAL)
+		continue;
+	for (k = 0; k < NR_ZONE_NUMS; k++) {
+		level = (k < NR_DZONE_NUM) ? 0 : k - NR_DZONE_NUM + 1;
+		if (level == 3 && !large_fs) break;
+		mark_orphan_zone(m.i_zone[k], level);
+	}
+  }
+  freebitmap(orphmap);
+  orphmap = NULL;
+  if (n > 0)
+	printf("%u orphaned inode%s: MFS finishes %s at the next "
+	    "read-write mount\n", n, n == 1 ? "" : "s", n == 1 ? "it" : "them");
+}
+
 /* Check an indirect zone by checking all of its entries.
- * The zone is split up into chunks to not allocate too much stack.
+ * The zone is split up into chunks to not allocate too much stack.  Every
+ * chunk is checked, also past the file's size, as chkzones() does: a truncate
+ * lowers the size before it frees the zones, so an interrupted one leaves
+ * zones mapped past it, and MFS frees them all when it truncates the file
+ * again.  Left out of the map, they would be handed out a second time.
  */
 int chkindzone(ino_t ino, d_inode *ip, off_t *pos, zone_nr zno, int level)
 {
@@ -1360,7 +1697,7 @@ int chkindzone(ino_t ino, d_inode *ip, off_t *pos, zone_nr zno, int level)
 	devread(block, offset, (char *) indirect, INDCHUNK);
 	if (!chkzones(ino, ip, pos, indirect, CINDIR, level - 1)) return(0);
 	offset += INDCHUNK;
-  } while (--n && *pos < ip->i_size);
+  } while (--n);
   return(1);
 }
 
@@ -1424,8 +1761,20 @@ int chkfile(ino_t ino, d_inode *ip)
   off_t pos = 0;
 
   ok = chkzones(ino, ip, &pos, &ip->i_zone[0], NR_DZONE_NUM, 0);
-  for (i = NR_DZONE_NUM, level = 1; i < NR_ZONE_NUMS; i++, level++)
+  for (i = NR_DZONE_NUM, level = 1; i < NR_ZONE_NUMS; i++, level++) {
+	/* The last zone (triple indirect) is only in use with
+	 * MFS_INCOMPAT_LARGE; MFS ignores it otherwise. */
+	if (level == 3 && !large_fs) {
+		if (ip->i_zone[i] != NO_ZONE) {
+			printf("triple indirect zone %u in use in ",
+				ip->i_zone[i]);
+			printpath(2, 1);
+			ok = 0;
+		}
+		break;
+	}
 	ok &= chkzones(ino, ip, &pos, &ip->i_zone[i], 1, level);
+  }
   return(ok);
 }
 
@@ -1583,6 +1932,18 @@ dir_struct *dp;
   if (!visited || listing) {
 	read_inode(ino, &inode);
 	if (listing) list(ino, &inode);
+	/* A next-pointer without a place on the list is left over from a
+	 * list MFS dropped; it would keep MFS from listing the inode again. */
+	if (!visited && inode.i_orphan_next != 0 &&
+	    (orphmap == NULL || !bitset(orphmap, (bit_nr) ino))) {
+		printf("inode %llu has a stale orphan link",
+		    (unsigned long long) ino);
+		if (yes(". clear")) {
+			inode.i_orphan_next = 0;
+			write_inode(ino, &inode);
+		} else
+			notrepaired = 1;
+	}
 	if (!visited && !chkinode(ino, &inode)) {
 		setbit(spec_imap, (bit_nr) ino);
 		if (yes("remove")) {
@@ -1617,28 +1978,39 @@ void chktree()
 void printtotal()
 {
   if(preen) {
-  	printf("%d files, %d directories, %d free inodes, %ld free zones\n",
+  	printf("%ld files, %ld directories, %ld free inodes, %ld free zones\n",
 	  	nregular, ndirectory, nfreeinode, nfreezone);
 	return;
   }
 
   printf("blocksize = %5d        ", block_size);
   printf("zonesize  = %5d\n", ZONE_SIZE);
+  if (sb_has_sbx(&sb)) {
+	int k;
+
+	printf("uuid      = ");
+	for (k = 0; k < 16; k++)
+		printf("%02x%s", sb.s_uuid[k],
+		    (k == 3 || k == 5 || k == 7 || k == 9) ? "-" : "");
+	printf("\n");
+  }
   printf("\n");
-  pr("%8u    Regular file%s\n", nregular, "", "s");
-  pr("%8u    Director%s\n", ndirectory, "y", "ies");
-  pr("%8u    Block special file%s\n", nblkspec, "", "s");
-  pr("%8u    Character special file%s\n", ncharspec, "", "s");
-  if (nbadinode != 0) pr("%6u    Bad inode%s\n", nbadinode, "", "s");
-  pr("%8u    Free inode%s\n", nfreeinode, "", "s");
-  pr("%8u    Named pipe%s\n", npipe, "", "s");
-  pr("%8u    Unix socket%s\n", nsock, "", "s");
-  pr("%8u    Symbolic link%s\n", nsyml, "", "s");
+  lpr("%8ld    Regular file%s\n", nregular, "", "s");
+  lpr("%8ld    Director%s\n", ndirectory, "y", "ies");
+  lpr("%8ld    Block special file%s\n", nblkspec, "", "s");
+  lpr("%8ld    Character special file%s\n", ncharspec, "", "s");
+  if (nbadinode != 0) lpr("%6ld    Bad inode%s\n", nbadinode, "", "s");
+  lpr("%8ld    Free inode%s\n", nfreeinode, "", "s");
+  lpr("%8ld    Named pipe%s\n", npipe, "", "s");
+  lpr("%8ld    Unix socket%s\n", nsock, "", "s");
+  lpr("%8ld    Symbolic link%s\n", nsyml, "", "s");
 /* Don't print some fields.
   printf("\n");
   pr("%8u    Data zone%s\n",		  ztype[0],	 "",   "s");
   pr("%8u    Single indirect zone%s\n",	  ztype[1],	 "",   "s");
   pr("%8u    Double indirect zone%s\n",	  ztype[2],	 "",   "s");
+  if (large_fs)
+	pr("%8u    Triple indirect zone%s\n",	  ztype[3],	 "",   "s");
 */
   lpr("%8ld    Free zone%s\n", nfreezone, "", "s");
 }
@@ -1682,20 +2054,26 @@ char *f, **clist, **ilist, **zlist;
   if(preen) {
   	if(sb.s_flags & MFSFLAG_CLEAN) {
 	  	printf("%s: clean\n", f);
+		free(rwbuf);
+		free(nullbuf);
+		rwbuf = nullbuf = NULL;
+		devclose();
 		return;
 	} 
 	printf("%s: dirty, performing fsck\n", f);
   }
 
-  lsi(clist);
-
   getbitmaps();
 
-  fillbitmap(spec_imap, (bit_nr) 1, (bit_nr) sb.s_ninodes + 1, ilist);
-  fillbitmap(spec_zmap, (bit_nr) FIRST, (bit_nr) sb.s_zones, zlist);
+  lsi(clist);
+
+  fillbitmap(spec_imap, (u64_t) 1, (u64_t) sb.s_ninodes + 1, ilist);
+  fill_watch_zones(zlist);
 
   getcount();
+  scanorphans();
   chktree();
+  chkorphans();
   /* The journal occupies zones that are allocated on disk but referenced by no
    * inode; mark them in the computed map so the bitmap check does not flag
    * them.  See mfs/JOURNAL_DESIGN.md. */
@@ -1704,11 +2082,21 @@ char *f, **clist, **ilist, **zlist;
 	zone_nr jz, js = (zone_nr) sb.s_v4_reserved[0];
 	zone_nr jn = (zone_nr) sb.s_v4_reserved[1];
 	for (jz = js; jz < js + jn && jz < (zone_nr) sb.s_zones; jz++)
-		setbit(zmap, (bit_nr) (jz - FIRST + 1));
+		if (jz >= FIRST && !bitset(zmap, (bit_nr) (jz - FIRST + 1))) {
+			setbit(zmap, (bit_nr) (jz - FIRST + 1));
+			nfreezone--;
+		}
   }
-  chkmap(zmap, spec_zmap, (bit_nr) FIRST - 1, BLK_ZMAP, N_ZMAP, "zone");
+  /* So does the backup superblock. */
+  if (sb_has_sbx(&sb) && sb.s_backup_block >= FIRST &&
+      sb.s_backup_block < (zone_nr) sb.s_zones &&
+      !bitset(zmap, (bit_nr) (sb.s_backup_block - FIRST + 1))) {
+	setbit(zmap, (bit_nr) (sb.s_backup_block - FIRST + 1));
+	nfreezone--;
+  }
+  chkmap(zmap, (bit_nr) FIRST - 1, BLK_ZMAP, N_ZMAP, "zone");
   chkcount();
-  chkmap(imap, spec_imap, (bit_nr) 0, BLK_IMAP, N_IMAP, "inode");
+  chkmap(imap, (bit_nr) 0, BLK_IMAP, N_IMAP, "inode");
   chkilist();
   if(preen) printf("\n");
   printtotal();
@@ -1733,6 +2121,9 @@ char *f, **clist, **ilist, **zlist;
 	}
   }
 
+  free(rwbuf);
+  free(nullbuf);
+  rwbuf = nullbuf = NULL;
   devclose();
 }
 
@@ -1771,6 +2162,24 @@ char **argv;
 		    case 'r':	repair ^= 1;	break;
 		    case 'l':	listing ^= 1;	break;
 		    case 's':	listsuper ^= 1;	break;
+		    case 'b':
+			if (*argv == NULL) badflag = 1;
+			else {
+				char *end;
+				long v;
+
+				errno = 0;
+				v = strtol(*argv, &end, 10);
+				if (errno != 0 || end == *argv || *end != '\0' ||
+				    v <= 0 || (unsigned long) v > 0xffffffffUL) {
+					printf("%s: bad backup block '%s'\n",
+					    prog, *argv);
+					badflag = 1;
+				} else
+					restore_from = v;
+				argv++;
+			}
+			break;
 		    case 'f':	break;
 		    default:
 			printf("%s: unknown flag '%s'\n", prog, arg);
@@ -1784,7 +2193,7 @@ char **argv;
 		devgiven = 1;
 	}
   if (!devgiven || badflag) {
-	printf("Usage: fsck [-dyfpacilrsz] file\n");
+	printf("Usage: fsck [-dyfpacilrsz] [-b backup-block] file\n");
 	exit(FSCK_EXIT_USAGE);
   }
   return(0);

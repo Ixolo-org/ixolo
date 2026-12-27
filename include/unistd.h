@@ -284,10 +284,8 @@ ssize_t	 readlink(const char * __restrict, char * __restrict, size_t);
 void	*sbrk(intptr_t);
 /* XXX prototype wrong! */
 int	 setpgrp(pid_t, pid_t);			/* obsoleted by setpgid() */
-#if !defined(__minix)
 int	 setregid(gid_t, gid_t);
 int	 setreuid(uid_t, uid_t);
-#endif /* !defined(__minix) */
 void	 swab(const void * __restrict, void * __restrict, ssize_t);
 int	 symlink(const char *, const char *);
 void	 sync(void);

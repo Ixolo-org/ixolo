@@ -38,6 +38,9 @@ __RCSID("$NetBSD: t_getcwd.c,v 1.3 2011/07/27 05:04:11 jruoho Exp $");
 #include <errno.h>
 #include <fts.h>
 #include <limits.h>
+#ifdef __minix
+#include <signal.h>
+#endif
 #include <string.h>
 #include <unistd.h>
 
@@ -56,6 +59,11 @@ ATF_TC_BODY(getcwd_err, tc)
 	ATF_REQUIRE(getcwd(buf, 0) == NULL);
 	ATF_REQUIRE(errno == EINVAL);
 
+#ifdef __minix
+	/* getcwd(3) walks the tree in user space, so a bad buffer faults
+	 * there instead of failing with EFAULT in a system call. */
+	atf_tc_expect_signal(SIGSEGV, "MINIX: getcwd(3) runs in user space");
+#endif
 	errno = 0;
 
 	ATF_REQUIRE(getcwd((void *)-1, sizeof(buf)) == NULL);

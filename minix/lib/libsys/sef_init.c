@@ -404,7 +404,11 @@ int sef_cb_init_identity_state_transfer(int type, sef_init_info_t *info)
   /* Restore stack refs. */
   sef_llvm_stack_refs_restore(stack_buff);
 
-  if (sef_controlled_crash == FALSE) {
+  /* A transparent restart reuses the old state, which is only known to be
+   * sound after a crash induced on purpose ("service fi").  A self update is
+   * not a crash: the old instance handed over in its prepare state.
+   */
+  if (type == SEF_INIT_RESTART && sef_controlled_crash == FALSE) {
       printf("SEF(%d): crash was not controlled, "
 	"aborting transparent restart\n", sef_self_endpoint);
       return EGENERIC; /* actual error code does not matter */

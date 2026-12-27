@@ -274,6 +274,9 @@ static struct buf *block_xattr_region(struct inode *rip, const char **entries,
 
 	if (rip->i_file_acl == 0)
 		return NULL;
+	if (rip->i_file_acl < sp->s_first_data_block ||
+	    rip->i_file_acl >= sp->s_blocks_count_full)
+		return NULL;
 	if ((bp = get_block(rip->i_dev, rip->i_file_acl, NORMAL)) == NULL)
 		return NULL;
 	blk = b_data(bp);
@@ -701,6 +704,11 @@ static int write_xattr_block(struct inode *rip, const char *newblk,
 		struct ext2_xattr_block_header *h;
 		u32_t refc;
 
+		if (target < sp->s_first_data_block ||
+		    target >= sp->s_blocks_count_full) {
+			/* Out-of-range i_file_acl on disk: refuse to touch it. */
+			return EIO;
+		}
 		if ((bp = get_block(rip->i_dev, target, NORMAL)) == NULL)
 			return EIO;
 		h = (struct ext2_xattr_block_header *) b_data(bp);

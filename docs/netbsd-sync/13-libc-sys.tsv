@@ -1,0 +1,222 @@
+# nbsync report of 312741ad532 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+lib/libc/sys/Lint___clone.c	1.2	1.3	clean-pristine	
+lib/libc/sys/Lint___sigaction14.c	1.1		removed-upstream	removed in 44c9e8e33be 2021-11-01
+lib/libc/sys/Lint___sigaction_siginfo.c		1.1	new-upstream	added, not built on MINIX
+lib/libc/sys/Lint___syscall.c	1.3	1.4	clean-pristine	
+lib/libc/sys/Lint___vfork14.c	1.3	1.5	clean-pristine	
+lib/libc/sys/Lint_brk.c	1.3	1.4	clean-pristine	
+lib/libc/sys/Lint_clone.c	1.2	1.4	clean-pristine	
+lib/libc/sys/Lint_exect.c	1.2		removed-upstream	removed in 5dce58a8bd7 2017-02-07
+lib/libc/sys/Lint_getcontext.c	1.2	1.3	clean-pristine	
+lib/libc/sys/Lint_pipe.c	1.2	1.3	clean-pristine	
+lib/libc/sys/Lint_ptrace.c	1.2	1.5	clean-pristine	
+lib/libc/sys/Lint_sbrk.c	1.3	1.4	clean-pristine	
+lib/libc/sys/Lint_syscall.c	1.4	1.5	clean-pristine	
+lib/libc/sys/Makefile.inc	1.227	1.259	conflicts	4; minix; upstream 1.259 with the MINIX blocks kept: the new wrappers (accept4, eventfd, ppoll, ...) and man pages are in the !__MINIX branches only (epoll is not wired into Makefile.inc upstream either)
+lib/libc/sys/__quotactl.2	1.3	1.4	clean-pristine	
+lib/libc/sys/__sigaction_siginfo.c		1.2	new-upstream	added, not built on MINIX (the sigaction rename comes with libc.so.13, phase 2)
+lib/libc/sys/_exit.2	1.18	1.20	clean-pristine	
+lib/libc/sys/_ksem.2		1.2	new-upstream	
+lib/libc/sys/_lwp_create.2	1.5	1.11	clean-pristine	
+lib/libc/sys/_lwp_ctl.2	1.5	1.6	clean-pristine	
+lib/libc/sys/_lwp_detach.2	1.4	1.5	clean-pristine	
+lib/libc/sys/_lwp_exit.2	1.5	1.5	identical	
+lib/libc/sys/_lwp_getname.2	1.2	1.3	clean-pristine	
+lib/libc/sys/_lwp_getprivate.2	1.6	1.6	identical	
+lib/libc/sys/_lwp_kill.2	1.4	1.5	clean-pristine	
+lib/libc/sys/_lwp_park.2	1.9	1.13	clean-pristine	
+lib/libc/sys/_lwp_self.2	1.4	1.4	identical	
+lib/libc/sys/_lwp_setname.2	1.2	1.3	clean-pristine	
+lib/libc/sys/_lwp_suspend.2	1.4	1.6	clean-pristine	
+lib/libc/sys/_lwp_unpark.2	1.4	1.5	clean-pristine	
+lib/libc/sys/_lwp_unpark_all.2	1.7	1.8	clean-pristine	
+lib/libc/sys/_lwp_wait.2	1.4	1.7	clean-pristine	
+lib/libc/sys/_lwp_wakeup.2	1.5	1.7	clean-pristine	
+lib/libc/sys/_minix_posix_stubs.c			no-id	MINIX only
+lib/libc/sys/accept.2	1.31	1.37	clean-pristine	
+lib/libc/sys/accept4.c		1.2	new-upstream	
+lib/libc/sys/access.2	1.32	1.33	clean-pristine	
+lib/libc/sys/acct.2	1.19	1.19	identical	
+lib/libc/sys/adjtime.2	1.20	1.21	clean-pristine	
+lib/libc/sys/adjtime.c	1.12	1.12	identical	
+lib/libc/sys/bind.2	1.29	1.32	clean-pristine	
+lib/libc/sys/brk.2	1.32	1.39	clean-pristine	
+lib/libc/sys/chdir.2	1.22	1.23	clean-pristine	
+lib/libc/sys/chflags.2	1.28	1.28	identical	
+lib/libc/sys/chmod.2	1.47	1.49	clean-pristine	
+lib/libc/sys/chown.2	1.36	1.37	clean-pristine	
+lib/libc/sys/chroot.2	1.23	1.25	clean-pristine	
+lib/libc/sys/clock_getcpuclockid.c		1.2	new-upstream	
+lib/libc/sys/clock_getcpuclockid2.2		1.6	new-upstream	
+lib/libc/sys/clock_settime.2	1.22	1.27	clean-pristine	
+lib/libc/sys/clock_settime.c	1.12	1.12	identical	
+lib/libc/sys/clone.2	1.13	1.15	clean-pristine	
+lib/libc/sys/close.2	1.17	1.19	clean-pristine	
+lib/libc/sys/connect.2	1.28	1.29	clean-pristine	
+lib/libc/sys/dup.2	1.30	1.37	clean-pristine	
+lib/libc/sys/epoll.2		1.2	new-upstream	
+lib/libc/sys/epoll.c		1.1	new-upstream	
+lib/libc/sys/eventfd.2		1.2	new-upstream	
+lib/libc/sys/eventfd_read.c		1.1	new-upstream	
+lib/libc/sys/eventfd_write.c		1.1	new-upstream	
+lib/libc/sys/execve.2	1.40	1.48	conflicts	1; unmarked local change; upstream text plus the MINIX ENOEXEC wording (malformed headers or segments, alignment or layout), from the static-PIE work; MINIX date kept
+lib/libc/sys/extattr_get_file.2	1.6	1.6	identical	
+lib/libc/sys/extattrctl.2		1.7	new-upstream	
+lib/libc/sys/fcntl.2	1.41	1.51	clean-pristine	
+lib/libc/sys/fdatasync.2	1.16	1.17	clean-pristine	
+lib/libc/sys/fdiscard.2	1.3	1.5	clean-pristine	
+lib/libc/sys/fdiscard.c	1.1	1.1	identical	
+lib/libc/sys/fhopen.2	1.17	1.18	clean-pristine	
+lib/libc/sys/flock.2	1.22	1.25	clean-pristine	
+lib/libc/sys/fork.2	1.22	1.27	clean-pristine	
+lib/libc/sys/fsync.2	1.18	1.21	clean-pristine	
+lib/libc/sys/ftruncate.c	1.14	1.14	identical	
+lib/libc/sys/getcontext.2	1.7	1.7	identical	
+lib/libc/sys/getdents.2	1.23	1.25	clean-pristine	
+lib/libc/sys/getfh.2	1.21	1.21	identical	
+lib/libc/sys/getgid.2	1.19	1.19	identical	
+lib/libc/sys/getgroups.2	1.23	1.23	identical	
+lib/libc/sys/getitimer.2	1.28	1.29	clean-pristine	
+lib/libc/sys/getlogin.2	1.22	1.22	identical	
+lib/libc/sys/getpeername.2	1.21	1.21	identical	
+lib/libc/sys/getpgrp.2	1.24	1.24	identical	
+lib/libc/sys/getpid.2	1.17	1.17	identical	
+lib/libc/sys/getpriority.2	1.20	1.20	identical	
+lib/libc/sys/getrandom.2		1.3	new-upstream	
+lib/libc/sys/getrlimit.2	1.36	1.36	identical	
+lib/libc/sys/getrusage.2	1.18	1.18	identical	
+lib/libc/sys/getsid.2	1.11	1.11	identical	
+lib/libc/sys/getsockname.2	1.24	1.26	clean-pristine	
+lib/libc/sys/getsockopt.2	1.35	1.42	clean-pristine	
+lib/libc/sys/gettimeofday.2	1.27	1.30	clean-pristine	
+lib/libc/sys/getuid.2	1.17	1.18	clean-pristine	
+lib/libc/sys/getvfsstat.2	1.3	1.4	clean-pristine	
+lib/libc/sys/intro.2	1.57	1.62	clean-pristine	
+lib/libc/sys/ioctl.2	1.23	1.23	identical	
+lib/libc/sys/issetugid.2	1.12	1.12	identical	
+lib/libc/sys/kill.2	1.23	1.24	clean-pristine	
+lib/libc/sys/kqueue.2	1.34	1.60	conflicts	4; unmarked local change; not merged: kqueue changes need a decision first (HANDOFF)
+lib/libc/sys/ktrace.2	1.18	1.22	clean-pristine	
+lib/libc/sys/lfs_bmapv.2	1.10	1.10	identical	
+lib/libc/sys/lfs_markv.2	1.11	1.12	clean-pristine	
+lib/libc/sys/lfs_segclean.2	1.8	1.9	clean-pristine	
+lib/libc/sys/lfs_segwait.2	1.8	1.9	clean-pristine	
+lib/libc/sys/link.2	1.32	1.34	clean-pristine	
+lib/libc/sys/listen.2	1.16	1.16	identical	
+lib/libc/sys/lseek.2	1.24	1.25	clean-pristine	
+lib/libc/sys/lseek.c	1.11	1.11	identical	
+lib/libc/sys/madvise.2	1.28	1.29	clean-pristine	
+lib/libc/sys/makelintstub	1.25	1.28	clean-pristine	
+lib/libc/sys/memfd_create.2		1.1.4.1	new-upstream	
+lib/libc/sys/mincore.2	1.19	1.21	clean-pristine	
+lib/libc/sys/minherit.2	1.20	1.21	clean-pristine	
+lib/libc/sys/mkdir.2	1.29	1.32	clean-pristine	
+lib/libc/sys/mkfifo.2	1.27	1.27	identical	
+lib/libc/sys/mknod.2	1.28	1.31	clean-pristine	
+lib/libc/sys/mknodat.c	1.1	1.1	identical	
+lib/libc/sys/mlock.2	1.22	1.22	identical	
+lib/libc/sys/mlockall.2	1.13	1.13	identical	
+lib/libc/sys/mmap.2	1.48	1.57	clean-pristine	
+lib/libc/sys/mmap.c	1.15	1.15	identical	
+lib/libc/sys/modctl.2	1.11	1.19	clean-pristine	
+lib/libc/sys/mount.2	1.49	1.53	clean-pristine	
+lib/libc/sys/mprotect.2	1.24	1.29	clean-pristine	
+lib/libc/sys/mremap.2	1.4	1.10	clean-pristine	
+lib/libc/sys/msgctl.2	1.15	1.15	identical	
+lib/libc/sys/msgget.2	1.14	1.14	identical	
+lib/libc/sys/msgrcv.2	1.22	1.22	identical	
+lib/libc/sys/msgsnd.2	1.20	1.20	identical	
+lib/libc/sys/msync.2	1.25	1.25	identical	
+lib/libc/sys/munmap.2	1.21	1.21	identical	
+lib/libc/sys/nanosleep.2	1.17	1.25	clean-pristine	
+lib/libc/sys/nfssvc.2	1.24	1.25	clean-pristine	
+lib/libc/sys/ntp_adjtime.2	1.10	1.12	clean-pristine	
+lib/libc/sys/ntp_adjtime.c	1.13	1.13	identical	
+lib/libc/sys/open.2	1.56	1.67	clean-pristine	
+lib/libc/sys/pathconf.2	1.28	1.28	identical	
+lib/libc/sys/pipe.2	1.30	1.34	clean-pristine	taken from netbsd-11 with O_CLOFORK noted as not currently implemented on MINIX
+lib/libc/sys/pmc_control.2	1.7		removed-upstream	removed in 11959bb0c83 2018-07-12
+lib/libc/sys/poll.2	1.28	1.38	clean-pristine	
+lib/libc/sys/posix_fadvise.2	1.5	1.6	clean-pristine	
+lib/libc/sys/posix_fadvise.c	1.2	1.2	identical	
+lib/libc/sys/posix_fallocate.c	1.1	1.2	clean-pristine	
+lib/libc/sys/posix_madvise.c	1.1	1.1	identical	
+lib/libc/sys/ppoll.c		1.1	new-upstream	
+lib/libc/sys/pread.c	1.9	1.9	identical	
+lib/libc/sys/preadv.c	1.7	1.7	identical	
+lib/libc/sys/profil.2	1.13	1.14	clean-pristine	
+lib/libc/sys/ptrace.2	1.37	1.86	clean-pristine	
+lib/libc/sys/pwrite.c	1.9	1.9	identical	
+lib/libc/sys/pwritev.c	1.7	1.7	identical	
+lib/libc/sys/rasctl.2	1.13	1.13	identical	
+lib/libc/sys/read.2	1.35	1.39	clean-pristine	
+lib/libc/sys/readlink.2	1.32	1.33	clean-pristine	
+lib/libc/sys/reboot.2	1.29	1.29	identical	
+lib/libc/sys/recv.2	1.36	1.41	clean-pristine	
+lib/libc/sys/rename.2	1.33	1.34	clean-pristine	
+lib/libc/sys/revoke.2	1.16	1.16	identical	
+lib/libc/sys/rmdir.2	1.22	1.22	identical	
+lib/libc/sys/sa_enable.2	1.4	1.5	clean-pristine	
+lib/libc/sys/sa_register.2	1.2	1.2	identical	
+lib/libc/sys/sa_setconcurrency.2	1.4	1.4	identical	
+lib/libc/sys/sa_stacks.2	1.6	1.6	identical	
+lib/libc/sys/sa_yield.2	1.4	1.5	clean-pristine	
+lib/libc/sys/sched.c	1.4	1.6	clean-pristine	
+lib/libc/sys/select.2	1.41	1.46	clean-pristine	
+lib/libc/sys/semctl.2	1.20	1.21	clean-pristine	
+lib/libc/sys/semctl.c	1.18	1.18	identical	
+lib/libc/sys/semget.2	1.18	1.18	identical	
+lib/libc/sys/semop.2	1.17	1.18	clean-pristine	
+lib/libc/sys/send.2	1.31	1.34	clean-pristine	
+lib/libc/sys/setgroups.2	1.19	1.19	identical	
+lib/libc/sys/setpgid.2	1.23	1.24	clean-pristine	
+lib/libc/sys/setregid.2	1.23	1.23	identical	
+lib/libc/sys/setreuid.2	1.23	1.23	identical	
+lib/libc/sys/setsid.2	1.15	1.15	identical	
+lib/libc/sys/settimeofday.c	1.14	1.14	identical	
+lib/libc/sys/setuid.2	1.22	1.23	clean-pristine	
+lib/libc/sys/shmat.2	1.18	1.18	identical	
+lib/libc/sys/shmctl.2	1.21	1.21	identical	
+lib/libc/sys/shmget.2	1.22	1.22	identical	
+lib/libc/sys/shutdown.2	1.17	1.17	identical	
+lib/libc/sys/sigaction.2	1.45	1.53	clean-pristine	
+lib/libc/sys/sigaltstack.2	1.24	1.26	clean-pristine	
+lib/libc/sys/sigpending.2	1.15	1.15	identical	
+lib/libc/sys/sigprocmask.2	1.22	1.22	identical	
+lib/libc/sys/sigqueue.2	1.3	1.5	clean-pristine	
+lib/libc/sys/sigqueue.c	1.2	1.2	identical	
+lib/libc/sys/sigstack.2	1.12	1.12	identical	
+lib/libc/sys/sigsuspend.2	1.17	1.17	identical	
+lib/libc/sys/sigtimedwait.2	1.8	1.8	identical	
+lib/libc/sys/sigtimedwait.c	1.3	1.3	identical	
+lib/libc/sys/sigwait.c	1.5	1.5	identical	
+lib/libc/sys/sigwaitinfo.c	1.3	1.3	identical	
+lib/libc/sys/socket.2	1.41	1.52	clean-pristine	
+lib/libc/sys/socketpair.2	1.23	1.26	clean-pristine	
+lib/libc/sys/stat.2	1.57	1.60	clean-pristine	
+lib/libc/sys/statvfs.2	1.5	1.7	clean-pristine	
+lib/libc/sys/statvfs.c	1.6	1.7	clean-pristine	
+lib/libc/sys/swapctl.2	1.39	1.40	clean-pristine	
+lib/libc/sys/swapon.3	1.16	1.16	identical	
+lib/libc/sys/swapon.c	1.11	1.11	identical	
+lib/libc/sys/symlink.2	1.26	1.26	identical	
+lib/libc/sys/sync.2	1.17	1.18	clean-pristine	
+lib/libc/sys/sysarch.2	1.15	1.15	identical	
+lib/libc/sys/syscall.2	1.18	1.18	identical	
+lib/libc/sys/timer_create.2	1.12	1.13	clean-pristine	
+lib/libc/sys/timer_delete.2	1.5	1.5	identical	
+lib/libc/sys/timer_settime.2	1.9	1.10	clean-pristine	
+lib/libc/sys/timerfd.2		1.4	new-upstream	
+lib/libc/sys/truncate.2	1.30	1.31	clean-pristine	
+lib/libc/sys/truncate.c	1.13	1.13	identical	
+lib/libc/sys/umask.2	1.16	1.16	identical	
+lib/libc/sys/undelete.2	1.16	1.17	clean-pristine	
+lib/libc/sys/unlink.2	1.28	1.30	clean-pristine	
+lib/libc/sys/utimes.2	1.40	1.40	identical	
+lib/libc/sys/utrace.2	1.13	1.13	identical	
+lib/libc/sys/uuidgen.2	1.4	1.5	clean-pristine	
+lib/libc/sys/vadvise.c		1.3	new-upstream	
+lib/libc/sys/vfork.2	1.27	1.30	clean-pristine	
+lib/libc/sys/wait.2	1.27	1.42	clean-pristine	
+lib/libc/sys/write.2	1.33	1.36	clean-pristine	

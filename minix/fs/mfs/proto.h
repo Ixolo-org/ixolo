@@ -37,6 +37,7 @@ int fs_rename(ino_t old_dir_nr, char *old_name, ino_t new_dir_nr,
 	char *new_name);
 int fs_unlink(ino_t dir_nr, char *name, int call);
 int truncate_inode(struct inode *rip, off_t len);
+int truncate_tail(struct inode *rip, off_t start, off_t end);
 
 /* misc.c */
 void fs_sync(void);
@@ -71,10 +72,18 @@ int journal_init(struct super_block *sp, dev_t dev);
 void journal_stop(void);
 void journal_track(u32_t block);
 void journal_track_data(u32_t block);
+int journal_has_freed(void);
+void journal_untrack(u32_t block);
 int journal_commit(void);
+void journal_commit_if_full(void);
 int journal_maybe_commit(void);
 void journal_crash_test(void);
 int journal_crashed(void);
+
+/* orphan.c */
+void orphan_add(struct inode *rip);
+void orphan_remove(struct inode *rip);
+void orphan_recover(struct super_block *sp);
 
 /* dirhash.c */
 void dirhash_build(struct inode *rip);
@@ -107,6 +116,9 @@ int fs_mapwrite(ino_t ino_nr, size_t nrbytes, off_t position);
 ssize_t fs_readwrite(ino_t ino_nr, struct fsdriver_data *data, size_t bytes,
 	off_t pos, int call);
 block_t read_map(struct inode *rip, off_t pos, int opportunistic);
+int map_path(struct inode *rip, u64_t zone, int *slot, int *levels,
+	unsigned int idx[MFS_MAX_LEVELS]);
+u64_t map_next(struct inode *rip, u64_t zone);
 struct buf *get_block_map(register struct inode *rip, u64_t position);
 zone_t rd_indir(struct buf *bp, int index);
 ssize_t fs_getdents(ino_t ino_nr, struct fsdriver_data *data, size_t bytes,

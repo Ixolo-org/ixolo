@@ -8,7 +8,7 @@
  */
 #include <minix/sysutil.h>
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 static int
 have_rdrand(void)
 {
@@ -61,7 +61,7 @@ minix_rand32(void)
 	static u64_t state;
 	u64_t z;
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	u32_t v;
 
 	if (have_rdrand() && rdrand32(&v))

@@ -116,6 +116,7 @@ void e_f(char *file, int line, int n)
   if (errct == 0) printf("\n");	/* finish header */
   printf("%s:%d: Subtest %d,  error %d,  errno %d: %s\n",
 	file, line, subtest, n, err_number, strerror(err_number));
+  fflush(stdout);
   if (++errct > max_error) {
 	printf("Too many errors; test aborted\n");
 	cleanup();

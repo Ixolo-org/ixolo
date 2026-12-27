@@ -85,16 +85,16 @@ block64_t alloc_block(struct inode *rip, block64_t block)
    * next time return NO_BLOCK
    */
   if (!opt.use_reserved_blocks &&
-      sp->s_free_blocks_count <= sp->s_r_blocks_count) {
+      ext2_free_blocks_count(sp) <= ext2_r_blocks_count(sp)) {
 	discard_preallocated_blocks(NULL);
-  } else if (sp->s_free_blocks_count <= EXT2_PREALLOC_BLOCKS) {
+  } else if (ext2_free_blocks_count(sp) <= EXT2_PREALLOC_BLOCKS) {
 	discard_preallocated_blocks(NULL);
   }
 
   if (!opt.use_reserved_blocks &&
-      sp->s_free_blocks_count <= sp->s_r_blocks_count) {
+      ext2_free_blocks_count(sp) <= ext2_r_blocks_count(sp)) {
 	return(NO_BLOCK);
-  } else if (sp->s_free_blocks_count == 0) {
+  } else if (ext2_free_blocks_count(sp) == 0) {
 	return(NO_BLOCK);
   }
 
@@ -156,9 +156,18 @@ struct inode *rip;		/* used for preallocation */
   block64_t block = NO_BLOCK;	/* allocated block */
   int word;			/* word in block bitmap */
   bit_t	bit = -1;
-  int group;
+  u32_t group;
   char update_bsearch = FALSE;
-  int i;
+  u32_t i;
+  u32_t ngroups;		/* groups this inode may allocate from */
+
+  /* Block numbers of an inode without extents are stored in 32 bits
+   * (i_block[], indirect blocks), so keep its blocks below 2^32. */
+  ngroups = sp->s_groups_count;
+  if (rip == NULL || !(rip->i_flags & EXT4_EXTENTS_FL))
+	ngroups = sp->s_blockfile_groups;
+  if (ngroups == 0)
+	return NO_BLOCK;
 
   if (goal >= sp->s_blocks_count_full ||
       (goal < sp->s_first_data_block && goal != 0)) {
@@ -180,11 +189,20 @@ struct inode *rip;		/* used for preallocation */
    * groups checked, it's checked again from word=0, that's why "i <=".
    */
   group = (goal - sp->s_first_data_block) / sp->s_blocks_per_group;
-  for (i = 0; i <= sp->s_groups_count; i++, group++) {
+  if (group >= ngroups) {
+	/* The goal is out of this inode's reach: start from the first
+	 * group, and don't let the result move the volume-wide hint. */
+	group = 0;
+	word = 0;
+	update_bsearch = FALSE;
+  }
+  for (i = 0; i <= ngroups; i++, group++) {
 	struct buf *bp;
 	struct group_desc *gd;
+	block64_t group_start;
+	u32_t group_blocks;
 
-	if (group >= sp->s_groups_count)
+	if (group >= ngroups)
 		group = 0;
 
 	gd = get_group_desc(group);
@@ -196,9 +214,15 @@ struct inode *rip;		/* used for preallocation */
 		continue;
 	}
 
+	group_start = sp->s_first_data_block +
+	    (block64_t) group * sp->s_blocks_per_group;
+	group_blocks = sp->s_blocks_per_group;
+	if (sp->s_blocks_count_full - group_start < group_blocks)
+		group_blocks = (u32_t) (sp->s_blocks_count_full - group_start);
+
 	bp = get_block(sp->s_dev, ext2_gd_block_bitmap(sp, gd), NORMAL);
 
-	if (rip->i_preallocation &&
+	if (rip != NULL && rip->i_preallocation &&
 	    gd->free_blocks_count >= (EXT2_PREALLOC_BLOCKS * 4) ) {
 		/* Try to preallocate blocks */
 		if (rip->i_prealloc_count != 0) {
@@ -211,19 +235,20 @@ struct inode *rip;		/* used for preallocation */
 		/* we preallocate bytes only */
 		ASSERT(EXT2_PREALLOC_BLOCKS == sizeof(char)*CHAR_BIT);
 
-		bit = setbyte(b_bitmap(bp), sp->s_blocks_per_group);
+		bit = setbyte(b_bitmap(bp), group_blocks);
 		if (bit != -1) {
-			block = (block64_t) bit + sp->s_first_data_block +
-			(block64_t) group * sp->s_blocks_per_group;
+			int j;
+
+			block = (block64_t) bit + group_start;
 			check_block_number(block, sp, gd);
 
 			/* We preallocate a byte starting from block.
 			 * First preallocated block will be returned as
 			 * normally allocated block.
 			 */
-			for (i = 1; i < EXT2_PREALLOC_BLOCKS; i++) {
-				check_block_number(block + i, sp, gd);
-				rip->i_prealloc_blocks[i-1] = block + i;
+			for (j = 1; j < EXT2_PREALLOC_BLOCKS; j++) {
+				check_block_number(block + j, sp, gd);
+				rip->i_prealloc_blocks[j-1] = block + j;
 			}
 			rip->i_prealloc_index = 0;
 			rip->i_prealloc_count = EXT2_PREALLOC_BLOCKS - 1;
@@ -234,26 +259,26 @@ struct inode *rip;		/* used for preallocation */
 			put_block(bp);
 
 			gd->free_blocks_count -= EXT2_PREALLOC_BLOCKS;
-			sp->s_free_blocks_count -= EXT2_PREALLOC_BLOCKS;
+			ext2_free_blocks_add(sp, -EXT2_PREALLOC_BLOCKS);
 			lmfs_change_blockusage(EXT2_PREALLOC_BLOCKS);
 			group_descriptors_dirty = 1;
 			return block;
 		}
 	}
 
-        bit = setbit(b_bitmap(bp), sp->s_blocks_per_group, word);
+        bit = setbit(b_bitmap(bp), group_blocks, word);
 	if (bit == -1) {
 		if (word == 0) {
 			panic("ext2: allocator failed to allocate a bit in bitmap\
 				with free bits.");
 		} else {
+			put_block(bp);
 			word = 0;
 			continue;
 		}
 	}
 
-	block = sp->s_first_data_block +
-		(block64_t) group * sp->s_blocks_per_group + bit;
+	block = group_start + bit;
 	check_block_number(block, sp, gd);
 
 	ext2_block_bitmap_csum_set(sp, gd, b_bitmap(bp));
@@ -262,7 +287,7 @@ struct inode *rip;		/* used for preallocation */
 	put_block(bp);
 
 	gd->free_blocks_count--;
-	sp->s_free_blocks_count--;
+	ext2_free_blocks_add(sp, -1);
 	lmfs_change_blockusage(1);
 	group_descriptors_dirty = 1;
 
@@ -284,7 +309,7 @@ struct inode *rip;		/* used for preallocation */
 void free_block(struct super_block *sp, block64_t bit_returned)
 {
 /* Return a block by turning off its bitmap bit. */
-  int group;		/* group number of bit_returned */
+  u32_t group;		/* group number of bit_returned */
   int bit;		/* bit_returned number within its group */
   struct buf *bp;
   struct group_desc *gd;
@@ -331,7 +356,7 @@ void free_block(struct super_block *sp, block64_t bit_returned)
   put_block(bp);
 
   gd->free_blocks_count++;
-  sp->s_free_blocks_count++;
+  ext2_free_blocks_add(sp, 1);
   lmfs_change_blockusage(-1);
 
   group_descriptors_dirty = 1;

@@ -67,10 +67,10 @@ static struct selectentry {
 #define KQ_VIR_SET	((ixfer_fd_set_ptr) 1)
 
 static int copy_fdsets(struct selectentry *se, int nfds, int direction);
-static void filp_status(struct filp *fp, int status);
+static void filp_status(struct filp *fp, int status, int edge);
 static int is_deferred(struct selectentry *se);
 static void restart_proc(struct selectentry *se);
-static void ops2tab(int ops, int fd, struct selectentry *e);
+static void ops2tab(int ops, int fd, struct selectentry *e, int edge);
 static int is_regular_file(struct filp *f);
 static int is_pipe(struct filp *f);
 static int is_char_device(struct filp *f);
@@ -310,15 +310,15 @@ static int select_core(struct selectentry *se, int s, int nfds, clock_t ticks)
 	 */
 	f = se->filps[fd];
 	if (f == NULL) {
-		ops2tab(SEL_RD | SEL_WR, fd, se);
+		ops2tab(SEL_RD | SEL_WR, fd, se, FALSE);
 		continue;
 	}
 	if ((ops & SEL_RD) && !(f->filp_mode & R_BIT)) {
-		ops2tab(SEL_RD, fd, se);
+		ops2tab(SEL_RD, fd, se, FALSE);
 		ops &= ~SEL_RD;
 	}
 	if ((ops & SEL_WR) && !(f->filp_mode & W_BIT)) {
-		ops2tab(SEL_WR, fd, se);
+		ops2tab(SEL_WR, fd, se, FALSE);
 		ops &= ~SEL_WR;
 	}
 	/* Test filp for select operations if not already done so. e.g.,
@@ -339,9 +339,14 @@ static int select_core(struct selectentry *se, int s, int nfds, clock_t ticks)
 
 		/* The select request above might have turned on/off some
 		 * operations because they were 'ready' or not meaningful.
-		 * Either way, we might have a result and we need to store them
-		 * in the select table entry. */
-		if (wantops & ops) ops2tab(wantops, fd, se);
+		 * Clear already-ready operations, as select_reply1() does, so
+		 * an EV_CLEAR call that ignores them and keeps waiting does
+		 * not hide their readiness from other descriptors or processes
+		 * sharing the filp.
+		 */
+		if (wantops != 0)
+			f->filp_select_ops &= ~wantops;
+		if (wantops & ops) ops2tab(wantops, fd, se, FALSE);
 	}
   }
 
@@ -642,8 +647,8 @@ static int select_request_pipe(struct filp *f, int *ops, int block,
   /* Some options we collected might not be requested. */
   *ops = r & orig_ops;
 
-  if (!*ops && block)
-	f->filp_pipe_select_ops |= orig_ops;
+  if (block && (orig_ops & ~*ops))
+	f->filp_pipe_select_ops |= orig_ops & ~*ops;
 
   return(OK);
 }
@@ -665,8 +670,16 @@ static int tab2ops(int fd, struct selectentry *e)
 /*===========================================================================*
  *				ops2tab					     *
  *===========================================================================*/
-static void ops2tab(int ops, int fd, struct selectentry *e)
+static void ops2tab(int ops, int fd, struct selectentry *e, int edge)
 {
+/* Operations 'ops' are ready on descriptor 'fd' of the given call: as it
+ * stands now ('edge' FALSE), the first answer to a select request, or after a
+ * change, which the driver or pipe reports later ('edge' TRUE).  A kevent
+ * call may not want some of them (EV_CLEAR; see kq_select_ops()).
+ */
+  if (e->kq != NULL && (ops & (SEL_RD | SEL_WR)))
+	ops = kq_select_ops(e->kq, fd, ops, edge);
+
   if ((ops & SEL_RD) && e->vir_readfds && FD_ISSET(fd, &e->readfds) &&
       !FD_ISSET(fd, &e->ready_readfds)) {
 	FD_SET(fd, &e->ready_readfds);
@@ -938,6 +951,30 @@ void kq_wake(struct kqueue *kq)
 
 
 /*===========================================================================*
+ *				select_kq_ready				     *
+ *===========================================================================*/
+void select_kq_ready(struct kqueue *kq, int fd, int ops)
+{
+/* Operations 'ops' have become ready on descriptor 'fd' of the given kqueue's
+ * process, in a way the select machinery does not see (kq_pipe_change()):
+ * tell the kevent calls waiting on the kqueue.  This function MUST NOT block
+ * its calling thread.
+ */
+  int s;
+  struct selectentry *se;
+
+  for (s = 0; s < MAXSELECTS; s++) {
+	se = &selecttab[s];
+	if (se->requestor == NULL || se->kq != kq || fd >= se->nfds ||
+	    se->filps[fd] == NULL)
+		continue;
+	ops2tab(ops, fd, se, TRUE);
+	if (!se->starting)
+		restart_proc(se);
+  }
+}
+
+/*===========================================================================*
  *				select_callback			             *
  *===========================================================================*/
 void select_callback(struct filp *f, int status)
@@ -947,7 +984,7 @@ void select_callback(struct filp *f, int status)
  * the filp.
  */
 
-  filp_status(f, status);
+  filp_status(f, status, TRUE);
 }
 
 /*===========================================================================*
@@ -1055,7 +1092,7 @@ void select_unsuspend_by_endpt(endpoint_t proc_e)
 			assert(f->filp_select_dev != NO_DEV);
 			major = major(f->filp_select_dev);
 			if (dmap_driver_match(proc_e, major)) {
-				ops2tab(SEL_RD | SEL_WR, fd, se);
+				ops2tab(SEL_RD | SEL_WR, fd, se, TRUE);
 				se->filps[fd] = NULL;
 				select_cancel_filp(f);
 				restart = TRUE;
@@ -1063,7 +1100,7 @@ void select_unsuspend_by_endpt(endpoint_t proc_e)
 		} else if (sp != NULL && is_sock_device(f)) {
 			assert(f->filp_select_dev != NO_DEV);
 			if (get_smap_by_dev(f->filp_select_dev, NULL) == sp) {
-				ops2tab(SEL_RD | SEL_WR, fd, se);
+				ops2tab(SEL_RD | SEL_WR, fd, se, TRUE);
 				se->filps[fd] = NULL;
 				select_cancel_filp(f);
 				restart = TRUE;
@@ -1152,7 +1189,7 @@ static void select_reply1(struct filp *f, int status)
 	}
   }
 
-  filp_status(f, status); /* Tell filp owners about the results */
+  filp_status(f, status, FALSE); /* Tell filp owners about the results */
 }
 
 /*===========================================================================*
@@ -1301,7 +1338,7 @@ static void select_reply2(int is_char, dev_t dev, int status)
 			if (status & SEL_ERR)
 				f->filp_select_flags &= ~FSF_ERR_BLOCK;
 
-			ops2tab(status, fd, se);
+			ops2tab(status, fd, se, TRUE);
 		} else {
 			f->filp_select_flags &= ~FSF_BLOCKED;
 			se->error = status;
@@ -1421,7 +1458,7 @@ static void select_restart_filps(void)
 			restart_proc(se);
 			break; /* Error or bogus return code; abort */
 		}
-		if (wantops & ops) ops2tab(wantops, fd, se);
+		if (wantops & ops) ops2tab(wantops, fd, se, FALSE);
 	}
   }
 }
@@ -1430,9 +1467,10 @@ static void select_restart_filps(void)
  *				filp_status				     *
  *===========================================================================*/
 static void
-filp_status(struct filp *f, int status)
+filp_status(struct filp *f, int status, int edge)
 {
-/* Tell processes that need to know about the status of this filp. This
+/* Tell processes that need to know about the status of this filp: the first
+ * answer to a select request, or a change ('edge'; see ops2tab()).  This
  * function MUST NOT block its calling thread.
  */
   int fd, slot, found;
@@ -1448,7 +1486,7 @@ filp_status(struct filp *f, int status)
 		if (status < 0)
 			se->error = status;
 		else
-			ops2tab(status, fd, se);
+			ops2tab(status, fd, se, edge);
 		found = TRUE;
 	}
 	if (found)

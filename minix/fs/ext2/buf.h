@@ -3,7 +3,8 @@
 
 union fsdata_u {
     char b__data[1];		/* ordinary user data */
-    block64_t b__ind[1];		/* indirect block */
+    u32_t b__ind[1];		/* indirect block: 32-bit block numbers
+				 * on disk, even with the 64bit feature */
     bitchunk_t b__bitmap[1];	/* bit map block */
 };
 

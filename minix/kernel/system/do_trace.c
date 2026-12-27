@@ -87,7 +87,24 @@ int do_trace(struct proc * caller, message * m_ptr)
   if (isemptyp(rp)) return(EINVAL);
   switch (tr_request) {
   case T_STOP:			/* stop process */
-	RTS_SET(rp, RTS_P_STOP);
+#ifdef CONFIG_SMP
+	/*
+	 * If rp is on another CPU, stop it synchronously via IPI before
+	 * clearing MF_SC_TRACE / MF_STEP and returning OK to PM.  Otherwise
+	 * rp keeps running in userland on the remote CPU with MF_SC_TRACE
+	 * already cleared (dropping syscall traps) and live registers
+	 * racing against T_GETUSER/T_SETUSER.
+	 *
+	 * Note: smp_schedule_pstop_proc() temporarily drops the BKL while
+	 * waiting for the remote CPU; this relies on single-threaded PM
+	 * being the sole caller of SYS_TRACE and SYS_CLEAR (preventing a
+	 * concurrent T_RESUME or process-slot teardown on rp).
+	 */
+	if (rp->p_cpu != cpuid)
+		smp_schedule_pstop_proc(rp);
+	else
+#endif
+		RTS_SET(rp, RTS_P_STOP);
 	/* clear syscall trace and single step flags */
 	rp->p_misc_flags &= ~(MF_SC_TRACE | MF_STEP);
 	return(OK);
@@ -138,25 +155,7 @@ int do_trace(struct proc * caller, message * m_ptr)
 	     tr_addr > sizeof(struct stackframe_s) - sizeof(reg_t))
 		return(EFAULT);
 	i = (int) tr_addr;
-#if defined(__i386__)
-	/* Altering segment registers might crash the kernel when it
-	 * tries to load them prior to restarting a process, so do
-	 * not allow it.
-	 */
-	if (i == (int) &((struct proc *) 0)->p_reg.cs ||
-	    i == (int) &((struct proc *) 0)->p_reg.ds ||
-	    i == (int) &((struct proc *) 0)->p_reg.es ||
-	    i == (int) &((struct proc *) 0)->p_reg.gs ||
-	    i == (int) &((struct proc *) 0)->p_reg.fs ||
-	    i == (int) &((struct proc *) 0)->p_reg.ss)
-		return(EFAULT);
-
-	if (i == (int) &((struct proc *) 0)->p_reg.psw)
-		/* only selected bits are changeable */
-		SETPSW(rp, tr_data);
-	else
-		*(reg_t *) ((char *) &rp->p_reg + i) = (reg_t) tr_data;
-#elif defined(__x86_64__)
+#if   defined(__x86_64__)
 	/* As on i386, the segment registers stay out of reach: the four
 	 * 16-bit selectors share the first word, then cs and ss.
 	 */

@@ -183,6 +183,9 @@ pm_setresid_out(struct trace_proc * proc, const message * m_out)
 	put_value(proc, "rid", "%d", (int)m_out->m_lc_pm_setresid.rid);
 	put_value(proc, "eid", "%d", (int)m_out->m_lc_pm_setresid.eid);
 	put_value(proc, "sid", "%d", (int)m_out->m_lc_pm_setresid.sid);
+	/* setreuid and setregid use the same call with a flag */
+	if (m_out->m_lc_pm_setresid.flags & PM_SETRESID_RE)
+		put_field(proc, "flags", "PM_SETRESID_RE");
 
 	return CT_DONE;
 }
@@ -979,10 +982,7 @@ pm_sigreturn_out(struct trace_proc * proc, const message * m_out)
 	if (put_open_struct(proc, "scp", 0, m_out->m_lc_pm_sigset.ctx, &scp,
 	    sizeof(scp))) {
 		if (verbose == 1) {
-#if defined(__i386__)
-			put_ptr(proc, "sc_eip", scp.sc_eip);
-			put_ptr(proc, "sc_esp", scp.sc_esp);
-#elif defined(__arm__)
+#if   defined(__arm__)
 			put_ptr(proc, "sc_pc", scp.sc_pc);
 			put_ptr(proc, "sc_usr_sp", scp.sc_usr_sp);
 #endif

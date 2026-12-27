@@ -36,6 +36,12 @@ EXTERN struct filp {
 
   struct kqueue *filp_kq;	/* if a kqueue(2): its state (kqueue.c) */
 
+  /* Reading and writing calls made on the filp, for kqueue(2)'s EV_CLEAR:
+   * whoever watches it may have consumed the data or the room since.
+   */
+  unsigned int filp_rdgen;
+  unsigned int filp_wrgen;
+
   /* The descriptor get_fd() reserved for this filp, until unlock_filp(). */
   struct filedesc *filp_rsv_tab;	/* its table, or NULL if none */
   int filp_rsv_fd;		/* the descriptor */

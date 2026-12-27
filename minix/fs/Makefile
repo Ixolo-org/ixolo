@@ -12,10 +12,6 @@ SUBDIR+=	procfs
 SUBDIR+=	ptyfs
 SUBDIR+=	tmpfs
 
-.  if ${MACHINE_ARCH} == "i386"
-SUBDIR+=	hgfs
-SUBDIR+=	vbfs
-.  endif # ${MACHINE_ARCH} == "i386"
 .endif # ${MKIMAGEONLY} == "no"
 
 .include <bsd.subdir.mk>

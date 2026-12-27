@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <getopt.h>
@@ -30,8 +31,9 @@ static int safe_execvp(const char *file, char *const argv[])
 		exit(127);
 	}
 
-	if (waitpid(pid, &status, 0) == -1) {
-		return -1;
+	while (waitpid(pid, &status, 0) == -1) {
+		if (errno != EINTR)
+			return -1;
 	}
 
 	if (WIFEXITED(status)) {
@@ -46,6 +48,15 @@ static int safe_execvp(const char *file, char *const argv[])
 #define INVAL_MAJOR -1
 #define MAX_CONFIG_DIRS 4
 
+/*
+ * The driver instances devmand runs are listed in this file, one per line:
+ * "dev_id major label driver".  A devmand started later with --adopt takes
+ * over the instances listed in such a file instead of starting them again
+ * (see adopt_instances()).  This is how the drivers the boot ramdisk started
+ * for a USB root disk end up managed by the devmand of the running system.
+ */
+#define DEVMAND_INSTANCES_FILE "/var/run/devmand.instances"
+
 static void main_loop();
 static void handle_event();
 static void cleanup();
@@ -55,6 +66,10 @@ static enum dev_type determine_type(char *path);
 static int get_major();
 static void create_pid_file();
 static void put_major(int major);
+static int major_is_taken(int major);
+static void take_major(int major);
+static void save_instances(void);
+static void adopt_instances(const char *file);
 static struct devmand_usb_driver* match_usb_driver(struct usb_device_id *id);
 static struct devmand_driver_instance *find_instance(int dev_id);
 
@@ -68,9 +83,11 @@ static LIST_HEAD(usb_driver_inst_head, devmand_driver_instance) instances =
     LIST_HEAD_INITIALIZER(instances);
 
 
-static int _run = 1;
+static volatile sig_atomic_t _run = 1;
+static volatile sig_atomic_t _handoff = 0;
 struct global_args {
 	char *path;
+	char *adopt_file;
 	char *config_dirs[MAX_CONFIG_DIRS];
 	int config_dir_count ;
 	int major_offset;
@@ -88,6 +105,7 @@ extern FILE *yyin;
 
 static struct global_args args = {
 	.path = NULL,
+	.adopt_file = NULL,
 	.config_dirs = {NULL,NULL,NULL,NULL},
 	.config_dir_count = 0,
 	.major_offset = USB_BASE_MAJOR,
@@ -100,6 +118,7 @@ static struct option options[] =
 	{"path",      required_argument, NULL, 'p'},
 	{"verbose",    required_argument, NULL, 'v'},
 	{"check-config", no_argument,       NULL, 'x'},
+	{"adopt",     required_argument, NULL, 'a'},
 	{0,0,0,0} /* terminating entry */
 };
 
@@ -120,8 +139,9 @@ static int execute_command(const char *cmd, char *const argv[])
 		execvp(cmd, argv);
 		exit(127);
 	} else {
-		if (waitpid(pid, &status, 0) == -1) {
-			return -1;
+		while (waitpid(pid, &status, 0) == -1) {
+			if (errno != EINTR)
+				return -1;
 		}
 		if (WIFEXITED(status)) {
 			return WEXITSTATUS(status);
@@ -499,12 +519,20 @@ static void cleanup() {
 		}
 		stop_driver(inst);
 	}
+	unlink(DEVMAND_INSTANCES_FILE);
 	unlink("/var/run/devmand.pid");
 }
 
 static void sig_int(int sig) {
+	(void)sig;
 	dbg("devman: Received SIGINT... cleaning up.");
 	_run = 0;
+}
+
+static void sig_term(int sig) {
+	(void)sig;
+	_run = 0;
+	_handoff = 1;
 }
 
 /*===========================================================================*
@@ -522,6 +550,11 @@ void create_pid_file()
 		exit(1);
 	} else {
 		fd = fopen("/var/run/devmand.pid","w");
+		if (fd == NULL) {
+			fprintf(stderr, "devmand: cannot create "
+			    "/var/run/devmand.pid\n");
+			exit(1);
+		}
 		fprintf(fd, "%d", getpid());
 		fclose(fd);
 	}
@@ -537,7 +570,7 @@ int main(int argc, char *argv[])
 
 
 	/* get command line arguments */
-	while ((opt = getopt_long(argc, argv, "d:p:vxh?", options, &optindex))
+	while ((opt = getopt_long(argc, argv, "a:d:p:vxh?", options, &optindex))
 			!= -1) {
 		switch (opt) {
 			case 'd':/* config directory */
@@ -550,6 +583,9 @@ int main(int argc, char *argv[])
 				}
 				args.config_dirs[args.config_dir_count] = optarg;
 				args.config_dir_count++;
+				break;
+			case 'a': /* instances to take over */
+				args.adopt_file = optarg;
 				break;
 			case 'p': /* sysfs path */
 				args.path = optarg;
@@ -591,17 +627,39 @@ int main(int argc, char *argv[])
 	create_pid_file();
 
 	parse_config();
+
+	/* All major numbers are free, except those of adopted instances. */
+	memset(&major_bitmap, 0xff, sizeof(major_bitmap));
+	if (args.adopt_file != NULL)
+		adopt_instances(args.adopt_file);
+
 	LIST_FOREACH(driver, &drivers, list) {
 		if (driver->upscript) {
-			run_cleanscript(driver);
+			struct devmand_driver_instance *inst;
+			int adopted = 0;
+			LIST_FOREACH(inst, &instances, list) {
+				if (inst->drv == driver) {
+					adopted = 1;
+					break;
+				}
+			}
+			if (!adopted)
+				run_cleanscript(driver);
 		}
 	}
+	save_instances();
 
 	signal(SIGINT, sig_int);
+	signal(SIGTERM, sig_term);
 
 	main_loop();
 
-	cleanup();
+	if (_handoff) {
+		save_instances();
+		unlink("/var/run/devmand.pid");
+	} else {
+		cleanup();
+	}
 
 	return 0;
 }
@@ -723,6 +781,127 @@ static void put_major(int major) {
 }
 
 /*===========================================================================*
+ *               major_is_taken                                              *
+ *===========================================================================*/
+static int major_is_taken(int major) {
+	int m = major - args.major_offset;
+	if (m < 0 || m >= 8 * (int)sizeof(major_bitmap))
+		return 1;
+	return !(major_bitmap[m / 8] & (1 << (m % 8)));
+}
+
+/*===========================================================================*
+ *               take_major                                                  *
+ *===========================================================================*/
+static void take_major(int major) {
+	major -= args.major_offset;
+	assert(major >= 0 && major < 8 * (int)sizeof(major_bitmap));
+	major_bitmap[major / 8] &= ~(1 << (major % 8));
+}
+
+/*===========================================================================*
+ *               save_instances                                              *
+ *===========================================================================*/
+static void save_instances(void)
+{
+	struct devmand_driver_instance *inst;
+	FILE *fp;
+
+	fp = fopen(DEVMAND_INSTANCES_FILE ".tmp", "w");
+	if (fp == NULL) {
+		dbg("cannot write %s", DEVMAND_INSTANCES_FILE);
+		return;
+	}
+	LIST_FOREACH(inst, &instances, list)
+		fprintf(fp, "%d %d %s %s\n", inst->dev_id, inst->major,
+		    inst->label, inst->drv->name);
+	if (fclose(fp) != 0 ||
+	    rename(DEVMAND_INSTANCES_FILE ".tmp", DEVMAND_INSTANCES_FILE) != 0)
+		unlink(DEVMAND_INSTANCES_FILE ".tmp");
+}
+
+/*===========================================================================*
+ *               adopt_instances                                             *
+ *===========================================================================*/
+static void adopt_instances(const char *file)
+{
+	/*
+	 * Take over driver instances that another devmand started: they keep
+	 * running, keep their major numbers, and are stopped by this devmand
+	 * on a REMOVE event or at cleanup.  Their device nodes are created
+	 * again with the up script, since the clean scripts just removed them.
+	 * Used for the drivers the boot ramdisk starts for a USB root disk.
+	 */
+	struct devmand_driver_instance *inst;
+	struct devmand_usb_driver *drv;
+	char line[128], label[DEVMAND_DRIVER_LABEL_LEN], name[64];
+	int dev_id, major;
+	FILE *fp;
+
+	if ((fp = fopen(file, "r")) == NULL) {
+		fprintf(stderr, "devmand: cannot open %s\n", file);
+		return;
+	}
+	while (fgets(line, sizeof(line), fp) != NULL) {
+		if (sscanf(line, "%d %d %31s %63s", &dev_id, &major, label,
+		    name) != 4)
+			continue;
+		LIST_FOREACH(drv, &drivers, list) {
+			if (strcmp(drv->name, name) == 0)
+				break;
+		}
+		if (drv == NULL || dev_id < 0 || major < args.major_offset ||
+		    major >= args.major_offset + 8 * (int)sizeof(major_bitmap) ||
+		    major_is_taken(major) ||
+		    find_instance(dev_id) != NULL) {
+			fprintf(stderr, "devmand: not adopting %s", line);
+			continue;
+		}
+		if (drv->devprefix != NULL) {
+			char expected[DEVMAND_DRIVER_LABEL_LEN];
+			int n = snprintf(expected, sizeof(expected), "%s%d",
+			    drv->devprefix, dev_id);
+			if (n < 0 || (size_t)n >= sizeof(expected) ||
+			    strcmp(label, expected) != 0) {
+				fprintf(stderr, "devmand: not adopting %s",
+				    line);
+				continue;
+			}
+		} else {
+			size_t i;
+			int ok = (label[0] != '\0');
+			for (i = 0; label[i] != '\0'; i++) {
+				unsigned char c = (unsigned char)label[i];
+				if (!isalnum(c) && c != '_' && c != '-') {
+					ok = 0;
+					break;
+				}
+			}
+			if (!ok) {
+				fprintf(stderr, "devmand: not adopting %s",
+				    line);
+				continue;
+			}
+		}
+		if ((inst = calloc(1, sizeof(*inst))) == NULL)
+			break;
+		inst->dev_id = dev_id;
+		inst->major = major;
+		inst->drv = drv;
+		strlcpy(inst->label, label, sizeof(inst->label));
+		take_major(major);
+		if (drv->upscript && run_upscript(inst) != 0)
+			fprintf(stderr, "devmand: up script failed for %s\n",
+			    label);
+		LIST_INSERT_HEAD(&instances, inst, list);
+		dbg("adopted %s (major %d, device %d)", label, major, dev_id);
+	}
+	fclose(fp);
+	/* A list is good for one boot only. */
+	unlink(file);
+}
+
+/*===========================================================================*
  *          generate_usb_device_id                                           *
  *===========================================================================*/
 static struct usb_device_id *
@@ -791,6 +970,9 @@ static void usb_intf_add_event(char *path, int dev_id)
 	struct devmand_driver_instance *drv_inst;
 	int major, ret;
 
+	if (find_instance(dev_id) != NULL)
+		return;
+
 	/* generate usb_match_id */
 	id = generate_usb_device_id(path,TRUE);
 	if (id == NULL) {
@@ -825,6 +1007,7 @@ static void usb_intf_add_event(char *path, int dev_id)
 		fprintf(stderr, "WARN: ran out of major numbers\n"
 		                "      cannot start driver %s for %s\n",
 							   drv->name, path);
+		free(drv_inst);
 		return;
 	}
 
@@ -834,7 +1017,13 @@ static void usb_intf_add_event(char *path, int dev_id)
 
 
 	/* start driver (invoke minix-service) */
-	start_driver(drv_inst);
+	if (start_driver(drv_inst) != 0) {
+		fprintf(stderr, "devmand: could not start %s for %s\n",
+		    drv->binary, path);
+		put_major(major);
+		free(drv_inst);
+		return;
+	}
 
 	/*
 	 * run the up action
@@ -848,12 +1037,14 @@ static void usb_intf_add_event(char *path, int dev_id)
 		if (ret) {
 			stop_driver(drv_inst);
 			fprintf(stderr, "devmand: warning, could not run up_action\n");
+			put_major(major);
 			free(drv_inst);
 			return;
 		}
 	}
 
 	LIST_INSERT_HEAD(&instances,drv_inst,list);
+	save_instances();
 }
 
 /*===========================================================================*
@@ -891,6 +1082,7 @@ static void usb_intf_remove_event(char *path, int dev_id)
 	/* free instance */
 	LIST_REMOVE(inst,list);
 	free(inst);
+	save_instances();
 }
 
 /*===========================================================================*
@@ -979,10 +1171,6 @@ static void main_loop()
 	FILE* fd;
 	len = strlen(args.path);
 
-	/* init major numbers */
-
-	memset(&major_bitmap, 0xff, 16);
-
 	if (len > 128 - 7 /*len of "events" */) {
 		fprintf(stderr, "pathname to long\n");
 		cleanup();
@@ -1031,8 +1219,8 @@ static void main_loop()
  *===========================================================================*/
 static void display_usage(const char *name)
 {
-	printf("Usage: %s [{-p|--pathname} PATH_TO_SYS}"
-	       " [{-d|--config-dir} CONFIG_DIR] [-v|--verbose]" 
-	       " [[x||--check-config]\n", name);
+	printf("Usage: %s [{-p|--pathname} PATH_TO_SYS]"
+	       " [{-d|--config-dir} CONFIG_DIR] [-a|--adopt FILE]"
+	       " [-v|--verbose] [-x|--check-config]\n", name);
 }
 

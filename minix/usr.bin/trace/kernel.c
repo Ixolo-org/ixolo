@@ -20,9 +20,6 @@
 #include <minix/timers.h>
 #include "kernel/proc.h"
 #include "kernel/priv.h"
-#if defined(__i386__)
-#include "kernel/arch/i386/include/archconst.h" /* for the KTS_ constants */
-#endif
 #include <lib.h>
 
 /*
@@ -187,31 +184,7 @@ kernel_get_context(pid_t pid, reg_t * pc, reg_t * sp, reg_t * fp)
 	if (fp == NULL)
 		return 0;
 
-#if defined(__i386__)
-	if (mem_get_user(pid, offsetof(struct proc, p_seg) +
-	    offsetof(struct segframe, p_kern_trap_style),
-	    &kernel_proc.p_seg.p_kern_trap_style,
-	    sizeof(kernel_proc.p_seg.p_kern_trap_style)) < 0)
-		return -1;
-
-	/* This is taken from the kernel i386 exception code. */
-	switch (kernel_proc.p_seg.p_kern_trap_style) {
-	case KTS_SYSENTER:
-	case KTS_SYSCALL:
-		if (mem_get_data(pid, *sp + 16, fp, sizeof(fp)) < 0)
-			return -1;
-		break;
-
-	default:
-		if (mem_get_user(pid, off + offsetof(struct stackframe_s, fp),
-		    &kernel_proc.p_reg.fp, sizeof(kernel_proc.p_reg.fp)) < 0)
-			return -1;
-
-		*fp = kernel_proc.p_reg.fp;
-	}
-#else
 	*fp = 0; /* not supported; this is not a failure (*pc is valid) */
-#endif
 	return 0;
 }
 
@@ -225,20 +198,9 @@ kernel_get_context(pid_t pid, reg_t * pc, reg_t * sp, reg_t * fp)
 static int
 kernel_get_nextframe(pid_t pid, reg_t fp, reg_t * next_pc, reg_t * next_fp)
 {
-#if defined(__i386__)
-	void *p[2];
-
-	if (mem_get_data(pid, (vir_bytes)fp, &p, sizeof(p)) < 0)
-		return -1;
-
-	*next_pc = (reg_t)p[1];
-	*next_fp = (reg_t)p[0];
-	return 0;
-#else
 	/* Not supported (yet). */
 	errno = ENOSYS;
 	return -1;
-#endif
 }
 
 /*

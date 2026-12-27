@@ -7,7 +7,8 @@
  * lives on after sem_unlink() for whoever has it open, and the name is then
  * free for a new one.  sem_wait() blocks until a sem_post() from another
  * process, sem_timedwait() gives up at its timeout, sem_trywait() does not
- * block, and a caught signal interrupts a sem_wait() (EINTR).  A sem_t with
+ * block, and a caught signal interrupts a sem_wait() (EINTR) unless its
+ * handler has SA_RESTART, which resumes the wait.  A sem_t with
  * the right id but not its key is no semaphore, and a user other than root
  * can have only so many.
  */
@@ -33,10 +34,13 @@ int max_error = 4;
 #define NAME1	"/t147_a"
 #define NAME2	"/t147_b"
 
+static volatile sig_atomic_t caught;
+
 static void
 catcher(int signo)
 {
 	(void)signo;
+	caught = 1;
 }
 
 static void
@@ -117,6 +121,7 @@ test_wait_post(void)
 	sem_t *s, *done;
 	struct timespec ts;
 	struct timeval t0, t1;
+	struct sigaction sa;
 	pid_t pid;
 	long ms;
 	int status, i;
@@ -178,8 +183,14 @@ test_wait_post(void)
 	if (sem_post(s) != 0) e(16);
 	if (sem_timedwait(s, &ts) != 0) e(17);
 
-	/* A caught signal interrupts the wait. */
-	signal(SIGUSR1, catcher);
+	/* A caught signal interrupts the wait (no SA_RESTART; note that
+	 * signal() sets SA_RESTART here, as on the other BSDs). */
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = catcher;
+	sigemptyset(&sa.sa_mask);
+	sa.sa_flags = 0;
+	if (sigaction(SIGUSR1, &sa, NULL) != 0) e(18);
+	caught = 0;
 	if ((pid = fork()) == 0) {
 		usleep(100000);
 		kill(getppid(), SIGUSR1);
@@ -187,7 +198,27 @@ test_wait_post(void)
 	}
 	if (pid < 0) e(18);
 	if (sem_wait(s) != -1 || errno != EINTR) e(19);
+	if (!caught) e(19);
 	if (waitpid(pid, &status, 0) != pid || status != 0) e(20);
+
+	/* With SA_RESTART the wait resumes after the handler and takes the
+	 * post that follows the signal. */
+	sa.sa_flags = SA_RESTART;
+	if (sigaction(SIGUSR1, &sa, NULL) != 0) e(23);
+	caught = 0;
+	if ((pid = fork()) == 0) {
+		sem_t *c;
+
+		if ((c = sem_open(NAME1, 0)) == SEM_FAILED) _exit(1);
+		usleep(100000);
+		kill(getppid(), SIGUSR1);
+		usleep(100000);
+		_exit(sem_post(c) == 0 ? 0 : 2);
+	}
+	if (pid < 0) e(23);
+	if (sem_wait(s) != 0) e(24);
+	if (!caught) e(25);
+	if (waitpid(pid, &status, 0) != pid || status != 0) e(26);
 	signal(SIGUSR1, SIG_DFL);
 
 	if (sem_close(s) != 0 || sem_close(done) != 0) e(21);
@@ -244,12 +275,11 @@ test_pshared(void)
 	if (n == -1 ? errno != 0 : n < _POSIX_SEM_NSEMS_MAX) e(15);
 }
 
-#define UID_MAX_SEMS	64		/* PSEM_UID_MAX in the IPC server */
-
 static void
 test_keys(void)
 {
-	sem_t s, forged, many[UID_MAX_SEMS + 4];
+	sem_t s, forged, *many;
+	long max;
 	int i, n, v;
 
 	subtest = 4;
@@ -266,11 +296,20 @@ test_keys(void)
 	if (fork() == 0) {
 		/* The test runs as bin, unless run by hand as root. */
 		if (getuid() == 0 && setuid(1234) != 0) e(7);
-		for (n = 0; n < UID_MAX_SEMS + 4; n++)
+		/* The per-user limit, PSEM_UID_MAX in the IPC server. */
+		if ((max = sysconf(_SC_SEM_NSEMS_MAX)) <= 0) {
+			e(12);
+			_exit(1);
+		}
+		if ((many = calloc(max + 4, sizeof(*many))) == NULL) {
+			e(13);
+			_exit(1);
+		}
+		for (n = 0; n < max + 4; n++)
 			if (sem_init(&many[n], 1, 0) != 0)
 				break;
 		/* bin may have a few left over by other tests. */
-		if (n > UID_MAX_SEMS || n < UID_MAX_SEMS - 8) e(8);
+		if (n > max || n < max - 8) e(8);
 		if (errno != ENOSPC) e(9);
 		for (i = 0; i < n; i++)
 			if (sem_destroy(&many[i]) != 0) e(10);

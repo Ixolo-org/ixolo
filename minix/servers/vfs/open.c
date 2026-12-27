@@ -219,12 +219,16 @@ int common_open(char path[PATH_MAX], int oflags, mode_t omode, int for_exec,
 			/* Create a mapped inode on PFS which handles reads
 			   and writes to this named pipe. */
 			upgrade_vnode_lock(vp);
+			/* Not mapped: no one has it open, so it holds no data,
+			 * whatever size the file system holding the FIFO has
+			 * on record (older systems wrote the unread count
+			 * there).  Nothing is written back: opening a FIFO
+			 * must work on a read-only or immutable file system.
+			 */
+			if (vp->v_mapfs_e == NONE)
+				vp->v_size = 0;
 			r = map_vnode(vp, PFS_PROC_NR);
 			if (r == OK) {
-				if (vp->v_ref_count == 1) {
-					if (vp->v_size != 0)
-						r = truncate_vnode(vp, 0);
-				}
 				oflags |= O_APPEND;	/* force append mode */
 				filp->filp_flags = oflags;
 			}

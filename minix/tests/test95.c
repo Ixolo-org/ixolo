@@ -235,7 +235,7 @@ test_cow_copy(void)
 	if (munmap(p, PAGES * pagesize) != 0) e(10);
 }
 
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__)
 /* mov $42,%eax; ret */
 static const unsigned char ret42[] = { 0xb8, 0x2a, 0x00, 0x00, 0x00, 0xc3 };
 

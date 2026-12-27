@@ -46,6 +46,17 @@
 
 #include "common.h"
 
+/* Seconds on the monotonic clock: time() counts whole seconds, so a
+ * difference of two time() values is off by up to one second either way. */
+static double
+now(void)
+{
+  struct timespec ts;
+
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+  return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
 char errbuf[1000];
 int fd_ap[2]; /* Anonymous pipe; read from fd_ap[0], write to fd_ap[1] */
 int fd_np1; /* Named pipe */
@@ -165,7 +176,7 @@ static void do_parent(int child) {
   fd_set fds_read, fds_write, fds_error;
   fd_set fds_compare_read, fds_compare_write;
   struct timeval tv;
-  time_t start, end;
+  double start, end;
   int retval;
   char buf[20];
 
@@ -336,18 +347,18 @@ static void do_parent(int child) {
   FD_SET(fd_ap[0], &fds_read);
   tv.tv_sec = 1;
   tv.tv_usec = 0;
-  start = time(NULL);
+  start = now();
   retval = select(fd_ap[0]+1, &fds_read, NULL, NULL, &tv);
-  end = time(NULL);
+  end = now();
 
   /* Did we time out? */
   if(retval != 0) em(15, "we should have timed out");
 
   /* Did it take us approximately 1 second? */
-  if((int) (end - start) != 1) {
+  if(end - start < 0.9 || end - start >= 2.0) {
     snprintf(errbuf, sizeof(errbuf),
-	     "time out is not 1 second (instead, it is %ld)",
-	     (long int) (end - start));
+	     "time out is not 1 second (instead, it is %.2f s)",
+	     end - start);
     em(16, errbuf);    
   }
 

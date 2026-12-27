@@ -589,7 +589,7 @@ close_filp(struct filp * f, int may_suspend)
  * cases, this function will always return OK.  It will never return another
  * error code, for reasons explained below.
  */
-  int r, rw;
+  int r, is_kq;
   dev_t dev;
   struct vnode *vp;
 
@@ -656,27 +656,58 @@ close_filp(struct filp * f, int may_suspend)
 	}
   }
 
-  /* If the inode being closed is a pipe, release everyone hanging on it. */
-  if (S_ISFIFO(vp->v_mode)) {
-	rw = (f->filp_mode & R_BIT ? VFS_WRITE : VFS_READ);
-	release(vp, rw, susp_count);
-  }
-
   if (--f->filp_count == 0) {
 	/* The open file goes: so do its flock(2) locks. */
 	lock_release_filp(f);
 
 	/* And its kqueue, if it is one. */
-	if (f->filp_kq != NULL) {
+	is_kq = (f->filp_kq != NULL);
+	if (is_kq) {
 		kq_free(f->filp_kq);
 		f->filp_kq = NULL;
 	}
 
 	if (S_ISFIFO(vp->v_mode)) {
-		/* Last reader or writer is going. Tell PFS about latest
-		 * pipe size.
+		/* Last reader or writer on this filp is going.  Once no
+		 * reader/writer filp remains on the vnode, notify kqueue
+		 * EV_CLEAR watchers before release() so blocked kevent() calls
+		 * see EV_EOF once (after filp_count is already 0) and are not
+		 * double-armed.  The unread count stays in memory: PFS keeps
+		 * the data, and a named FIFO's count is not inode metadata, so
+		 * it is not written to the file system holding the FIFO.
 		 */
-		truncate_vnode(vp, vp->v_size);
+		if (!is_kq) {
+			if ((f->filp_mode & R_BIT) &&
+			    find_filp(vp, R_BIT) == NULL) {
+				kq_pipe_change(vp, SEL_WR);
+				release(vp, VFS_WRITE, susp_count);
+			}
+			if ((f->filp_mode & W_BIT) &&
+			    find_filp(vp, W_BIT) == NULL) {
+				kq_pipe_change(vp, SEL_RD);
+				release(vp, VFS_READ, susp_count);
+			}
+
+			/* The last descriptor on a named FIFO is gone (an
+			 * opener still blocked in open(2) holds a filp, so it
+			 * counts): drop its PFS node now, and with it any
+			 * unread data, as POSIX requires.  Waiting for
+			 * put_vnode() is not enough: a stat(2) holding the
+			 * vnode would keep the node, and its data, for the
+			 * next opener.  An anonymous pipe lives on PFS itself
+			 * (v_mapfs_e == v_fs_e) and goes with its vnode.
+			 */
+			if (find_filp(vp, R_BIT | W_BIT) == NULL &&
+			    vp->v_mapfs_e != NONE &&
+			    vp->v_mapfs_e != vp->v_fs_e) {
+				req_putnode(vp->v_mapfs_e, vp->v_mapinode_nr,
+				    vp->v_mapfs_count);
+				vp->v_mapfs_e = NONE;
+				vp->v_mapinode_nr = 0;
+				vp->v_mapfs_count = 0;
+				vp->v_size = 0;
+			}
+		}
 	}
 
 	unlock_vnode(f->filp_vno);

@@ -49,7 +49,19 @@ EXTERN struct super_block {
   u32_t s_feature_compat;	/* unknown bit: ignore (mount r/w) */
   u32_t s_feature_incompat;	/* unknown bit: do not mount */
   u32_t s_feature_ro_compat;	/* unknown bit: mount read-only */
-  u32_t s_v4_reserved[5];	/* reserved; must be zero */
+  u32_t s_v4_reserved[4];	/* [0..1] journal (INCOMPAT_JOURNAL); [2..3] bit
+				 * map block counts (INCOMPAT_LARGE) */
+  u32_t s_orphan_head;		/* first inode of the orphan list, 0 = empty
+				 * (RO_COMPAT_ORPHAN) */
+
+  /* The superblock extension, valid with MFS_RO_COMPAT_SBX only (zero
+   * otherwise).  s_sb_csum stays the last on-disk field: it covers the
+   * bytes before it.
+   */
+  u8_t s_uuid[16];		/* volume UUID (random, version 4) */
+  u32_t s_backup_block;		/* block holding a copy of the superblock */
+  u32_t s_sbx_reserved[8];	/* reserved; must be zero */
+  u32_t s_sb_csum;		/* CRC-32C of the superblock up to here */
 
   /* The following items are only used when the super_block is in memory.
    * If this ever changes, i.e. more fields have to go to disk, update
@@ -65,6 +77,13 @@ EXTERN struct super_block {
   off_t s_max_filesize;		/* effective max file size: s_max_size for
 				 * V2/V3 (32-bit), or the zone-addressing
 				 * capacity for a V4 wide-inode FS (>2 GB) */
+  u32_t s_csum_read;		/* CRC-32C of the superblock as read */
+  u32_t s_imap_nblocks;		/* blocks in the inode bit map */
+  u32_t s_zmap_nblocks;		/* blocks in the zone bit map: the 16-bit
+				 * on-disk counts, or the 32-bit ones of
+				 * MFS_INCOMPAT_LARGE */
+  int s_nlevels;		/* levels of indirect blocks: 2, or 3 with
+				 * MFS_INCOMPAT_LARGE (triple indirect) */
   u32_t s_journal_start;	/* first journal block (V4 INCOMPAT_JOURNAL) */
   u32_t s_journal_blocks;	/* journal length in blocks, 0 = no journal */
   zone_t s_firstdatazone;	/* number of first data zone (big) */

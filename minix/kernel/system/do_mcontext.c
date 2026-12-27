@@ -33,10 +33,6 @@ int do_getmcontext(struct proc * caller, message * m_ptr)
   if (iskerneln(proc_nr)) return(EPERM);
   rp = proc_addr(proc_nr);
 
-#if defined(__i386__)
-  if (!proc_used_fpu(rp))
-	return(OK);	/* No state to copy */
-#endif
 
   /* Get the mcontext structure into our address space.  */
   if ((r = data_copy(m_ptr->m_lsys_krn_sys_getmcontext.endpt,
@@ -45,16 +41,6 @@ int do_getmcontext(struct proc * caller, message * m_ptr)
 	return(r);
 
   mc.mc_flags = 0;
-#if defined(__i386__)
-  /* Copy FPU state */
-  if (proc_used_fpu(rp)) {
-	/* make sure that the FPU context is saved into proc structure first */
-	save_fpu(rp);
-	mc.mc_flags = (rp->p_misc_flags & MF_FPU_INITIALIZED) ? _MC_FPU_SAVED : 0;
-	assert(sizeof(mc.__fpregs.__fp_reg_set) == FPU_XFP_SIZE);
-	memcpy(&(mc.__fpregs.__fp_reg_set), rp->p_seg.fpu_state, FPU_XFP_SIZE);
-  } 
-#endif
 
 
   /* Copy the mcontext structure to the user's address space. */
@@ -88,17 +74,6 @@ int do_setmcontext(struct proc * caller, message * m_ptr)
 		(vir_bytes) &mc, (phys_bytes) sizeof(mcontext_t))) != OK)
 	return(r);
 
-#if defined(__i386__)
-  /* Copy FPU state */
-  if (mc.mc_flags & _MC_FPU_SAVED) {
-	rp->p_misc_flags |= MF_FPU_INITIALIZED;
-	assert(sizeof(mc.__fpregs.__fp_reg_set) == FPU_XFP_SIZE);
-	memcpy(rp->p_seg.fpu_state, &(mc.__fpregs.__fp_reg_set), FPU_XFP_SIZE);
-  } else
-	rp->p_misc_flags &= ~MF_FPU_INITIALIZED;
-  /* force reloading FPU in either case */
-  release_fpu(rp);
-#endif
 
   return(OK);
 }

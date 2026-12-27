@@ -50,19 +50,28 @@ ehci_mem_init(void)
 	size_t qtd_size = EHCI_NUM_QTD * sizeof(struct ehci_qtd);
 
 	/* QH pool */
-	qh_base = alloc_contig(qh_size, AC_ALIGN4K, &qh_phys_base);
-	if (qh_base == NULL) {
-		USB_MSG("EHCI mem: failed to allocate QH pool (%zu bytes)",
+	qh_base = alloc_contig(qh_size, AC_ALIGN4K | AC_LOWER16M, &qh_phys_base);
+	if (qh_base == NULL || (uint64_t)qh_phys_base >= 0x100000000ULL) {
+		USB_MSG("EHCI mem: failed to allocate <4GB QH pool (%zu bytes)",
 			qh_size);
+		if (qh_base != NULL) {
+			free_contig(qh_base, qh_size);
+			qh_base = NULL;
+		}
 		return EXIT_FAILURE;
 	}
 	memset(qh_base, 0, qh_size);
 
 	/* qTD pool */
-	qtd_base = alloc_contig(qtd_size, AC_ALIGN4K, &qtd_phys_base);
-	if (qtd_base == NULL) {
-		USB_MSG("EHCI mem: failed to allocate qTD pool (%zu bytes)",
+	qtd_base = alloc_contig(qtd_size, AC_ALIGN4K | AC_LOWER16M,
+				&qtd_phys_base);
+	if (qtd_base == NULL || (uint64_t)qtd_phys_base >= 0x100000000ULL) {
+		USB_MSG("EHCI mem: failed to allocate <4GB qTD pool (%zu bytes)",
 			qtd_size);
+		if (qtd_base != NULL) {
+			free_contig(qtd_base, qtd_size);
+			qtd_base = NULL;
+		}
 		free_contig(qh_base, qh_size);
 		qh_base = NULL;
 		return EXIT_FAILURE;
@@ -70,11 +79,16 @@ ehci_mem_init(void)
 	memset(qtd_base, 0, qtd_size);
 
 	/* Transfer data buffer */
-	xfer_buf_base = alloc_contig(MAX_WTOTALLENGTH, AC_ALIGN4K,
+	xfer_buf_base = alloc_contig(MAX_WTOTALLENGTH, AC_ALIGN4K | AC_LOWER16M,
 				     &xfer_buf_phys_base);
-	if (xfer_buf_base == NULL) {
-		USB_MSG("EHCI mem: failed to allocate transfer buffer (%u bytes)",
+	if (xfer_buf_base == NULL ||
+	    (uint64_t)xfer_buf_phys_base >= 0x100000000ULL) {
+		USB_MSG("EHCI mem: failed to allocate <4GB transfer buffer (%u bytes)",
 			MAX_WTOTALLENGTH);
+		if (xfer_buf_base != NULL) {
+			free_contig(xfer_buf_base, MAX_WTOTALLENGTH);
+			xfer_buf_base = NULL;
+		}
 		free_contig(qtd_base, qtd_size);
 		free_contig(qh_base,  qh_size);
 		qtd_base = NULL;

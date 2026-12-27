@@ -40,7 +40,7 @@ LDFLAGS+= -nostdlib -L${DESTDIR}/usr/lib
 # header found".  Shrinking max-page-size to 4 KB changes only the ELF *file*
 # layout; segment load addresses (p_paddr/p_vaddr) are unchanged, so the
 # existing BIOS multiboot path is unaffected.
-.if ${MACHINE_ARCH} == "x86_64" || ${MACHINE_ARCH} == "i386"
+.if ${MACHINE_ARCH} == "x86_64"
 LDFLAGS+= -Wl,-z,max-page-size=0x1000
 .endif
 CFLAGS += -fno-stack-protector

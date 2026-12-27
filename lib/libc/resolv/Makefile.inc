@@ -1,4 +1,4 @@
-#	$NetBSD: Makefile.inc,v 1.5 2014/01/16 20:31:43 christos Exp $
+#	$NetBSD: Makefile.inc,v 1.9 2023/06/03 09:09:09 lukem Exp $
 
 # net sources
 .PATH: ${.CURDIR}/resolv
@@ -16,3 +16,5 @@ SRCS+=	h_errno.c herror.c res_comp.c res_data.c res_debug.c \
 	res_state.c mtctxres.c
 # For COMPAT__RES
 SRCS+=	res_compat.c
+
+COPTS.res_query.c+=	${CC_WNO_STRINGOP_OVERFLOW}

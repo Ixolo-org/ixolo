@@ -3,9 +3,21 @@
 PROG_CXX=	llvm-size
 NOMAN=		yes
 
+# Also the system's size.
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-size ${BINDIR}/size
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-size
+
+TABLEGEN_SRC=		Opts.td
+TABLEGEN_OUTPUT= \
+	Opts.inc|-gen-opt-parser-defs
+
+.include "${.PARSEDIR}/../../tablegen.mk"
 
 SRCS=	llvm-size.cpp
 

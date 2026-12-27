@@ -13,7 +13,13 @@
  * with VFS's maximum number of inodes.  In the future, inodes could be
  * allocated dynamically, but this will require extra infrastructure.
  */
-#define PFS_NR_INODES	512		/* maximum number of inodes in PFS */
+/*
+ * One process may hold OPEN_MAX (1024) descriptors, i.e. 512 pipes; keep room
+ * for that plus the rest of the system, or pipe() fails with ENFILE before
+ * EMFILE.  Pipe buffers (PIPE_BUF bytes) are only allocated while a pipe is in
+ * use, so the static cost is just the table below.
+ */
+#define PFS_NR_INODES	2048		/* maximum number of inodes in PFS */
 
 /* The following bits can be combined in the inode's i_update field. */
 #define ATIME		0x1		/* update access time later */

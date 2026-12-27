@@ -30,10 +30,6 @@ int max_error = 3;
 #define KTS_NONE	1
 #define KTS_FULLCONTEXT	5
 #define KTS_SYSCALL	6
-#elif defined(__i386__)
-#define KTS_NONE	1
-#define KTS_FULLCONTEXT	5
-#define KTS_SYSCALL	7
 #endif
 
 #define NONCANON	((long)0x0000800000000000ULL)
@@ -66,10 +62,6 @@ forge(int trap_style, long pc)
 	sc.sc_rip = pc;
 	sc.sc_rsp = (long)&landing_stack[1024 - 1];
 	sc.sc_rflags = 0x202;
-#elif defined(__i386__)
-	sc.sc_eip = pc;
-	sc.sc_esp = (long)&landing_stack[1024 - 1];
-	sc.sc_eflags = 0x202;
 #endif
 	if (sigprocmask(0, NULL, &before) != 0)
 		_exit(1);

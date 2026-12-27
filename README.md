@@ -1,5 +1,17 @@
-Ixolo
-=====
+<p align="center">
+  <a href="https://www.ixolo.org">
+    <img src="https://raw.githubusercontent.com/Ixolo-org/.github/main/profile/social-preview.png" alt="Ixolo — the OS that stays up when a part goes down" width="100%">
+  </a>
+</p>
+
+<h1 align="center">Ixolo</h1>
+
+<p align="center">
+  <a href="https://www.ixolo.org">Website</a> ·
+  <a href="https://www.ixolo.org/docs">Documentation</a> ·
+  <a href="https://github.com/Ixolo-org/ixolo/issues">Issues</a> ·
+  <a href="docs/ROADMAP.md">Roadmap</a>
+</p>
 
 Ixolo is a free, open-source desktop operating system built on the
 **MINIX 3 microkernel**. It keeps what makes MINIX distinctive (a tiny
@@ -34,7 +46,9 @@ a Wayland compositor, Qt 6 and the LXQt desktop.
   brings it all up with one command.
 - **Hardened** — NX, SMEP/SMAP, ASLR, stack protector and FORTIFY across
   userland.
-- **POSIX and NetBSD userland** — A NetBSD-derived userland and pkgsrc.
+- **POSIX and NetBSD userland** — A NetBSD-derived userland, being brought
+  up to NetBSD 11 one library at a time, and pkgsrc with signed binary
+  packages installed by `pkgin`.
 - **Modern toolchain** — Built with LLVM/clang and LLD only, with no GCC and no
   GNU binutils.
 - **Educational foundation** — MINIX was created by Andrew S. Tanenbaum, and
@@ -70,7 +84,23 @@ Highlights:
 - **Memory and POSIX** — Writable shared file mappings and `msync`, `mprotect`,
   `mlock`, `MAP_SHARED` anonymous memory across `fork`, POSIX shared memory on
   a new `tmpfs`, asynchronous and deferred thread cancellation, `ppoll`,
-  `getentropy`.
+  `getentropy`, System V message queues, `setreuid`/`setregid`, `FIONREAD`
+  on pipes and FIFOs, `kqueue` `EVFILT_SIGNAL`/`EVFILT_PROC` and edge-triggered
+  `EV_CLEAR`, `SA_RESTART` for `sem_wait`, and 1024 descriptors per process.
+- **File systems** — MFS with files up to 4 TiB and volumes past 4 TiB,
+  nanosecond and birth times, a checksummed superblock with a backup copy,
+  and an orphan list. The ext2/3/4 server now reads files over 48 KB
+  correctly, mounts volumes with 1 KB and 2 KB blocks and keeps 64-bit
+  volumes consistent (the remaining gaps are in
+  [`docs/ROADMAP.md`](docs/ROADMAP.md)).
+- **NetBSD 11 userland sync** — libc is being merged from NetBSD 11 file by
+  file, with a manifest per batch and the same ABI for MINIX's kernel and
+  servers: string, stdio, stdlib, gen, time and regex are done, and locale,
+  compat, net, db/hash and more are under review. See
+  [`docs/netbsd-sync/README.md`](docs/netbsd-sync/README.md).
+- **Packages** — The installer adds packages with `pkgin` from the CD or the
+  network, and the image ships the package signing keyring
+  ([`docs/PACKAGE_SIGNING.md`](docs/PACKAGE_SIGNING.md)).
 - **Exploit mitigations** — SMEP/SMAP, NX for non-executable mappings, ASLR for stack and
   `mmap`, the stack protector and FORTIFY on amd64, and OpenSSH 10.6.
 - **amd64 SMP** — Full AP bring-up, per-CPU GDT/IDT/TSS, BKL serialization,
@@ -97,9 +127,13 @@ Highlights:
   tree.
 - **Build & toolchain** — LLVM/clang and LLD only (GCC and GNU binutils
   removed), host clang 22 as the cross compiler, NetBSD 10 host-tools sync,
-  C++ ATF and `kyua-cli` tests re-enabled.
+  C++ ATF and `kyua-cli` tests re-enabled. The image ships the toolchain
+  (linker, LLVM binutils, C++ headers). The i386 port is gone; the BIOS boot
+  loaders stay.
 - **Test coverage** — New ATF tests for `dup2`, libc string functions, the
-  ISC event timer library, `hgfs`, `cd9660`, and PM `ptrace`.
+  ISC event timer library, `cd9660`, and PM `ptrace`; the NetBSD
+  `lib/libc` ATF suites run on MINIX as each library is synced; MFS crash
+  and recovery cases run in CI on an AHCI disk.
 
 For the full change log, see [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
 
@@ -141,6 +175,8 @@ A snapshot of where each piece of the amd64 port stands. ✓ = production-grade,
 | **amd64 USB UHCI / xHCI** | Not yet wired. |
 | **UEFI runtime services** | No `EFI_RUNTIME_SERVICES` integration. Shutdown and reboot rely on ACPI paths only. |
 | **Secure Boot** | Not supported. Requires a signed shim and signed GRUB image. |
+| **ext2/3/4** | Reads and writes ext2, ext3 and ext4 (extents, 64-bit, checksums), but changes are not written through the journal, some features mount read-only, and hashed directories are not used. See [`docs/ROADMAP.md`](docs/ROADMAP.md). |
+| **Sun RPC / NIS** | Not built: RPC needs `pollts()` and a reserved-port allocator. |
 
 ---
 
@@ -163,13 +199,14 @@ For the best experience, run Ixolo inside a virtual machine.
 # A fresh object directory needs the `tools` step; later builds can add -u.
 sh build.sh -c clang-22 -j16 -mamd64 -O ../build -U tools release
 OBJ=../build bash releasetools/amd64_cdimage.sh
-
-# i386 (the original upstream target)
-sh build.sh -j4 -mi386 -O ../obj.i386 -U release
-bash releasetools/x86_cdimage.sh
 ```
 
 The build produces `minix_amd64.iso` in the current directory. The image
+installs the toolchain (`clang`, `ld`, `ar`, `nm`, `strip`...; the comp set),
+and the image scripts refuse sets without it. A quicker build with
+`-V MKLLVMCMDS=no` leaves the on-target toolchain out (CI does that): add
+`ALLOW_NO_COMPILER=yes` to make a test image from it.
+The image
 files keep their `minix_*` names; see [`docs/NAMING.md`](docs/NAMING.md).
 To include the LXQt desktop in the image, see
 [`releasetools/DESKTOP.md`](releasetools/DESKTOP.md) (`MKDESKTOP=yes`).
@@ -188,6 +225,10 @@ python3 releasetools/qemutest.py --iso minix_amd64.iso --tests "1 2 3" # a hand-
 python3 releasetools/qemutest.py --iso minix_amd64.iso --suite pjdfstest # file-system conformance
 python3 releasetools/qemutest.py --iso minix_amd64.iso --suite quick --shard 1/4 # a quarter of it
 ```
+
+`releasetools/qemutest-kyua.py` does the same for the NetBSD ATF tests:
+build the image with the `tests` set and name the directories to run, for
+example `QT_KYUA_DIR="lib/libc/gen lib/libc/stdio"`.
 
 The exit code is 0 only when every test passed; the serial transcript and the
 TAP output land in `qemutest-logs/`.  `releasetools/qemutest.xfail` lists the
@@ -218,9 +259,6 @@ qemu-system-x86_64 --enable-kvm -cpu host \
     -append "bootcd=1 cdproberoot=1" \
     -cdrom minix_amd64.iso
 
-# i386
-qemu-system-i386 --enable-kvm -m 256 -cdrom minix_i386.iso
-
 # amd64 HDD image
 qemu-system-x86_64 --enable-kvm -cpu host -m 256 -hda minix_amd64.img
 ```
@@ -245,7 +283,7 @@ website. In short:
 ## Documentation
 
 - **Website and documentation:** [www.ixolo.org](https://www.ixolo.org)
-- **Bug reports and feature requests:** [GitHub issues](https://github.com/davmont/ixolo/issues)
+- **Bug reports and feature requests:** [GitHub issues](https://github.com/Ixolo-org/ixolo/issues)
 
 In this repository:
 
@@ -254,6 +292,9 @@ In this repository:
 - [`docs/WAYLAND.md`](docs/WAYLAND.md) and [`releasetools/DESKTOP.md`](releasetools/DESKTOP.md): the graphics and desktop stack
 - [`docs/UEFI_BOOT.md`](docs/UEFI_BOOT.md): UEFI and GPT boot
 - [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md): third-party code and how to update it
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): planned work and known gaps
+- [`docs/netbsd-sync/README.md`](docs/netbsd-sync/README.md): the NetBSD 11 userland sync, its batches and rules
+- [`docs/PACKAGE_SIGNING.md`](docs/PACKAGE_SIGNING.md): how binary packages are signed and verified
 
 The legacy MINIX 3 project, for historical reference only. It is no longer
 developed and does not document Ixolo, but its design material still describes
@@ -266,16 +307,15 @@ the kernel and servers Ixolo inherited:
 
 ## Contributing
 
-Pull requests are welcome. Whether you are fixing bugs, porting drivers, or
-improving documentation:
+Pull requests are welcome, whether you are fixing bugs, porting drivers or
+improving documentation. All work happens on the `main` branch through pull
+requests, and releases are tags. [`CONTRIBUTING.md`](CONTRIBUTING.md) has the
+workflow, the testing expectations and the code style;
+[`docs/RELEASING.md`](docs/RELEASING.md) describes how a release is made, and
+[`SECURITY.md`](SECURITY.md) how to report a vulnerability.
 
-- The source tree is at `/usr/src` on a running Ixolo system.
-- Call the system *Ixolo* and the kernel *MINIX*, and never rename the
-  identifiers listed in [`docs/NAMING.md`](docs/NAMING.md).
-- Please follow existing BSD code style.
-- Prefer `strlcpy`/`strlcat` over `strcpy`/`strcat`; `snprintf` over `sprintf`.
-- For security-sensitive changes, reference the relevant CWE in the commit
-  message.
+Call the system *Ixolo* and the kernel *MINIX*, and never rename the
+identifiers listed in [`docs/NAMING.md`](docs/NAMING.md).
 
 ---
 

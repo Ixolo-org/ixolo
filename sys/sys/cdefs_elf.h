@@ -1,4 +1,4 @@
-/*	$NetBSD: cdefs_elf.h,v 1.49 2015/05/08 13:58:53 christos Exp $	*/
+/*	$NetBSD: cdefs_elf.h,v 1.59 2024/05/29 02:06:46 riastradh Exp $	*/
 
 /*
  * Copyright (c) 1995, 1996 Carnegie-Mellon University.
@@ -31,10 +31,10 @@
 #define	_SYS_CDEFS_ELF_H_
 
 #ifdef __LEADING_UNDERSCORE
-#define	_C_LABEL(x)	__CONCAT(_,x)
+#define	_C_LABEL(x)		__CONCAT(_,x)
 #define _C_LABEL_STRING(x)	"_"x
 #else
-#define	_C_LABEL(x)	x
+#define	_C_LABEL(x)		x
 #define _C_LABEL_STRING(x)	x
 #endif
 
@@ -57,7 +57,7 @@
 	    _C_LABEL_STRING(#alias) " = " _C_LABEL_STRING(#sym));
 
 #define	__weak_alias(alias,sym)						\
-    __asm(".weak " _C_LABEL_STRING(#alias) "\n"			\
+    __asm(".weak " _C_LABEL_STRING(#alias) "\n"				\
 	    _C_LABEL_STRING(#alias) " = " _C_LABEL_STRING(#sym));
 
 /* Do not use __weak_extern, use __weak_reference instead */
@@ -117,28 +117,59 @@
 	__asm(".globl	" _C_LABEL_STRING(#name) "\n" \
 	      ".type	" _C_LABEL_STRING(#name) ", %gnu_indirect_function\n" \
 	       _C_LABEL_STRING(#name) " = " _C_LABEL_STRING(#resolver))
+#define __hidden_ifunc(name, resolver) \
+	__asm(".globl	" _C_LABEL_STRING(#name) "\n" \
+	      ".hidden	" _C_LABEL_STRING(#name) "\n" \
+	      ".type	" _C_LABEL_STRING(#name) ", %gnu_indirect_function\n" \
+	       _C_LABEL_STRING(#name) " = " _C_LABEL_STRING(#resolver))
 #else
 #define __ifunc(name, resolver) \
 	__asm(".globl	" _C_LABEL_STRING(#name) "\n" \
 	      ".type	" _C_LABEL_STRING(#name) ", @gnu_indirect_function\n" \
 	      _C_LABEL_STRING(#name) " = " _C_LABEL_STRING(#resolver))
+#define __hidden_ifunc(name, resolver) \
+	__asm(".globl	" _C_LABEL_STRING(#name) "\n" \
+	      ".hidden	" _C_LABEL_STRING(#name) "\n" \
+	      ".type	" _C_LABEL_STRING(#name) ", @gnu_indirect_function\n" \
+	      _C_LABEL_STRING(#name) " = " _C_LABEL_STRING(#resolver))
 #endif
 
+#ifdef __arm__
 #if __STDC__
-#define	__SECTIONSTRING(_sec, _str)					\
-	__asm(".pushsection " #_sec "\n"				\
+#  define	__SECTIONSTRING(_sec, _str)				\
+	__asm(".pushsection " #_sec ",\"MS\",%progbits,1\n"		\
 	      ".asciz \"" _str "\"\n"					\
 	      ".popsection")
 #else
-#define	__SECTIONSTRING(_sec, _str)					\
-	__asm(".pushsection _sec\n"					\
+#  define	__SECTIONSTRING(_sec, _str)				\
+	__asm(".pushsection " _sec ",\"MS\",%progbits,1\n"		\
 	      ".asciz \"" _str "\"\n"					\
 	      ".popsection")
+#  endif
+#else
+#  if __STDC__
+#  define	__SECTIONSTRING(_sec, _str)					\
+	__asm(".pushsection " #_sec ",\"MS\",@progbits,1\n"		\
+	      ".asciz \"" _str "\"\n"					\
+	      ".popsection")
+#  else
+#  define	__SECTIONSTRING(_sec, _str)					\
+	__asm(".pushsection " _sec ",\"MS\",@progbits,1\n"		\
+	      ".asciz \"" _str "\"\n"					\
+	      ".popsection")
+#  endif
 #endif
 
 #define	__IDSTRING(_n,_s)		__SECTIONSTRING(.ident,_s)
 
-#define	__RCSID(_s)			__IDSTRING(rcsid,_s)
+#ifdef _NETBSD_REVISIONID
+#define	__RCSID(_s)							      \
+	__IDSTRING(rcsid,_s);						      \
+	__IDSTRING(revisionid,						      \
+	    "$" "NetBSD: " __FILE__ " " _NETBSD_REVISIONID " $")
+#else
+#define	__RCSID(_s)	__IDSTRING(rcsid,_s)
+#endif
 #define	__SCCSID(_s)
 #define __SCCSID2(_s)
 #define	__COPYRIGHT(_s)			__SECTIONSTRING(.copyright,_s)
@@ -175,6 +206,7 @@
 
 #define	__link_set_decl(set, ptype)					\
 	extern ptype * const __link_set_start(set)[] __dso_hidden;	\
+	__asm__(".hidden " __STRING(__stop_link_set_##set)); \
 	extern ptype * const __link_set_end(set)[] __weak __dso_hidden
 
 #define	__link_set_count(set)						\

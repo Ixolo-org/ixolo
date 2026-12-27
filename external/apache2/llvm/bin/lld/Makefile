@@ -3,6 +3,12 @@
 PROG_CXX=	ld.lld
 NOMAN=		yes
 
+# Also the system's ld, for what runs the linker by that name (clang runs
+# ld.lld).  Not for the host tool built from this Makefile (tools/llvm-lld).
+.if !defined(HOSTPROG)
+LINKS=	${BINDIR}/ld.lld ${BINDIR}/ld
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${.CURDIR}

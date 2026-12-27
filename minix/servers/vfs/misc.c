@@ -348,6 +348,18 @@ int do_fcntl(void)
   fcntl_argx = job_m_in.m_lc_vfs_fcntl.arg_int;
   addr = job_m_in.m_lc_vfs_fcntl.arg_ptr;
 
+  /* F_MAXFD: the highest open descriptor.  As on NetBSD the descriptor
+   * argument plays no part.  With none open, fcntl() returns -1 (EBADF),
+   * where NetBSD returns -1 without an error.
+   */
+  if (fcntl_req == F_MAXFD) {
+	for (fd = OPEN_MAX - 1; fd >= 0; fd--)
+		if (fp->fp_fd->fd_filp[fd] != NULL &&
+		    fp->fp_fd->fd_filp[fd]->filp_mode != FILP_CLOSED)
+			return(fd);
+	return(EBADF);
+  }
+
   /* Is the file descriptor valid? */
   locktype = (fcntl_req == F_FREESP) ? VNODE_WRITE : VNODE_READ;
   if ((f = get_filp(fd, locktype)) == NULL)
@@ -1016,10 +1028,19 @@ void pm_fork(endpoint_t pproc, endpoint_t cproc, pid_t cpid)
   *cp->fp_fd = *pp->fp_fd;
   cp->fp_fd->fd_refcnt = 1;
   FD_ZERO(&cp->fp_fd->fd_reserved);	/* the parent's calls in progress */
+  cp->fp_fd->fd_kqsig = FALSE;		/* its kqueues are not inherited */
 
-  /* Increase the counters in the 'filp' table. */
-  for (i = 0; i < OPEN_MAX; i++)
-	if (cp->fp_fd->fd_filp[i] != NULL) cp->fp_fd->fd_filp[i]->filp_count++;
+  /* Increase the counters in the 'filp' table; kqueues are not inherited. */
+  for (i = 0; i < OPEN_MAX; i++) {
+	if (cp->fp_fd->fd_filp[i] != NULL) {
+		if (cp->fp_fd->fd_filp[i]->filp_kq != NULL) {
+			cp->fp_fd->fd_filp[i] = NULL;
+			FD_CLR(i, &cp->fp_fd->fd_cloexec_set);
+		} else {
+			cp->fp_fd->fd_filp[i]->filp_count++;
+		}
+	}
+  }
 
   /* Fill in new process and endpoint id. */
   cp->fp_pid = cpid;
@@ -1033,6 +1054,9 @@ void pm_fork(endpoint_t pproc, endpoint_t cproc, pid_t cpid)
 
   /* A child is not a process leader, not being revived, etc. */
   cp->fp_flags = FP_NOFLAGS;
+
+  /* For kqueue's EVFILT_PROC: the parent process has forked. */
+  kq_proc_fork(pp->fp_tgid, cp);
 
   /* Record the fact that both root and working dir have another user. */
   if (cp->fp_fd->fd_rd) dup_vnode(cp->fp_fd->fd_rd);
@@ -1081,6 +1105,22 @@ void pm_lwp(endpoint_t leader_e, endpoint_t thread_e, pid_t pid)
   tp->fp_pid = pid;		/* the thread's own; fp_tgid stays the process's */
   tp->fp_endpoint = thread_e;
   tp->fp_flags = FP_NOFLAGS;
+
+  /* The copy also took the leader's call in progress, if it is in one: when
+   * another thread makes this one, the leader may be inside any call, active
+   * in a worker or suspended (on a pipe, say).  The new thread makes no call
+   * yet.  Left in place, its first call looked like a second one ("process
+   * has two calls"), and waking the leader's pipe woke it too.
+   */
+  tp->fp_blocked_on = FP_BLOCKED_ON_NONE;
+  memset(&tp->fp_u, 0, sizeof(tp->fp_u));
+  tp->fp_worker = NULL;
+  tp->fp_func = NULL;
+  tp->fp_sigarm_call = 0;
+#if LOCK_DEBUG
+  tp->fp_vp_rdlocks = 0;
+  tp->fp_vmnt_rdlocks = 0;
+#endif
 }
 
 /*===========================================================================*
@@ -1185,14 +1225,20 @@ void pm_exit(void)
 void
 pm_setgid(endpoint_t proc_e, int egid, int rgid)
 {
-  register struct fproc *tfp;
+/* Group ids belong to the process: set them in all of its threads. */
+  struct fproc *tfp, *rfp;
   int slot;
 
   okendpt(proc_e, &slot);
   tfp = &fproc[slot];
 
-  tfp->fp_effgid =  egid;
-  tfp->fp_realgid = rgid;
+  for (rfp = &fproc[0]; rfp < &fproc[NR_PROCS]; rfp++) {
+	if (rfp != tfp && (rfp->fp_pid == PID_FREE ||
+	    rfp->fp_tgid != tfp->fp_tgid))
+		continue;
+	rfp->fp_effgid = egid;
+	rfp->fp_realgid = rgid;
+  }
 }
 
 
@@ -1202,7 +1248,7 @@ pm_setgid(endpoint_t proc_e, int egid, int rgid)
 void
 pm_setgroups(endpoint_t proc_e, int ngroups, gid_t *groups)
 {
-  struct fproc *rfp;
+  struct fproc *rfp, *tfp;
   int slot;
 
   okendpt(proc_e, &slot);
@@ -1214,6 +1260,15 @@ pm_setgroups(endpoint_t proc_e, int ngroups, gid_t *groups)
 	rfp->fp_ngroups = ngroups;
   } else
 	panic("VFS: pm_setgroups: datacopy failed");
+
+  /* The groups belong to the process: copy them to its other threads. */
+  for (tfp = &fproc[0]; tfp < &fproc[NR_PROCS]; tfp++) {
+	if (tfp == rfp || tfp->fp_pid == PID_FREE ||
+	    tfp->fp_tgid != rfp->fp_tgid)
+		continue;
+	memcpy(tfp->fp_sgroups, rfp->fp_sgroups, sizeof(tfp->fp_sgroups));
+	tfp->fp_ngroups = ngroups;
+  }
 }
 
 
@@ -1223,14 +1278,20 @@ pm_setgroups(endpoint_t proc_e, int ngroups, gid_t *groups)
 void
 pm_setuid(endpoint_t proc_e, int euid, int ruid)
 {
-  struct fproc *tfp;
+/* User ids belong to the process: set them in all of its threads. */
+  struct fproc *tfp, *rfp;
   int slot;
 
   okendpt(proc_e, &slot);
   tfp = &fproc[slot];
 
-  tfp->fp_effuid =  euid;
-  tfp->fp_realuid = ruid;
+  for (rfp = &fproc[0]; rfp < &fproc[NR_PROCS]; rfp++) {
+	if (rfp != tfp && (rfp->fp_pid == PID_FREE ||
+	    rfp->fp_tgid != tfp->fp_tgid))
+		continue;
+	rfp->fp_effuid = euid;
+	rfp->fp_realuid = ruid;
+  }
 }
 
 /*===========================================================================*

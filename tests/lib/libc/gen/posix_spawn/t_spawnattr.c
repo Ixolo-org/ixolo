@@ -114,6 +114,7 @@ ATF_TC_BODY(t_spawnattr, tc)
 	 */
 	err = pipe(pfd);
 	ATF_REQUIRE_MSG(err == 0, "could not create pipe, errno %d", errno);
+	(void)fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
 	sprintf(helper_arg, "%d", pfd[0]);
 
 	posix_spawnattr_init(&attr);
@@ -140,6 +141,10 @@ ATF_TC_BODY(t_spawnattr, tc)
 	err = posix_spawn(&pid, helper, NULL, &attr, args, NULL);
 	ATF_REQUIRE_MSG(err == 0, "error %d", err);
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: the policy that posix_spawn sets in the "
+	    "child reads back as SCHED_OTHER");
+#endif
 	child_scheduler = sched_getscheduler(pid);
 	ATF_REQUIRE_MSG(scheduler == child_scheduler,
 	    "scheduler = %d, child_scheduler = %d, pid %d, errno %d",

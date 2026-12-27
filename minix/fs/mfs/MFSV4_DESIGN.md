@@ -1,6 +1,9 @@
 # MFS version 4 — design
 
-Status: **Phase 2 done** — substrate (P0) + wide inode (P1) + large files >2 GB (P2).
+Status: wide inode, journal, xattrs, ACLs and chflags are done; December 2026
+adds files up to 4 TiB and volumes past 4 TiB (`LARGE`) and nanosecond times
+(`NSEC`).  See §9 for the December 2026 plan and §10 for other formats that
+share the name.
 Target milestone: MINIX **4.0.0** (amd64, SMP, IPC fastpath, pthreads/LWPs,
 modern toolchain). MFS V4 is the on-disk filesystem story for that release.
 
@@ -79,6 +82,22 @@ superblock lives at offset 1024 within a ≥4 KB block, so there is ample room.
   u32_t  s_v4_reserved[5];      /* reserved; must be zero */
 ```
 
+With `RO_COMPAT_SBX`, an extension follows `s_v4_reserved` (superblock
+offsets; the superblock is at byte 1024 of the device):
+
+```
+  68   s_uuid[16]        random (version 4) UUID, set by mkfs.mfs
+  84   s_backup_block    block holding a copy of the superblock: the last
+                         block of the file system, marked in use
+  88   s_sbx_reserved[8] must be zero
+  120  s_sb_csum         CRC-32C of bytes 0-119; recomputed on every write
+```
+
+MFS refuses to mount a superblock whose checksum does not match and names
+the backup; `fsck_mfs -b N` copies the backup at block N over it, marked dirty.  It is a
+ro_compat feature because an older MFS zeroes everything past the fields it
+knows when it writes the superblock.
+
 On read: if `s_magic != SUPER_V4`, the four V4 fields are zeroed in core.
 On write: V3 volumes carry zeroes here (harmless; beyond an old driver's read
 window). V4 volumes carry their real masks.
@@ -102,8 +121,15 @@ V4 replaces the 64-byte `d2_inode` with a 128-byte `d4_inode` (selected by the
   52   d4_gid           u32_t    32-bit gid
   56   d4_flags         u32_t    chflags (immutable/append/nodump/...)
   60   d4_xattr_zone    u32_t    zone holding xattrs, 0 = none (future)
-  64   d4_zone[10]      zone_t   7 direct + single + double (+1 reserved)
-  104  d4_reserved[6]   u32_t    reserved; must be zero
+  64   d4_zone[10]      zone_t   7 direct + single + double, and triple
+                                 indirect with INCOMPAT_LARGE (else 0)
+  104  d4_atime_ns      u32_t    nanoseconds of the four times, with
+  108  d4_mtime_ns      u32_t    COMPAT_NSEC; 0 without it
+  112  d4_ctime_ns      u32_t
+  116  d4_crtime_ns     u32_t
+  120  d4_orphan_next   u32_t    next inode on the orphan list (ORPHAN);
+                                 0xFFFFFFFF at the end, 0 = not on it
+  124  d4_reserved[1]   u32_t    reserved; must be zero
   128  (end)
 ```
 
@@ -120,14 +146,24 @@ ro_compat bit set.
 INCOMPAT   (unknown ⇒ refuse mount)
   0x0001  WIDE_INODE   128-byte d4_inode: large files, 64-bit time,
                        wide nlink/gid, inode flags          (Phase 1/2/3)
-  0x0002  JOURNAL      metadata journal present             (future)
-  0x0004  XATTR_BLOCK  xattrs in a dedicated zone format    (future)
+  0x0002  JOURNAL      metadata journal; its location in s_v4_reserved[0..1]
+  0x0004  XATTR_BLOCK  xattrs in a dedicated zone format
+  0x0008  LARGE        triple indirect blocks (files to 4 TiB at 4 KB
+                       blocks) and 32-bit bit map block counts in
+                       s_v4_reserved[2..3] (volumes past 4 TiB); the 16-bit
+                       counts are kept too when they fit, else 0
 
 RO_COMPAT  (unknown ⇒ mount read-only)
   0x0001  HASHDIR      hashed/indexed directories           (future)
+  0x0002  SBX          superblock extension (below): UUID, backup
+                       superblock, CRC-32C
+  0x0004  ORPHAN       orphan list: head in s_v4_reserved[4]
+                       (s_orphan_head), next in d4_orphan_next
 
 COMPAT     (unknown ⇒ ignore, mount RW)
   0x0001  DIR_INDEX_HINT  advisory directory index hints    (future)
+  0x0002  NSEC         nanoseconds of the times in the wide inode; an
+                       older MFS reads whole seconds and writes 0 there
 ```
 
 Phase 0 *supported* sets: `INCOMPAT_SUPPORTED = 0`, `RO_COMPAT_SUPPORTED = 0`.
@@ -198,3 +234,49 @@ Per phase, in QEMU on amd64:
 * xattr storage layout (inline vs dedicated zone) — deferred to its phase.
 * Journaling scope (metadata-only, ordered) — deferred; the `JOURNAL` incompat
   bit reserves the design space.
+
+### Orphan list (RO_COMPAT_ORPHAN)
+
+An inode is on the list while there is work left on it that a crash must not
+lose: it has no links but is not freed yet (deleted while still open), or it
+is being truncated.  unlink() adds it when the last link goes, and put_inode()
+removes it in the transaction that frees it.  A truncate sets the new size,
+adds the inode, frees the tail (committing the journal on the way when the
+transaction nears the journal's 8192-block buffer) and removes it.  The head
+lives in the superblock, which these updates write through the journal (not
+write_super(), which flushes everything); mount rereads the superblock after a
+journal replay.  At a read-write mount, after replay, MFS finishes each listed
+inode: one without links is freed, one with links loses everything past its
+size.  fsck.mfs counts the listed inodes and their zones as in use.  It is a
+ro_compat feature because an older MFS would free a listed inode without
+unlinking it from the list.
+
+## 9. December 2026 plan
+
+Decided 16 December 2026, in priority order, one feature flag and one PR
+series each.  `mkfs.mfs` sets every new feature by default: there are no
+installations to stay compatible with.
+
+0. Correctness: block sizes are powers of two from 4 to 32 KB; `read_map()`
+   bound.
+1. and 2. `INCOMPAT_LARGE`: files to 4 TiB, volumes to 16 TiB at 4 KB blocks.
+3. `COMPAT_NSEC`: nanosecond times, and birth time in `stat`.
+4. A volume UUID, a CRC32C of the superblock and a backup superblock, in an
+   extension area after the current superblock fields.  An older driver
+   zeroes block 0 past the fields it knows when it writes the superblock,
+   so anything stored there must be ro_compat or incompat.
+5. An orphan list: files deleted while open and interrupted truncates are
+   finished at mount, not left to fsck.
+6. Extents with 64-bit block numbers: only once a volume past 16 TiB or
+   large-file throughput calls for it.
+
+## 10. Other formats called MFS4
+
+This format is "MFS v4" of Ixolo, recognised by the magic `0x4d5b` in the V3
+superblock layout.  Other MINIX derivatives have designed unrelated formats
+under the same name; they are not compatible with this one, and neither
+driver mounts the other's volumes.  One example, as of December 2026:
+eclairdosesleekman/minix, whose "MFS4" has the 8-byte magic `"MFS4FS"` at
+byte 1024, fixed 4 KB blocks and its own inode layout
+(`minix/include/minix/mfs4_disk.h` there).  Moving data between the two
+takes a format both read, such as a tar archive or ext2.

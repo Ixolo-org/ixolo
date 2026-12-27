@@ -25,6 +25,17 @@
 
 #include "common.h"
 
+/* Seconds on the monotonic clock: time() counts whole seconds, so a
+ * difference of two time() values is off by up to one second either way. */
+static double
+now(void)
+{
+  struct timespec ts;
+
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+  return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
 #define FILE1 "selecttestb-1"
 #define FILES 2
 #define TIME 3
@@ -37,7 +48,7 @@ int main(int argc, char **argv) {
   int fd1, fd2, retval;
   fd_set fds_read, fds_write, fds_error;
   struct timeval tv;
-  time_t start, end;
+  double start, end;
 
   /* Get subtest number */
   if(argc != 2) {
@@ -80,9 +91,9 @@ int main(int argc, char **argv) {
   FD_SET(fd2, &fds_error);
 
   /* Do the select and time how long it takes */
-  start = time(NULL);
+  start = now();
   retval =  select(fd2+1, &fds_read, &fds_write, &fds_error, &tv);
-  end = time(NULL);
+  end = now();
 
   /* Correct amount of ready file descriptors? 1 read + 1 write + 2 errors */
   if(retval != 4) {
@@ -96,9 +107,9 @@ int main(int argc, char **argv) {
   if(!FD_ISSET(fd2, &fds_error)) em(7, "error should be set");
 
   /* Was it instantaneous? */
-  if(end-start != TIME - TIME) {
-    snprintf(errorbuf,sizeof(errorbuf),"time spent blocking is not %d, but %ld",
-	     TIME - TIME, (long int) (end-start));
+  if(end - start >= 1.0) {
+    snprintf(errorbuf,sizeof(errorbuf),"time spent blocking is not %d, but %.2f s",
+	     TIME - TIME, end - start);
     em(8, errorbuf);
   }
 

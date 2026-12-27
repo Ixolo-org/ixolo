@@ -1,12 +1,7 @@
 # Makefile for arch-dependent libsys code (amd64)
-#
-# All of these files use the kernel-call mechanism exclusively (no
-# inline assembly), so they are identical in behaviour on amd64 and
-# i386.  We point .PATH at the i386 arch directory to reuse them
-# rather than duplicating the sources.
 .include <bsd.own.mk>
 
-HERE=${.CURDIR}/arch/i386
+HERE=${.CURDIR}/arch/x86_64
 .PATH:  ${HERE}
 
 SRCS+=  \

@@ -1,4 +1,4 @@
-/* $NetBSD: t_closefrom.c,v 1.4 2011/05/11 08:11:36 jruoho Exp $ */
+/* $NetBSD: t_closefrom.c,v 1.5 2022/04/12 21:05:37 andvar Exp $ */
 
 /*-
  * Copyright (c) 2011 The NetBSD Foundation, Inc.
@@ -29,7 +29,7 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 #include <sys/cdefs.h>
-__RCSID("$NetBSD: t_closefrom.c,v 1.4 2011/05/11 08:11:36 jruoho Exp $");
+__RCSID("$NetBSD: t_closefrom.c,v 1.5 2022/04/12 21:05:37 andvar Exp $");
 
 #include <sys/wait.h>
 
@@ -51,6 +51,10 @@ ATF_TC_BODY(closefrom_basic, tc)
 {
 	int fd, cur1, cur2;
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: VFS has no fcntl(F_MAXFD), which the test "
+	    "uses to count descriptors");
+#endif
 	(void)closefrom(STDERR_FILENO + 1);
 
 	fd = open(path, O_RDONLY | O_CREAT, 0400);
@@ -84,6 +88,10 @@ ATF_TC_BODY(closefrom_buffer, tc)
 	int buf[16], cur, half;
 	size_t i;
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: VFS has no fcntl(F_MAXFD), which the test "
+	    "uses to count descriptors");
+#endif
 	/*
 	 * Open a buffer of descriptors, close the half of
 	 * these and verify that the result is consistent.
@@ -140,6 +148,11 @@ ATF_TC_BODY(closefrom_one, tc)
 	pid_t pid;
 	int sta;
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: VFS has no fcntl(F_MAXFD), which the test "
+	    "uses to count descriptors");
+#endif
+
 	pid = fork();
 	ATF_REQUIRE(pid >= 0);
 
@@ -155,7 +168,7 @@ ATF_TC_BODY(closefrom_one, tc)
 	(void)wait(&sta);
 
 	/*
-	 * STDIN_FILENO sould still be open; WEXITSTATUS(1) == 0.
+	 * STDIN_FILENO should still be open; WEXITSTATUS(1) == 0.
 	 */
 	if (WIFEXITED(sta) == 0 || WEXITSTATUS(sta) != 0)
 		atf_tc_fail("not all descriptors were closed");

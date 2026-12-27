@@ -1,8 +1,11 @@
 #!/bin/sh
 
-CORE_TOOLS="openssh vim curl"
-DEV_TOOLS="git-base bmake gmake binutils clang"
-EXTRA_TOOLS="bison groff perl python27"
+# The compiler (clang) and linker (ld.lld) come with the base system, in the
+# comp set; the package repository has no clang or binutils.  An image built
+# with MKLLVMCMDS=no (CI's) has no compiler, and none can be added here.
+CORE_TOOLS="openssh vim curl bash"
+DEV_TOOLS="git-base bmake gmake pkgconf cmake ninja-build meson"
+EXTRA_TOOLS="bison groff perl python313"
 
 cat <<START_EOT
 This script contains 3 sets of packages, you can install any of those

@@ -104,7 +104,15 @@ int do_vmctl(struct proc * caller, message * m_ptr)
 			assert(p->p_misc_flags & MF_DELIVERMSG);
 			assert(p == target);
 			assert(RTS_ISSET(p, RTS_VMREQUEST));
-			break;
+			/* Resolving the reply-buffer fault did not give up the
+			 * CPU: resume at the head of the queue (as
+			 * VMCTL_CLEAR_PAGEFAULT does) so a forking sibling
+			 * does not keep running ahead and re-COWing the page.
+			 */
+			p->p_rts_flags &= ~RTS_VMREQUEST;
+			if (proc_is_runnable(p))
+				enqueue_resumed(p);
+			return OK;
 		case VMSTYPE_MAP:
 			assert(RTS_ISSET(p, RTS_VMREQUEST));
 			break;

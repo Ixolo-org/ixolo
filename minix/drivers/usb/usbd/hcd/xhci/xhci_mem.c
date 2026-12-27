@@ -57,38 +57,44 @@ static phys_bytes       bulk_in_ring_phys_base[XHCI_MAX_DEVICES];
 static struct xhci_trb *bulk_out_ring_base[XHCI_MAX_DEVICES];
 static phys_bytes       bulk_out_ring_phys_base[XHCI_MAX_DEVICES];
 
+/* Allocation flags: add AC_LOWER16M when the controller lacks AC64. */
+static int              xhci_alloc_flags = AC_ALIGN4K;
+
 
 /*===========================================================================*
  *    xhci_mem_init                                                          *
  *===========================================================================*/
 int
-xhci_mem_init(void)
+xhci_mem_init(int ac64)
 {
-	dcbaa_base = alloc_contig(XHCI_PAGE, AC_ALIGN4K, &dcbaa_phys_base);
+	xhci_alloc_flags = AC_ALIGN4K | (ac64 ? 0 : AC_LOWER16M);
+
+	dcbaa_base = alloc_contig(XHCI_PAGE, xhci_alloc_flags, &dcbaa_phys_base);
 	if (dcbaa_base == NULL)
 		goto fail;
 	memset(dcbaa_base, 0, XHCI_PAGE);
 
-	cmd_ring_base = alloc_contig(XHCI_PAGE, AC_ALIGN4K, &cmd_ring_phys_base);
+	cmd_ring_base = alloc_contig(XHCI_PAGE, xhci_alloc_flags,
+				     &cmd_ring_phys_base);
 	if (cmd_ring_base == NULL)
 		goto fail;
 	memset(cmd_ring_base, 0, XHCI_PAGE);
 
-	event_ring_base = alloc_contig(XHCI_PAGE, AC_ALIGN4K,
+	event_ring_base = alloc_contig(XHCI_PAGE, xhci_alloc_flags,
 				       &event_ring_phys_base);
 	if (event_ring_base == NULL)
 		goto fail;
 	memset(event_ring_base, 0, XHCI_PAGE);
 
-	erst_base = alloc_contig(XHCI_PAGE, AC_ALIGN4K, &erst_phys_base);
+	erst_base = alloc_contig(XHCI_PAGE, xhci_alloc_flags, &erst_phys_base);
 	if (erst_base == NULL)
 		goto fail;
 	memset(erst_base, 0, XHCI_PAGE);
 
 	/* Shared scratch input context + shared DMA data buffer */
-	input_ctx_base = alloc_contig(XHCI_PAGE, AC_ALIGN4K,
+	input_ctx_base = alloc_contig(XHCI_PAGE, xhci_alloc_flags,
 				      &input_ctx_phys_base);
-	data_buf_base = alloc_contig(MAX_WTOTALLENGTH, AC_ALIGN4K,
+	data_buf_base = alloc_contig(MAX_WTOTALLENGTH, xhci_alloc_flags,
 				     &data_buf_phys_base);
 	if (input_ctx_base == NULL || data_buf_base == NULL)
 		goto fail;
@@ -99,13 +105,17 @@ xhci_mem_init(void)
 	{
 		int d;
 		for (d = 0; d < XHCI_MAX_DEVICES; d++) {
-			device_ctx_base[d] = alloc_contig(XHCI_PAGE, AC_ALIGN4K,
+			device_ctx_base[d] = alloc_contig(XHCI_PAGE,
+						xhci_alloc_flags,
 						&device_ctx_phys_base[d]);
-			ep0_ring_base[d] = alloc_contig(XHCI_PAGE, AC_ALIGN4K,
+			ep0_ring_base[d] = alloc_contig(XHCI_PAGE,
+						xhci_alloc_flags,
 						&ep0_ring_phys_base[d]);
-			bulk_in_ring_base[d] = alloc_contig(XHCI_PAGE, AC_ALIGN4K,
+			bulk_in_ring_base[d] = alloc_contig(XHCI_PAGE,
+						xhci_alloc_flags,
 						&bulk_in_ring_phys_base[d]);
-			bulk_out_ring_base[d] = alloc_contig(XHCI_PAGE, AC_ALIGN4K,
+			bulk_out_ring_base[d] = alloc_contig(XHCI_PAGE,
+						xhci_alloc_flags,
 						&bulk_out_ring_phys_base[d]);
 			if (device_ctx_base[d] == NULL ||
 			    ep0_ring_base[d] == NULL ||
@@ -151,7 +161,7 @@ xhci_mem_scratchpad(int count)
 		count = XHCI_MAX_SCRATCHPAD;
 
 	/* Array of 64-bit pointers, one per scratchpad buffer */
-	scratchpad_arr = alloc_contig(XHCI_PAGE, AC_ALIGN4K,
+	scratchpad_arr = alloc_contig(XHCI_PAGE, xhci_alloc_flags,
 				      &scratchpad_arr_phys);
 	if (scratchpad_arr == NULL)
 		return 0;
@@ -161,7 +171,7 @@ xhci_mem_scratchpad(int count)
 	{
 		phys_bytes bufs_phys;
 		scratchpad_bufs = alloc_contig((size_t)count * XHCI_PAGE,
-					       AC_ALIGN4K, &bufs_phys);
+					       xhci_alloc_flags, &bufs_phys);
 		if (scratchpad_bufs == NULL) {
 			free_contig(scratchpad_arr, XHCI_PAGE);
 			scratchpad_arr = NULL;

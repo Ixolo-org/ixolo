@@ -118,9 +118,19 @@ set_resid(struct mproc *rmp, uint32_t *realp, uint32_t *effp, uint32_t *savp)
  * at 'realp', 'effp' and 'savp' to those in the request; (uid_t)-1 keeps one.
  * The super-user may set any id; others only an id they already have, real,
  * effective or saved.  All three change, or none.
+ *
+ * With PM_SETRESID_RE this is setreuid() or setregid() instead, done here so
+ * the check and the update see the same ids: others may set the real id only
+ * to the real or effective one, and the saved id (the request's is ignored)
+ * becomes the new effective id when the real id is set, or when the effective
+ * id is set to other than the old real id.
  */
-  uint32_t ids[3], cur[3];
+  uint32_t ids[3], cur[3], flags;
   int i, j;
+
+  flags = m_in.m_lc_pm_setresid.flags;
+  if (flags & ~PM_SETRESID_RE)
+	return(EINVAL);
 
   ids[0] = m_in.m_lc_pm_setresid.rid;
   ids[1] = m_in.m_lc_pm_setresid.eid;
@@ -129,6 +139,17 @@ set_resid(struct mproc *rmp, uint32_t *realp, uint32_t *effp, uint32_t *savp)
   cur[1] = *effp;
   cur[2] = *savp;
 
+  if (flags & PM_SETRESID_RE) {
+	if (rmp->mp_effuid != SUPER_USER && ids[0] != (uint32_t)-1 &&
+	    ids[0] != cur[0] && ids[0] != cur[1])
+		return(EPERM);
+	ids[2] = (uint32_t)-1;
+	if (ids[0] != (uint32_t)-1 ||
+	    (ids[1] != (uint32_t)-1 && ids[1] != cur[0]))
+		ids[2] = (ids[1] != (uint32_t)-1) ? ids[1] : cur[1];
+  }
+
+  /* The effective id, and a derived saved id, follow the setresuid() rule. */
   if (rmp->mp_effuid != SUPER_USER) {
 	for (i = 0; i < 3; i++) {
 		if (ids[i] == (uint32_t)-1)
@@ -235,6 +256,36 @@ int do_setpgid(void)
 }
 
 /*===========================================================================*
+ *				share_creds				     *
+ *===========================================================================*/
+static void
+share_creds(struct mproc *rmp)
+{
+/* User and group ids belong to the process, not to one thread: copy the ones
+ * 'rmp' now has to every other slot of its thread group.  VFS does the same
+ * for its copies when PM tells it, and VM keeps the memlock right per group.
+ */
+  struct mproc *t;
+  int slot = (int) (process_of(rmp) - mproc);
+
+  for (t = &mproc[0]; t < &mproc[NR_PROCS]; t++) {
+	if (t == rmp || !(t->mp_flags & IN_USE))
+		continue;
+	if (t != &mproc[slot] &&
+	    !((t->mp_flags & MP_LWP) && t->mp_lwp_group == slot))
+		continue;
+	t->mp_realuid = rmp->mp_realuid;
+	t->mp_effuid = rmp->mp_effuid;
+	t->mp_svuid = rmp->mp_svuid;
+	t->mp_realgid = rmp->mp_realgid;
+	t->mp_effgid = rmp->mp_effgid;
+	t->mp_svgid = rmp->mp_svgid;
+	t->mp_ngroups = rmp->mp_ngroups;
+	memcpy(t->mp_sgroups, rmp->mp_sgroups, sizeof(t->mp_sgroups));
+  }
+}
+
+/*===========================================================================*
  *				do_set					     *
  *===========================================================================*/
 int
@@ -250,6 +301,7 @@ do_set(void)
   int ngroups;
   uid_t uid;
   gid_t gid;
+  gid_t groups[NGROUPS_MAX];
 
   memset(&m, 0, sizeof(m));
 
@@ -353,16 +405,19 @@ do_set(void)
 		if (ngroups > 0 && m_in.m_lc_pm_groups.ptr == 0)
 			return(EFAULT);
 
+		/* Check the whole list before changing any of it: a failed
+		 * call must leave the groups as they were.
+		 */
 		r = sys_datacopy(who_e, m_in.m_lc_pm_groups.ptr, SELF,
-			     (vir_bytes) rmp->mp_sgroups,
-			     ngroups * sizeof(gid_t));
+			     (vir_bytes) groups, ngroups * sizeof(gid_t));
 		if (r != OK)
 			return(r);
 
 		for (i = 0; i < ngroups; i++) {
-			if (rmp->mp_sgroups[i] > GID_MAX)
+			if (groups[i] > GID_MAX)
 				return(EINVAL);
 		}
+		memcpy(rmp->mp_sgroups, groups, ngroups * sizeof(gid_t));
 		for (i = ngroups; i < NGROUPS_MAX; i++) {
 			rmp->mp_sgroups[i] = 0;
 		}
@@ -397,6 +452,10 @@ do_set(void)
 	default:
 		return(EINVAL);
   }
+
+  /* Every thread of the process has the new ids. */
+  if (m.m_type != VFS_PM_SETSID)
+	share_creds(rmp);
 
   /* VM lets root lock memory past RLIMIT_MEMLOCK. */
   if (m.m_type == VFS_PM_SETUID)

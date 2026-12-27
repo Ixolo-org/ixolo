@@ -184,7 +184,7 @@ identical SMP bring-up sequence.
 UEFI has no VGA text buffer (`0xB8000`), so console output needs the linear
 framebuffer.  `pre_init` captures its geometry into
 `kinfo.fb_addr/fb_pitch/fb_width/fb_height/fb_bpp` (32-bpp GOP), and the
-**userland `tty` driver** (`minix/drivers/tty/tty/arch/i386/console.c`) renders
+**userland `tty` driver** (`minix/drivers/tty/tty/arch/x86_64/console.c`) renders
 `/dev/console` into it:
 
 - It reads the geometry via `get_minix_kerninfo()->kinfo` (a pointer into

@@ -116,4 +116,3 @@ grep -c login: /tmp/serial.log    # expect 1
   (finer-grained locks) is still relevant for performance, just no
   longer needed for correctness.
 - Strip debug markers before any clean SMP merge.
-- Re-verify i386 SMP didn't regress.

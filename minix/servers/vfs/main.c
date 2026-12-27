@@ -18,6 +18,8 @@
 #include <sys/ioc_memory.h>
 #include <sys/svrctl.h>
 #include <sys/select.h>
+#include <sys/event.h>
+#include <sys/wait.h>
 #include <minix/callnr.h>
 #include <minix/com.h>
 #include <minix/const.h>
@@ -705,6 +707,7 @@ void service_pm_postponed(void)
 {
   int r, term_signal;
   int ctty_hangup;
+  pid_t tgid;
   vir_bytes core_path, core_regs;
   vir_bytes exec_path, stack_frame, pc, newsp, ps_str;
   size_t exec_path_len, stack_frame_len;
@@ -727,6 +730,8 @@ void service_pm_postponed(void)
 	r = pm_exec(exec_path, exec_path_len, stack_frame, stack_frame_len,
 		&pc, &newsp, &ps_str,
 		!!(job_m_in.VFS_PM_EXEC_FLAGS & VFS_PM_EXEC_SOLO));
+	if (r == OK)
+		kq_proc_note(fp->fp_tgid, NOTE_EXEC, 0);
 
 	/* Reply status to PM */
 	m_out.m_type = VFS_PM_EXEC_REPLY;
@@ -747,8 +752,11 @@ void service_pm_postponed(void)
 	 * can decide whether to hang up the process group (POSIX).  Read it now,
 	 * before pm_exit() -> free_proc() tears the fproc down. */
 	ctty_hangup = (fp->fp_flags & FP_SESLDR) && fp->fp_tty != 0;
+	tgid = fp->fp_tgid;
 
 	pm_exit();
+
+	kq_proc_note(tgid, NOTE_EXIT, job_m_in.VFS_PM_EXIT_STATUS);
 
 	/* Reply dummy status to PM for synchronization */
 	m_out.m_type = VFS_PM_EXIT_REPLY;
@@ -792,8 +800,12 @@ void service_pm_postponed(void)
 	 * PM before the fproc is torn down, so a crashing shell still hangs up
 	 * its process group. */
 	ctty_hangup = (fp->fp_flags & FP_SESLDR) && fp->fp_tty != 0;
+	tgid = fp->fp_tgid;
 
 	r = pm_dumpcore(term_signal, core_path, core_regs);
+
+	kq_proc_note(tgid, NOTE_EXIT,
+	    job_m_in.VFS_PM_EXIT_STATUS | (r == OK ? WCOREFLAG : 0));
 
 	/* Reply status to PM */
 	m_out.m_type = VFS_PM_CORE_REPLY;
@@ -970,6 +982,14 @@ static void service_pm(void)
 		m_out.VFS_PM_ENDPT = proc_e;
 	}
 	break;
+
+  case VFS_PM_KQ_SIGNAL:
+	/* A signal posted to a process with kqueue knotes for signals.  No
+	 * reply.
+	 */
+	kq_signal(m_in.VFS_PM_SLOT, m_in.VFS_PM_ENDPT, m_in.VFS_PM_KQ_SIGNO);
+
+	return;
 
   case VFS_PM_REBOOT:
 	/* Reboot requests are not considered postponed PM work and are instead

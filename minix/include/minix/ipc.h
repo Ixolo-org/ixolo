@@ -473,9 +473,12 @@ _ASSERT_MSG_SIZE(mess_lc_ipc_mqio);
 #define IPC_PSEM_CREAT	0x2	/* open: O_CREAT */
 #define IPC_PSEM_TRY	0x4	/* wait: do not block (sem_trywait) */
 #define IPC_PSEM_TIMED	0x8	/* wait: give up at the timeout */
-/* A semaphore's id is at most 9 bits and its key IPC_PSEM_KEY_BITS, so that
- * both fit in a sem_t, a pointer, with a tag bit. */
-#define IPC_PSEM_KEY_BITS ((int)(sizeof(void *) * 8) - 10)
+/* A semaphore's id is at most IPC_PSEM_ID_BITS bits and its key
+ * IPC_PSEM_KEY_BITS, so that both fit in a sem_t, a pointer, with a tag bit.
+ * A user other than root may have IPC_PSEM_UID_MAX semaphores. */
+#define IPC_PSEM_ID_BITS 12
+#define IPC_PSEM_KEY_BITS ((int)(sizeof(void *) * 8) - 1 - IPC_PSEM_ID_BITS)
+#define IPC_PSEM_UID_MAX 1024
 #define IPC_PSEM_KEY_MASK ((((uint64_t)1) << IPC_PSEM_KEY_BITS) - 1)
 typedef struct {
 	uint64_t	dev;		/* unlink: token file device */
@@ -512,6 +515,40 @@ typedef struct {
 	uint8_t		padding[8];
 } mess_lc_ipc_psync;
 _ASSERT_MSG_SIZE(mess_lc_ipc_psync);
+
+/* IPC_MSGGET: 'retid' is the queue's id. */
+typedef struct {
+	key_t		key;
+	int		flag;
+	int		retid;
+
+	uint8_t		padding[48 - sizeof(key_t)];
+} mess_lc_ipc_msgget;
+_ASSERT_MSG_SIZE(mess_lc_ipc_msgget);
+
+/* IPC_MSGCTL: 'buf' is the caller's struct msqid_ds. */
+typedef struct {
+	vir_bytes	buf;
+	int		id;
+	int		cmd;
+
+	uint8_t		padding[48 - sizeof(vir_bytes)];
+} mess_lc_ipc_msgctl;
+_ASSERT_MSG_SIZE(mess_lc_ipc_msgctl);
+
+/* IPC_MSGSND, IPC_MSGRCV: 'buf' is the caller's struct msgbuf, its long
+ * mtype followed by 'len' bytes of mtext.  Receive: 'type' is the msgtyp
+ * asked for, and the reply's 'len' the length of the text received. */
+typedef struct {
+	int64_t		type;
+	vir_bytes	buf;
+	size_t		len;
+	int		id;
+	int		flag;
+
+	uint8_t		padding[40 - sizeof(vir_bytes) - sizeof(size_t)];
+} mess_lc_ipc_msgio;
+_ASSERT_MSG_SIZE(mess_lc_ipc_msgio);
 
 typedef struct {
 	long		maxmsg;
@@ -746,13 +783,20 @@ typedef struct {
 } mess_lc_pm_setuid;
 _ASSERT_MSG_SIZE(mess_lc_pm_setuid);
 
-/* setresuid, setresgid: the new real, effective and saved ids; -1 keeps one */
+/*
+ * setresuid, setresgid: the new real, effective and saved ids; -1 keeps one.
+ * With PM_SETRESID_RE in flags, setreuid/setregid instead: PM ignores sid and
+ * applies their rules itself.  Older callers zero the message, so flags is 0.
+ */
+#define PM_SETRESID_RE	0x1U	/* setreuid(2)/setregid(2) semantics */
+
 typedef struct {
 	uint32_t rid;		/* uid_t or gid_t */
 	uint32_t eid;
 	uint32_t sid;
+	uint32_t flags;		/* PM_SETRESID_* */
 
-	uint8_t padding[44];
+	uint8_t padding[40];
 } mess_lc_pm_setresid;
 _ASSERT_MSG_SIZE(mess_lc_pm_setresid);
 
@@ -2184,8 +2228,9 @@ typedef struct {
 	gid_t egid;
 	int ngroups;
 	endpoint_t leader;	/* the process's thread-group leader */
+	int exiting;		/* the process is exiting: see getnlivepid() */
 
-	uint8_t padding[32];
+	uint8_t padding[28];
 } mess_pm_lsys_getepinfo;
 _ASSERT_MSG_SIZE(mess_pm_lsys_getepinfo);
 
@@ -2199,8 +2244,11 @@ _ASSERT_MSG_SIZE(mess_pm_lsys_getprocnr);
 typedef struct {
 	endpoint_t endpt;
 	unsigned int event;
+	int restart;		/* PROC_EVENT_SIGNAL: the handler has SA_RESTART;
+				 * a call that may be restarted is answered
+				 * with ERESTARTSYS instead of EINTR */
 
-	uint8_t padding[48];
+	uint8_t padding[44];
 } mess_pm_lsys_proc_event;
 _ASSERT_MSG_SIZE(mess_pm_lsys_proc_event);
 
@@ -2980,6 +3028,9 @@ typedef struct noxfer_message {
 		mess_lblockdriver_lbdev_reply m_lblockdriver_lbdev_reply;
 		mess_lc_ipc_semctl	m_lc_ipc_semctl;
 		mess_lc_ipc_semget	m_lc_ipc_semget;
+		mess_lc_ipc_msgget	m_lc_ipc_msgget;
+		mess_lc_ipc_msgctl	m_lc_ipc_msgctl;
+		mess_lc_ipc_msgio	m_lc_ipc_msgio;
 		mess_lc_ipc_semop	m_lc_ipc_semop;
 		mess_lc_ipc_shmat	m_lc_ipc_shmat;
 		mess_lc_ipc_shmctl	m_lc_ipc_shmctl;

@@ -165,20 +165,24 @@
 ./usr/tests/minix-posix/test44                          minix-tests
 ./usr/tests/minix-posix/test45                          minix-tests
 ./usr/tests/minix-posix/test46                          minix-tests
+./usr/tests/minix-posix/test47                          minix-tests
 ./usr/tests/minix-posix/test48                          minix-tests
 ./usr/tests/minix-posix/test49                          minix-tests
 ./usr/tests/minix-posix/test5                           minix-tests
 ./usr/tests/minix-posix/test50                          minix-tests
+./usr/tests/minix-posix/test51                          minix-tests
 ./usr/tests/minix-posix/test52                          minix-tests
 ./usr/tests/minix-posix/test53                          minix-tests
 ./usr/tests/minix-posix/test54                          minix-tests
 ./usr/tests/minix-posix/test55                          minix-tests
 ./usr/tests/minix-posix/test56                          minix-tests
+./usr/tests/minix-posix/test57                          minix-tests     obsolete
 ./usr/tests/minix-posix/test58                          minix-tests
 ./usr/tests/minix-posix/test59                          minix-tests
 ./usr/tests/minix-posix/test6                           minix-tests
 ./usr/tests/minix-posix/test60                          minix-tests
 ./usr/tests/minix-posix/test61                          minix-tests
+./usr/tests/minix-posix/test62                          minix-tests
 ./usr/tests/minix-posix/test63                          minix-tests     pic
 ./usr/tests/minix-posix/test64                          minix-tests
 ./usr/tests/minix-posix/test65                          minix-tests
@@ -303,10 +307,21 @@
 ./usr/tests/minix-posix/test183                         minix-tests
 ./usr/tests/minix-posix/test184                         minix-tests
 ./usr/tests/minix-posix/test185                         minix-tests
+./usr/tests/minix-posix/test186                         minix-tests
+./usr/tests/minix-posix/test187                         minix-tests
+./usr/tests/minix-posix/test188                         minix-tests
+./usr/tests/minix-posix/test189                         minix-tests
+./usr/tests/minix-posix/test190                         minix-tests
+./usr/tests/minix-posix/test191                         minix-tests
+./usr/tests/minix-posix/test192                         minix-tests
+./usr/tests/minix-posix/test193                         minix-tests
+./usr/tests/minix-posix/test194                         minix-tests
+./usr/tests/minix-posix/testext2                        minix-tests
 ./usr/tests/minix-posix/testinterp                      minix-tests
 ./usr/tests/minix-posix/testisofs                       minix-tests
 ./usr/tests/minix-posix/testkyua                        minix-tests
 ./usr/tests/minix-posix/testmfs                         minix-tests
+./usr/tests/minix-posix/testmfs4                        minix-tests
 ./usr/tests/minix-posix/testnpf                         minix-tests
 ./usr/tests/minix-posix/testnpfdeps                     minix-tests
 ./usr/tests/minix-posix/testrelpol                      minix-tests

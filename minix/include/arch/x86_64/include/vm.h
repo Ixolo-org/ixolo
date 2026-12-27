@@ -114,7 +114,7 @@
 
 /*
  * I386_VM_* compatibility aliases for shared code (e.g. vm/pagetable.c)
- * that uses i386 names inside #if defined(__i386__) || defined(__x86_64__) blocks.
+ * that uses i386 names inside #if defined(__x86_64__) blocks.
  * The bit positions are identical on x86_64.
  */
 #define I386_VM_PRESENT		AMD64_VM_PRESENT

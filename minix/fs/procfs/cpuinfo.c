@@ -2,9 +2,7 @@
 
 #include "inc.h"
 
-#if defined(__i386__)
-#include "../../kernel/arch/i386/include/archconst.h"
-#elif defined(__x86_64__)
+#if   defined(__x86_64__)
 #include "../../kernel/arch/x86_64/include/archconst.h"
 #endif
 
@@ -12,7 +10,7 @@
 #define CONFIG_MAX_CPUS	1
 #endif
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 static const char * x86_flag[] = {
 	"fpu",
 	"vme",
@@ -115,7 +113,7 @@ print_cpu(struct cpu_info * cpu_info, unsigned id)
 
 	buf_printf("%-16s: %d\n", "processor", id);
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	switch (cpu_info->vendor) {
 	case CPU_VENDOR_INTEL:
 		buf_printf("%-16s: %s\n", "vendor_id", "GenuineIntel");

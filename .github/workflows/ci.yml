@@ -13,7 +13,7 @@ name: ci
 
 on:
   push:
-    branches: [devel, master]
+    branches: [main, "release/**"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -58,7 +58,7 @@ jobs:
           path: |
             obj.amd64/tooldir.Linux-x86_64
             obj.amd64/tools
-          key: tooldir-${{ runner.os }}-${{ hashFiles('build.sh', 'tools/**', 'share/mk/**', 'external/apache2/llvm/**', 'usr.bin/make/**') }}
+          key: tooldir-${{ runner.os }}-${{ hashFiles('build.sh', 'tools/**', 'share/mk/**', 'external/apache2/llvm/**', 'usr.bin/make/**', 'minix/usr.sbin/mkfs.mfs/**', 'minix/commands/partition/**', 'minix/usr.bin/toproto/**') }}
 
       - name: Build the cross toolchain
         if: steps.tooldir.outputs.cache-hit != 'true'
@@ -82,9 +82,11 @@ jobs:
           sh build.sh -m amd64 -U -u -j${JOBS} -O ${OBJ} -V MKLLVMCMDS=no release
 
       - name: Build the ISO
+        # A test image: the release above has no on-target toolchain, which
+        # the image scripts refuse unless told so.
         run: |
           OBJ=${OBJ} UEFI=no CREATE_IMAGE_ONLY=1 IMG=minix_amd64.iso \
-            bash releasetools/amd64_cdimage.sh
+            ALLOW_NO_COMPILER=yes bash releasetools/amd64_cdimage.sh
 
       - name: Upload ISO
         uses: actions/upload-artifact@v4
@@ -139,6 +141,10 @@ jobs:
           - suite: pjdfstest
             shard: 1/1
             smp: 2
+          # The MFS journal's write-ahead order: guests killed with a
+          # transaction open, their disks recovered and checked.
+          - suite: mfscrash
+            shard: 1/1
     name: test (${{ matrix.suite }} ${{ matrix.shard }}${{ matrix.smp && format(' smp{0}', matrix.smp) || '' }})
     env:
       LOGS: qemutest-logs/${{ matrix.suite }}-${{ matrix.shard }}${{ matrix.smp && format('-smp{0}', matrix.smp) || '' }}
@@ -209,6 +215,12 @@ jobs:
             --xfail releasetools/qemutest-pjdfstest.xfail \
             --test-timeout 600 --kernel kernel-elf/kernel \
             --log-dir ${LOGS}/pjdfstest
+
+      - name: MFS crash recovery
+        if: matrix.suite == 'mfscrash'
+        run: |
+          python3 releasetools/mfscrash.py --iso minix_amd64.iso ${ACCEL} \
+            --smp ${SMP} --log-dir ${LOGS}
 
       - name: Upload test logs
         if: always()

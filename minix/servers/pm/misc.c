@@ -35,9 +35,7 @@ struct utsname uts_val = {
   "noname",		/* node/network name */
   OS_RELEASE,		/* O.S. release (e.g. 3.3.0) */
   OS_VERSION,		/* O.S. version (e.g. Minix 3.3.0 (GENERIC)) */
-#if defined(__i386__)
-  "i386",		/* machine (cpu) type */
-#elif defined(__arm__)
+#if   defined(__arm__)
   "evbarm",		/* machine (cpu) type */
 #elif defined(__x86_64__) || defined(__amd64__)
   "x86_64",		/* machine (cpu) type */
@@ -47,9 +45,7 @@ struct utsname uts_val = {
 };
 
 static char *uts_tbl[] = {
-#if defined(__i386__)
-  "i386",		/* architecture */
-#elif defined(__arm__)
+#if   defined(__arm__)
   "evbarm",		/* architecture */
 #elif defined(__x86_64__) || defined(__amd64__)
   "x86_64",		/* architecture */
@@ -645,6 +641,12 @@ int do_getepinfo(void)
    * leader, which stands for the process until its last thread is gone.
    */
   mp->mp_reply.m_pm_lsys_getepinfo.leader = process_of(rmp)->mp_endpoint;
+  /* The parent of an exiting process may hear of the exit (see exit_proc())
+   * before services do, while the process is still there to copy to.
+   */
+  mp->mp_reply.m_pm_lsys_getepinfo.exiting =
+      (rmp->mp_flags & (EXITING | ZOMBIE | MP_LWP_TEARDOWN)) ||
+      (process_of(rmp)->mp_flags & (EXITING | ZOMBIE | MP_GROUP_DYING));
   mp->mp_reply.m_pm_lsys_getepinfo.uid = rmp->mp_realuid;
   mp->mp_reply.m_pm_lsys_getepinfo.euid = rmp->mp_effuid;
   mp->mp_reply.m_pm_lsys_getepinfo.gid = rmp->mp_realgid;
@@ -760,6 +762,15 @@ do_getsetpriority(void)
 	if (call_nr == PM_GETPRIORITY) {
 		return(rmp->mp_nice - PRIO_MIN);
 	}
+
+	/* A level past either end means that end (POSIX, and NetBSD):
+	 * nice(3) adds to the current level, and nice(30) from level 0
+	 * must give 20, not fail.
+	 */
+	if (arg_pri < PRIO_MIN)
+		arg_pri = PRIO_MIN;
+	if (arg_pri > PRIO_MAX)
+		arg_pri = PRIO_MAX;
 
 	/* Only root is allowed to reduce the nice level. */
 	if (rmp->mp_nice > arg_pri && mp->mp_effuid != SUPER_USER)

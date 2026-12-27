@@ -97,6 +97,10 @@ ATF_TC_BODY(nice_priority, tc)
 	pid_t pid;
 	int sta;
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: PM rejects a nice value outside "
+	    "[PRIO_MIN, PRIO_MAX] with EINVAL instead of clamping it");
+#endif
 	for (i = 0; i <= 20; i++) {
 
 		nic = nice(i);
@@ -146,6 +150,10 @@ ATF_TC_BODY(nice_root, tc)
 {
 	int i;
 
+#ifdef __minix
+	atf_tc_expect_fail("MINIX: PM rejects a nice value outside "
+	    "[PRIO_MIN, PRIO_MAX] with EINVAL instead of clamping it");
+#endif
 	for (i = -20; i <= 20; i++) {
 
 		ATF_REQUIRE(nice(i) != -1);

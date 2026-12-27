@@ -10,7 +10,7 @@
 #include <sys/select.h>
 #include <sys/ptrace.h>
 #include <sys/syslimits.h>
-#include <dirent.h>
+#include <sys/sysctl.h>
 
 #define ITERATIONS 3
 int max_error = 4;
@@ -1436,6 +1436,7 @@ void test_reattach()
 {
   pid_t pid;
   int r, status, count;
+  struct sigaction sa;
 
   subtest = 19;
 
@@ -1449,7 +1450,13 @@ void test_reattach()
 
   WRITE(0);
 
-  signal(SIGALRM, dummy_handler);
+  /* The alarm must interrupt waitpid() below: no SA_RESTART, which
+   * signal() sets (BSD semantics), and which wait() now honours.
+   */
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = dummy_handler;
+  sigemptyset(&sa.sa_mask);
+  if (sigaction(SIGALRM, &sa, NULL) != 0) my_e(30);
   alarm(1);
 
   /* Start tracing system calls. We don't know how many there will be until
@@ -1507,33 +1514,30 @@ void test_reattach()
 }
 
 
+/* PM's pid, from the process list that ps(1) reads (kern.proc2): /proc need
+ * not be mounted (it is not on the installation CD), and PM's pid is not a
+ * constant.  -1 if not found, which makes the caller's check fail. */
 pid_t get_pm_pid(void) {
-    char path[256];
-    char buf[256];
-    FILE *f;
+    int mib[6] = { CTL_KERN, KERN_PROC2, KERN_PROC_ALL, 0,
+	sizeof(struct kinfo_proc2), 0 };
+    struct kinfo_proc2 *kp;
+    size_t len, i;
     pid_t pm_pid = -1;
-    DIR *d = opendir("/proc");
 
-    if (d) {
-        struct dirent *dir;
-        while ((dir = readdir(d)) != NULL) {
-            int pid = atoi(dir->d_name);
-            if (pid > 0) {
-                snprintf(path, sizeof(path), "/proc/%d/cmdline", pid);
-                f = fopen(path, "r");
-                if (f) {
-                    if (fgets(buf, sizeof(buf), f)) {
-                        if (strcmp(buf, "pm") == 0) {
-                            pm_pid = pid;
-                            fclose(f);
-                            break;
-                        }
-                    }
-                    fclose(f);
-                }
-            }
-        }
-        closedir(d);
+    if (sysctl(mib, 6, NULL, &len, NULL, 0) != 0)
+	return -1;
+    len += 16 * sizeof(*kp);	/* room for processes started meanwhile */
+    if ((kp = malloc(len)) == NULL)
+	return -1;
+    mib[5] = len / sizeof(*kp);
+    if (sysctl(mib, 6, kp, &len, NULL, 0) == 0) {
+	for (i = 0; i < len / sizeof(*kp); i++) {
+	    if (strcmp(kp[i].p_comm, "pm") == 0) {
+		pm_pid = kp[i].p_pid;
+		break;
+	    }
+	}
     }
+    free(kp);
     return pm_pid;
 }

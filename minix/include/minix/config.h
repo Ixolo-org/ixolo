@@ -11,6 +11,12 @@
 #define DISTRO_NAME "Ixolo"
 #define DISTRO_ID "ixolo"
 #define DISTRO_RELEASE "0.1.0"
+/* The binary interface third-party packages are built for: the directory
+ * and release their repository is in (packages-ixolo-0.1-x86_64).  Raise it
+ * whenever the ABI changes incompatibly, together with IXOLO_ABI in
+ * pkgsrc-ng's minix/mk.conf.minix, and rebuild every package.
+ */
+#define DISTRO_PKG_ABI "ixolo-0.1"
 
 /* Minix release and version numbers. */
 #define OS_NAME "Minix"

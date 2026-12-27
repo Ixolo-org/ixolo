@@ -29,7 +29,7 @@
 
 #define NR_PTIMERS	1024		/* timers in the system */
 #define PTIMER_MAX	32		/* per process: _POSIX_TIMER_MAX */
-#define DELAYTIMER_MAX	INT_MAX		/* overruns counted at most */
+/* DELAYTIMER_MAX (INT_MAX, overruns counted at most) is in <limits.h>. */
 
 struct ptimer {
   int pt_inuse;

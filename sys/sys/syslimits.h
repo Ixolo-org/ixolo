@@ -1,4 +1,4 @@
-/*	$NetBSD: syslimits.h,v 1.28 2015/08/21 07:19:39 uebayasi Exp $	*/
+/*	$NetBSD: syslimits.h,v 1.29 2024/12/22 23:18:29 riastradh Exp $	*/
 
 /*
  * Copyright (c) 1988, 1993
@@ -35,7 +35,9 @@
 #define _SYS_SYSLIMITS_H_
 
 #if defined(__minix)
-#define OPEN_MAX 255
+/* Descriptors per process.  FD_SETSIZE in <sys/fd_set.h> matches it, so that
+ * select(2) and poll(2) work for every descriptor a process may have. */
+#define OPEN_MAX 1024
 #endif /* !defined(__minix) */
 
 #include <sys/featuretest.h>
@@ -76,6 +78,17 @@
 #define	EXPR_NEST_MAX		   32	/* max expressions nested in expr(1) */
 #define	LINE_MAX		 2048	/* max bytes in an input line */
 #define	RE_DUP_MAX		  255	/* max RE's in interval notation */
+
+/*
+ * POSIX Realtime Extension (1003.1b-1993)
+ */
+#if (_POSIX_C_SOURCE - 0) >= 199309L || defined(_NETBSD_SOURCE)
+#ifdef __minix
+#define	DELAYTIMER_MAX	   0x7fffffff	/* PM counts overruns up to INT_MAX */
+#else
+#define	DELAYTIMER_MAX		   32	/* max timer_overrun() value */
+#endif
+#endif
 
 /*
  * IEEE Std 1003.1c-95, adopted in X/Open CAE Specification Issue 5 Version 2

@@ -229,8 +229,12 @@ int parse_susp_rock_ridge(struct rrii_dir_record *dir, char *buffer)
 	}
 	else if ((susp_signature[0] == 'T') && (susp_signature[1] == 'F') &&
 	         (susp_length >= 5) && (susp_version >= 1)) {
-		/* POSIX timestamp. */
-		rrii_tf_flags = buffer[5];
+		/* POSIX timestamp: the flags byte, then the timestamps it
+		 * announces, in this order.  (The flags were read from the
+		 * first timestamp's year byte, which made the creation time
+		 * a directory's mtime, and changed meaning with the year.)
+		 */
+		rrii_tf_flags = buffer[4];
 		rrii_tf_offset = 5;
 
 		/*

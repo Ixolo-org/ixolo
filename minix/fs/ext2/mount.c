@@ -191,14 +191,12 @@ int fs_mount(dev_t dev, unsigned int flags, struct fsdriver_node *root_node,
   root_node->fn_dev = NO_DEV;
 
   /*
-   * ext2 implements REQ_PEEK/REQ_BPEEK (.fdr_peek/.fdr_bpeek in table.c), so
-   * advertise RES_HASPEEK -- but only when the VM page cache is active, i.e.
-   * when the block size is a multiple of the page size (ext2 also supports
-   * 1024/2048 blocks, for which demand-paged mmap would corrupt pages).  See
-   * the matching comment in mfs/mount.c.  Without RES_HASPEEK, VFS rejects
-   * file mmap() with EINVAL and dynamically-linked binaries fail to load.
+   * ext2 implements REQ_PEEK/REQ_BPEEK (.fdr_peek/.fdr_bpeek in table.c):
+   * page-sized blocks use VM's secondary cache, and sub-page blocks (1 KB,
+   * 2 KB) assemble one-time pages in fs_peek().  Advertise RES_HASPEEK so
+   * VFS permits file mmap() and demand-paged exec() at every block size.
    */
-  *res_flags = lmfs_vmcache_enabled() ? RES_HASPEEK : RES_NOFLAGS;
+  *res_flags = RES_HASPEEK;
 
   /* We handle 64-bit file sizes and offsets (i_size_high and the cluster
    * addressing in read_map/write_map are 64-bit), so tell VFS not to clamp

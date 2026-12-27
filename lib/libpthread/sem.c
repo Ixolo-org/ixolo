@@ -56,11 +56,14 @@ struct _sem_st {
 	unsigned int	sem_nwaiters;	/* threads blocked in sem_wait */
 };
 
-/* A semaphore of the IPC server: its key, its id (9 bits) and a tag bit. */
+/* A semaphore of the IPC server: its key, its id (IPC_PSEM_ID_BITS) and a
+ * tag bit. */
+#define	SEM_KEY_SHIFT		(1 + IPC_PSEM_ID_BITS)
 #define	SEM_IS_SHARED(s)	(((uintptr_t)(s) & 1) != 0)
-#define	SEM_ID(s)		((int)(((uintptr_t)(s) >> 1) & 0x1ff))
-#define	SEM_KEY(s)		((uint64_t)((uintptr_t)(s) >> 10))
-#define	SEM_SHARED(id, key)	((sem_t)(((uintptr_t)(key) << 10) |	\
+#define	SEM_ID(s)		((int)(((uintptr_t)(s) >> 1) &		\
+				    ((1U << IPC_PSEM_ID_BITS) - 1)))
+#define	SEM_KEY(s)		((uint64_t)((uintptr_t)(s) >> SEM_KEY_SHIFT))
+#define	SEM_SHARED(id, key)	((sem_t)(((uintptr_t)(key) << SEM_KEY_SHIFT) | \
 				    ((uintptr_t)(id) << 1) | 1))
 
 #define	SEM_DIR			"/var/sem/"

@@ -234,7 +234,6 @@ LIB${_lib:tu}=	${DESTDIR}/usr/lib/lib${_lib:S/xx/++/:S/atf_c/atf-c/}.a
 	exec \
 	fsdriver \
 	gpio \
-	hgfs \
 	i2cdriver \
 	inputdriver \
 	lwip \
@@ -248,7 +247,6 @@ LIB${_lib:tu}=	${DESTDIR}/usr/lib/lib${_lib:S/xx/++/:S/atf_c/atf-c/}.a
 	sys \
 	timers \
 	usb \
-	vboxfs \
 	virtio \
 	vtreefs
 .ifndef LIB${_lib:tu}

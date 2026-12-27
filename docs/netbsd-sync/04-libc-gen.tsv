@@ -1,0 +1,434 @@
+# nbsync report of feat/netbsd11-03-stdlib against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+bin/kill/kill.c	1.33	1.33	local-only	upstream unchanged; __minix uses the new libc signalname/signalnumber/signalnext instead of static copies (whose signalnext never returned the -1 kill checks for)
+common/lib/libc/gen/bswap16.c	1.4	1.4	identical	
+common/lib/libc/gen/bswap32.c	1.3	1.3	identical	
+common/lib/libc/gen/bswap64.c	1.3	1.3	identical	
+common/lib/libc/gen/ptree.c	1.10	1.15	clean-pristine	
+common/lib/libc/gen/radixtree.c	1.17	1.34	clean-pristine	
+common/lib/libc/gen/rb.c	1.13	1.16	clean-pristine	
+common/lib/libc/gen/rpst.c	1.11	1.12	clean-pristine	
+include/glob.h	1.26	1.27	clean-pristine	
+lib/libc/gen/Lint___setjmp14.c	1.3	1.3	identical	
+lib/libc/gen/Lint___sigsetjmp14.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint__setjmp.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_alloca.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_bswap16.c	1.3	1.4	clean-pristine	
+lib/libc/gen/Lint_bswap32.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_bswap64.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_fabs.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_flt_rounds.c	1.3	1.5	clean-pristine	
+lib/libc/gen/Lint_fpgetmask.c	1.3	1.4	clean-pristine	
+lib/libc/gen/Lint_fpgetround.c	1.3	1.4	clean-pristine	
+lib/libc/gen/Lint_fpgetsticky.c	1.3	1.4	clean-pristine	
+lib/libc/gen/Lint_fpsetmask.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_fpsetround.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_fpsetsticky.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_frexp.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_ldexp.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_modf.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Lint_resumecontext.c	1.3	1.4	clean-pristine	
+lib/libc/gen/Lint_swapcontext.c	1.2	1.3	clean-pristine	
+lib/libc/gen/Makefile.inc	1.191	1.225	conflicts	3; minix; __MINIX SRCS: no getentropy.c (minix/lib/libc/sys has it; KERN_ARND unsupported), no waitid.c (MINIX has its own waitid in PM; the upstream one needs wait6), no exect.c; adds syslog_ss.c xsyslog.c signalname.c signalnext.c signalnumber.c timespec_get.c timespec_getres.c; no getutline/pututline links
+lib/libc/gen/_errno.c	1.13	1.14	clean-pristine	
+lib/libc/gen/_lwp_makecontext.3	1.4	1.4	identical	
+lib/libc/gen/alarm.3	1.22	1.22	identical	
+lib/libc/gen/alarm.c	1.11	1.11	identical	
+lib/libc/gen/alphasort.c	1.2	1.3	held	held (conflicts): MINIX POSIX scandir (__LIBC12_SOURCE__ compat); NetBSD does it in compat/gen: with the compat batch
+lib/libc/gen/arc4random.3	1.19	1.23	clean-pristine	
+lib/libc/gen/arc4random.c	1.30	1.50.2.1	held	held (conflicts): 1.50 needs minherit(MAP_INHERIT_ZERO) and kern.entropy.epoch; MINIX has neither. Kept with its __minix changes
+lib/libc/gen/assert.c	1.17	1.18	clean-pristine	
+lib/libc/gen/asysctl.c	1.1	1.2	clean-pristine	
+lib/libc/gen/basename.3	1.14	1.14	identical	
+lib/libc/gen/basename.c	1.11	1.12	clean-pristine	
+lib/libc/gen/bsd_signal.3		1.2	new-upstream	
+lib/libc/gen/bswap.3	1.11	1.11	identical	
+lib/libc/gen/cgetcap.3	1.8	1.10	clean-pristine	
+lib/libc/gen/clock.3	1.10	1.10	identical	
+lib/libc/gen/clock.c	1.10	1.10	identical	
+lib/libc/gen/closedir.c	1.16	1.16	identical	
+lib/libc/gen/closefrom.3	1.5	1.6	clean-pristine	
+lib/libc/gen/closefrom.c	1.2	1.4	clean-pristine	
+lib/libc/gen/confstr.3	1.20	1.20	identical	
+lib/libc/gen/confstr.c	1.13	1.13	local-only	upstream unchanged
+lib/libc/gen/cpuset.3	1.6	1.6	identical	
+lib/libc/gen/ctermid.3	1.11	1.11	identical	
+lib/libc/gen/ctermid.c	1.11	1.11	identical	
+lib/libc/gen/ctype.3	1.22	1.31.14.2	clean-pristine	
+lib/libc/gen/ctype_.c	1.20	1.23.2.1	held	held (clean-pristine): ctype guard page (ctype_guard.h): locale batch
+lib/libc/gen/ctype_guard.h		1.7.2.1	new-upstream	
+lib/libc/gen/daemon.3	1.15	1.15	identical	
+lib/libc/gen/daemon.c	1.10	1.10	identical	
+lib/libc/gen/dehumanize_number.c	1.7	1.8	clean-pristine	
+lib/libc/gen/devname.3	1.12	1.17	clean-pristine	
+lib/libc/gen/devname.c	1.22	1.23	conflicts	1; minix
+lib/libc/gen/directory.3	1.38	1.43	clean-pristine	
+lib/libc/gen/dirent_private.h	1.4	1.4	identical	
+lib/libc/gen/dirname.3	1.14	1.14	identical	
+lib/libc/gen/dirname.c	1.13	1.14	clean-pristine	
+lib/libc/gen/disklabel.c	1.37	1.37	identical	
+lib/libc/gen/endutent.3		1.2	new-upstream	
+lib/libc/gen/endutxent.3	1.5	1.7	clean-pristine	
+lib/libc/gen/err.3	1.21	1.24	clean-pristine	
+lib/libc/gen/err.c	1.26	1.26	identical	
+lib/libc/gen/errc.c	1.3	1.3	identical	
+lib/libc/gen/errlist.awk	1.4	1.4	local-only	upstream unchanged
+lib/libc/gen/errno.c	1.5	1.6	clean-pristine	
+lib/libc/gen/errno_private.h		1.1	new-upstream	
+lib/libc/gen/errx.c	1.14	1.14	identical	
+lib/libc/gen/exec.3	1.26	1.32	clean-pristine	
+lib/libc/gen/execl.c	1.17	1.18	clean-pristine	
+lib/libc/gen/execle.c	1.12	1.12	identical	
+lib/libc/gen/execlp.c	1.13	1.13	identical	
+lib/libc/gen/exect.c		1.3	new-upstream	
+lib/libc/gen/execv.c	1.10	1.11	clean-pristine	
+lib/libc/gen/execvp.c	1.31	1.32	clean-pristine	
+lib/libc/gen/extattr.c	1.4	1.5	clean-pristine	
+lib/libc/gen/extattr_copy_file.3	1.2	1.4	clean-pristine	
+lib/libc/gen/extattr_namespace_to_string.3	1.1		removed-upstream	removed in 7edf039437b 2025-03-09
+lib/libc/gen/fabs_ieee754.c	1.3	1.3	identical	
+lib/libc/gen/fixunsdfsi_ieee754.c	1.3	1.3	identical	
+lib/libc/gen/fixunsgen64_ieee754.c	1.1	1.1	identical	
+lib/libc/gen/fixunsgen_ieee754.c	1.3	1.4	clean-pristine	
+lib/libc/gen/fixunssfsi_ieee754.c	1.3	1.3	identical	
+lib/libc/gen/fixunstfdi_ieee754.c	1.1	1.2	clean-pristine	
+lib/libc/gen/fixunstfsi_ieee754.c	1.2	1.3	clean-pristine	
+lib/libc/gen/floatunditf_ieee754.c	1.1	1.1	identical	
+lib/libc/gen/floatunsidf_ieee754.c	1.1	1.1	identical	
+lib/libc/gen/floatunsisf_ieee754.c	1.1	1.1	identical	
+lib/libc/gen/fmtcheck.3	1.8	1.8	identical	
+lib/libc/gen/fmtcheck.c	1.9	1.16	clean-pristine	
+lib/libc/gen/fmtmsg.3	1.7	1.8	clean-pristine	
+lib/libc/gen/fmtmsg.c	1.6	1.6	identical	
+lib/libc/gen/fnmatch.3	1.22	1.22	identical	
+lib/libc/gen/fnmatch.c	1.26	1.26	identical	
+lib/libc/gen/fpclassify.3	1.3	1.3	identical	
+lib/libc/gen/fpclassifyd_ieee754.c	1.2	1.2	identical	
+lib/libc/gen/fpclassifyf_ieee754.c	1.3	1.3	identical	
+lib/libc/gen/fpclassifyl_ieee754.c	1.3	1.3	identical	
+lib/libc/gen/fpgetmask.3	1.12	1.12	identical	
+lib/libc/gen/fstab.c	1.31	1.31	identical	
+lib/libc/gen/ftok.3	1.18	1.18	identical	
+lib/libc/gen/ftok.c	1.11	1.12	clean-pristine	
+lib/libc/gen/fts.3	1.31	1.38	clean-pristine	
+lib/libc/gen/fts.c	1.48	1.52	clean-merged	minix
+lib/libc/gen/ftw.3	1.5	1.5	identical	
+lib/libc/gen/ftw.c	1.1	1.1	identical	
+lib/libc/gen/getbsize.3	1.9	1.10	clean-pristine	
+lib/libc/gen/getbsize.c	1.17	1.17	identical	
+lib/libc/gen/getcap.c	1.56	1.58	clean-pristine	
+lib/libc/gen/getcwd.3	1.18	1.18	identical	
+lib/libc/gen/getcwd.c	1.53	1.53	identical	
+lib/libc/gen/getdevmajor.3	1.5	1.6	clean-pristine	
+lib/libc/gen/getdevmajor.c	1.6	1.7	clean-pristine	
+lib/libc/gen/getdevmajor_private.h		1.1	new-upstream	
+lib/libc/gen/getdiskbyname.3	1.13	1.13	identical	
+lib/libc/gen/getdomainname.3	1.16	1.16	identical	
+lib/libc/gen/getdomainname.c	1.13	1.13	identical	
+lib/libc/gen/getentropy.3		1.8	new-upstream	
+lib/libc/gen/getentropy.c		1.3	new-upstream	
+lib/libc/gen/getfsent.3	1.12	1.12	identical	
+lib/libc/gen/getgrent.3	1.31	1.32	clean-pristine	
+lib/libc/gen/getgrent.c	1.67	1.67	identical	
+lib/libc/gen/getgrouplist.3	1.14	1.15	clean-pristine	
+lib/libc/gen/getgrouplist.c	1.22	1.22	identical	
+lib/libc/gen/getgroupmembership.c	1.4	1.4	identical	
+lib/libc/gen/gethostname.3	1.18	1.18	identical	
+lib/libc/gen/gethostname.c	1.13	1.13	identical	
+lib/libc/gen/getlastlogx.3	1.2	1.2	identical	
+lib/libc/gen/getloadavg.3	1.15	1.15	identical	
+lib/libc/gen/getloadavg.c	1.14	1.14	identical	
+lib/libc/gen/getlogin.c	1.15	1.17	clean-merged	minix; __minix: __logname_valid stays global (libc exported it)
+lib/libc/gen/getmntinfo.3	1.15	1.16	clean-pristine	
+lib/libc/gen/getmntinfo.c	1.17	1.17	identical	
+lib/libc/gen/getnetgrent.3	1.12	1.12	identical	
+lib/libc/gen/getnetgrent.c	1.42	1.43	clean-pristine	
+lib/libc/gen/getpagesize.3	1.12	1.12	identical	
+lib/libc/gen/getpagesize.c	1.11	1.11	identical	
+lib/libc/gen/getpass.3	1.22	1.23	clean-pristine	
+lib/libc/gen/getpass.c	1.29	1.30	clean-pristine	
+lib/libc/gen/getprogname.3	1.8	1.8	identical	
+lib/libc/gen/getprogname.c	1.4	1.5	clean-pristine	__minix: libc still defines __progname (exported; no csu-common.h)
+lib/libc/gen/getpwent.3	1.38	1.40	clean-pristine	
+lib/libc/gen/getpwent.c	1.81	1.84	clean-pristine	
+lib/libc/gen/getttyent.3	1.21	1.21	identical	
+lib/libc/gen/getttyent.c	1.26	1.26	identical	
+lib/libc/gen/getusershell.3	1.10	1.11	clean-pristine	
+lib/libc/gen/getusershell.c	1.29	1.29	identical	
+lib/libc/gen/glob.3	1.42	1.45	clean-pristine	
+lib/libc/gen/glob.c	1.35	1.39	clean-pristine	
+lib/libc/gen/gr_private.h	1.2	1.2	local-only	upstream unchanged
+lib/libc/gen/humanize_number.3	1.11	1.13	clean-pristine	
+lib/libc/gen/humanize_number.c	1.16	1.19	clean-pristine	
+lib/libc/gen/infinity_ieee754.c	1.3	1.3	identical	
+lib/libc/gen/infinityf_ieee754.c	1.2	1.2	identical	
+lib/libc/gen/infinityl_dbl_ieee754.c	1.1	1.1	identical	
+lib/libc/gen/infinityl_ieee754.c	1.1	1.1	identical	
+lib/libc/gen/initdir.c	1.3	1.5	held	held (conflicts): as alphasort.c (alphasort_cmp)
+lib/libc/gen/initgroups.3	1.15	1.15	identical	
+lib/libc/gen/initgroups.c	1.22	1.22	identical	
+lib/libc/gen/isalnum.3	1.15	1.15	identical	
+lib/libc/gen/isalpha.3	1.14	1.14	identical	
+lib/libc/gen/isascii.3	1.18	1.19	clean-pristine	
+lib/libc/gen/isascii.c	1.4	1.4	identical	
+lib/libc/gen/isatty.c	1.13	1.13	identical	
+lib/libc/gen/isblank.3	1.13	1.13	identical	
+lib/libc/gen/iscntrl.3	1.13	1.13	identical	
+lib/libc/gen/isctype.c	1.25	1.28.2.1	held	held (clean-pristine): ctype guard page: locale batch
+lib/libc/gen/isdigit.3	1.14	1.14	identical	
+lib/libc/gen/isfinite.3	1.4	1.4	identical	
+lib/libc/gen/isfinited_ieee754.c	1.2	1.2	identical	
+lib/libc/gen/isfinitef_ieee754.c	1.2	1.2	identical	
+lib/libc/gen/isfinitel_ieee754.c	1.1	1.1	identical	
+lib/libc/gen/isgraph.3	1.14	1.14	identical	
+lib/libc/gen/isgreater.3	1.1	1.1	identical	
+lib/libc/gen/isinf.3	1.12	1.13	clean-pristine	
+lib/libc/gen/isinfd_ieee754.c	1.1	1.2	clean-pristine	
+lib/libc/gen/isinff_ieee754.c	1.1	1.1	identical	
+lib/libc/gen/isinfl_ieee754.c	1.5	1.5	identical	
+lib/libc/gen/islower.3	1.14	1.14	identical	
+lib/libc/gen/isnan.3	1.2	1.3	clean-pristine	
+lib/libc/gen/isnand_ieee754.c	1.1	1.2	clean-pristine	
+lib/libc/gen/isnanf_ieee754.c	1.1	1.1	identical	
+lib/libc/gen/isnanl_ieee754.c	1.7	1.7	identical	
+lib/libc/gen/isnormal.3	1.3	1.3	identical	
+lib/libc/gen/isprint.3	1.13	1.13	identical	
+lib/libc/gen/ispunct.3	1.13	1.13	identical	
+lib/libc/gen/isspace.3	1.15	1.15	identical	
+lib/libc/gen/isupper.3	1.14	1.14	identical	
+lib/libc/gen/isxdigit.3	1.13	1.13	identical	
+lib/libc/gen/ldexp_ieee754.c	1.5		removed-upstream	removed in b9abd5c85f8 2016-10-07
+lib/libc/gen/lockf.3	1.12	1.12	identical	
+lib/libc/gen/lockf.c	1.4	1.4	identical	
+lib/libc/gen/makecontext.3	1.10	1.10	identical	
+lib/libc/gen/modf_ieee754.c	1.4		removed-upstream	removed in b9abd5c85f8 2016-10-07
+lib/libc/gen/nftw.c	1.1	1.2	clean-pristine	
+lib/libc/gen/nice.3	1.14	1.14	identical	
+lib/libc/gen/nice.c	1.13	1.13	identical	
+lib/libc/gen/nlist.3	1.11	1.14	clean-pristine	
+lib/libc/gen/nlist.c	1.25	1.26	clean-pristine	
+lib/libc/gen/nlist_aout.c	1.23	1.23	identical	
+lib/libc/gen/nlist_coff.c	1.11	1.11	identical	
+lib/libc/gen/nlist_ecoff.c	1.23	1.23	identical	
+lib/libc/gen/nlist_elf32.c	1.38	1.39	clean-pristine	
+lib/libc/gen/nlist_elf64.c	1.6	1.6	identical	
+lib/libc/gen/nlist_private.h	1.23	1.27	clean-pristine	
+lib/libc/gen/opendir.c	1.39	1.39	local-only	upstream unchanged
+lib/libc/gen/pause.3	1.15	1.15	identical	
+lib/libc/gen/pause.c	1.11	1.11	identical	
+lib/libc/gen/popen.3	1.20	1.25	clean-pristine	
+lib/libc/gen/popen.c	1.35	1.38	clean-pristine	
+lib/libc/gen/posix_spawn.3	1.6	1.13	clean-pristine	
+lib/libc/gen/posix_spawn_file_actions_addchdir.3		1.3	new-upstream	
+lib/libc/gen/posix_spawn_file_actions_addopen.3	1.5	1.5	identical	
+lib/libc/gen/posix_spawn_file_actions_init.3	1.5	1.5	identical	
+lib/libc/gen/posix_spawn_fileactions.c	1.4	1.5	held	held (clean-pristine): addchdir/addfchdir need sys/spawn.h and MINIX posix_spawn (minix/lib/libc/sys) to run them
+lib/libc/gen/posix_spawn_sched.c	1.2	1.2	identical	
+lib/libc/gen/posix_spawnattr_getflags.3	1.4	1.4	identical	
+lib/libc/gen/posix_spawnattr_getpgroup.3	1.4	1.4	identical	
+lib/libc/gen/posix_spawnattr_getschedparam.3	1.4	1.4	identical	
+lib/libc/gen/posix_spawnattr_getschedpolicy.3	1.4	1.4	identical	
+lib/libc/gen/posix_spawnattr_getsigdefault.3	1.4	1.4	identical	
+lib/libc/gen/posix_spawnattr_getsigmask.3	1.4	1.4	identical	
+lib/libc/gen/posix_spawnattr_init.3	1.4	1.4	identical	
+lib/libc/gen/posix_spawnp.c	1.2	1.5	clean-pristine	
+lib/libc/gen/psignal.3	1.17	1.17	identical	
+lib/libc/gen/psignal.c	1.23	1.23	identical	
+lib/libc/gen/pthread_atfork.3	1.7	1.7	identical	
+lib/libc/gen/pthread_atfork.c	1.10	1.28	clean-pristine	
+lib/libc/gen/pw_private.h	1.3	1.4	clean-pristine	
+lib/libc/gen/pw_scan.c	1.23	1.23	identical	
+lib/libc/gen/pwcache.3	1.17	1.18	clean-pristine	
+lib/libc/gen/pwcache.c	1.31	1.35	clean-pristine	
+lib/libc/gen/pwcache.h	1.5	1.5	identical	
+lib/libc/gen/raise.3	1.10	1.10	identical	
+lib/libc/gen/raise.c	1.8	1.8	identical	
+lib/libc/gen/randomid.3	1.7	1.9	clean-pristine	
+lib/libc/gen/randomid.c	1.13	1.16	clean-pristine	
+lib/libc/gen/readdir.c	1.26	1.27	conflicts	1; minix
+lib/libc/gen/realpath.3	1.18	1.19	clean-pristine	
+lib/libc/gen/rewinddir.c	1.13	1.13	identical	
+lib/libc/gen/scandir.3	1.14	1.17	clean-merged	unmarked local change
+lib/libc/gen/scandir.c	1.27	1.30	held	held (conflicts): as alphasort.c
+lib/libc/gen/seekdir.c	1.15	1.15	identical	
+lib/libc/gen/setdomainname.c	1.13	1.13	identical	
+lib/libc/gen/sethostname.c	1.13	1.13	identical	
+lib/libc/gen/setjmp.3	1.17	1.18	clean-pristine	
+lib/libc/gen/setjmperr.c	1.8	1.8	identical	
+lib/libc/gen/setmode.3	1.21	1.24	clean-pristine	
+lib/libc/gen/setmode.c	1.34	1.38	clean-pristine	
+lib/libc/gen/setproctitle.3	1.18	1.18	identical	
+lib/libc/gen/setproctitle.c	1.22	1.23	clean-pristine	__minix: libc still defines __ps_strings (exported; no csu-common.h)
+lib/libc/gen/setprogname.c	1.3	1.3	identical	
+lib/libc/gen/shquote.3	1.9	1.10	clean-pristine	
+lib/libc/gen/shquote.c	1.8	1.8	identical	
+lib/libc/gen/shquotev.c	1.5	1.5	identical	
+lib/libc/gen/sighold.3	1.5	1.5	identical	
+lib/libc/gen/sighold.c	1.2	1.2	identical	
+lib/libc/gen/sigignore.3	1.6	1.6	identical	
+lib/libc/gen/sigignore.c	1.2	1.2	identical	
+lib/libc/gen/siginterrupt.3	1.11	1.12	clean-pristine	
+lib/libc/gen/siginterrupt.c	1.13	1.14	clean-pristine	
+lib/libc/gen/siglist.c	1.17	1.18	clean-pristine	
+lib/libc/gen/signal.3	1.24	1.31	clean-pristine	
+lib/libc/gen/signal.c	1.13	1.16	clean-pristine	
+lib/libc/gen/signalname.3		1.3	new-upstream	
+lib/libc/gen/signalname.c		1.1	new-upstream	
+lib/libc/gen/signalnext.c		1.1	new-upstream	
+lib/libc/gen/signalnumber.c		1.3	new-upstream	
+lib/libc/gen/signame.c	1.13	1.13	identical	
+lib/libc/gen/signbit.3	1.3	1.3	identical	
+lib/libc/gen/signbitd_ieee754.c	1.2	1.2	identical	
+lib/libc/gen/signbitf_ieee754.c	1.2	1.2	identical	
+lib/libc/gen/signbitl_ieee754.c	1.1	1.3	clean-pristine	
+lib/libc/gen/sigrelse.3	1.4	1.4	identical	
+lib/libc/gen/sigrelse.c	1.2	1.2	identical	
+lib/libc/gen/sigset.3	1.8	1.8	identical	
+lib/libc/gen/sigset.c	1.2	1.2	identical	
+lib/libc/gen/sigsetops.3	1.14	1.14	identical	
+lib/libc/gen/sigsetops.c	1.16	1.16	identical	
+lib/libc/gen/sleep.3	1.15	1.15	identical	
+lib/libc/gen/sleep.c	1.23	1.23	identical	
+lib/libc/gen/stringlist.3	1.15	1.16	clean-pristine	
+lib/libc/gen/stringlist.c	1.14	1.15	clean-pristine	
+lib/libc/gen/sysconf.3	1.44	1.57.4.1	clean-pristine	
+lib/libc/gen/sysconf.c	1.36	1.45	held	held (conflicts): MINIX values from PM, SCHED, IPC and librt; upstream cases would duplicate them
+lib/libc/gen/sysctl.3	1.202	1.207	clean-pristine	
+lib/libc/gen/sysctl.c	1.35	1.38.10.2	held	held (clean-pristine): needs netbsd-11 sys/sysctl.h, the interface to the MIB server: headers phase
+lib/libc/gen/sysctlbyname.c	1.7	1.7	identical	
+lib/libc/gen/sysctlgetmibinfo.c	1.11	1.16	clean-pristine	
+lib/libc/gen/sysctlnametomib.c	1.7	1.7	identical	
+lib/libc/gen/syslog.3	1.29	1.35	clean-pristine	
+lib/libc/gen/syslog.c	1.54	1.58	conflicts	4; minix; split upstream into syslog.c, syslog_ss.c, xsyslog.c; __minix keeps the syslog_mutex guards (reentrant.h has no stubs without _REENTRANT)
+lib/libc/gen/syslog_private.h		1.4	new-upstream	
+lib/libc/gen/syslog_ss.c		1.4	new-upstream	
+lib/libc/gen/telldir.c	1.20	1.20	identical	
+lib/libc/gen/time.3	1.16	1.17	clean-pristine	
+lib/libc/gen/time.c	1.12	1.12	identical	
+lib/libc/gen/times.3	1.15	1.15	identical	
+lib/libc/gen/times.c	1.15	1.15	identical	
+lib/libc/gen/timespec_get.3		1.9	new-upstream	
+lib/libc/gen/timespec_get.c		1.3	new-upstream	
+lib/libc/gen/timespec_getres.c		1.1	new-upstream	
+lib/libc/gen/timezone.3	1.12	1.12	identical	
+lib/libc/gen/toascii.3	1.13	1.13	identical	
+lib/libc/gen/toascii.c	1.3	1.3	identical	
+lib/libc/gen/tolower.3	1.14	1.14	identical	
+lib/libc/gen/tolower_.c	1.14	1.17.2.1	held	held (clean-pristine): ctype guard page: locale batch
+lib/libc/gen/toupper.3	1.17	1.17	identical	
+lib/libc/gen/toupper_.c	1.14	1.17.2.1	held	held (clean-pristine): ctype guard page: locale batch
+lib/libc/gen/ttyname.3	1.24	1.24	identical	
+lib/libc/gen/ttyname.c	1.26	1.26	identical	
+lib/libc/gen/ttyslot.c	1.13	1.13	local-only	upstream unchanged
+lib/libc/gen/ualarm.3	1.19	1.19	identical	
+lib/libc/gen/ualarm.c	1.11	1.11	identical	
+lib/libc/gen/ulimit.3	1.9	1.9	identical	
+lib/libc/gen/ulimit.c	1.3	1.3	identical	
+lib/libc/gen/uname.3	1.13	1.13	identical	
+lib/libc/gen/uname.c	1.12	1.12	identical	
+lib/libc/gen/unvis.3	1.27	1.30	clean-pristine	
+lib/libc/gen/unvis.c	1.45	1.45	identical	
+lib/libc/gen/usleep.3	1.19	1.22	clean-pristine	
+lib/libc/gen/usleep.c	1.20	1.21	clean-pristine	
+lib/libc/gen/utime.3	1.22	1.22	identical	
+lib/libc/gen/utime.c	1.14	1.14	identical	
+lib/libc/gen/utimens.c	1.1	1.3	clean-pristine	
+lib/libc/gen/utmp.c	1.10	1.10	identical	
+lib/libc/gen/utmpx.c	1.35	1.35	identical	
+lib/libc/gen/valloc.3	1.14	1.14	identical	
+lib/libc/gen/valloc.c	1.11	1.11	identical	
+lib/libc/gen/verr.c	1.16	1.16	identical	
+lib/libc/gen/verrc.c	1.3	1.3	identical	
+lib/libc/gen/verrx.c	1.15	1.15	identical	
+lib/libc/gen/vis.3	1.43	1.50	clean-pristine	
+lib/libc/gen/vis.c	1.75.2.1	1.88	no-base	rev 1.75.2.1 not found; merged by hand: 1.75.2.1 is 1.75 plus a netbsd-10 pullup that 1.88 contains; took 1.88 and kept the __minix MB_LEN_MAX guard
+lib/libc/gen/vwarn.c	1.16	1.16	identical	
+lib/libc/gen/vwarnc.c	1.3	1.3	identical	
+lib/libc/gen/vwarnx.c	1.15	1.15	identical	
+lib/libc/gen/wait.c	1.9	1.9	identical	
+lib/libc/gen/wait3.c	1.10	1.10	identical	
+lib/libc/gen/waitid.c		1.4	new-upstream	
+lib/libc/gen/waitpid.c	1.9	1.9	identical	
+lib/libc/gen/warn.c	1.14	1.14	identical	
+lib/libc/gen/warnc.c	1.3	1.3	identical	
+lib/libc/gen/warnx.c	1.14	1.14	identical	
+lib/libc/gen/wordexp.3	1.2	1.5	clean-pristine	
+lib/libc/gen/wordexp.c	1.3	1.4	clean-pristine	
+lib/libc/gen/xsyslog.c		1.7	new-upstream	
+lib/libc/include/__sysctl.h		1.1	new-upstream	
+lib/libc/include/arc4random.h		1.4	new-upstream	
+lib/libc/include/atexit.h		1.2	new-upstream	
+lib/libc/include/env.h	1.3	1.3	identical	
+lib/libc/include/extern.h	1.23	1.32	clean-pristine	1.32 defines WIDE_DOUBLE: stdio/Makefile.inc drops its -DWIDE_DOUBLE
+lib/libc/include/fd_setsize.h			no-id	
+lib/libc/include/futex_private.h		1.2	new-upstream	
+lib/libc/include/isc/assertions.h	1.5	1.5	identical	
+lib/libc/include/isc/dst.h	1.2	1.2	identical	
+lib/libc/include/isc/eventlib.h	1.3	1.3	identical	
+lib/libc/include/isc/heap.h	1.1.1.4	1.1.1.4	identical	
+lib/libc/include/isc/list.h	1.5	1.6	clean-pristine	
+lib/libc/include/isc/memcluster.h	1.1.1.4	1.1.1.4	identical	
+lib/libc/include/namespace.h	1.179	1.206	clean-merged	minix; __minix: no syscall/waitid/getentropy/paccept mappings (MINIX defines _syscall and the waitid message field, and its own getentropy/paccept have no alias); keeps fhstatvfs/fstatvfs/statvfs, which minix/lib/libc/sys uses
+lib/libc/include/pathnames.h	1.6	1.6	identical	
+lib/libc/include/port_after.h			no-id	
+lib/libc/include/port_before.h			no-id	
+lib/libc/include/reentrant.h	1.18	1.23.2.1	conflicts	2; minix; keeps the MINIX _REENTRANT split; upstream include guard replaces the MINIX double-inclusion hack
+lib/libc/include/resolv_mt.h	1.1.1.3	1.1.1.3	identical	
+lib/libc/include/tsd.h	1.1	1.1	identical	
+lib/libc/string/strerror_ss.c		1.2	new-upstream	added (syslog_ss uses it); __minix fixes the range check (upstream || indexes sys_errlist out of range)
+sys/sys/syslog.h	1.36	1.44	clean-pristine	
+tests/h_macros.h	1.11	1.13	clean-pristine	
+tests/lib/libc/gen/Makefile	1.45	1.60.2.1	clean-pristine	no t_arc4random, t_ctype, h_ctype_abuse (held features)
+tests/lib/libc/gen/Makefile.inc			new-upstream	
+tests/lib/libc/gen/execve/Makefile	1.1	1.1	identical	
+tests/lib/libc/gen/execve/t_execve.c	1.2	1.4	clean-pristine	
+tests/lib/libc/gen/h_ctype_abuse.c		1.2.2.2	new-upstream	
+tests/lib/libc/gen/h_execsig.c		1.1	new-upstream	
+tests/lib/libc/gen/isqemu.h	1.4	1.6	clean-pristine	
+tests/lib/libc/gen/posix_spawn/Makefile	1.2	1.4	held	held (clean-pristine): goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway
+tests/lib/libc/gen/posix_spawn/Makefile.inc			no-id	
+tests/lib/libc/gen/posix_spawn/fa_spawn_utils.c		1.2	new-upstream	
+tests/lib/libc/gen/posix_spawn/fa_spawn_utils.h		1.2	new-upstream	
+tests/lib/libc/gen/posix_spawn/h_fileactions.c	1.1	1.2	held	held (clean-pristine): goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway
+tests/lib/libc/gen/posix_spawn/h_nonexec.sh			no-id	
+tests/lib/libc/gen/posix_spawn/h_spawn.c	1.1	1.3	held	held (clean-pristine): goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway
+tests/lib/libc/gen/posix_spawn/h_spawnattr.c	1.1	1.3	held	held (clean-pristine): goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway
+tests/lib/libc/gen/posix_spawn/t_fileactions.c	1.5	1.11	held	held (clean-pristine): goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway
+tests/lib/libc/gen/posix_spawn/t_spawn.c	1.2	1.12	held	held (clean-pristine): goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway
+tests/lib/libc/gen/posix_spawn/t_spawnattr.c	1.1	1.7	held	held (clean-pristine): goes with posix_spawn_fileactions.c (t_spawn uses addchdir); not in MINIX sets anyway
+tests/lib/libc/gen/t_alarm.c	1.2	1.2	identical	
+tests/lib/libc/gen/t_arc4random.c		1.5.2.1	new-upstream	
+tests/lib/libc/gen/t_assert.c	1.2	1.3	clean-pristine	
+tests/lib/libc/gen/t_basedirname.c	1.2	1.2	identical	
+tests/lib/libc/gen/t_closefrom.c	1.4	1.5	clean-pristine	
+tests/lib/libc/gen/t_cpuset.c	1.1	1.1	identical	
+tests/lib/libc/gen/t_ctype.c		1.11.2.1	new-upstream	
+tests/lib/libc/gen/t_dir.c	1.6	1.11	clean-pristine	
+tests/lib/libc/gen/t_floatunditf.c	1.6	1.7	clean-pristine	
+tests/lib/libc/gen/t_fmtcheck.c	1.3	1.6	clean-pristine	
+tests/lib/libc/gen/t_fnmatch.c	1.6	1.7	clean-pristine	
+tests/lib/libc/gen/t_fpclassify.c	1.3	1.8	clean-pristine	
+tests/lib/libc/gen/t_fpsetmask.c	1.15	1.22	clean-pristine	
+tests/lib/libc/gen/t_fpsetround.c	1.6	1.8	clean-pristine	
+tests/lib/libc/gen/t_ftok.c	1.1	1.3	clean-pristine	
+tests/lib/libc/gen/t_getcwd.c	1.3	1.3	identical	
+tests/lib/libc/gen/t_getentropy.c		1.1	new-upstream	
+tests/lib/libc/gen/t_getgrent.c	1.2	1.2	identical	
+tests/lib/libc/gen/t_glob.c	1.3	1.10	clean-pristine	
+tests/lib/libc/gen/t_humanize_number.c	1.8	1.10	clean-pristine	
+tests/lib/libc/gen/t_isnan.c	1.5	1.6	clean-pristine	
+tests/lib/libc/gen/t_nice.c	1.8	1.8	identical	
+tests/lib/libc/gen/t_pause.c	1.1	1.1	identical	
+tests/lib/libc/gen/t_raise.c	1.5	1.6	clean-pristine	
+tests/lib/libc/gen/t_randomid.c	1.5	1.5	identical	
+tests/lib/libc/gen/t_realpath.c	1.2	1.2	identical	
+tests/lib/libc/gen/t_setdomainname.c	1.2	1.2	identical	
+tests/lib/libc/gen/t_sethostname.c	1.3	1.3	identical	
+tests/lib/libc/gen/t_siginfo.c	1.29	1.55	clean-pristine	
+tests/lib/libc/gen/t_sleep.c	1.8	1.14	clean-pristine	
+tests/lib/libc/gen/t_syslog.c	1.2	1.3	clean-pristine	
+tests/lib/libc/gen/t_time.c	1.3	1.4	clean-pristine	
+tests/lib/libc/gen/t_timespec_get.c			new-upstream	
+tests/lib/libc/gen/t_ttyname.c	1.3	1.4	clean-pristine	
+tests/lib/libc/gen/t_vis.c	1.8	1.14	clean-pristine	
+usr.sbin/syslogd/syslogd.c	1.140	1.147.2.3	clean-merged	unmarked local change; one hunk of upstream bfbe244aea7: LOG_MAKEPRI is gone from sys/syslog.h (it double-shifted the facility, PR lib/57172)

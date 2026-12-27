@@ -1,0 +1,212 @@
+# nbsync report of 824fa5ff28 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+common/lib/libc/arch/x86_64/string/bcmp.S	1.3		removed-upstream	removed in 7001cda66d8 2020-01-27; deleted
+common/lib/libc/arch/x86_64/string/bcopy.S	1.5	1.5	identical	
+common/lib/libc/arch/x86_64/string/ffs.S	1.5	1.5	identical	
+common/lib/libc/arch/x86_64/string/memchr.S	1.6	1.6.48.1	clean-pristine	
+common/lib/libc/arch/x86_64/string/memcmp.S	1.3		removed-upstream	removed in 7001cda66d8 2020-01-27; deleted; the x86_64 kernel now builds memcmp.c
+common/lib/libc/arch/x86_64/string/memcpy.S	1.1	1.1	identical	
+common/lib/libc/arch/x86_64/string/memmove.S	1.1	1.1	identical	
+common/lib/libc/arch/x86_64/string/memset.S	1.5	1.5	identical	
+common/lib/libc/arch/x86_64/string/strcat.S	1.2	1.2	identical	
+common/lib/libc/arch/x86_64/string/strchr.S	1.7	1.7	identical	
+common/lib/libc/arch/x86_64/string/strcmp.S	1.2	1.2	identical	
+common/lib/libc/arch/x86_64/string/strcpy.S	1.2	1.2	identical	
+common/lib/libc/arch/x86_64/string/strlen.S	1.6	1.8	clean-pristine	
+common/lib/libc/arch/x86_64/string/strrchr.S	1.3	1.3	identical	
+common/lib/libc/string/bcmp.c	1.7	1.10	clean-pristine	
+common/lib/libc/string/bcopy.c	1.11	1.13	clean-pristine	
+common/lib/libc/string/bzero.c	1.1	1.1	identical	
+common/lib/libc/string/bzero2.c	1.2	1.2	identical	
+common/lib/libc/string/consttime_memequal.c	1.6	1.6	identical	
+common/lib/libc/string/explicit_memset.c	1.4	1.5	clean-pristine	
+common/lib/libc/string/ffs.c	1.4	1.4	identical	
+common/lib/libc/string/ffsl.c		1.2	new-upstream	added
+common/lib/libc/string/ffsll.c		1.1	new-upstream	added
+common/lib/libc/string/memchr.c	1.3	1.4	clean-pristine	
+common/lib/libc/string/memcmp.c	1.4	1.8	clean-pristine	
+common/lib/libc/string/memcpy.c	1.2	1.2	identical	
+common/lib/libc/string/memmem.c		1.6	new-upstream	added
+common/lib/libc/string/memmove.c	1.2	1.2	identical	
+common/lib/libc/string/memset.c	1.10	1.12	clean-pristine	
+common/lib/libc/string/memset2.c	1.5	1.11.10.1	clean-pristine	needs __register_t (machine/types.h, phase 2); not built on any MINIX target
+common/lib/libc/string/popcount32.c	1.5	1.5	identical	
+common/lib/libc/string/popcount64.c	1.8	1.8	local-only	upstream unchanged
+common/lib/libc/string/strcasecmp.c	1.2	1.3	clean-pristine	
+common/lib/libc/string/strcat.c	1.2	1.4	clean-pristine	
+common/lib/libc/string/strchr.c	1.5	1.7	clean-pristine	
+common/lib/libc/string/strchrnul.c		1.1	new-upstream	added
+common/lib/libc/string/strcmp.c	1.3	1.4	clean-pristine	
+common/lib/libc/string/strcpy.c	1.3	1.4	clean-pristine	
+common/lib/libc/string/strcspn.c	1.1	1.2	clean-pristine	
+common/lib/libc/string/strlcat.c	1.4	1.5	clean-pristine	
+common/lib/libc/string/strlcpy.c	1.3	1.4	clean-pristine	
+common/lib/libc/string/strlen.c	1.2	1.3	clean-pristine	
+common/lib/libc/string/strncasecmp.c	1.2	1.3	clean-pristine	
+common/lib/libc/string/strncat.c	1.2	1.3	clean-pristine	
+common/lib/libc/string/strncmp.c	1.2	1.3	clean-pristine	
+common/lib/libc/string/strncpy.c	1.3	1.4	clean-pristine	
+common/lib/libc/string/strnlen.c	1.2	1.2	identical	
+common/lib/libc/string/strpbrk.c	1.1	1.3	clean-pristine	
+common/lib/libc/string/strrchr.c	1.5	1.7	clean-pristine	
+common/lib/libc/string/strsep.c	1.3	1.3	identical	
+common/lib/libc/string/strspn.c	1.1	1.3	clean-pristine	
+common/lib/libc/string/strstr.c	1.2	1.3	clean-pristine	
+include/string.h	1.49	1.58	clean-pristine	adds mempcpy strchrnul memset_explicit; POSIX-2024 guards
+include/strings.h	1.18	1.21	clean-pristine	adds ffsl ffsll
+include/wchar.h	1.41	1.46	clean-pristine	adds wcsnlen wmempcpy
+lib/libc/arch/x86_64/string/Makefile.inc	1.6	1.7	clean-pristine	
+lib/libc/arch/x86_64/string/strncmp.S	1.4	1.4	identical	
+lib/libc/arch/x86_64/string/swab.S	1.4	1.4	identical	
+lib/libc/string/Lint_bcmp.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_bcopy.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_bzero.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_ffs.c	1.3	1.4	clean-pristine	
+lib/libc/string/Lint_index.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_memccpy.c	1.1	1.2	clean-pristine	
+lib/libc/string/Lint_memchr.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_memcmp.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_memcpy.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_memmove.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_memset.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_rindex.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_strcat.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_strchr.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_strcmp.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_strcpy.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_strlen.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_strncat.c	1.1	1.2	clean-pristine	
+lib/libc/string/Lint_strncmp.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_strncpy.c	1.1	1.2	clean-pristine	
+lib/libc/string/Lint_strrchr.c	1.2	1.3	clean-pristine	
+lib/libc/string/Lint_swab.c	1.3	1.3	identical	
+lib/libc/string/Makefile.inc	1.80	1.93	clean-pristine	
+lib/libc/string/__strsignal.c	1.25	1.28	clean-pristine	
+lib/libc/string/bcmp.3	1.14	1.14	identical	
+lib/libc/string/bcopy.3	1.15	1.15	identical	
+lib/libc/string/bm.3	1.8	1.9	clean-pristine	
+lib/libc/string/bm.c	1.13	1.13	identical	
+lib/libc/string/bstring.3	1.11	1.11	identical	
+lib/libc/string/bzero.3	1.13	1.13	identical	
+lib/libc/string/consttime_memequal.3	1.5	1.5	identical	
+lib/libc/string/explicit_memset.3	1.2	1.3	clean-pristine	
+lib/libc/string/ffs.3	1.13	1.14	clean-pristine	
+lib/libc/string/index.3	1.15	1.15	identical	
+lib/libc/string/index.c	1.15	1.15	identical	
+lib/libc/string/memccpy.3	1.10	1.11	clean-pristine	
+lib/libc/string/memccpy.c	1.13	1.13	identical	
+lib/libc/string/memchr.3	1.11	1.11	identical	
+lib/libc/string/memcmp.3	1.11	1.11	identical	
+lib/libc/string/memcpy.3	1.13	1.15	clean-pristine	
+lib/libc/string/memmem.3	1.3	1.4	clean-pristine	
+lib/libc/string/memmem.c	1.2		removed-upstream	removed in 8a1db2a893c 2018-07-08; deleted; NetBSD moved it to common/lib/libc/string (musl two-way)
+lib/libc/string/memmove.3	1.8	1.8	identical	
+lib/libc/string/mempcpy.c		1.1	new-upstream	added
+lib/libc/string/memrchr.c	1.2	1.2	identical	
+lib/libc/string/memset.3	1.12	1.13	clean-pristine	
+lib/libc/string/popcount.3	1.5	1.6	clean-pristine	
+lib/libc/string/rindex.3	1.14	1.14	identical	
+lib/libc/string/rindex.c	1.15	1.15	identical	
+lib/libc/string/stpcpy.c	1.2	1.2	identical	
+lib/libc/string/stpncpy.c	1.2	1.2	identical	
+lib/libc/string/strcasecmp.3	1.17	1.21	clean-pristine	
+lib/libc/string/strcasestr.c	1.3	1.3	identical	
+lib/libc/string/strcat.3	1.16	1.16	identical	
+lib/libc/string/strchr.3	1.11	1.15	clean-pristine	
+lib/libc/string/strcmp.3	1.13	1.14	clean-pristine	
+lib/libc/string/strcoll.3	1.10	1.10	identical	
+lib/libc/string/strcoll.c	1.12	1.12	identical	
+lib/libc/string/strcpy.3	1.23	1.27	clean-pristine	
+lib/libc/string/strcspn.3	1.10	1.10	identical	
+lib/libc/string/strdup.3	1.18	1.19	clean-pristine	
+lib/libc/string/strdup.c	1.14	1.14	identical	
+lib/libc/string/strerror.3	1.18	1.24	clean-pristine	
+lib/libc/string/strerror.c	1.17	1.18	clean-pristine	
+lib/libc/string/strerror_r.c	1.3	1.6	held	held (clean-pristine): 1.6 needs the errlist cache in the locale (loc->cache->errlistp); goes with locale/
+lib/libc/string/strerror_ss.c		1.2	new-upstream	not added: only NetBSD's jemalloc calls it; its range check is wrong (num >= 0 || num < sys_nerr)
+lib/libc/string/stresep.c	1.2	1.4	clean-pristine	
+lib/libc/string/string.3	1.16	1.18	clean-pristine	
+lib/libc/string/strings.3	1.1	1.3	clean-pristine	
+lib/libc/string/strlcpy.3	1.13	1.25.2.1	clean-pristine	
+lib/libc/string/strlen.3	1.9	1.9	identical	
+lib/libc/string/strmode.3	1.17	1.17	identical	
+lib/libc/string/strmode.c	1.19	1.19	identical	
+lib/libc/string/strncpy.3		1.16	new-upstream	added
+lib/libc/string/strndup.c	1.4	1.4	identical	
+lib/libc/string/strnstr.c	1.1	1.1	identical	
+lib/libc/string/strpbrk.3	1.9	1.9	identical	
+lib/libc/string/strrchr.3	1.10	1.10	identical	
+lib/libc/string/strsep.3	1.19	1.20	clean-pristine	
+lib/libc/string/strsignal.3	1.10	1.10	identical	
+lib/libc/string/strsignal.c	1.15	1.15	identical	
+lib/libc/string/strspn.3	1.11	1.11	identical	
+lib/libc/string/strstr.3	1.12	1.12	identical	
+lib/libc/string/strtok.3	1.23	1.23	identical	
+lib/libc/string/strtok.c	1.12	1.12	identical	
+lib/libc/string/strtok_r.c	1.10	1.10	identical	
+lib/libc/string/strxfrm.3	1.11	1.12	clean-pristine	
+lib/libc/string/strxfrm.c	1.14	1.14	identical	
+lib/libc/string/swab.3	1.15	1.15	identical	
+lib/libc/string/swab.c	1.18	1.20	clean-pristine	
+lib/libc/string/wcscasecmp.3	1.3	1.6	clean-pristine	
+lib/libc/string/wcscasecmp.c	1.4	1.4	identical	
+lib/libc/string/wcscat.c	1.3	1.3	identical	
+lib/libc/string/wcschr.c	1.4	1.4	identical	
+lib/libc/string/wcscmp.c	1.9	1.9	identical	
+lib/libc/string/wcscpy.c	1.4	1.4	identical	
+lib/libc/string/wcscspn.c	1.4	1.4	identical	
+lib/libc/string/wcscspn_bloom.h	1.4	1.4	identical	
+lib/libc/string/wcsdup.3	1.4	1.4	identical	
+lib/libc/string/wcsdup.c	1.3	1.6	clean-pristine	
+lib/libc/string/wcslcat.c	1.3	1.3	identical	
+lib/libc/string/wcslcpy.c	1.3	1.3	identical	
+lib/libc/string/wcslen.c	1.3	1.3	identical	
+lib/libc/string/wcsncasecmp.c	1.4	1.4	identical	
+lib/libc/string/wcsncat.c	1.3	1.3	identical	
+lib/libc/string/wcsncmp.c	1.9	1.9	identical	
+lib/libc/string/wcsncpy.c	1.4	1.4	identical	
+lib/libc/string/wcsnlen.c		1.2	new-upstream	added
+lib/libc/string/wcspbrk.c	1.5	1.5	identical	
+lib/libc/string/wcsrchr.c	1.4	1.4	identical	
+lib/libc/string/wcsspn.c	1.4	1.4	identical	
+lib/libc/string/wcsstr.c	1.5	1.5	identical	
+lib/libc/string/wcstok.3	1.6	1.6	identical	
+lib/libc/string/wcstok.c	1.4	1.4	identical	
+lib/libc/string/wcswcs.c	1.1	1.1	identical	
+lib/libc/string/wcswidth.3	1.2	1.2	identical	
+lib/libc/string/wmemchr.3	1.15	1.19	clean-pristine	
+lib/libc/string/wmemchr.c	1.4	1.4	identical	
+lib/libc/string/wmemcmp.c	1.7	1.7	identical	
+lib/libc/string/wmemcpy.c	1.3	1.3	identical	
+lib/libc/string/wmemmove.c	1.3	1.3	identical	
+lib/libc/string/wmempcpy.c		1.1	new-upstream	added
+lib/libc/string/wmemset.c	1.3	1.3	identical	
+tests/lib/libc/string/Makefile	1.9	1.15.4.1	conflicts	2; unmarked local change; resolved: kept our t_stpcpy t_index t_rindex t_strndup t_strtok t_wcs*, added t_strchrnul
+tests/lib/libc/string/t_bm.c			no-id	
+tests/lib/libc/string/t_index.c	1.1		not-in-netbsd	never at this path
+tests/lib/libc/string/t_memchr.c	1.3	1.3.46.1	clean-pristine	
+tests/lib/libc/string/t_memcpy.c	1.5	1.6	clean-pristine	
+tests/lib/libc/string/t_memmem.c	1.2	1.6	clean-pristine	
+tests/lib/libc/string/t_memset.c	1.4	1.5	clean-pristine	
+tests/lib/libc/string/t_popcount.c	1.4	1.4	identical	
+tests/lib/libc/string/t_rindex.c	1.1		not-in-netbsd	never at this path
+tests/lib/libc/string/t_stpcpy.c	1.1		not-in-netbsd	never at this path
+tests/lib/libc/string/t_strcat.c	1.2	1.2	identical	
+tests/lib/libc/string/t_strchr.c	1.1	1.3	clean-pristine	
+tests/lib/libc/string/t_strchrnul.c		1.1	new-upstream	added
+tests/lib/libc/string/t_strcmp.c	1.4	1.4	identical	
+tests/lib/libc/string/t_strcoll.c		1.2	new-upstream	goes with locale/
+tests/lib/libc/string/t_strcpy.c	1.1	1.1	identical	
+tests/lib/libc/string/t_strcspn.c	1.1	1.1	identical	
+tests/lib/libc/string/t_strerror.c	1.3	1.4	clean-pristine	
+tests/lib/libc/string/t_stresep.c	1.3	1.4	clean-pristine	
+tests/lib/libc/string/t_strlen.c	1.5	1.6	clean-pristine	
+tests/lib/libc/string/t_strndup.c			no-id	
+tests/lib/libc/string/t_strpbrk.c	1.1	1.1	identical	
+tests/lib/libc/string/t_strrchr.c	1.1	1.1	identical	
+tests/lib/libc/string/t_strspn.c	1.1	1.1	identical	
+tests/lib/libc/string/t_strtok.c			no-id	
+tests/lib/libc/string/t_swab.c	1.2	1.3	clean-pristine	
+tests/lib/libc/string/t_wcschr.c			no-id	
+tests/lib/libc/string/t_wcslen.c			no-id	
+tests/lib/libc/string/t_wcsncat.c			no-id	

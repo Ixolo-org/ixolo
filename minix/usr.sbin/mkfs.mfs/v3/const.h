@@ -5,7 +5,9 @@
 #define NR_DZONES       7	/* # direct zone numbers in a V2 inode */
 #define NR_TZONES      10	/* total # zone numbers in a V2 inode */
 
-#define MIN_BLOCK_SIZE		1024
+#define MIN_BLOCK_SIZE		4096	/* MFS mounts no block smaller than a
+					 * page (minix/fs/mfs/super.c) */
+#define MAX_BLOCK_SIZE		32768	/* s_block_size is 16 bits */
 #define DEFAULT_BLOCK_SIZE	4096
 
 /* The type of sizeof may be (unsigned) long.  Use the following macro for
@@ -22,6 +24,10 @@
 /* V4 feature flags (mirror servers/mfs/const.h). */
 #define MFS_INCOMPAT_WIDE_INODE	0x00000001 /* 128-byte d4_inode */
 #define MFS_INCOMPAT_JOURNAL	0x00000002 /* metadata journal */
+#define MFS_INCOMPAT_LARGE	0x00000008 /* triple indirect, 32-bit bit map counts */
+#define MFS_COMPAT_NSEC		0x00000002 /* nanoseconds in the wide inode */
+#define MFS_RO_COMPAT_SBX	0x00000002 /* UUID, backup superblock, CRC-32C */
+#define MFS_RO_COMPAT_ORPHAN	0x00000004 /* orphan list (empty at mkfs time) */
 #define MFS_JOURNAL_MAGIC	0x314c4a4dUL	/* "MJL1" */
 
 /* Miscellaneous constants */

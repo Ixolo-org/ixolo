@@ -17,7 +17,7 @@ SRCS+= 	accept.c access.c adjtime.c bind.c brk.c sbrk.c m_closefrom.c getsid.c \
 	open.c pathconf.c pipe.c poll.c pollts.c posix_spawn.c pread.c \
 	ptrace.c pwrite.c \
 	read.c readlink.c reboot.c recvfrom.c recvmsg.c rename.c \
-	rmdir.c select.c pselect.c sem.c sendmsg.c sendto.c setgroups.c setsid.c \
+	rmdir.c select.c pselect.c msg.c sem.c sendmsg.c sendto.c setgroups.c setsid.c \
 	setgid.c setresuid.c settimeofday.c setuid.c shmat.c shmctl.c shmget.c \
 	shm_open.c stime.c \
 	vectorio.c shutdown.c sigaction.c sigaltstack.c sigpending.c sigreturn.c sigsuspend.c\

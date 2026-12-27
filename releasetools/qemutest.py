@@ -59,19 +59,32 @@ import time
 # 99: pthread_kill).
 QUICK_TESTS = ("1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 "
                "21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 "
-               "41 42 43 44 45 46 47 49 50 51 52 53 54 55 56 57 58 59 "
+               "41 42 43 44 45 46 47 49 50 51 52 53 54 55 56 58 59 "
                "61 62 63 64 66 67 68 69 70 71 72 73 74 75 76 77 78 79 "
                "95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 "
                "110 111 112 113 114 115 116 117 118 119 120 121 122 123 "
                "124 125 126 127 128 129 130 131 132 133 134 135 136 137 "
                "138 139 140 141 142 143 144 145 146 147 148 149 150 151 "
                "152 153 154 155 156 157 158 159 160 161 162 163 164 165 "
-               "166 167 168 169 170 171 172 173 176 177 178 179 180 181 182 183 184 185 sh1 interp mfs isofs npfdeps "
+               "166 167 168 169 170 171 172 173 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 192 193 sh1 interp mfs mfs4 ext2 isofs npfdeps "
                "npf")
 
 # Where the tests live on the image and how much ramdisk they get (KB).
 TESTS_DIR = "/usr/tests/minix-posix"
 RAMDISK_DEV = "/dev/ram4"
+
+# How --drive is attached (--disk), and what the guest calls it.  AHCI needs
+# the q35 machine: the CD must be on the controller that becomes c0 (see
+# minix/drivers/storage/ramdisk/rc), so on i440fx with an added AHCI card
+# the boot would not find it.  On q35 the CD is on AHCI port 2 and the disk
+# on port 1, c0d1, as on the IDE controller.  Legacy IDE writes are slow
+# (at_wini: about 0.3 MB/s under QEMU, AHCI and virtio about 20 MB/s).
+DISKS = {"ahci": "/dev/c0d1", "ide": "/dev/c0d1", "virtio": "/dev/c3d0"}
+
+
+def disk_dev(args):
+    """The guest's name for the --drive disk."""
+    return DISKS[getattr(args, "disk", "ahci")]
 RAMDISK_KB = 131072       # testmfs/testisofs build multi-MB images in cwd
 
 MARK = "QT_DONE"          # what the shell prints when a command is done
@@ -198,9 +211,12 @@ class Guest:
                 "-serial", "unix:%s,server,nowait" % sock,
                 "-qmp", "unix:%s,server,nowait" % self.qmp]
         if args.drive:
-            # Second IDE disk on the one controller: c0d1 in the guest.
-            cmd += ["-drive", "file=%s,if=ide,index=1,format=raw"
-                    % args.drive]
+            disk = getattr(args, "disk", "ahci")
+            if disk == "ahci":
+                cmd += ["-machine", "q35"]
+            cmd += ["-drive", "file=%s,format=raw,%s" % (
+                args.drive, "if=virtio" if disk == "virtio"
+                else "if=ide,index=1")]
         # Extra QEMU arguments from tools that drive guests themselves
         # (releasetools/devtools), e.g. network devices.
         cmd += getattr(args, "qemu_extra", [])
@@ -338,9 +354,9 @@ class Guest:
         from the image on a fresh ramdisk.  Returns an error message, or
         None."""
         if self.args.drive:
-            r, out = self.ser.run("mount /dev/c0d1 /mnt >/dev/null && "
-                                  "test -x /mnt/pjdfstest && cd /mnt/tests",
-                                  120)
+            r, out = self.ser.run("mount %s /mnt >/dev/null && "
+                                  "test -x /mnt/pjdfstest && cd /mnt/tests"
+                                  % disk_dev(self.args), 120)
             if r != 0:
                 return "could not mount the suite disk on /mnt:\n" + out
             return None
@@ -365,9 +381,10 @@ class Guest:
         if not self.args.drive:
             return "--suite posix needs --drive (releasetools/posixsuite.py)"
         setup = ("ramdisk %d %s >/dev/null && mkfs.mfs %s >/dev/null && "
-                 "mount %s /mnt >/dev/null && cd /mnt && tar xf /dev/c0d1 && "
+                 "mount %s /mnt >/dev/null && cd /mnt && tar xf %s && "
                  "cd /mnt/posix && test -f MANIFEST"
-                 % (RAMDISK_KB, RAMDISK_DEV, RAMDISK_DEV, RAMDISK_DEV))
+                 % (RAMDISK_KB, RAMDISK_DEV, RAMDISK_DEV, RAMDISK_DEV,
+                    disk_dev(self.args)))
         r, out = self.ser.run(setup, 300)
         if r != 0:
             return "could not stage the Open POSIX suite:\n" + out
@@ -491,9 +508,14 @@ def main():
                              "posix"],
                     default="boot")
     ap.add_argument("--drive", metavar="IMG",
-                    help="raw disk image attached as the second IDE disk "
-                         "(/dev/c0d1 in the guest); the pjdfstest suite "
-                         "can and the posix suite must find its tests there")
+                    help="raw disk image attached as a second disk "
+                         "(/dev/c0d1 in the guest, c3d0 with --disk "
+                         "virtio); the pjdfstest suite can and the posix "
+                         "suite must find its tests there")
+    ap.add_argument("--disk", choices=sorted(DISKS), default="ahci",
+                    help="how --drive is attached (default ahci, on the "
+                         "q35 machine; ide is the old i440fx IDE disk, "
+                         "about 60 times slower to write)")
     ap.add_argument("--tests", help="explicit test list, e.g. '1 2 3 sh1'")
     ap.add_argument("--shard", metavar="K/N",
                     help="run only every Nth test starting at the Kth "

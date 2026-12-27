@@ -89,6 +89,9 @@ struct exception_frame {
 
 void exception_handler(int is_nested, struct exception_frame *frame);
 
+/* arch_system.c */
+int fpu_exception_code(struct proc *pr, int vector);
+
 /* protect.c */
 int  tss_init(unsigned cpu, void *kernel_stack);
 void prot_init(void);

@@ -1,0 +1,54 @@
+# nbsync report of c6d9dd6c7db against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+include/time.h	1.44	1.56.2.1	clean-merged	unmarked local change; keeps CLOCKS_PER_SEC 1000000 (headers phase) and the MINIX clock_getcpuclockid prototype; __minix hides clock_getcpuclockid2, which MINIX lacks
+include/tzfile.h	1.8	1.14	clean-pristine	
+lib/libc/compat/gen/compat_timezone.c	1.4	1.5	clean-pristine	
+lib/libc/compat/include/time.h	1.3	1.5	clean-pristine	
+lib/libc/compat/time/Makefile.inc	1.2	1.3	clean-pristine	
+lib/libc/compat/time/compat_asctime.c		1.1	new-upstream	added: the compat ctime_r/ctime_rz moved here with ctime
+lib/libc/compat/time/compat_difftime.c	1.2	1.2	identical	
+lib/libc/compat/time/compat_localtime.c	1.3	1.4	clean-pristine	
+lib/libc/time/CONTRIBUTING			new-upstream	added (tzcode distribution file)
+lib/libc/time/LICENSE			new-upstream	added (tzcode distribution file)
+lib/libc/time/Makefile			no-id	tzcode distribution file, no ID: taken from netbsd-11
+lib/libc/time/Makefile.inc	1.21	1.25	clean-pristine	
+lib/libc/time/NEWS			no-id	tzcode distribution file, no ID: taken from netbsd-11
+lib/libc/time/README			no-id	tzcode distribution file, no ID: taken from netbsd-11
+lib/libc/time/SECURITY			new-upstream	added (tzcode distribution file)
+lib/libc/time/Theory			no-id	tzcode distribution file, no ID: taken from netbsd-11
+lib/libc/time/asctime.c	1.20	1.32	clean-pristine	__minix publishes asctime_r and ctime_r, as NetBSD does
+lib/libc/time/calendars			new-upstream	added (tzcode distribution file)
+lib/libc/time/checktab.awk	1.8	1.8	identical	
+lib/libc/time/ctime.3	1.51	1.72	clean-pristine	
+lib/libc/time/difftime.c	1.16	1.24	clean-pristine	
+lib/libc/time/getdate.3	1.8	1.10	clean-pristine	
+lib/libc/time/getdate.c	1.3	1.4	clean-pristine	
+lib/libc/time/leapseconds.awk			no-id	tzcode distribution file, no ID: taken from netbsd-11
+lib/libc/time/localtime.c	1.98	1.147.2.1	conflicts	1; minix; ctime, ctime_r and ctime_rz moved to asctime.c upstream, so the __minix _LIBMINC guard around them (libminc builds only localtime.o) is gone; __minix takes the NetBSD lock and the tzname/timezone definitions, a plain no-op lock without _REENTRANT (our empty rwlock_wrlock() cannot sit in (x, 0)), and O_REGULAR 0 (no O_REGULAR until the headers phase; NetBSD also skips the stat() check)
+lib/libc/time/offtime.3	1.3	1.5	clean-pristine	
+lib/libc/time/private.h	1.44	1.71	conflicts	3; minix; __minix wherever upstream tests __NetBSD__ (MINIX does not define it): the sys_ renames, STD_INSPIRED, HAVE_DECL_TIMEGM, TM_GMTOFF/TM_ZONE, the timezone_t declarations; the _LIBC block (tzset_unlocked, __lcl_lock) also for libminc, which builds localtime.c without _LIBC
+lib/libc/time/strftime.3	1.30	1.41	clean-pristine	
+lib/libc/time/strftime.c	1.35	1.57	conflicts	1; minix; __minix keeps %+ as the locale date format (c_fmt) instead of the fixed "%a %b %e %H:%M:%S %Z %Y"; includes sys/param.h as NetBSD does
+lib/libc/time/strptime.3	1.31	1.40	clean-pristine	
+lib/libc/time/strptime.c	1.49	1.67.4.1	clean-pristine	
+lib/libc/time/theory.html			new-upstream	added (tzcode distribution file)
+lib/libc/time/time2posix.3	1.19	1.23	clean-pristine	
+lib/libc/time/tz-art.htm			no-id	renamed tz-art.html upstream: removed
+lib/libc/time/tz-art.html			new-upstream	added (tzcode distribution file)
+lib/libc/time/tz-how-to.html			new-upstream	added (tzcode distribution file)
+lib/libc/time/tz-link.htm			no-id	renamed tz-link.html upstream: removed
+lib/libc/time/tz-link.html			new-upstream	added (tzcode distribution file)
+lib/libc/time/tzcode2netbsd	1.6	1.6	identical	
+lib/libc/time/tzfile.5	1.23	1.37	clean-pristine	
+lib/libc/time/tzselect.8	1.6	1.15	clean-pristine	
+lib/libc/time/tzselect.ksh	1.14	?	clean-pristine	
+lib/libc/time/tzset.3	1.32	1.46	clean-pristine	
+lib/libc/time/version			new-upstream	added (2025b): usr.sbin/zic and zdump read TZVERSION from it
+lib/libc/time/version.h			no-id	replaced by version, which usr.sbin/zic and zdump already read: removed
+lib/libc/time/zdump.8	1.14	1.26	clean-pristine	
+lib/libc/time/zdump.c	1.42	1.65	clean-pristine	
+lib/libc/time/zic.8	1.26	1.52	clean-pristine	
+lib/libc/time/zic.c	1.56	1.95.2.1	clean-pristine	
+tests/lib/libc/time/Makefile	1.1	1.1	identical	
+tests/lib/libc/time/t_mktime.c	1.5	1.6	clean-pristine	
+tests/lib/libc/time/t_strptime.c	1.6	1.17	clean-pristine	

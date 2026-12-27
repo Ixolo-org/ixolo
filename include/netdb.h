@@ -1,4 +1,4 @@
-/*	$NetBSD: netdb.h,v 1.69 2013/08/19 07:18:42 christos Exp $	*/
+/*	$NetBSD: netdb.h,v 1.72 2024/02/16 11:13:59 jkoshy Exp $	*/
 
 /*
  * ++Copyright++ 1980, 1983, 1988, 1993
@@ -151,7 +151,7 @@ struct	hostent {
 	int	h_addrtype;	/*%< host address type */
 	int	h_length;	/*%< length of address */
 	char	**h_addr_list;	/*%< list of addresses from name server */
-#define	h_addr	h_addr_list[0]	/*%< address, for backward compatiblity */
+#define	h_addr	h_addr_list[0]	/*%< address, for backward compatibility */
 };
 
 /*%
@@ -162,13 +162,11 @@ struct	netent {
 	char		*n_name;	/*%< official name of net */
 	char		**n_aliases;	/*%< alias list */
 	int		n_addrtype;	/*%< net address type */
-#if (defined(__sparc__) && defined(_LP64)) || \
-    (defined(__sh__) && defined(_LP64) && (_BYTE_ORDER == _BIG_ENDIAN))
+#if defined(__sparc__) && defined(_LP64)
 	int		__n_pad0;	/* ABI compatibility */
 #endif
 	uint32_t	n_net;		/*%< network # */
-#if defined(__alpha__) || (defined(__i386__) && defined(_LP64)) || \
-    (defined(__sh__) && defined(_LP64) && (_BYTE_ORDER == _LITTLE_ENDIAN))
+#if defined(__alpha__)
 	int		__n_pad0;	/* ABI compatibility */
 #endif
 };
@@ -208,7 +206,7 @@ struct addrinfo {
 	int		__ai_pad0;	/* ABI compatibility */
 #endif
 	socklen_t	 ai_addrlen;	/*%< length of ai_addr */
-#if defined(__alpha__) || (defined(__i386__) && defined(_LP64))
+#if defined(__alpha__)
 	int		__ai_pad0;	/* ABI compatibility */
 #endif
 	char		*ai_canonname;	/*%< canonical name for hostname */
@@ -298,7 +296,7 @@ struct addrinfo {
 #define	NI_NAMEREQD	0x00000004
 #define	NI_NUMERICSERV	0x00000008
 #define	NI_DGRAM	0x00000010
-#define	NI_WITHSCOPEID	0x00000020
+#define	NI_WITHSCOPEID	0x00000020	/* Obsolete. */
 #define	NI_NUMERICSCOPE	0x00000040
 
 /*%

@@ -28,7 +28,7 @@
 
 #define NSEC	1000000000ULL
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 static inline uint64_t
 rdtsc_ordered(void)
 {
@@ -43,7 +43,7 @@ rdtsc_ordered(void)
 static int64_t
 into_tick(clock_t *tick)
 {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	struct minix_kerninfo *ki;
 	volatile struct kclockinfo *kc;
 	uint64_t tsc, tick_tsc, tsc_hz, in;

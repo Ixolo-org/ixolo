@@ -1,0 +1,56 @@
+# nbsync report of 2ba06f0503e against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+include/regex.h	1.13	1.17	clean-merged	unmarked local change; the MINIX change (REG_GNU) is upstream now; REG_ENOSYS is renamed REG_ILLSEQ (same value, no MINIX user); regnsub and regasub are declared
+lib/libc/regex/COPYRIGHT	1.5	1.5	identical	
+lib/libc/regex/Makefile.inc	1.7	1.10	clean-pristine	
+lib/libc/regex/WHATSNEW	1.6	1.6	identical	
+lib/libc/regex/cclass.h	1.7		removed-upstream	removed in f908fc57e58 2021-02-23; removed upstream (regcomp.c uses wctype now); only nvi has its own copy: removed
+lib/libc/regex/cname.h	1.7	1.8	clean-pristine	
+lib/libc/regex/engine.c	1.24	1.30	clean-pristine	
+lib/libc/regex/re_format.7	1.11	1.16	clean-pristine	
+lib/libc/regex/regcomp.c	1.36	1.49	clean-pristine	
+lib/libc/regex/regerror.c	1.23	1.26	clean-pristine	
+lib/libc/regex/regex.3	1.22	1.35	clean-pristine	
+lib/libc/regex/regex2.h	1.13	1.16	clean-pristine	
+lib/libc/regex/regexec.c	1.22	1.26	clean-pristine	
+lib/libc/regex/regfree.c	1.15	1.19	clean-pristine	
+lib/libc/regex/regsub.c		1.4	new-upstream	added: regnsub and regasub, new in libc (12.202), with their regex.3 links
+lib/libc/regex/utils.h	1.6	1.9	clean-pristine	
+tests/lib/libc/regex/Makefile	1.9	1.13	conflicts	1; minix; taken from netbsd-11: t_exhaust, which MINIX built outside the ATF run because it broke the run, passes with this regex, so it runs under ATF again; adds t_regex_binary
+tests/lib/libc/regex/README			no-id	test data, no ID: identical
+tests/lib/libc/regex/data/anchor.in			no-id	
+tests/lib/libc/regex/data/att/README			no-id	test data, no ID: taken from netbsd-11
+tests/lib/libc/regex/data/att/basic.dat			no-id	
+tests/lib/libc/regex/data/att/categorization.dat			no-id	
+tests/lib/libc/regex/data/att/forcedassoc.dat			no-id	
+tests/lib/libc/regex/data/att/leftassoc.dat			no-id	
+tests/lib/libc/regex/data/att/nullsubexpr.dat			no-id	
+tests/lib/libc/regex/data/att/repetition.dat			no-id	
+tests/lib/libc/regex/data/att/rightassoc.dat			no-id	
+tests/lib/libc/regex/data/backref.in			no-id	
+tests/lib/libc/regex/data/basic.in			no-id	
+tests/lib/libc/regex/data/bracket.in			no-id	
+tests/lib/libc/regex/data/c_comments.in			no-id	
+tests/lib/libc/regex/data/complex.in			no-id	
+tests/lib/libc/regex/data/error.in			no-id	
+tests/lib/libc/regex/data/meta.in			no-id	test data, no ID: taken from netbsd-11 (the legacy escape case is commented out)
+tests/lib/libc/regex/data/nospec.in			no-id	
+tests/lib/libc/regex/data/paren.in			no-id	
+tests/lib/libc/regex/data/regress.in			no-id	
+tests/lib/libc/regex/data/repet_bounded.in			no-id	test data, no ID: taken from netbsd-11 (unclosed bounds are errors now)
+tests/lib/libc/regex/data/repet_multi.in			no-id	test data, no ID: taken from netbsd-11
+tests/lib/libc/regex/data/repet_ordinary.in			no-id	
+tests/lib/libc/regex/data/startend.in			no-id	
+tests/lib/libc/regex/data/subexp.in			no-id	
+tests/lib/libc/regex/data/subtle.in			no-id	
+tests/lib/libc/regex/data/word_bound.in			no-id	
+tests/lib/libc/regex/data/zero.in			no-id	
+tests/lib/libc/regex/debug.c	1.2	1.7	clean-pristine	
+tests/lib/libc/regex/main.c	1.2	1.4	clean-pristine	
+tests/lib/libc/regex/split.c	1.1	1.1	identical	
+tests/lib/libc/regex/t_exhaust.c	1.7	1.14	clean-pristine	
+tests/lib/libc/regex/t_regex.sh	1.1	1.1	identical	
+tests/lib/libc/regex/t_regex_att.c	1.1	1.4	clean-pristine	
+tests/lib/libc/regex/t_regex_binary.c		1.1	new-upstream	added, with its set-list entries
+tests/lib/libc/regex/test_regex.h	1.1	1.1	identical	
+tools/compat/regex.h	1.13	1.6	no-base	rev 1.13 not found; a copy of include/regex.h 1.13 (hence no-base); taken from netbsd-11 (1.6), which includes ../../include/regex.h, so host tools build the same regex as libc

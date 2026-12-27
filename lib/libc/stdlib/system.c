@@ -1,4 +1,4 @@
-/*	$NetBSD: system.c,v 1.25 2015/01/20 18:31:25 christos Exp $	*/
+/*	$NetBSD: system.c,v 1.28 2022/03/14 22:14:19 riastradh Exp $	*/
 
 /*
  * Copyright (c) 1988, 1993
@@ -34,7 +34,7 @@
 #if 0
 static char sccsid[] = "@(#)system.c	8.1 (Berkeley) 6/4/93";
 #else
-__RCSID("$NetBSD: system.c,v 1.25 2015/01/20 18:31:25 christos Exp $");
+__RCSID("$NetBSD: system.c,v 1.28 2022/03/14 22:14:19 riastradh Exp $");
 #endif
 #endif /* LIBC_SCCS and not lint */
 
@@ -46,6 +46,9 @@ __RCSID("$NetBSD: system.c,v 1.25 2015/01/20 18:31:25 christos Exp $");
 #include <stdlib.h>
 #include <unistd.h>
 #include <paths.h>
+#ifndef __minix
+#include <spawn.h>
+#endif
 
 #include "env.h"
 
@@ -55,9 +58,13 @@ system(const char *command)
 	pid_t pid;
 	struct sigaction intsa, quitsa, sa;
 	sigset_t nmask, omask;
-	int pstat;
-	const char *argp[] = {"sh", "-c", NULL, NULL};
-	argp[2] = command;
+	int pstat, sverrno;
+	const char *argp[] = {"sh", "-c", "--", command, NULL};
+#ifndef __minix
+	sigset_t sigdefault;
+	posix_spawnattr_t attr;
+	int error;
+#endif
 
 	/*
 	 * ISO/IEC 9899:1999 in 7.20.4.6 describes this special case.
@@ -88,14 +95,19 @@ system(const char *command)
 		return -1;
 	}
 
+#ifdef __minix
+	/*
+	 * MINIX's posix_spawn(3) is a userland pipe()+fork()+execve() shim
+	 * (not an atomic syscall) with EINTR, FD_CLOEXEC, and namespace
+	 * hazards. Keep vfork()/execve() until it is hardened.
+	 */
 	(void)__readlockenv();
-	switch(pid = vfork()) {
+	switch (pid = vfork()) {
 	case -1:			/* error */
+		sverrno = errno;
 		(void)__unlockenv();
-		sigaction(SIGINT, &intsa, NULL);
-		sigaction(SIGQUIT, &quitsa, NULL);
-		(void)sigprocmask(SIG_SETMASK, &omask, NULL);
-		return -1;
+		pstat = -1;
+		goto out;
 	case 0:				/* child */
 		sigaction(SIGINT, &intsa, NULL);
 		sigaction(SIGQUIT, &quitsa, NULL);
@@ -104,17 +116,57 @@ system(const char *command)
 		_exit(127);
 	}
 	(void)__unlockenv();
+#else
+	/*
+	 * We arrange to inherit all signal handlers from the caller by
+	 * default, except possibly SIGINT and SIGQUIT.  These we have
+	 * overridden internally for system(3) to be SIG_IGN.
+	 *
+	 * - If the caller had SIGINT or SIGQUIT at SIG_IGN, then we
+	 *   inherit them as is -- caller had SIG_IGN, child will too.
+	 *
+	 * - Otherwise, they are SIG_DFL or a signal handler, and we
+	 *   must reset them to SIG_DFL in the child, rather than
+	 *   SIG_IGN in system(3) in the parent, by including them in
+	 *   the sigdefault set.
+	 */
+	sigemptyset(&sigdefault);
+	if (intsa.sa_handler != SIG_IGN)
+		sigaddset(&sigdefault, SIGINT);
+	if (quitsa.sa_handler != SIG_IGN)
+		sigaddset(&sigdefault, SIGQUIT);
+
+	posix_spawnattr_init(&attr);
+	posix_spawnattr_setsigdefault(&attr, &sigdefault);
+	posix_spawnattr_setsigmask(&attr, &omask);
+	posix_spawnattr_setflags(&attr,
+	    POSIX_SPAWN_SETSIGDEF|POSIX_SPAWN_SETSIGMASK);
+	(void)__readlockenv();
+	error = posix_spawn(&pid, _PATH_BSHELL, NULL, &attr, __UNCONST(argp),
+	    environ);
+	(void)__unlockenv();
+	posix_spawnattr_destroy(&attr);
+
+	if (error) {
+		sverrno = error;
+		pstat = -1;
+		goto out;
+	}
+#endif
 
 	while (waitpid(pid, &pstat, 0) == -1) {
 		if (errno != EINTR) {
+			sverrno = errno;
 			pstat = -1;
 			break;
 		}
 	}
 
-	sigaction(SIGINT, &intsa, NULL);
+out:	sigaction(SIGINT, &intsa, NULL);
 	sigaction(SIGQUIT, &quitsa, NULL);
 	(void)sigprocmask(SIG_SETMASK, &omask, NULL);
+	if (pstat == -1)
+		errno = sverrno;
 
 	return (pstat);
 }

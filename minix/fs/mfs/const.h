@@ -43,18 +43,44 @@
 #define MFS_INCOMPAT_WIDE_INODE	0x00000001 /* 128-byte d4_inode (Phase 1) */
 #define MFS_INCOMPAT_JOURNAL	0x00000002 /* metadata journal (future) */
 #define MFS_INCOMPAT_XATTR_BLOCK 0x00000004 /* per-inode extended-attribute zone */
+#define MFS_INCOMPAT_LARGE	0x00000008 /* triple indirect blocks (files past
+					    * 4 GiB at 4 KB blocks) and 32-bit
+					    * bitmap block counts in
+					    * s_v4_reserved[2..3] (volumes past
+					    * 4 TiB); needs WIDE_INODE */
 
 #define MFS_RO_COMPAT_HASHDIR	0x00000001 /* hashed directories (future) */
+#define MFS_RO_COMPAT_ORPHAN	0x00000004 /* orphan list: s_orphan_head and the
+					    * inode's d4_orphan_next.  An older
+					    * MFS would free listed inodes without
+					    * unlinking them: it may only read. */
+#define MFS_RO_COMPAT_SBX	0x00000002 /* superblock extension: UUID, backup
+					    * superblock, CRC-32C.  An older MFS
+					    * would zero it when writing the
+					    * superblock: it may only read. */
 
 #define MFS_COMPAT_DIR_INDEX_HINT 0x00000001 /* advisory dir hints (future) */
+#define MFS_COMPAT_NSEC		0x00000002 /* nanoseconds of atime, mtime, ctime
+					    * and birth time in the wide inode.
+					    * An older MFS reads whole seconds
+					    * and writes the nanoseconds as 0. */
 
 /* Feature bits this driver understands.  A V4 FS with an incompat bit outside
  * this set is refused; with a ro_compat bit outside this set is forced
  * read-only.  Each later phase adds its bit here.
  */
 #define MFS_INCOMPAT_SUPPORTED	(MFS_INCOMPAT_WIDE_INODE | MFS_INCOMPAT_JOURNAL | \
-				 MFS_INCOMPAT_XATTR_BLOCK)
-#define MFS_RO_COMPAT_SUPPORTED	0
+				 MFS_INCOMPAT_XATTR_BLOCK | MFS_INCOMPAT_LARGE)
+#define MFS_RO_COMPAT_SUPPORTED	(MFS_RO_COMPAT_SBX | MFS_RO_COMPAT_ORPHAN)
+
+/* i_orphan_next of the last inode on the orphan list (0 = not on it). */
+#define ORPHAN_TAIL		((u32_t) 0xFFFFFFFF)
+
+/* The largest block size: s_block_size is 16 bits, and a power of two. */
+#define MFS_MAX_BLOCK_SIZE	32768
+
+/* At most this many levels of indirect blocks (triple with MFS_INCOMPAT_LARGE). */
+#define MFS_MAX_LEVELS		3
 
 /* Miscellaneous constants */
 #define NO_BIT   ((bit_t) 0)	/* returned by alloc_bit() to signal failure */

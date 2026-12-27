@@ -3,6 +3,14 @@
 PROG_CXX=	llvm-ar
 NOMAN=		yes
 
+# Also the system's ar and ranlib: llvm-ar is ranlib when run as ranlib.
+# Not for the host tool built from this Makefile (tools/llvm-ar).
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-ar ${BINDIR}/ar \
+	${BINDIR}/llvm-ar ${BINDIR}/ranlib
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-ar
@@ -76,6 +84,16 @@ LLVM_LIBS+= \
 	IRReader \
 	AsmParser \
 	TextAPI
+
+# The target LLVM has the AMDGPU back end, and the tool initialises every
+# target it has; the host LLVM has no AMDGPU (see ../../lib/Makefile).
+.if !defined(HOSTPROG)
+LLVM_LIBS+= \
+	AMDGPUAsmParser \
+	AMDGPUMCTargetDesc \
+	AMDGPUTargetInfo \
+	AMDGPUUtils
+.endif
 
 .include "${.PARSEDIR}/../../link.mk"
 

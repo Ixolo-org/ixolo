@@ -1,5 +1,11 @@
 # Ixolo — Release Notes
 
+## Unreleased
+
+Changes merged to `main` since the last release. Each pull request with a
+user-visible change adds a line here; the section is renamed to the version
+when the release is tagged (see [`docs/RELEASING.md`](docs/RELEASING.md)).
+
 ## Ixolo 0.1.0: the project is renamed (November 2026)
 
 The project formerly called "MINIX 3 (davmont fork)" is now **Ixolo**.

@@ -118,6 +118,8 @@
 ./etc/os-release                                        minix-base
 ./etc/passwd                                            minix-base
 ./etc/passwd.conf                                       minix-base
+./etc/pkg                                                minix-base
+./etc/pkg/ixolo-packages.gpg                             minix-base
 ./etc/profile                                           minix-base
 ./etc/protocols                                         minix-base
 ./etc/pwd.db                                            minix-base
@@ -551,6 +553,7 @@
 ./usr/bin/pcap-config                                   minix-base
 ./usr/bin/ping                                          minix-base      obsolete
 ./usr/bin/pkgin_all                                     minix-base
+./usr/bin/pkgin_bootstrap                               minix-base
 ./usr/bin/pkgin_cd                                      minix-base
 ./usr/bin/pkgin_sets                                    minix-base
 ./usr/bin/playwave                                      minix-base
@@ -912,7 +915,7 @@
 ./usr/lib/libc.so                                       minix-base
 ./usr/lib/libc.so.12                                    minix-base
 ./usr/lib/libc.so.12.187                                minix-base      obsolete
-./usr/lib/libc.so.12.197                                minix-base
+./usr/lib/libc.so.12.205                                minix-base
 ./usr/lib/libcom_err.so                                 minix-base      crypto
 ./usr/lib/libcom_err.so.8                               minix-base      crypto
 ./usr/lib/libcom_err.so.8.0                             minix-base      crypto
@@ -1278,6 +1281,7 @@
 ./usr/log/syslog                                        minix-base
 ./usr/pkg                                               minix-base
 ./usr/pkg/etc                                           minix-base
+./usr/pkg/etc/pkg_install.conf                           minix-base
 ./usr/pkg/etc/rc.d                                      minix-base
 ./usr/pkg/var                                           minix-base
 ./usr/pkg/var/run                                       minix-base

@@ -151,10 +151,16 @@ static int shared_pagefault(struct vmproc *vmp, struct vir_region *region,
 		return OK;
 
 	if(!cb) {
-		/* A retry after the file system had its say, and still no
-		 * page (or no write access): the range is beyond the end of
+		/* A retry after the file system had its say.  The page is
+		 * there but not writable: the file system gave write access,
+		 * then took it back (do_mapwritecache()) to write the page
+		 * out, or replaced the page (do_setcache()), before this
+		 * retry; on SMP it runs alongside VM.  Ask it again
+		 * (EAGAIN).  No page at all: the range is beyond the end of
 		 * the file, or the file system cannot provide it.
 		 */
+		if(write && ph->ph->phys != MAP_NONE)
+			return EAGAIN;
 		return ENXIO;
 	}
 

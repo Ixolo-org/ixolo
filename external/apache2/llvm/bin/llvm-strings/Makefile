@@ -3,9 +3,21 @@
 PROG_CXX=	llvm-strings
 NOMAN=		yes
 
+# Also the system's strings.
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-strings ${BINDIR}/strings
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-strings
+
+TABLEGEN_SRC=		Opts.td
+TABLEGEN_OUTPUT= \
+	Opts.inc|-gen-opt-parser-defs
+
+.include "${.PARSEDIR}/../../tablegen.mk"
 
 SRCS=	llvm-strings.cpp
 

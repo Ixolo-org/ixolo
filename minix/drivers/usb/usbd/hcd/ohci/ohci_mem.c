@@ -55,20 +55,28 @@ ohci_mem_init(void)
 	size_t td_size = OHCI_NUM_TD * sizeof(struct ohci_td);
 
 	/* HCCA — must be at least 256-byte aligned; 4 KiB alignment is fine. */
-	hcca_base = alloc_contig(sizeof(struct ohci_hcca), AC_ALIGN4K,
-				 &hcca_phys_base);
-	if (hcca_base == NULL) {
-		USB_MSG("OHCI mem: failed to allocate HCCA (%zu bytes)",
+	hcca_base = alloc_contig(sizeof(struct ohci_hcca),
+				 AC_ALIGN4K | AC_LOWER16M, &hcca_phys_base);
+	if (hcca_base == NULL || (uint64_t)hcca_phys_base >= 0x100000000ULL) {
+		USB_MSG("OHCI mem: failed to allocate <4GB HCCA (%zu bytes)",
 			sizeof(struct ohci_hcca));
+		if (hcca_base != NULL) {
+			free_contig(hcca_base, sizeof(struct ohci_hcca));
+			hcca_base = NULL;
+		}
 		return EXIT_FAILURE;
 	}
 	memset(hcca_base, 0, sizeof(struct ohci_hcca));
 
 	/* ED pool */
-	ed_base = alloc_contig(ed_size, AC_ALIGN4K, &ed_phys_base);
-	if (ed_base == NULL) {
-		USB_MSG("OHCI mem: failed to allocate ED pool (%zu bytes)",
+	ed_base = alloc_contig(ed_size, AC_ALIGN4K | AC_LOWER16M, &ed_phys_base);
+	if (ed_base == NULL || (uint64_t)ed_phys_base >= 0x100000000ULL) {
+		USB_MSG("OHCI mem: failed to allocate <4GB ED pool (%zu bytes)",
 			ed_size);
+		if (ed_base != NULL) {
+			free_contig(ed_base, ed_size);
+			ed_base = NULL;
+		}
 		free_contig(hcca_base, sizeof(struct ohci_hcca));
 		hcca_base = NULL;
 		return EXIT_FAILURE;
@@ -76,10 +84,14 @@ ohci_mem_init(void)
 	memset(ed_base, 0, ed_size);
 
 	/* TD pool */
-	td_base = alloc_contig(td_size, AC_ALIGN4K, &td_phys_base);
-	if (td_base == NULL) {
-		USB_MSG("OHCI mem: failed to allocate TD pool (%zu bytes)",
+	td_base = alloc_contig(td_size, AC_ALIGN4K | AC_LOWER16M, &td_phys_base);
+	if (td_base == NULL || (uint64_t)td_phys_base >= 0x100000000ULL) {
+		USB_MSG("OHCI mem: failed to allocate <4GB TD pool (%zu bytes)",
 			td_size);
+		if (td_base != NULL) {
+			free_contig(td_base, td_size);
+			td_base = NULL;
+		}
 		free_contig(ed_base,   ed_size);
 		free_contig(hcca_base, sizeof(struct ohci_hcca));
 		ed_base   = NULL;
@@ -89,11 +101,16 @@ ohci_mem_init(void)
 	memset(td_base, 0, td_size);
 
 	/* Transfer data buffer */
-	xfer_buf_base = alloc_contig(MAX_WTOTALLENGTH, AC_ALIGN4K,
+	xfer_buf_base = alloc_contig(MAX_WTOTALLENGTH, AC_ALIGN4K | AC_LOWER16M,
 				     &xfer_buf_phys_base);
-	if (xfer_buf_base == NULL) {
-		USB_MSG("OHCI mem: failed to allocate transfer buffer (%u bytes)",
+	if (xfer_buf_base == NULL ||
+	    (uint64_t)xfer_buf_phys_base >= 0x100000000ULL) {
+		USB_MSG("OHCI mem: failed to allocate <4GB transfer buffer (%u bytes)",
 			MAX_WTOTALLENGTH);
+		if (xfer_buf_base != NULL) {
+			free_contig(xfer_buf_base, MAX_WTOTALLENGTH);
+			xfer_buf_base = NULL;
+		}
 		free_contig(td_base,   td_size);
 		free_contig(ed_base,   ed_size);
 		free_contig(hcca_base, sizeof(struct ohci_hcca));

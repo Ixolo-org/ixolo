@@ -118,6 +118,9 @@ EXTERN struct mproc {
   vir_bytes mp_waddr;		/* struct rusage address while waiting */
   int mp_parent;		/* index of parent process */
   int mp_tracer;		/* index of tracer process, or NO_TRACER */
+  int mp_kqsig;			/* in the leader's slot: VFS wants to hear of
+				 * signals posted to the process (kqueue's
+				 * EVFILT_SIGNAL; see VFS_PM_KQ_SIGWATCH) */
 
   /* Child user and system times. Accounting done on child exit. */
   clock_t mp_child_utime;	/* cumulative user time of children */
@@ -150,6 +153,10 @@ EXTERN struct mproc {
   minix_timer_t mp_park_timer;	/* timeout of _lwp_park(2), sigtimedwait(2) */
   u64_t mp_park_due;		/* uptime_ns() a timed _lwp_park() ends at */
   int mp_park_rt;		/* ...for a time on CLOCK_REALTIME */
+  int mp_park_restart;		/* _lwp_park() with _LWP_PARK_RESTART */
+  int mp_unpause_restart;	/* the signal being unpaused for has
+				 * SA_RESTART: told to VFS and to the process
+				 * event subscribers (IPC) */
   clock_t mp_interval[NR_ITIMERS];	/* setitimer(2) repetition intervals */
   u64_t mp_alarm_due;		/* uptime_ns() the alarm was set for; 0: the
 				 * tick it goes off on (an interval's) */

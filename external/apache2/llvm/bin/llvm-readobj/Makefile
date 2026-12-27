@@ -3,6 +3,14 @@
 PROG_CXX=	llvm-readobj
 NOMAN=		yes
 
+# Also the system's readelf: llvm-readobj takes readelf's options and
+# prints its output when run as readelf.
+# Not for the host tool built from this Makefile (tools/llvm-readobj).
+.if !defined(HOSTPROG)
+LINKS=	\
+	${BINDIR}/llvm-readobj ${BINDIR}/readelf
+.endif
+
 .include <bsd.init.mk>
 
 .PATH: ${LLVM_SRCDIR}/tools/llvm-readobj

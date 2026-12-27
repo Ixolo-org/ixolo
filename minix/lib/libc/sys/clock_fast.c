@@ -27,7 +27,7 @@ extern struct minix_kerninfo *_minix_kerninfo;
 
 #define NSEC	1000000000ULL
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 static inline uint64_t
 rdtsc_ordered(void)
 {
@@ -42,7 +42,7 @@ rdtsc_ordered(void)
 int
 __minix_clock_fast(clockid_t clock_id, struct timespec *ts)
 {
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 	volatile struct kclockinfo *kc;
 	uint64_t ticks, tsc, tick_tsc, tsc_hz, ns, in, cap;
 	uint32_t seq, hz, step;
@@ -108,7 +108,9 @@ __minix_clock_fast_res(clockid_t clock_id, struct timespec *ts)
 
 	if (__minix_clock_fast(clock_id, &now) != 0)
 		return -1;
-	ts->tv_sec = 0;
-	ts->tv_nsec = 1;
+	if (ts != NULL) {
+		ts->tv_sec = 0;
+		ts->tv_nsec = 1;
+	}
 	return 0;
 }

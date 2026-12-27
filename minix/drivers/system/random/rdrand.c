@@ -20,7 +20,7 @@ returns 0 and the driver falls back to its IRQ/TSC entropy gathering.
 
 #include "random.h"
 
-#if defined(__i386__) || defined(__x86_64__)
+#if defined(__x86_64__)
 
 #define CPUID1_ECX_RDRAND	(1U << 30)	/* CPUID leaf 1, ECX bit 30 */
 

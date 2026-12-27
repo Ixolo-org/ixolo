@@ -1,0 +1,117 @@
+# nbsync report of d1a362ab3b9 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+common/lib/libc/hash/murmurhash/murmurhash.c	1.6	1.8	clean-pristine	kept: needs ALIGNED_POINTER_LOAD
+common/lib/libc/hash/rmd160/rmd160.c	1.7	1.7	identical	
+common/lib/libc/hash/sha1/sha1.c	1.6	1.7	clean-pristine	kept: deferred to shared hash cleanup
+common/lib/libc/hash/sha2/sha2.c	1.24	1.26	clean-merged	kept: needs sys/sha2.h update (phase 2)
+common/lib/libc/hash/sha3/keccak.c		1.1	new-upstream	added
+common/lib/libc/hash/sha3/keccak.h		1.1	new-upstream	added
+common/lib/libc/hash/sha3/sha3.c		1.4	new-upstream	added
+include/db.h	1.26	1.27	clean-pristine	
+include/md2.h	1.6	1.9	clean-pristine	taken from netbsd-11 (additive: MD2_BLOCK_LENGTH, array-typed parameters), needed by hmac.c
+include/mpool.h	1.14	1.16	clean-pristine	
+include/ndbm.h	1.15	1.15	identical	
+lib/libc/db/Makefile.inc	1.8	1.8	identical	
+lib/libc/db/README	1.3	1.3	identical	
+lib/libc/db/btree/Makefile.inc	1.6	1.6	identical	
+lib/libc/db/btree/bt_close.c	1.14	1.17	clean-pristine	
+lib/libc/db/btree/bt_conv.c	1.14	1.15	clean-pristine	netbsd-11 plus P_BIGKEY|P_BIGDATA offset fix (save bp before P_BIGKEY advance) in __bt_pgin and __bt_pgout
+lib/libc/db/btree/bt_debug.c	1.16	1.19	clean-pristine	
+lib/libc/db/btree/bt_delete.c	1.17	1.19	clean-pristine	
+lib/libc/db/btree/bt_get.c	1.13	1.13	identical	
+lib/libc/db/btree/bt_open.c	1.27	1.29	clean-pristine	
+lib/libc/db/btree/bt_overflow.c	1.20	1.22	clean-pristine	
+lib/libc/db/btree/bt_page.c	1.13	1.15	clean-pristine	
+lib/libc/db/btree/bt_put.c	1.20	1.22	clean-pristine	
+lib/libc/db/btree/bt_search.c	1.17	1.19	clean-pristine	
+lib/libc/db/btree/bt_seq.c	1.18	1.20	clean-pristine	
+lib/libc/db/btree/bt_split.c	1.20	1.22	clean-pristine	
+lib/libc/db/btree/bt_utils.c	1.16	1.16	identical	
+lib/libc/db/btree/btree.h	1.17	1.18	clean-pristine	
+lib/libc/db/btree/extern.h	1.12	1.13	clean-pristine	
+lib/libc/db/changelog	1.2	1.2	identical	
+lib/libc/db/db/Makefile.inc	1.5	1.5	identical	
+lib/libc/db/db/db.c	1.18	1.21	clean-merged	minix
+lib/libc/db/db/dbfile.c	1.1	1.2	clean-merged	unmarked local change
+lib/libc/db/db2netbsd	1.2	1.2	identical	
+lib/libc/db/hash/Makefile.inc	1.9	1.9	identical	
+lib/libc/db/hash/README	1.5	1.6	clean-pristine	
+lib/libc/db/hash/extern.h	1.9	1.9	identical	
+lib/libc/db/hash/hash.c	1.35	1.38	clean-pristine	
+lib/libc/db/hash/hash.h	1.15	1.17	clean-pristine	
+lib/libc/db/hash/hash_bigkey.c	1.24	1.25	clean-pristine	
+lib/libc/db/hash/hash_buf.c	1.18	1.18	identical	
+lib/libc/db/hash/hash_func.c	1.13	1.13	identical	
+lib/libc/db/hash/hash_log2.c	1.13	1.13	identical	
+lib/libc/db/hash/hash_page.c	1.26	1.29	clean-pristine	netbsd-11 plus heap-allocate pbuf only on byte-swap (avoids 64 KB stack frame) and zero trailing byte when size < BSIZE
+lib/libc/db/hash/ndbm.c	1.23	1.23	identical	
+lib/libc/db/hash/ndbmdatum.c	1.5	1.5	identical	
+lib/libc/db/hash/page.h	1.8	1.8	identical	
+lib/libc/db/man/Makefile.inc	1.10	1.10	identical	
+lib/libc/db/man/btree.3	1.13	1.13	identical	
+lib/libc/db/man/dbm_clearerr.3	1.5	1.7	clean-pristine	
+lib/libc/db/man/dbopen.3	1.19	1.19	identical	
+lib/libc/db/man/hash.3	1.14	1.14	identical	
+lib/libc/db/man/mpool.3	1.10	1.11	clean-pristine	
+lib/libc/db/man/recno.3	1.11	1.11	identical	
+lib/libc/db/mpool/Makefile.inc	1.4	1.4	identical	
+lib/libc/db/mpool/README	1.2	1.2	identical	
+lib/libc/db/mpool/mpool.c	1.21	1.23	clean-pristine	netbsd-11 plus __weak_alias(mpool_delete,_mpool_delete), curcache-- in mpool_delete(), and clear bp->flags on MPOOL_IGNOREPIN in mpool_get()
+lib/libc/db/recno/Makefile.inc	1.5	1.5	identical	
+lib/libc/db/recno/extern.h	1.8	1.8	identical	
+lib/libc/db/recno/rec_close.c	1.15	1.15	identical	
+lib/libc/db/recno/rec_delete.c	1.17	1.17	identical	
+lib/libc/db/recno/rec_get.c	1.18	1.18	identical	
+lib/libc/db/recno/rec_open.c	1.20	1.22	clean-pristine	
+lib/libc/db/recno/rec_put.c	1.21	1.21	identical	
+lib/libc/db/recno/rec_search.c	1.14	1.16	clean-pristine	
+lib/libc/db/recno/rec_seq.c	1.14	1.14	identical	
+lib/libc/db/recno/rec_utils.c	1.14	1.15	clean-pristine	
+lib/libc/db/recno/recno.h	1.6	1.6	identical	
+lib/libc/hash/Makefile.inc	1.12	1.14	clean-pristine	
+lib/libc/hash/hashhl.c	1.7	1.8	clean-pristine	
+lib/libc/hash/hmac.3		1.6	new-upstream	added; the hmac man page was listed as obsolete in comp/mi and is installed again
+lib/libc/hash/hmac.c		1.5	new-upstream	added: hmac(3), new in libc (12.204); <stdlib.h> declares it now (batch 03 had hidden the prototype until this file was merged). Local fixes: include namespace.h, chunk updates <= UINT_MAX, fix truncated-dlen OOB read (p vs digest), drop dead copy, explicit_memset() key material
+lib/libc/hash/md2/Makefile.inc	1.1	1.1	identical	
+lib/libc/hash/md2/md2.3	1.1	1.3	clean-pristine	
+lib/libc/hash/md2/md2.c	1.7	1.9	clean-pristine	
+lib/libc/hash/md2/md2hl.c	1.4	1.4	identical	
+lib/libc/hash/murmurhash/Makefile.inc	1.1	1.1	identical	
+lib/libc/hash/rmd160/Makefile.inc	1.1	1.1	identical	
+lib/libc/hash/rmd160/rmd160.3	1.3	1.4	clean-pristine	
+lib/libc/hash/rmd160/rmd160hl.c	1.6	1.6	identical	
+lib/libc/hash/sha1/Makefile.inc	1.2	1.3	clean-pristine	
+lib/libc/hash/sha1/sha1.3	1.6	1.9	clean-pristine	
+lib/libc/hash/sha1/sha1hl.c	1.4	1.4	identical	
+lib/libc/hash/sha2/Makefile.inc	1.4	1.4	identical	
+lib/libc/hash/sha2/sha2.3	1.5	1.9	clean-pristine	
+lib/libc/hash/sha2/sha224hl.c	1.2	1.2	identical	
+lib/libc/hash/sha2/sha256hl.c	1.8	1.8	identical	
+lib/libc/hash/sha2/sha384hl.c	1.8	1.8	identical	
+lib/libc/hash/sha2/sha512hl.c	1.8	1.8	identical	
+lib/libc/hash/sha3/Makefile.inc		1.2	new-upstream	added: SHA3/SHAKE (libc-private _SHA3_*/_SHAKE* symbols, matching netbsd-11); the man pages are not installed, as upstream
+lib/libc/hash/sha3/SHA3_Selftest.3		1.1	new-upstream	
+lib/libc/hash/sha3/SHAKE.3		1.1	new-upstream	
+lib/libc/hash/sha3/keccak.3		1.1	new-upstream	
+lib/libc/hash/sha3/sha3.3		1.1	new-upstream	
+sys/sys/md4.h	1.7	1.9	clean-pristine	taken from netbsd-11 (additive), needed by hmac.c
+sys/sys/md5.h	1.9	1.10	clean-pristine	taken from netbsd-11 (additive), needed by hmac.c
+sys/sys/rmd160.h	1.2	1.4	clean-pristine	taken from netbsd-11 (additive), needed by hmac.c
+sys/sys/sha1.h	1.14	1.16	clean-pristine	taken from netbsd-11 (additive), needed by hmac.c
+sys/sys/sha3.h		1.1	new-upstream	added and installed (sys/sys/Makefile INCS): additive, needed by sha3.c
+tests/lib/libc/db/Makefile	1.2	1.4	clean-pristine	
+tests/lib/libc/db/README	1.1	1.1	identical	
+tests/lib/libc/db/h_db.c	1.1	1.3	clean-pristine	
+tests/lib/libc/db/h_lfsr.c		1.2	new-upstream	added
+tests/lib/libc/db/t_db.sh	1.5	1.9	clean-pristine	cases that read the dictionary skip when /usr/share/dict/words is missing (MINIX does not build share/dict yet; dict() failed inside $(...), so sed waited on stdin until the 300 s timeout; same on the pre-sync image); the new btree_* cases set TMPDIR to the test directory like the older ones, since /var/tmp is read-only on the live CD)
+tests/lib/libc/db/t_db_hash_seq.c	1.2	1.4	clean-pristine	
+tests/lib/libc/hash/Makefile	1.2	1.5.2.1	clean-pristine	
+tests/lib/libc/hash/data/md5test-in			no-id	
+tests/lib/libc/hash/data/md5test-out			no-id	
+tests/lib/libc/hash/data/sha1test-in			no-id	
+tests/lib/libc/hash/data/sha1test-out			no-id	
+tests/lib/libc/hash/data/sha1test2-out			no-id	
+tests/lib/libc/hash/h_hash.c	1.1	1.1	identical	
+tests/lib/libc/hash/t_hash.sh	1.1	1.1	identical	
+tests/lib/libc/hash/t_hmac.c		1.3	new-upstream	added
+tests/lib/libc/hash/t_sha2.c	1.3	1.3	identical	

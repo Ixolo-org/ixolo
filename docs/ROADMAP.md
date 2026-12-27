@@ -18,6 +18,20 @@ site in the same week.
 
 ---
 
+## Next release: 0.1.0
+
+The first release under the name Ixolo, and the first that is not marked as
+a pre-release on GitHub (`3.4.0`, from May 2026, is one). It goes out when
+the NetBSD 11 userland is in `main`:
+
+- the rest of the NetBSD 11 sync, phases 2 to 6 of
+  [`netbsd-sync/HANDOFF.md`](netbsd-sync/HANDOFF.md): headers, the libraries
+  other than libc, the utilities, `ld.elf_so`, `share/`;
+- nothing under "Open bugs" below that blocks a release;
+- a manual run of the release workflow that builds and boots the full image.
+
+The steps are in [`RELEASING.md`](RELEASING.md).
+
 ## Kernel and core servers
 
 **Redefine `SUSPEND` as `EDONTREPLY`.** Both mean "don't reply now"; VFS
@@ -47,10 +61,6 @@ when they are sent, and the target must not be able to ignore them.
 **Call permission ACLs in PM and VFS.** RS already restricts which kernel
 calls a service may make (`system.conf`). PM and VFS calls have no such
 filter, so any service can make any POSIX call.
-
-**Deduplicate the x86 kernel.** `minix/kernel/arch/x86_64` started as a copy
-of `arch/i386`, and most of it (page tables, interrupt setup, the APIC and
-ACPI code) is still the same. Move the shared code into `arch/x86`.
 
 **Honour the MADT interrupt source overrides.** In APIC mode the kernel
 programs every IRQ below 16 as ISA, edge-triggered and active-high
@@ -82,7 +92,14 @@ copies VFS makes on behalf of other processes.
 
 **Subpage block sizes in libminixfs.** File systems whose blocks are
 smaller than a page waste memory in the VM cache and can't be cached properly.
-This is the second half of the libminixfs rework.
+This is the second half of the libminixfs rework. Today such a file system
+(isofs, vfat, exFAT, ext2 with 1 KB or 2 KB blocks) runs with VM's secondary
+cache off: each buffer still takes a whole page, VM gets the pages of
+`mmap()`ed files one at a time and doesn't keep them, so processes don't share
+them, and a shared mapping doesn't see later writes to the file. MFS has no
+such mode and refuses blocks smaller than a page. Other systems (Linux,
+FreeBSD, NetBSD's UBC) cache file pages by file and offset, whatever the
+block size.
 
 **Rewrite the VFS pipe code.** Pipe handling in VFS
 (`minix/servers/vfs/pipe.c`) is complicated and has corner cases around
@@ -106,6 +123,26 @@ which now has a metadata journal.
 
 **More file systems.** Done: ext2/3/4, vfat, exFAT, ISO 9660, tmpfs. Not done:
 XFS, ZFS, NTFS, btrfs.
+
+**ext2/3/4: the remaining gaps.** The ext2 server (`minix/fs/ext2`) reads
+and writes ext2, ext3 and ext4 volumes with extents, 64-bit block numbers,
+flexible block groups, metadata checksums and extended attributes and ACLs,
+at block sizes from 1 KB. What it lacks:
+- **No journal while mounted.** An ext3/ext4 journal is replayed at mount
+  (`journal.c`), but changes are not written through it, so a crash while
+  mounted read-write can leave the volume needing `fsck`.
+- **Read-only for some features.** Volumes with `gdt_csum` (older ext4:
+  group descriptor checksums), `orphan_present`, `quota`, `bigalloc` or
+  `project` are mounted read-only.
+- **Not mounted at all:** `meta_bg`, `inline_data`, `encrypt`, `casefold`,
+  `largedir`, `ea_inode`, `mmp` and an external journal (`journal_dev`).
+- **No hashed directories.** `dir_index` trees are not used for look-ups
+  and are dropped from a directory when it changes (allowed, but slow for
+  large directories).
+- **No writable shared mappings** (`MAP_SHARED` with `PROT_WRITE`), which
+  MFS has (`REQ_MAPWRITE`).
+FreeBSD's `ext2fs` (BSD-licensed, ext2/3/4) is the reference to borrow
+from; the Linux driver is GPL and built on Linux's VFS, page cache and jbd2.
 
 **GPT: beyond four partitions.** The GPT support above maps only the first
 four entries to `p0`–`p3`. Using more needs more minor numbers per disk.
@@ -142,13 +179,15 @@ means recompiling procfs. Most of what it provides is now available through
 the MIB service (`sysctl`), so procfs could become optional and leave the RAM
 disk.
 
-**SysV message queues.** `msgget`, `msgsnd`, `msgrcv` and `msgctl` aren't
-implemented: the libc stubs are in `MISSING_SYSCALLS`. The IPC server is the
-place for them, next to semaphores and shared memory.
-
 **Document the driver libraries.** `libblockdriver`, `libchardriver`,
 `libfsdriver`, `libinputdriver`, `libnetdriver` and `libsockdriver` have no
 documentation beyond their source.
+
+**Start the printer and VirtualBox drivers on amd64.** `/usr/etc/rc` started
+`printer` and, when the VirtualBox guest device (80EE:CAFE) is present,
+`vbox` (time sync) only when `sysenv arch` was `i386`, so on amd64 neither
+has ever started. That dead block went with the i386 port; both drivers
+still build. Start them on amd64 once each has been tested there.
 
 ## Debugging
 
@@ -281,6 +320,28 @@ in November 2026 (see "Done"); the rest remain:
     several TLS fixes since (#536). Check whether shared Qt works now,
     because packages are built with shared libraries.
 
+- **Graphics acceleration (low priority).** Nothing drives a GPU: the
+  display is the framebuffer (`minix/drivers/video/fb`, or the UEFI one), and
+  `wlcompd` composites in software over `wl_shm`. (The AMDGPU libraries that
+  `llvm-ar` and `llvm-nm` link are LLVM's code generator for AMD GPUs, not a
+  driver.) A real AMD GPU needs a kernel driver (Linux's amdgpu, through a
+  Linux-compatibility layer as NetBSD's and FreeBSD's ports do), DRM/KMS,
+  libdrm, Mesa's radeonsi, and EGL/GBM buffers in `wlcompd` and Qt. The
+  cheaper steps first, each useful on its own:
+  1. **Mesa with llvmpipe:** OpenGL on the CPU, through LLVM's x86 back end,
+     which the base system ships. This gives applications GL and EGL with no
+     driver at all.
+  2. **A DRM/KMS interface and libdrm** for the framebuffer alone (a "simple
+     KMS" device): mode setting and dumb buffers, so Mesa, `wlcompd` and Qt
+     use the interface a GPU driver will later provide.
+  3. **virtio-gpu under QEMU:** a small device for which to write the first
+     DRM driver, with 2D first and 3D (virgl) later.
+  4. **A real GPU:** amdgpu or i915, once the Linux-compatibility layer
+     exists.
+
+  The system's priority is servers (databases, web servers and the like);
+  this comes after them, together with the work on the desktop's interfaces.
+
 ## Open bugs
 
 Problems that are known and reproducible (or were seen at least once), as
@@ -348,6 +409,9 @@ flaky test:
 - **test 66:** signed division and remainder give wrong results.
 - **test 42:** `ptrace` attach (subtests 9 and 19).
 - **test 77:** the `d_type` and `stat` fields that ptyfs returns (subtest 7).
+- **test 51:** `swapcontext()` doesn't give each context its own FPU
+  rounding mode (subtests 9 and 10). The test was not built on amd64 until
+  the i386 port was removed.
 - **test 75 (flaky):** `getrusage()` reports a user time of 0, because
   accounting is per 60 Hz tick.
 - **test 31 (flaky):** writing to a FIFO sometimes fails with `EINVAL`.
@@ -364,6 +428,13 @@ flaky test:
   once in CI on 2 CPUs and passed 25 times out of 25 on one. A shared mapping
   that one CPU changes while another uses it is the first suspect; see also
   the batched TLB flush under "Performance".
+- **`ld.lld` can crash when it runs from file data not yet written back.**
+  With the `minix-comp` set just unpacked onto a fresh MFS disk, the first
+  link segfaulted in `ld.lld` 3 runs in 5; with a `sync` before it, it
+  passed 2 runs in 2, and later links never failed. So executing or mapping
+  a file whose pages are still dirty in the cache can give the process
+  wrong contents. The VM/file-cache handover of dirty blocks is the first
+  suspect; it may share a cause with the SQLite `SIGBUS` above.
 - **The IDE multi-buffer DMA path has no test of its own.** The at_wini DMA
   rework of #526 was checked with raw `dd` reads and VirtualBox installs. Under
   QEMU a single-buffer `dd` read falls back to PIO, so a `blocktest`
@@ -408,9 +479,6 @@ to do, roughly in order:
 - **Build the desktop from pkgsrc**, instead of from `external/` with
   `releasetools/build-desktop.sh`. Today the desktop is built twice, in two
   different ways.
-- **A native toolchain in the base sets.** `clang` is installed, but `lld`,
-  `ar`, `nm` and the other LLVM tools aren't in the set lists, so programs
-  can't be built on Ixolo itself without packages.
 - **Send our changes upstream**, to NetBSD's pkgsrc and to GNU
   `config.guess`, so that the quarterly update from NetBSD stays about a day of
   work.
@@ -419,16 +487,11 @@ to do, roughly in order:
 
 Gaps that ports run into, found while preparing pkgsrc (December 2026):
 
-- **kqueue:** `EV_CLEAR` is not edge-triggered for every filter, and there is
-  no `EVFILT_SIGNAL` or `EVFILT_PROC`, and few `NOTE_*` flags.
-  `EVFILT_TIMER` takes milliseconds only.
 - **The path of the running program:** there is no `/proc/self/exe`, and no
   `KERN_PROC_PATHNAME` in `sysctl`. Programs that find their own files next
   to the executable need one of them.
 - **Time zones:** `zic` and the time zone files need checking against the
   current TZif format.
-- **Named POSIX semaphores:** check their limits against what POSIX and
-  NetBSD give.
 - **W^X for JIT compilers:** there is no way to map the same memory twice,
   once writable and once executable, which is how JITs live with W^X.
 
@@ -472,6 +535,7 @@ Done in December 2026:
 | Firewall | #518: NAT and interface address tables in NPF. |
 | Security and SMP hardening | #529, from the POSIX/SMP audit. |
 | POSIX IPC objects | #530: process-shared semaphores, mutexes, condition variables and message queues have unguessable handles, per-user quotas and descriptor checks. Timed waits follow `clock_settime()`. |
+| SysV message queues | `msgget()`, `msgsnd()`, `msgrcv()` and `msgctl()` in the IPC server, with `ipcs -q` and `ipcrm -q`. 64 queues of up to 16 KiB; `msgsnd()` and `msgrcv()` are cancellation points. Test 192. |
 | Thread cancellation | #527, #531, #535: a thread is cancelled only before a call has done its work, as POSIX requires, and `sem_wait()` is a cancellation point. |
 | FPU and spinlocks | #532: the FPU is switched under the kernel lock, with a safe path if the restore fails. #533: a test-and-test-and-set spinlock. |
 | Shared libraries as `lld` lays them out | #536, #541: up to eight loadable segments, RELRO, `DT_RUNPATH`, `DT_FLAGS` and dynamic PIEs, so packages no longer need special linker flags. |
@@ -479,6 +543,10 @@ Done in December 2026:
 | libc | #538, #542: `confstr()`, `aligned_alloc()`, the POSIX `scandir()`, `getlocalename_l()`, extended attributes and `AT_STACKBASE`, with manual pages. |
 | Job control on SMP | #539: "Cannot set tty process group" on the first pipeline after login. PM no longer counted a zombie as a member of its process group. |
 | kqueue | #540: `udata` is a `void *`, as on NetBSD 10, so ports need no patch for it. |
+| A native toolchain | #550: the release ships `ld.lld`, the LLVM binutils (`ar`, `nm`, `objcopy` and the others) and the C++ headers, and the image scripts refuse a release without them. |
+| Named POSIX semaphore limits | #558: raised; an unlinked named semaphore gives up its descriptor. |
+| SQLite WAL `SIGBUS` | A write through a shared file mapping could get `SIGBUS` (and a `read()` into one `EFAULT`) when the file system took the page's write access back, to write the page out, before VM used it. VM now asks the file system again. Seen in test131. |
+| kqueue filters | `EV_CLEAR` is edge-triggered on reads and writes, `EVFILT_TIMER` takes NetBSD 10's units and `NOTE_ABSTIME`, and there are `EVFILT_SIGNAL` and `EVFILT_PROC`. |
 
 Done upstream before the fork: the socket API in VFS, setuid semantics, soft
 faults versus partial success, grant generation numbers, the IPC information

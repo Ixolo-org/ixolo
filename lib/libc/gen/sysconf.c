@@ -56,6 +56,7 @@ __RCSID("$NetBSD: sysconf.c,v 1.36 2013/12/19 19:11:50 rmind Exp $");
 #include <signal.h>
 #ifdef __minix
 #include <minix/config.h>
+#include <minix/ipc.h>
 #endif
 
 #ifdef __weak_alias
@@ -431,8 +432,8 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 	case _SC_THREAD_PRIORITY_SCHEDULING:
 #endif /* !__minix */
 	case _SC_THREAD_PRIO_INHERIT:
-	case _SC_THREAD_PRIO_PROTECT:
 #ifndef __minix
+	case _SC_THREAD_PRIO_PROTECT:
 	case _SC_THREAD_PROCESS_SHARED:
 #endif
 		return -1;
@@ -452,11 +453,17 @@ yesno:		if (sysctl(mib, mib_len, &value, &len, NULL, 0) == -1)
 	case _SC_TIMER_MAX:
 		return _POSIX_TIMER_MAX;
 	case _SC_DELAYTIMER_MAX:
-		return INT_MAX;
-	/* No limit on semaphores: a process-private one is only memory,
-	 * and a shared one fails with ENOSPC when the IPC server is full. */
+		return DELAYTIMER_MAX;
+	case _SC_CPUTIME:
+		return _POSIX_CPUTIME;
+	case _SC_THREAD_CPUTIME:
+		return _POSIX_THREAD_CPUTIME;
+	case _SC_THREAD_PRIO_PROTECT:
+		return _POSIX_THREAD_PRIO_PROTECT;
+	/* A process-private semaphore is only memory; the shared ones a
+	 * user other than root may have are the binding limit. */
 	case _SC_SEM_NSEMS_MAX:
-		return -1;
+		return IPC_PSEM_UID_MAX;
 	/* What librt's aio.c implements, with threads. */
 	case _SC_ASYNCHRONOUS_IO:
 		return _POSIX_ASYNCHRONOUS_IO;

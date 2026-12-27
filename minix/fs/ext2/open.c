@@ -160,6 +160,11 @@ int fs_slink(ino_t dir_nr, char *name, uid_t uid, gid_t gid,
 		sip->i_dirt = IN_DIRTY;
 		link_target_buf = (char*) sip->i_block;
         } else {
+		/* Like Linux, a symlink whose target needs a block gets an
+		 * extent tree on an ext4 volume (a fast one keeps its target
+		 * in i_block[] and has none). */
+		if (HAS_INCOMPAT_FEATURE(sip->i_sp, INCOMPAT_EXTENTS))
+			ext4_extent_init_inode(sip);
 		if ((bp = new_block(sip, (off_t) 0)) != NULL) {
 			r = fsdriver_copyin(data, 0, b_data(bp), bytes);
 			lmfs_markdirty(bp);
@@ -188,6 +193,11 @@ int fs_slink(ino_t dir_nr, char *name, uid_t uid, gid_t gid,
 	put_block(bp); /* put_block() accepts NULL. */
 
 	if(r != OK) {
+		/* If a target block was allocated before copyin/validation
+		 * failed, ensure put_inode() -> truncate_inode(sip, 0) frees
+		 * it instead of skipping freesp_inode() when i_size == 0. */
+		if (bp != NULL && sip->i_size == 0)
+			sip->i_size = (off_t) sip->i_sp->s_block_size;
 		sip->i_links_count = NO_LINK;
 		if (search_dir(ldirp, name, NULL, DELETE, 0) != OK)
 			panic("Symbolic link vanished");
