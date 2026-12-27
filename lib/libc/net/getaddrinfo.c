@@ -2555,7 +2555,6 @@ res_queryN(const char *name, /* domain name */ struct res_target *target,
 	int n;
 	struct res_target *t;
 	int rcode;
-	u_char *rdata;
 	int ancount;
 
 	_DIAGASSERT(name != NULL);
@@ -2590,13 +2589,12 @@ again:
 		    buf, (int)sizeof(buf));
 #ifdef RES_USE_EDNS0
 		if (n > 0 && (statp->_flags & RES_F_EDNS0ERR) == 0 &&
-		    (statp->options & (RES_USE_EDNS0|RES_USE_DNSSEC)) != 0) {
+		    (statp->options & (RES_USE_EDNS0|RES_USE_DNSSEC|RES_NSID)) != 0U) {
 			n = res_nopt(statp, n, buf, (int)sizeof(buf), anslen);
-			rdata = &buf[n];
 			if (n > 0 && (statp->options & RES_NSID) != 0U) {
 				n = res_nopt_rdata(statp, n, buf,
 				    (int)sizeof(buf),
-				    rdata, NS_OPT_NSID, 0, NULL);
+				    buf + n, NS_OPT_NSID, 0, NULL);
 			}
 		}
 #endif

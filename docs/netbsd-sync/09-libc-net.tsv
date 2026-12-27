@@ -32,7 +32,7 @@ lib/libc/isc/ev_streams.c	1.6	1.6	identical
 lib/libc/isc/ev_timers.c	1.11	1.11	identical	
 lib/libc/isc/eventlib_p.h	1.3	1.3	identical	
 lib/libc/nameser/Makefile.inc	1.1	1.2	clean-pristine	
-lib/libc/nameser/ns_name.c	1.11	1.15	clean-pristine	
+lib/libc/nameser/ns_name.c	1.11	1.15	clean-pristine	netbsd-11 plus truncated NS_TYPE_ELT bounds check (cp >= eom)
 lib/libc/nameser/ns_netint.c	1.7	1.7	identical	
 lib/libc/nameser/ns_parse.c	1.9	1.9	identical	
 lib/libc/nameser/ns_print.c	1.11	1.12	clean-pristine	
@@ -49,7 +49,7 @@ lib/libc/net/ethers.3	1.13	1.15	clean-pristine
 lib/libc/net/ethers.c	1.25	1.25	identical	
 lib/libc/net/gai_strerror.3	1.5	1.5	identical	
 lib/libc/net/getaddrinfo.3	1.57	1.61	clean-pristine	
-lib/libc/net/getaddrinfo.c	1.109	1.127	clean-pristine	netbsd-11 plus a __minix guard: the RFC 6724 policy query (IPV6CTL_ADDRCTLPOLICY) is compiled only when <netinet6/in6.h> defines it (phase 2); until then the default order applies, as on NetBSD when the sysctl fails
+lib/libc/net/getaddrinfo.c	1.109	1.127	clean-pristine	netbsd-11 plus __minix guard for IPV6CTL_ADDRCTLPOLICY (phase 2), trailing-dot %*s -> %.*s fix, and res_nopt() &buf[-1] UB fix matching res_query.c
 lib/libc/net/gethnamaddr.c	1.92	1.95	clean-pristine	
 lib/libc/net/gethostbyname.3	1.29	1.30	clean-pristine	
 lib/libc/net/getifaddrs.3	1.14	1.19	clean-pristine	
@@ -132,7 +132,7 @@ lib/libc/resolv/res_debug.h	1.2	1.2	identical
 lib/libc/resolv/res_init.c	1.30	1.32	conflicts	2; minix; taken from netbsd-11: MINIX had disabled the resolv.conf change watch (no kqueue); MINIX kqueue has EVFILT_VNODE now, so the resolver reloads resolv.conf when it changes, as on NetBSD
 lib/libc/resolv/res_mkquery.c	1.15	1.17	clean-pristine	
 lib/libc/resolv/res_private.h	1.3	1.5	clean-pristine	
-lib/libc/resolv/res_query.c	1.16	1.18	clean-pristine	
+lib/libc/resolv/res_query.c	1.16	1.18	clean-pristine	netbsd-11 plus trailing-dot %*s -> %.*s fix
 lib/libc/resolv/res_send.c	1.30	1.30	identical	
 lib/libc/resolv/res_state.c	1.8	1.8	identical	
 tests/lib/libc/inet/Makefile	1.2	1.2	identical	

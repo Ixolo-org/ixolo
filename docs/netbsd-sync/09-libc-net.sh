@@ -16,7 +16,9 @@ exec python3 releasetools/nbsync.py report --rev "$BASE" \
 	--note 'tests/lib/libc/net/t_if_nametoindex.c=added' \
 	--note 'tests/lib/libc/net/t_hostent.sh=the DNS cases skip when rump_server is missing (they run their DNS server in a rump kernel; MINIX has no rump); they failed before' \
 	--note 'lib/libc/net/getifaddrs.c=kept: netbsd-11 fills ifa_addrflags from ifam_addrflags, which come with the routing-socket headers (phase 2, PHASE2.md 3b)' \
-	--note 'lib/libc/net/getaddrinfo.c=netbsd-11 plus a __minix guard: the RFC 6724 policy query (IPV6CTL_ADDRCTLPOLICY) is compiled only when <netinet6/in6.h> defines it (phase 2); until then the default order applies, as on NetBSD when the sysctl fails' \
+	--note 'lib/libc/net/getaddrinfo.c=netbsd-11 plus __minix guard for IPV6CTL_ADDRCTLPOLICY (phase 2), trailing-dot %*s -> %.*s fix, and res_nopt() &buf[-1] UB fix matching res_query.c' \
+	--note 'lib/libc/resolv/res_query.c=netbsd-11 plus trailing-dot %*s -> %.*s fix' \
+	--note 'lib/libc/nameser/ns_name.c=netbsd-11 plus truncated NS_TYPE_ELT bounds check (cp >= eom)' \
 	--note 'lib/libc/net/getpeereid.c=kept: netbsd-11 uses SOL_LOCAL from the newer <sys/un.h> (phase 2, PHASE2.md 3d)' \
 	lib/libc/net lib/libc/resolv lib/libc/inet lib/libc/nameser lib/libc/isc \
 	include/netdb.h include/resolv.h include/arpa tests/lib/libc/net tests/lib/libc/inet

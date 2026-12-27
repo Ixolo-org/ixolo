@@ -1030,9 +1030,17 @@ void pm_fork(endpoint_t pproc, endpoint_t cproc, pid_t cpid)
   FD_ZERO(&cp->fp_fd->fd_reserved);	/* the parent's calls in progress */
   cp->fp_fd->fd_kqsig = FALSE;		/* its kqueues are not inherited */
 
-  /* Increase the counters in the 'filp' table. */
-  for (i = 0; i < OPEN_MAX; i++)
-	if (cp->fp_fd->fd_filp[i] != NULL) cp->fp_fd->fd_filp[i]->filp_count++;
+  /* Increase the counters in the 'filp' table; kqueues are not inherited. */
+  for (i = 0; i < OPEN_MAX; i++) {
+	if (cp->fp_fd->fd_filp[i] != NULL) {
+		if (cp->fp_fd->fd_filp[i]->filp_kq != NULL) {
+			cp->fp_fd->fd_filp[i] = NULL;
+			FD_CLR(i, &cp->fp_fd->fd_cloexec_set);
+		} else {
+			cp->fp_fd->fd_filp[i]->filp_count++;
+		}
+	}
+  }
 
   /* Fill in new process and endpoint id. */
   cp->fp_pid = cpid;
