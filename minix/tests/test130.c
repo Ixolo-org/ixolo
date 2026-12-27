@@ -1135,9 +1135,9 @@ static void
 test_proc(void)
 {
 	struct kevent ev;
-	uint32_t notes;
+	uint32_t notes, gnotes, cnotes;
 	pid_t pid, gpid;
-	int i, kq, p[2], st;
+	int i, kq, p[2], st, gst, cst;
 
 	subtest = 15;
 
@@ -1219,12 +1219,35 @@ test_proc(void)
 	}
 	if (gpid == -1 || !(notes & NOTE_FORK)) e(31);
 	if (write(p[1], "g", 1) != 1) e(32);	/* the grandchild exits */
-	notes = 0;
-	if (!proc_wait(kq, gpid, 0, &notes, &ev)) e(33);
-	if (!(notes & NOTE_EXIT) || ev_exit(&ev) != 5) e(34);
-	notes = 0;
-	if (!proc_wait(kq, pid, 0, &notes, &ev)) e(35);
-	if (!(notes & NOTE_EXIT) || ev_exit(&ev) != 0) e(36);
+	/* The child exits as soon as its waitpid() returns, so the two exits
+	 * come close together and their events may be queued in either
+	 * order: take both from one loop, so that neither is skipped while
+	 * waiting for the other.
+	 */
+	gst = cst = -1;
+	gnotes = cnotes = 0;
+	for (i = 0; i < 50 && (gst == -1 || cst == -1); i++) {
+		long waited;
+
+		if (wait_ms(kq, 5000, &ev, &waited) != 1) break;
+		if (ev.filter != EVFILT_PROC)
+			continue;
+		if (ev.ident == (uintptr_t)gpid) {
+			gnotes |= ev.fflags;
+			if (ev.flags & EV_EOF) {
+				if (!(gnotes & NOTE_EXIT)) e(33);
+				gst = ev_exit(&ev);
+			}
+		} else if (ev.ident == (uintptr_t)pid) {
+			cnotes |= ev.fflags;
+			if (ev.flags & EV_EOF) {
+				if (!(cnotes & NOTE_EXIT)) e(35);
+				cst = ev_exit(&ev);
+			}
+		}
+	}
+	if (gst != 5) e(34);
+	if (cst != 0) e(36);
 	if (!reaped(pid)) e(37);
 
 	/* Killed: the signal in the status. */
