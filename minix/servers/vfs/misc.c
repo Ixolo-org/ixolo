@@ -354,7 +354,8 @@ int do_fcntl(void)
    */
   if (fcntl_req == F_MAXFD) {
 	for (fd = OPEN_MAX - 1; fd >= 0; fd--)
-		if (fp->fp_fd->fd_filp[fd] != NULL)
+		if (fp->fp_fd->fd_filp[fd] != NULL &&
+		    fp->fp_fd->fd_filp[fd]->filp_mode != FILP_CLOSED)
 			return(fd);
 	return(EBADF);
   }
