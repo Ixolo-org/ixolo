@@ -1,5 +1,17 @@
-Ixolo
-=====
+<p align="center">
+  <a href="https://www.ixolo.org">
+    <img src="https://raw.githubusercontent.com/Ixolo-org/.github/main/profile/social-preview.png" alt="Ixolo — the OS that stays up when a part goes down" width="100%">
+  </a>
+</p>
+
+<h1 align="center">Ixolo</h1>
+
+<p align="center">
+  <a href="https://www.ixolo.org">Website</a> ·
+  <a href="https://www.ixolo.org/docs">Documentation</a> ·
+  <a href="https://github.com/Ixolo-org/ixolo/issues">Issues</a> ·
+  <a href="docs/ROADMAP.md">Roadmap</a>
+</p>
 
 Ixolo is a free, open-source desktop operating system built on the
 **MINIX 3 microkernel**. It keeps what makes MINIX distinctive (a tiny
