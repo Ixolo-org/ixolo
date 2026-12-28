@@ -70,8 +70,10 @@ typedef	__off_t		off_t;		/* file offset */
  * missing from the original mmap call unless explicitly
  * requested with PROT_MPROTECT.
  */
+#ifndef __minix	/* __minix: VM has no PaX MPROTECT */
 #define        PROT_MPROTECT(x)                ((x) << 3)
 #define        PROT_MPROTECT_EXTRACT(x)        (((x) >> 3) & 0x7)
+#endif
 #endif
 
 /*
@@ -85,7 +87,9 @@ typedef	__off_t		off_t;		/* file offset */
 /*
  * Other flags
  */
+#ifndef __minix	/* __minix: VM has no mremap(MAP_REMAPDUP) */
 #define	MAP_REMAPDUP	 0x0004	/* mremap only: duplicate the mapping */
+#endif
 #define	MAP_FIXED	 0x0010	/* map addr must be exactly as requested */
 #define	MAP_RENAME	 0x0020	/* Sun: rename private pages to file */
 #define	MAP_NORESERVE	 0x0040	/* Sun: don't reserve needed swap area */
@@ -234,12 +238,14 @@ typedef	__off_t		off_t;		/* file offset */
 #define	MAP_INHERIT_ZERO	4	/* zero in child */
 #define	MAP_INHERIT_DEFAULT	MAP_INHERIT_COPY
 
+#ifndef __minix	/* __minix: no memfd_create(2) */
 /*
  * Flags to memfd_create
  */
 #define	MFD_CLOEXEC		0x1U
 #define	MFD_ALLOW_SEALING	0x2U
 #define	MFD_CLOFORK		0x4U
+#endif
 #endif /* _NETBSD_SOURCE */
 
 #ifndef _KERNEL
@@ -262,7 +268,9 @@ int	madvise(void *, size_t, int);
 int	mincore(void *, size_t, char *);
 int	minherit(void *, size_t, int);
 void *	mremap(void *, size_t, void *, size_t, int);
+#ifndef __minix	/* __minix: no memfd_create(2) */
 int	memfd_create(const char *, unsigned int);
+#endif
 #endif
 int	posix_madvise(void *, size_t, int);
 int	shm_open(const char *, int, mode_t);

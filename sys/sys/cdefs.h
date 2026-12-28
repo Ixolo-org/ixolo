@@ -73,6 +73,10 @@
 #define __has_extension		__has_feature /* Compat with pre-3.0 Clang */
 #endif
 
+#ifndef __has_builtin
+#define __has_builtin(x)	0
+#endif
+
 #include <machine/cdefs.h>
 #ifdef __ELF__
 #include <sys/cdefs_elf.h>

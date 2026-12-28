@@ -3,12 +3,12 @@ path	ours	netbsd-11	status	note
 include/Makefile	1.141	1.149	conflicts	4; minix; kept (PHASE2 step 12)
 include/assert.h	1.21	1.27	conflicts	1; unmarked local change; kept MINIX's static_assert: C11 to C17 only, never C++ or C23, where it is a keyword (netbsd-11 also defines it for C23 and C++)
 include/sched.h	1.15	1.15	identical	
-include/signal.h	1.55	1.60	conflicts	1; minix; netbsd-11 except sigaction(): still __sigaction14 until the libc.so.13 step renames it to __sigaction_siginfo
+include/signal.h	1.55	1.60	conflicts	1; minix; netbsd-11 except sigaction(): still __sigaction14 until the libc.so.13 step renames it to __sigaction_siginfo; __sigaction_siginfo and __sigtramp_check_np behind !__minix
 include/ssp/ssp.h	1.13	1.16.4.1	clean-pristine	netbsd-11, but under __minix keeps the __ssp_protected_<fun> renaming declaration: without it clang sees the read/readlink/getcwd wrappers as trivially recursive and never emits them (test 139)
 include/time.h	1.56.2.1	1.56.2.1	local-only	upstream unchanged
 sys/sys/Makefile	1.157	1.185	conflicts	3; unmarked local change; kept (PHASE2 step 12)
-sys/sys/cdefs.h	1.126	1.166	conflicts	1; minix; netbsd-11 keeping MINIX's __dso_protected as default visibility (GNU ld rejects protected exported data with copy relocations); netbsd-11's __lint__ condition added
-sys/sys/mman.h	1.48	1.65.4.1	conflicts	1; minix; netbsd-11 plus MINIX's MAP_UNINITIALIZED..MAP_USERMEM
+sys/sys/cdefs.h	1.126	1.166	conflicts	1; minix; netbsd-11 keeping MINIX's __dso_protected as default visibility (GNU ld rejects protected exported data with copy relocations); netbsd-11's __lint__ condition added; __has_builtin fallback added for ssp.h
+sys/sys/mman.h	1.48	1.65.4.1	conflicts	1; minix; netbsd-11 plus MINIX's MAP_UNINITIALIZED..MAP_USERMEM; unimplemented PROT_MPROTECT*, MAP_REMAPDUP, MFD_*, and memfd_create() behind !__minix
 sys/sys/poll.h	1.15	1.17	conflicts	1; unmarked local change
 sys/sys/signal.h	1.67	1.78	conflicts	3; minix; netbsd-11 keeping SIGRTMAX 62 and __SIGCANCEL 63 (decided 2026-12-27) and SA_SIGINFO on amd64 only; SA_NOCLDWAIT stays visible as before, though PM ignores it
 sys/sys/time.h	1.70	1.82	conflicts	1; minix
