@@ -233,10 +233,9 @@ start)
 	cp /usr/lib/em* /usr/lib/cpp* /lib
     esac
 
-    # Start the USB host-controller daemon (PCI controllers).  On earm this
-    # is done from /etc/usr/rc per board, so only do it elsewhere here.
+    # Start the USB host-controller daemon (PCI controllers).
     # With the root on a USB disk the boot ramdisk already started it.
-    if [ "$ARCH" != earm ] && [ -x /service/usbd ] && [ -z "$usb_root" ]
+    if [ -x /service/usbd ] && [ -z "$usb_root" ]
     then
 	echo -n "Starting USBD... "
 	minix-service up /service/usbd && echo "done." || echo "failed."

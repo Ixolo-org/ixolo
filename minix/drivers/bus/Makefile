@@ -4,10 +4,6 @@
 .  if ${MACHINE_ARCH} == "x86_64"
 SUBDIR+=	ti1225
 .  endif # x86_64
-
-.  if ${MACHINE_ARCH} == "earm"
-SUBDIR+=	i2c
-.  endif # ${MACHINE_ARCH} == "earm"
 .endif # ${MKIMAGEONLY} == "no"
 
 .if ${MACHINE_ARCH} == "x86_64"

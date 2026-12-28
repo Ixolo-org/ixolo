@@ -49,13 +49,10 @@ service_get_policies(struct policies * pol, index_t slot)
 		{ .label = "sb16", .policy_str = "reset" },
 		{ .label = "trident", .policy_str = "reset" },
 		/* bus */
-		{ .label = "i2c", .policy_str = "restart" },
 		{ .label = "pci", .policy_str = "restart" },
 		{ .label = "ti1225", .policy_str = "restart" },
 		/* clock */
 		{ .label = "readclock.drv", .policy_str = "restart" },
-		/* eeprom */
-		{ .label = "cat24c256", .policy_str = "restart" },
 		/* examples */
 		{ .label = "hello", .policy_str = "restart" },
 		/* hid */
@@ -72,7 +69,6 @@ service_get_policies(struct policies * pol, index_t slot)
 		{ .label = "fxp", .policy_str = "reset" },
 		{ .label = "ip1000", .policy_str = "reset" },
 		{ .label = "lance", .policy_str = "reset" },
-		{ .label = "lan8710a", .policy_str = "reset" },
 		{ .label = "orinoco", .policy_str = "reset" },
 		{ .label = "rtl8139", .policy_str = "reset" },
 		{ .label = "rtl8169", .policy_str = "reset" },
@@ -81,14 +77,8 @@ service_get_policies(struct policies * pol, index_t slot)
 		{ .label = "vt6105", .policy_str = "reset" },
 		/* power */
 		{ .label = "acpi", .policy_str = "" },
-		{ .label = "tps65217", .policy_str = "" },
-		{ .label = "tps65590", .policy_str = "" },
 		/* printer */
 		{ .label = "printer", .policy_str = "restart" },
-		/* sensors */
-		{ .label = "bmp085", .policy_str = "" },
-		{ .label = "sht21", .policy_str = "restart" },
-		{ .label = "tsl2550", .policy_str = "restart" },
 		/* storage */
 		{ .label = "ahci", .policy_str = "reset" },
 		{ .label = "at_wini", .policy_str = "reset" },
@@ -96,11 +86,9 @@ service_get_policies(struct policies * pol, index_t slot)
 		{ .label = "filter", .policy_str = "reset" },
 		{ .label = "floppy", .policy_str = "reset" },
 		{ .label = "memory", .policy_str = "restart" },
-		{ .label = "mmc", .policy_str = "reset" },
 		{ .label = "virtio_blk", .policy_str = "reset" },
 		{ .label = "vnd", .policy_str = "reset" },
 		/* system */
-		{ .label = "gpio", .policy_str = "restart" },
 		{ .label = "log", .policy_str = "reset" },
 		{ .label = "random", .policy_str = "restart" },
 		/* tty */
@@ -112,7 +100,6 @@ service_get_policies(struct policies * pol, index_t slot)
 		{ .label = "usb_storage", .policy_str = "" },
 		/* video */
 		{ .label = "fb", .policy_str = "" },
-		{ .label = "tda19988", .policy_str = "" },
 		/* vmm_guest */
 		{ .label = "vbox", .policy_str = "" },
 		/* fs */

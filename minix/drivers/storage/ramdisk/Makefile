@@ -134,11 +134,6 @@ USBCONF=	usbd:minix/drivers/usb/usbd/base/amd64/usbd.conf \
 .endif
 .endif # ${MACHINE_ARCH} == "x86_64"
 
-.if ${MACHINE_ARCH} == "earm"
-PROGRAMS+=		mmc
-dir.mmc:=	minix/drivers/storage/mmc
-.endif # ${MACHINE_ARCH} == "earm"
-
 .if ${LDSTATIC} == "-dynamic"
 RAMDISK_DYNAMIC=	 1
 PROGRAMS+=		ld.elf_so

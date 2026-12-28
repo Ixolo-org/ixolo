@@ -62,12 +62,6 @@ SUBDIR+=	../minix/lib/libacpi \
 		../minix/lib/libvirtio
 .endif
 
-.if (${MACHINE_ARCH} == "earm")
-SUBDIR+=	../minix/lib/libclkconf \
-		../minix/lib/libgpio \
-		../minix/lib/libi2cdriver
-.endif
-
 .if (${MKMAGIC} == "yes")
 SUBDIR+=	../minix/lib/libmagicrt
 .endif
