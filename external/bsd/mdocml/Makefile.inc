@@ -7,7 +7,6 @@
 VERSION!=	cd ${.PARSEDIR}/dist && ${MAKE} -V VERSION
 CPPFLAGS+=	-DVERSION=\"${VERSION}\" -I${DISTDIR}/../include
 #CPPFLAGS+=	-D_OPENBSD_SOURCE
-#CPPFLAGS+=	-DMANPATH_BASE=\"/usr/share/man:/usr/X11R7/man\"
 .if defined(__MINIX)
 CPPFLAGS+=	-UOSNAME -DOSNAME=\"Minix\"
 .endif # defined(__MINIX)

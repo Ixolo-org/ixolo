@@ -138,8 +138,6 @@
 ./etc/pam.d/su			type=file mode=0644
 ./etc/pam.d/system		type=file mode=0644
 ./etc/pam.d/telnetd		type=file mode=0644
-./etc/pam.d/xdm			type=file mode=0644
-./etc/pam.d/xserver		type=file mode=0644
 ./etc/passwd			type=file mode=0644
 ./etc/passwd.conf		type=file mode=0644 optional
 ./etc/pf.conf			type=file mode=0644
@@ -291,8 +289,6 @@
 ./etc/rc.d/wpa_supplicant	type=file mode=0555
 ./etc/rc.d/wscons		type=file mode=0555
 ./etc/rc.d/wsmoused		type=file mode=0555
-./etc/rc.d/xdm			type=file mode=0555 optional
-./etc/rc.d/xfs			type=file mode=0555 optional
 ./etc/rc.d/ypbind		type=file mode=0555
 ./etc/rc.d/yppasswdd		type=file mode=0555
 ./etc/rc.d/ypserv		type=file mode=0555

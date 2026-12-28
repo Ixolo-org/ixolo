@@ -22,7 +22,7 @@ while(<STDIN>) {
 
 	# Entry with a condition field, one or more whitespace characters
 	# separate each column. Example:
-	# ./etc/X11	minix-base	xorg
+	# ./usr/lib/libfoo.so	minix-base	foo
 	if ($_ =~ m/(\S+)\s+(\S+)\s+(\S+)/) {
 		my ($f, $s, $c) = ($1, $2, $3);
 		$k = "$f.$c";

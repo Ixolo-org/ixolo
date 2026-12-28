@@ -31,7 +31,6 @@ MKDEPCXX?= CC=${CXX:Q} mkdep
 .if ${MKREPRO:Uno} == "yes"
 CPPFLAGS+=	-Wp,-iremap,${NETBSDSRCDIR}:/usr/src
 CPPFLAGS+=	-Wp,-iremap,${DESTDIR}/:/
-CPPFLAGS+=	-Wp,-iremap,${X11SRCDIR}:/usr/xsrc
 .endif
 
 # NetBSD sources use C99 style, with some GCC extensions.  Honor a per-package

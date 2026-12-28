@@ -39,19 +39,13 @@ SETSCMD=	cd ${.CURDIR} && \
 		${HOST_SH}
 
 MAKETARS_FLAGS=
-.if ${MKX11} != "no"
-MAKESRCTARS_X11_FLAGS=	-x ${X11SRCDIR}
-.endif
 .if ${MKEXTSRC} != "no"
 MAKESRCTARS_EXTSRC_FLAGS=	-y ${EXTSRCSRCDIR}
-.endif
-.if ${MKX11} != "no"
-MAKEFLIST_X11_FLAGS=	,x
 .endif
 .if ${MKEXTSRC} != "no"
 MAKEFLIST_EXTSRC_FLAGS=	,ext
 .endif
-MAKEFLIST_FLAGS=	-L base${MAKEFLIST_X11_FLAGS}${MAKEFLIST_EXTSRC_FLAGS}
+MAKEFLIST_FLAGS=	-L base${MAKEFLIST_EXTSRC_FLAGS}
 MAKESRCTARS_FLAGS= 	-N ${NETBSDSRCDIR}/etc
 
 .if ${MAKEVERBOSE} < 2
@@ -82,9 +76,9 @@ print_toolchain_missing: .PHONY
 	@echo "${TOOLCHAIN_MISSING}"
 
 print_mkvars \
-print_set_lists_base print_set_lists_x print_set_lists_ext \
-list_set_lists_base list_set_lists_x list_set_lists_ext \
-list_set_files_base list_set_files_x list_set_files_ext \
+print_set_lists_base print_set_lists_ext \
+list_set_lists_base list_set_lists_ext \
+list_set_files_base list_set_files_ext \
 		: .PHONY
 	@${SETSENV}; rundir="${.CURDIR}"; . ./sets.subr; ${.TARGET}
 
@@ -171,9 +165,6 @@ checkflist: .PRECIOUS .PHONY check_DESTDIR sanitise_METALOG
 	${SETSCMD} ${.CURDIR}/checkflist \
 	    ${MAKEFLIST_FLAGS} ${CHECKFLIST_FLAGS} ${METALOG.unpriv}
 
-checkflist-x11: .PHONY check_DESTDIR
-	${SETSCMD} ./checkflist -x ${CHECKFLIST_FLAGS}
-
 checkflist-extsrc: .PHONY check_DESTDIR
 	${SETSCMD} ./checkflist -y ${CHECKFLIST_FLAGS}
 
@@ -240,7 +231,7 @@ makesrctars: .PRECIOUS .PHONY check_RELEASEDIR
 	${_MKMSG_CREATE} "source tar files"
 	mkdir -p ${SOURCETARDIR}
 	${SETSCMD} ./makesrctars ${MAKESRCTARS_FLAGS} \
-	    ${MAKESRCTARS_X11_FLAGS} ${MAKESRCTARS_EXTSRC_FLAGS} \
+	    ${MAKESRCTARS_EXTSRC_FLAGS} \
 	    ${NETBSDSRCDIR} ${SOURCETARDIR}
 
 

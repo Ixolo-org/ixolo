@@ -1005,10 +1005,10 @@ usage()
 	fi
 	cat <<_usage_
 
-Usage: ${progname} [-EhnorUuxy] [-a arch] [-B buildid] [-C cdextras]
+Usage: ${progname} [-EhnorUuy] [-a arch] [-B buildid] [-C cdextras]
                 [-c clang] [-D dest] [-j njob] [-M obj] [-m mach] [-N noisy]
                 [-O obj] [-R release] [-S seed] [-T tools]
-                [-V var=[value]] [-w wrapper] [-X x11src] [-Y extsrcsrc]
+                [-V var=[value]] [-w wrapper] [-Y extsrcsrc]
                 [-Z var]
                 operation [...]
 
