@@ -115,7 +115,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p2-03 | phase 2 step 3: the hand merges that keep MINIX's parts (`cdefs.h` `__dso_protected`, `assert.h` `static_assert`, `signal.h` SIGRTMAX 62, `mman.h` MINIX `MAP_*`, `wait.h` without `wait6()`) plus `poll.h`, `time.h`, `ssp.h` (keeping the `__ssp_protected_` rename clang needs); trace no longer needs `WOPTSCHECKED` | #634 |
 | p2-04 | phase 2 step 4: `types.h`, `idtype.h` (enum), `stdint.h`, x86 `machine/types.h` (`paddr_t`/`vaddr_t`/`register_t` only for the kernel, `_KERNTYPES` and MINIX system code), the uvm headers, `ktrace.h`, and NetBSD's `_KERNTYPES` build rule | #635 |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
-| p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | (PR) |
+| p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | #639 |
 
 ## Phase 0: the size of the work
 
