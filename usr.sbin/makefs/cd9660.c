@@ -1997,7 +1997,13 @@ cd9660_create_virtual_entry(iso9660_disk *diskStructure, const char *name,
 	if (temp == NULL)
 		return NULL;
 
-	tfsnode = emalloc(sizeof(*tfsnode));
+	/*
+	 * Zeroed, so the child, first and next links of a virtual node (the
+	 * rr_moved directory, a relocated directory's placeholder) are NULL:
+	 * cd9660node_rrip_dirlinks() walks them, and the placeholder carries
+	 * the moved directory's inode, so it looks like a directory there.
+	 */
+	tfsnode = ecalloc(1, sizeof(*tfsnode));
 	tfsnode->name = estrdup(name);
 	temp->isoDirRecord = emalloc(sizeof(*temp->isoDirRecord));
 
