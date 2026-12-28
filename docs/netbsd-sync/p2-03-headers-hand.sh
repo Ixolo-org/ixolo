@@ -18,6 +18,7 @@ exec python3 releasetools/nbsync.py report --rev "$BASE" \
 	--note 'include/signal.h=netbsd-11 except sigaction(): still __sigaction14 until the libc.so.13 step renames it to __sigaction_siginfo' \
 	--note 'sys/sys/mman.h=netbsd-11 plus MINIX'\''s MAP_UNINITIALIZED..MAP_USERMEM' \
 	--note 'sys/sys/wait.h=netbsd-11, with wait6() behind !__minix: PM has waitid() and wait4() but no wait6() yet; WOPTSCHECKED is gone, so trace lists it only if defined' \
+	--note 'include/ssp/ssp.h=netbsd-11, but under __minix keeps the __ssp_protected_<fun> renaming declaration: without it clang sees the read/readlink/getcwd wrappers as trivially recursive and never emits them (test 139)' \
 	--note 'include/Makefile=kept (PHASE2 step 12)' \
 	--note 'sys/sys/Makefile=kept (PHASE2 step 12)' \
 	sys/sys/cdefs.h include/ssp/ssp.h include/assert.h sys/sys/poll.h \

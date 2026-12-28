@@ -74,8 +74,22 @@
 #define __ssp_check(buf, len, bos) \
 	if (bos(buf) != (size_t)-1 && len > bos(buf)) \
 		__chk_fail()
+#ifdef __minix
+/*
+ * __minix: clang (the only MINIX compiler) treats an inline read() that calls
+ * a function renamed to "read" as trivially recursive and never emits it, so
+ * the check is lost.  Keep the pre-1.17 renaming declaration: the wrapper
+ * then inlines, and taking the function's address refers to
+ * __ssp_protected_<fun>, which libc still defines (ssp_redirect.c).
+ */
+#define __ssp_minix_protected(rtype, fun, args) \
+__ssp_inline rtype fun args __RENAME(__ssp_protected_ ## fun);
+#else
+#define __ssp_minix_protected(rtype, fun, args)
+#endif
 #define __ssp_redirect_raw(rtype, fun, symbol, args, call, cond, bos) \
 rtype __ssp_real_(fun) args __RENAME(symbol); \
+__ssp_minix_protected(rtype, fun, args) \
 __ssp_inline rtype fun args { \
 	if (cond) \
 		__ssp_check(__buf, __len, bos); \
