@@ -1,7 +1,7 @@
-/*	$NetBSD: ssp.h,v 1.13 2015/09/03 20:43:47 plunky Exp $	*/
+/*	$NetBSD: ssp.h,v 1.16.4.1 2026/11/17 15:54:42 martin Exp $	*/
 
 /*-
- * Copyright (c) 2006, 2011 The NetBSD Foundation, Inc.
+ * Copyright (c) 2006, 2011, 2023 The NetBSD Foundation, Inc.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -36,7 +36,9 @@
 #if !defined(__cplusplus)
 # if _FORTIFY_SOURCE > 0 && !defined(__lint__) && \
      (__OPTIMIZE__ > 0 || defined(__clang__)) && __GNUC_PREREQ__(4, 1)
-#  if _FORTIFY_SOURCE > 1
+#  if _FORTIFY_SOURCE > 2 && __has_builtin(__builtin_dynamic_object_size)
+#   define __SSP_FORTIFY_LEVEL 3
+#  elif _FORTIFY_SOURCE > 1
 #   define __SSP_FORTIFY_LEVEL 2
 #  else
 #   define __SSP_FORTIFY_LEVEL 1
@@ -56,17 +58,38 @@
 #endif
 #define __ssp_real(fun)		__ssp_real_(fun)
 
-#define __ssp_inline static __inline __attribute__((__always_inline__))
+#ifndef __ssp_inline
+#define __ssp_inline extern __inline \
+    __attribute__((__always_inline__, __gnu_inline__))
+#endif
 
-#define __ssp_bos(ptr) __builtin_object_size(ptr, __SSP_FORTIFY_LEVEL > 1)
-#define __ssp_bos0(ptr) __builtin_object_size(ptr, 0)
+#if __SSP_FORTIFY_LEVEL > 2
+# define __ssp_bos(ptr) __builtin_dynamic_object_size(ptr, 1)
+# define __ssp_bos0(ptr) __builtin_dynamic_object_size(ptr, 0)
+#else
+# define __ssp_bos(ptr) __builtin_object_size(ptr, __SSP_FORTIFY_LEVEL > 1)
+# define __ssp_bos0(ptr) __builtin_object_size(ptr, 0)
+#endif
 
 #define __ssp_check(buf, len, bos) \
 	if (bos(buf) != (size_t)-1 && len > bos(buf)) \
 		__chk_fail()
+#ifdef __minix
+/*
+ * __minix: clang (the only MINIX compiler) treats an inline read() that calls
+ * a function renamed to "read" as trivially recursive and never emits it, so
+ * the check is lost.  Keep the pre-1.17 renaming declaration: the wrapper
+ * then inlines, and taking the function's address refers to
+ * __ssp_protected_<fun>, which libc still defines (ssp_redirect.c).
+ */
+#define __ssp_minix_protected(rtype, fun, args) \
+__ssp_inline rtype fun args __RENAME(__ssp_protected_ ## fun);
+#else
+#define __ssp_minix_protected(rtype, fun, args)
+#endif
 #define __ssp_redirect_raw(rtype, fun, symbol, args, call, cond, bos) \
 rtype __ssp_real_(fun) args __RENAME(symbol); \
-__ssp_inline rtype fun args __RENAME(__ssp_protected_ ## fun); \
+__ssp_minix_protected(rtype, fun, args) \
 __ssp_inline rtype fun args { \
 	if (cond) \
 		__ssp_check(__buf, __len, bos); \

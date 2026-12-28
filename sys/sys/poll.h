@@ -1,4 +1,4 @@
-/*	$NetBSD: poll.h,v 1.15 2009/11/11 09:48:51 rmind Exp $	*/
+/*	$NetBSD: poll.h,v 1.17 2024/11/01 16:37:42 nia Exp $	*/
 
 /*-
  * Copyright (c) 1998 The NetBSD Foundation, Inc.
@@ -83,7 +83,7 @@ __BEGIN_DECLS
 int	poll(struct pollfd *, nfds_t, int);
 __END_DECLS
 
-/*
+/*    
  * IEEE Std 1003.1-2024 (POSIX.1-2024)
  */
 #if (_POSIX_C_SOURCE - 0) >= 202405L || (_XOPEN_SOURCE - 0 >= 800) || \
