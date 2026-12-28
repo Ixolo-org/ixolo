@@ -981,9 +981,6 @@ pm_sigreturn_out(struct trace_proc * proc, const message * m_out)
 
 	if (put_open_struct(proc, "scp", 0, m_out->m_lc_pm_sigset.ctx, &scp,
 	    sizeof(scp))) {
-		if (verbose == 1) {
-		}
-
 		/*
 		 * We deliberately print the signal set from the message rather
 		 * than from the structure, since in theory they may be
