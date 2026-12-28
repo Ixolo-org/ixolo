@@ -40,19 +40,9 @@ RAMDISK_DEVICES="
 
 STD_DEVICES="
 	${RAMDISK_DEVICES}
-	bmp085b1s77 bmp085b2s77 bmp085b3s77
 	bpf
-	eepromb1s50 eepromb1s51 eepromb1s52 eepromb1s53
-	eepromb1s54 eepromb1s55 eepromb1s56 eepromb1s57
-	eepromb2s50 eepromb2s51 eepromb2s52 eepromb2s53
-	eepromb2s54 eepromb2s55 eepromb2s56 eepromb2s57
-	eepromb3s50 eepromb3s51 eepromb3s52 eepromb3s53
-	eepromb3s54 eepromb3s55 eepromb3s56 eepromb3s57
 	fb0 fbd filter hello
-	i2c-1 i2c-2 i2c-3
 	klog npf ptmx random
-	sht21b1s40 sht21b2s40 sht21b3s40
-	tsl2550b1s39 tsl2550b2s39 tsl2550b3s39
 	ttyp0 ttyp1 ttyp2 ttyp3 ttyp4 ttyp5 ttyp6 ttyp7 ttyp8 ttyp9
 	ttypa ttypb ttypc ttypd ttype ttypf
 	ttyq0 ttyq1 ttyq2 ttyq3 ttyq4 ttyq5 ttyq6 ttyq7 ttyq8 ttyq9
@@ -121,10 +111,6 @@ Usage:	$0 [-n|-m] [-s|-r] key ...
 Where key is one of the following:
   ram mem kmem null boot zero	  # One of these makes all these memory devices
   fb0			  # Make /dev/fb0
-  i2c-1 i2c-2 i2c-3       # Make /dev/i2c-[1-3]
-  tsl2550b{1,3}s39	  # TSL2550 Ambient Light Sensors
-  sht21b{1,3}s40	  # SHT21 Relative Humidity and Temperature Sensors
-  bmp085b{1,3}s77	  # BMP085 Pressure and Temperature Sensors
   fd0 fd1 ...		  # Floppy devices for drive 0, 1, ...
   fd0p0 fd1p0 ...	  # Make floppy partitions fd0p[0-3], fd1p[0-3], ...
   c0d0 c0d1 ...		  # Make disks c0d0, c0d1, ...
@@ -219,13 +205,6 @@ do
 		makedev audio c 13 0 ${uname} ${gname} 666
 		makedev mixer c 13 1 ${uname} ${gname} 666
 		;;
-	bmp085b[1-3]s77)
-		# Weather Cape: temperature & pressure sensor
-		bus=`expr ${dev} : 'bmp085b\\(.*\\)s77'` #bus number
-		major=`expr ${bus} + 52`
-
-		makedev bmp085b${bus}s77 c ${major} 0 ${uname} ${gname} 444
-		;;
 	bpf)
 		# Berkeley Packet Filter device, for the LWIP service
 		# This is a cloning device, but some programs (e.g., dhclient)
@@ -289,15 +268,6 @@ do
 		makedev log c 4 15 ${uname} ${gname} 222
 		makedev video c 4 125 ${uname} ${gname} ${permissions}
 		;;
-	eepromb[1-3]s5[0-7])
-		# cat24c256 driver
-		bus=`expr ${dev} : 'eepromb\\(.*\\)s'`
-		# configurable part of slave addr
-		slave_low=`expr ${dev} : 'eepromb.s5\\(.*\\)'`
-		major=`expr ${bus} '*' 8 + ${slave_low} + 17`
-
-		makedev eepromb${bus}s5${slave_low} b ${major} 0 ${uname} ${gname} ${permissions}
-		;;
 	fb0)
 		# Framebuffer driver
 		makedev ${dev} c 19 0 ${uname} ${gname} 644
@@ -331,15 +301,6 @@ do
 	hello)
 		# Hello driver
 		makedev ${dev} c 17 0 ${uname} ${gname} 644
-		;;
-	i2c-[1-3])
-		# i2c driver
-		bus=`expr ${dev} : '....\\(.*\\)'` # bus number
-		# least significant digit of major
-		major_low=`expr ${dev} : '....\\(.*\\)'`
-		major_low=`expr ${major_low} - 1`
-
-		makedev "i2c-${bus}" c 2${major_low} 0 ${uname} ${gname} ${permissions}
 		;;
 	input)
 		# Input server
@@ -400,20 +361,6 @@ do
 		# Random data generator.
 		makedev random c 16 0 ${uname} ${gname} 644
 		makedev urandom c 16 0 ${uname} ${gname} 644
-		;;
-	sht21b[1-3]s40)
-		# Weather Cape: relative humidity & temperature sensor
-		bus=`expr ${dev} : 'sht21b\\(.*\\)s40'`
-		major=`expr ${bus} + 49`
-
-		makedev sht21b${bus}s40 c ${major} 0 ${uname} ${gname} 444
-		;;
-	tsl2550b[1-3]s39)
-		# Weather Cape: ambient light sensor
-		bus=`expr ${dev} : 'tsl2550b\\(.*\\)s39'`
-		major=`expr ${bus} + 46`
-
-		makedev tsl2550b${bus}s39 c ${major} 0 ${uname} ${gname} 444
 		;;
 	tty0[0-3])
 		# Serial lines.

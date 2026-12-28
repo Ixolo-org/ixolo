@@ -1315,7 +1315,7 @@
 ./usr/sbin/groupinfo                                    minix-base
 ./usr/sbin/groupmod                                     minix-base
 ./usr/sbin/hprop                                        minix-base      crypto
-./usr/sbin/i2cscan                                      minix-base
+./usr/sbin/i2cscan                                      minix-base      obsolete
 ./usr/sbin/inetd                                        minix-base
 ./usr/sbin/installboot_nbsd                             minix-base
 ./usr/sbin/iprop-log                                    minix-base      crypto
