@@ -11,7 +11,7 @@ SUBDIR= arp \
 	\
 	\
 	\
-	i2cscan inetd installboot \
+	inetd installboot \
 	\
 	\
 	link \
