@@ -49,6 +49,10 @@ typedef int sig_atomic_t;
 #include <machine/trap.h>
 
 #if defined(_KERNEL) || defined(__minix)
+#ifdef __minix
+#include <sys/sigtypes.h>	/* sigset_t, for struct sigcontext (the netbsd-11
+				 * <sys/ptrace.h> includes <sys/siginfo.h> first) */
+#endif
 /*
  * Information pushed on stack when a signal is delivered.
  * This is used by the kernel to restore state following

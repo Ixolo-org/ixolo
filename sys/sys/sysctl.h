@@ -1,4 +1,4 @@
-/*	$NetBSD: sysctl.h,v 1.217 2015/09/26 20:28:37 christos Exp $	*/
+/*	$NetBSD: sysctl.h,v 1.241 2025/07/13 20:13:39 christos Exp $	*/
 
 /*
  * Copyright (c) 1989, 1993
@@ -73,10 +73,10 @@
 struct sysctlnode;
 
 #define	CTL_MAXNAME	12	/* largest number of components supported */
-#define SYSCTL_NAMELEN	32	/* longest name allowed for a node */
+#define	SYSCTL_NAMELEN	32	/* longest name allowed for a node */
 
-#define CREATE_BASE	(1024)	/* start of dynamic mib allocation */
-#define SYSCTL_DEFSIZE	8	/* initial size of a child set */
+#define	CREATE_BASE	(1024)	/* start of dynamic mib allocation */
+#define	SYSCTL_DEFSIZE	8	/* initial size of a child set */
 
 /*
  * Each subsystem defined by sysctl defines a list of variables
@@ -105,38 +105,38 @@ struct ctlname {
 /*
  * Flags that apply to each node, governing access and other features
  */
-#define CTLFLAG_READONLY	0x00000000
+#define	CTLFLAG_READONLY	0x00000000
 /* #define CTLFLAG_UNUSED1		0x00000010 */
 /* #define CTLFLAG_UNUSED2		0x00000020 */
 /* #define CTLFLAG_READ*	0x00000040 */
-#define CTLFLAG_READWRITE	0x00000070
-#define CTLFLAG_ANYWRITE	0x00000080
-#define CTLFLAG_PRIVATE		0x00000100
-#define CTLFLAG_PERMANENT	0x00000200
-#define CTLFLAG_OWNDATA		0x00000400
-#define CTLFLAG_IMMEDIATE	0x00000800
-#define CTLFLAG_HEX		0x00001000
-#define CTLFLAG_ROOT		0x00002000
-#define CTLFLAG_ANYNUMBER	0x00004000
-#define CTLFLAG_HIDDEN		0x00008000
-#define CTLFLAG_ALIAS		0x00010000
-#define CTLFLAG_MMAP		0x00020000
-#define CTLFLAG_OWNDESC		0x00040000
-#define CTLFLAG_UNSIGNED	0x00080000
+#define	CTLFLAG_READWRITE	0x00000070
+#define	CTLFLAG_ANYWRITE	0x00000080
+#define	CTLFLAG_PRIVATE		0x00000100
+#define	CTLFLAG_PERMANENT	0x00000200
+#define	CTLFLAG_OWNDATA		0x00000400
+#define	CTLFLAG_IMMEDIATE	0x00000800
+#define	CTLFLAG_HEX		0x00001000
+#define	CTLFLAG_ROOT		0x00002000
+#define	CTLFLAG_ANYNUMBER	0x00004000
+#define	CTLFLAG_HIDDEN		0x00008000
+#define	CTLFLAG_ALIAS		0x00010000
+#define	CTLFLAG_MMAP		0x00020000
+#define	CTLFLAG_OWNDESC		0x00040000
+#define	CTLFLAG_UNSIGNED	0x00080000
 
 /*
  * sysctl API version
  */
-#define SYSCTL_VERS_MASK	0xff000000
-#define SYSCTL_VERS_0		0x00000000
-#define SYSCTL_VERS_1		0x01000000
-#define SYSCTL_VERSION		SYSCTL_VERS_1
-#define SYSCTL_VERS(f)		((f) & SYSCTL_VERS_MASK)
+#define	SYSCTL_VERS_MASK	0xff000000
+#define	SYSCTL_VERS_0		0x00000000
+#define	SYSCTL_VERS_1		0x01000000
+#define	SYSCTL_VERSION		SYSCTL_VERS_1
+#define	SYSCTL_VERS(f)		((f) & SYSCTL_VERS_MASK)
 
 /*
  * Flags that can be set by a create request from user-space
  */
-#define SYSCTL_USERFLAGS	(CTLFLAG_READWRITE|\
+#define	SYSCTL_USERFLAGS	(CTLFLAG_READWRITE|\
 				CTLFLAG_ANYWRITE|\
 				CTLFLAG_PRIVATE|\
 				CTLFLAG_OWNDATA|\
@@ -147,21 +147,21 @@ struct ctlname {
 /*
  * Accessor macros
  */
-#define SYSCTL_TYPEMASK		0x0000000f
-#define SYSCTL_TYPE(x)		((x) & SYSCTL_TYPEMASK)
-#define SYSCTL_FLAGMASK		0x00fffff0
-#define SYSCTL_FLAGS(x)		((x) & SYSCTL_FLAGMASK)
+#define	SYSCTL_TYPEMASK		0x0000000f
+#define	SYSCTL_TYPE(x)		((x) & SYSCTL_TYPEMASK)
+#define	SYSCTL_FLAGMASK		0x00fffff0
+#define	SYSCTL_FLAGS(x)		((x) & SYSCTL_FLAGMASK)
 
 /*
  * Meta-identifiers
  */
-#define CTL_EOL		(-1)		/* end of createv/destroyv list */
-#define CTL_QUERY	(-2)		/* enumerates children of a node */
-#define CTL_CREATE	(-3)		/* node create request */
-#define CTL_CREATESYM	(-4)		/* node create request with symbol */
-#define CTL_DESTROY	(-5)		/* node destroy request */
-#define CTL_MMAP	(-6)		/* mmap request */
-#define CTL_DESCRIBE	(-7)		/* get node descriptions */
+#define	CTL_EOL		(-1)		/* end of createv/destroyv list */
+#define	CTL_QUERY	(-2)		/* enumerates children of a node */
+#define	CTL_CREATE	(-3)		/* node create request */
+#define	CTL_CREATESYM	(-4)		/* node create request with symbol */
+#define	CTL_DESTROY	(-5)		/* node destroy request */
+#define	CTL_MMAP	(-6)		/* mmap request */
+#define	CTL_DESCRIBE	(-7)		/* get node descriptions */
 
 /*
  * Top-level identifiers
@@ -180,7 +180,6 @@ struct ctlname {
 #define	CTL_VENDOR	11		/* vendor-specific data */
 #define	CTL_EMUL	12		/* emulation-specific data */
 #define	CTL_SECURITY	13		/* security */
-#define	CTL_MAXID	14		/* number of valid top-level ids */
 
 /*
  * The "vendor" toplevel name is to be used by vendors who wish to
@@ -275,96 +274,8 @@ struct ctlname {
 #define	KERN_SYSVIPC		82	/* node: SysV IPC parameters */
 #define	KERN_BOOTTIME		83	/* struct: time kernel was booted */
 #define	KERN_EVCNT		84	/* struct: evcnts */
-#define	KERN_MAXID		85	/* number of valid kern ids */
-
-
-#define	CTL_KERN_NAMES { \
-	{ 0, 0 }, \
-	{ "ostype", CTLTYPE_STRING }, \
-	{ "osrelease", CTLTYPE_STRING }, \
-	{ "osrevision", CTLTYPE_INT }, \
-	{ "version", CTLTYPE_STRING }, \
-	{ "maxvnodes", CTLTYPE_INT }, \
-	{ "maxproc", CTLTYPE_INT }, \
-	{ "maxfiles", CTLTYPE_INT }, \
-	{ "argmax", CTLTYPE_INT }, \
-	{ "securelevel", CTLTYPE_INT }, \
-	{ "hostname", CTLTYPE_STRING }, \
-	{ "hostid", CTLTYPE_INT }, \
-	{ "clockrate", CTLTYPE_STRUCT }, \
-	{ "vnode", CTLTYPE_STRUCT }, \
-	{ "proc", CTLTYPE_STRUCT }, \
-	{ "file", CTLTYPE_STRUCT }, \
-	{ "profiling", CTLTYPE_NODE }, \
-	{ "posix1version", CTLTYPE_INT }, \
-	{ "ngroups", CTLTYPE_INT }, \
-	{ "job_control", CTLTYPE_INT }, \
-	{ "saved_ids", CTLTYPE_INT }, \
-	{ 0, 0 }, \
-	{ "domainname", CTLTYPE_STRING }, \
-	{ "maxpartitions", CTLTYPE_INT }, \
-	{ "rawpartition", CTLTYPE_INT }, \
-	{ "ntptime", CTLTYPE_STRUCT }, \
-	{ "timex", CTLTYPE_STRUCT }, \
-	{ "autonicetime", CTLTYPE_INT }, \
-	{ "autoniceval", CTLTYPE_INT }, \
-	{ "rtc_offset", CTLTYPE_INT }, \
-	{ "root_device", CTLTYPE_STRING }, \
-	{ "msgbufsize", CTLTYPE_INT }, \
-	{ "fsync", CTLTYPE_INT }, \
-	{ 0, 0 }, \
-	{ 0, 0 }, \
-	{ 0, 0 }, \
-	{ 0, 0 }, \
-	{ "synchronized_io", CTLTYPE_INT }, \
-	{ "iov_max", CTLTYPE_INT }, \
-	{ "mbuf", CTLTYPE_NODE }, \
-	{ "mapped_files", CTLTYPE_INT }, \
-	{ "memlock", CTLTYPE_INT }, \
-	{ "memlock_range", CTLTYPE_INT }, \
-	{ "memory_protection", CTLTYPE_INT }, \
-	{ "login_name_max", CTLTYPE_INT }, \
-	{ "defcorename", CTLTYPE_STRING }, \
-	{ "logsigexit", CTLTYPE_INT }, \
-	{ "proc2", CTLTYPE_STRUCT }, \
-	{ "proc_args", CTLTYPE_STRING }, \
-	{ "fscale", CTLTYPE_INT }, \
-	{ 0, 0 }, \
-	{ "cp_time", CTLTYPE_STRUCT }, \
-	{ 0, 0 }, \
-	{ "msgbuf", CTLTYPE_STRUCT }, \
-	{ "consdev", CTLTYPE_STRUCT }, \
-	{ "maxptys", CTLTYPE_INT }, \
-	{ "pipe", CTLTYPE_NODE }, \
-	{ "maxphys", CTLTYPE_INT }, \
-	{ "sbmax", CTLTYPE_INT }, \
-	{ "tkstat", CTLTYPE_NODE }, \
-	{ "monotonic_clock", CTLTYPE_INT }, \
-	{ "urandom", CTLTYPE_INT }, \
-	{ "labelsector", CTLTYPE_INT }, \
-	{ "labeloffset", CTLTYPE_INT }, \
-	{ "lwp", CTLTYPE_STRUCT }, \
-	{ "forkfsleep", CTLTYPE_INT }, \
-	{ "posix_threads", CTLTYPE_INT }, \
-	{ "posix_semaphores", CTLTYPE_INT }, \
-	{ "posix_barriers", CTLTYPE_INT }, \
-	{ "posix_timers", CTLTYPE_INT }, \
-	{ "posix_spin_locks", CTLTYPE_INT }, \
-	{ "posix_reader_writer_locks", CTLTYPE_INT }, \
-	{ "dump_on_panic", CTLTYPE_INT}, \
-	{ "somaxkva", CTLTYPE_INT}, \
-	{ "root_partition", CTLTYPE_INT}, \
-	{ "drivers", CTLTYPE_STRUCT }, \
-	{ "buf", CTLTYPE_NODE }, \
-	{ "file2", CTLTYPE_STRUCT }, \
-	{ "veriexec", CTLTYPE_NODE }, \
-	{ "cp_id", CTLTYPE_STRUCT }, \
-	{ "hardclock_ticks", CTLTYPE_INT }, \
-	{ "arandom", CTLTYPE_STRUCT }, \
-	{ "sysvipc", CTLTYPE_STRUCT }, \
-	{ "boottime", CTLTYPE_STRUCT }, \
-	{ "evcnt", CTLTYPE_STRUCT }, \
-}
+#define	KERN_SOFIXEDBUF		85	/* bool: fixed socket buffer sizes */
+#define	KERN_ENTROPY		86	/* node: entropy(9) subsystem */
 
 /*
  *  KERN_CLOCKRATE structure
@@ -452,8 +363,8 @@ struct kinfo_proc {
  * Convert pointer to 64 bit unsigned integer for struct
  * kinfo_proc2, etc.
  */
-#define PTRTOUINT64(p) ((uint64_t)(uintptr_t)(p))
-#define UINT64TOPTR(u) ((void *)(uintptr_t)(u))
+#define	PTRTOUINT64(p) ((uint64_t)(uintptr_t)(p))
+#define	UINT64TOPTR(u) ((void *)(uintptr_t)(u))
 
 /*
  * KERN_PROC2 subtype ops return arrays of relatively fixed size
@@ -468,7 +379,7 @@ struct kinfo_proc {
 #define	KI_MAXEMULLEN	16
 #define	KI_LNAMELEN	20	/* extra 4 for alignment */
 
-#define KI_NOCPU	(~(uint64_t)0)
+#define	KI_NOCPU	(~(uint64_t)0)
 
 typedef struct {
 	uint32_t	__bits[4];
@@ -623,7 +534,6 @@ struct kinfo_proc2 {
 #define	P_WEXIT			0x00002000
 #define	P_EXEC			0x00004000
 #define	P_OWEUPC		0x00008000
-#define	P_FSTRACE		0x00010000
 #define	P_NOCLDWAIT		0x00020000
 #define	P_32			0x00040000
 #define	P_CLDSIGIGN		0x00080000
@@ -633,13 +543,39 @@ struct kinfo_proc2 {
 #define	P_STOPEXEC		0x01000000
 #define	P_STOPEXIT		0x02000000
 #define	P_SYSCALL		0x04000000
-#define	P_PAXMPROTECT		0x08000000
-#define	P_PAXNOMPROTECT		0x10000000
 
 /*
  * LWP compat flags.
  */
 #define	L_DETACHED		0x00800000
+
+#define	__SYSCTL_PROC_FLAG_BITS \
+	"\20" \
+	"\1ADVLOCK" \
+	"\2CONTROLT" \
+	"\3INMEM" \
+	"\4NOCLDSTOP" \
+	"\5PPWAIT" \
+	"\6PROFIL" \
+	"\7SELECT" \
+	"\10SINTR" \
+	"\11SUGID" \
+	"\12SYSTEM" \
+	"\13SA" \
+	"\14TRACED" \
+	"\15WAITED" \
+	"\16WEXIT" \
+	"\17EXEC" \
+	"\20OWEUPC" \
+	"\22NOCLDWAIT" \
+	"\23P32" \
+	"\24CLDSIGIGN" \
+	"\26SYSTRACE" \
+	"\27CHTRACED" \
+	"\30STOPFORK" \
+	"\31STOPEXEC" \
+	"\32STOPEXIT" \
+	"\33SYSCALL"
 
 /*
  * KERN_LWP structure. See notes on KERN_PROC2 about adding elements.
@@ -679,6 +615,7 @@ struct kinfo_lwp {
 #define	KERN_PROC_ENV		3	/* environ */
 #define	KERN_PROC_NENV		4	/* number of strings in above */
 #define	KERN_PROC_PATHNAME 	5	/* path to executable */
+#define	KERN_PROC_CWD 		6	/* current working dir */
 
 /*
  * KERN_SYSVIPC subtypes
@@ -710,15 +647,6 @@ struct kinfo_lwp {
 #define	KERN_TKSTAT_NOUT		2	/* total output character */
 #define	KERN_TKSTAT_CANCC		3	/* canonical input character */
 #define	KERN_TKSTAT_RAWCC		4	/* raw input character */
-#define	KERN_TKSTAT_MAXID		5	/* number of valid TKSTAT ids */
-
-#define	KERN_TKSTAT_NAMES { \
-	{ 0, 0 }, \
-	{ "nin", CTLTYPE_QUAD }, \
-	{ "nout", CTLTYPE_QUAD }, \
-	{ "cancc", CTLTYPE_QUAD }, \
-	{ "rawcc", CTLTYPE_QUAD }, \
-}
 
 /*
  * kern.drivers returns an array of these.
@@ -763,9 +691,11 @@ struct buf_sysctl {
 	uint64_t b_lblkno;	/* DADDR_T: Logical block number */
 };
 
+#define	KERN_BUFSLOP	20
+
 /*
  * kern.file2 returns an array of these structures, which are designed
- * both to be immune to be immune to 32/64 bit emulation issues and to
+ * both to be immune to 32/64 bit emulation issues and to
  * provide backwards compatibility.  The order differs slightly from
  * that of the real struct file, and some fields are taken from other
  * structures (struct vnode, struct proc) in order to make the file
@@ -822,11 +752,39 @@ struct evcnt_sysctl {
 	 * Now the group and name strings follow (both include the trailing
 	 * NUL).  ev_name start at &ev_strings[ev_grouplen+1]
 	 */
-	char		ev_strings[0];
+	char		ev_strings[];
 };
 
 #define	KERN_EVCNT_COUNT_ANY		0
 #define	KERN_EVCNT_COUNT_NONZERO	1
+
+
+/*
+ * kern.hashstat returns an array of these structures, which are designed
+ * to be immune to 32/64 bit emulation issues.
+ *
+ * Hash users can register a filler function to fill the hashstat_sysctl
+ * which can then be exposed via vmstat(1).
+ *
+ * See comments for hashstat_sysctl() in kern/subr_hash.c for details
+ * on sysctl(3) usage.
+ */
+struct hashstat_sysctl {
+	char		hash_name[SYSCTL_NAMELEN];
+	char		hash_desc[SYSCTL_NAMELEN];
+	uint64_t	hash_size;
+	uint64_t	hash_used;
+	uint64_t	hash_items;
+	uint64_t	hash_maxchain;
+};
+typedef int	(*hashstat_func_t)(struct hashstat_sysctl *, bool);
+void		hashstat_register(const char *, hashstat_func_t);
+
+/*
+ * kern.entropy.* variables
+ */
+
+#define	KERN_ENTROPY_EPOCH	1	/* int: PRNG reseed epoch */
 
 /*
  * CTL_VM identifiers in <uvm/uvm_param.h>
@@ -905,27 +863,7 @@ struct kinfo_vmentry {
 #define	HW_PHYSMEM64	13		/* quad: total memory (bytes) */
 #define	HW_USERMEM64	14		/* quad: non-kernel memory (bytes) */
 #define	HW_IOSTATNAMES	15		/* string: iostat names */
-#define	HW_MAXID	15		/* number of valid hw ids */
 #define	HW_NCPUONLINE	16		/* number CPUs online */
-
-#define	CTL_HW_NAMES { \
-	{ 0, 0 }, \
-	{ "machine", CTLTYPE_STRING }, \
-	{ "model", CTLTYPE_STRING }, \
-	{ "ncpu", CTLTYPE_INT }, \
-	{ "byteorder", CTLTYPE_INT }, \
-	{ "physmem", CTLTYPE_INT }, \
-	{ "usermem", CTLTYPE_INT }, \
-	{ "pagesize", CTLTYPE_INT }, \
-	{ "drivenames", CTLTYPE_STRING }, \
-	{ "drivestats", CTLTYPE_STRUCT }, \
-	{ "machine_arch", CTLTYPE_STRING }, \
-	{ "alignbytes", CTLTYPE_INT }, \
-	{ "cnmagic", CTLTYPE_STRING }, \
-	{ "physmem64", CTLTYPE_QUAD }, \
-	{ "usermem64", CTLTYPE_QUAD }, \
-	{ "ncpuonline", CTLTYPE_INT }, \
-}
 
 /*
  * CTL_USER definitions
@@ -951,32 +889,6 @@ struct kinfo_vmentry {
 #define	USER_STREAM_MAX		19	/* int: POSIX2_STREAM_MAX */
 #define	USER_TZNAME_MAX		20	/* int: _POSIX_TZNAME_MAX */
 #define	USER_ATEXIT_MAX		21	/* int: {ATEXIT_MAX} */
-#define	USER_MAXID		22	/* number of valid user ids */
-
-#define	CTL_USER_NAMES { \
-	{ 0, 0 }, \
-	{ "cs_path", CTLTYPE_STRING }, \
-	{ "bc_base_max", CTLTYPE_INT }, \
-	{ "bc_dim_max", CTLTYPE_INT }, \
-	{ "bc_scale_max", CTLTYPE_INT }, \
-	{ "bc_string_max", CTLTYPE_INT }, \
-	{ "coll_weights_max", CTLTYPE_INT }, \
-	{ "expr_nest_max", CTLTYPE_INT }, \
-	{ "line_max", CTLTYPE_INT }, \
-	{ "re_dup_max", CTLTYPE_INT }, \
-	{ "posix2_version", CTLTYPE_INT }, \
-	{ "posix2_c_bind", CTLTYPE_INT }, \
-	{ "posix2_c_dev", CTLTYPE_INT }, \
-	{ "posix2_char_term", CTLTYPE_INT }, \
-	{ "posix2_fort_dev", CTLTYPE_INT }, \
-	{ "posix2_fort_run", CTLTYPE_INT }, \
-	{ "posix2_localedef", CTLTYPE_INT }, \
-	{ "posix2_sw_dev", CTLTYPE_INT }, \
-	{ "posix2_upe", CTLTYPE_INT }, \
-	{ "stream_max", CTLTYPE_INT }, \
-	{ "tzname_max", CTLTYPE_INT }, \
-	{ "atexit_max", CTLTYPE_INT }, \
-}
 
 /*
  * CTL_DDB definitions
@@ -988,18 +900,6 @@ struct kinfo_vmentry {
 #define	DDBCTL_TABSTOPS		5	/* int: tab width */
 #define	DDBCTL_ONPANIC		6	/* int: DDB on panic if non-zero */
 #define	DDBCTL_FROMCONSOLE	7	/* int: DDB via console if non-zero */
-#define	DDBCTL_MAXID		8	/* number of valid DDB ids */
-
-#define	CTL_DDB_NAMES { \
-	{ 0, 0 }, \
-	{ "radix", CTLTYPE_INT }, \
-	{ "maxoff", CTLTYPE_INT }, \
-	{ "maxwidth", CTLTYPE_INT }, \
-	{ "lines", CTLTYPE_INT }, \
-	{ "tabstops", CTLTYPE_INT }, \
-	{ "onpanic", CTLTYPE_INT }, \
-	{ "fromconsole", CTLTYPE_INT }, \
-}
 
 /*
  * CTL_DEBUG definitions
@@ -1009,7 +909,6 @@ struct kinfo_vmentry {
  */
 #define	CTL_DEBUG_NAME		0	/* string: variable name */
 #define	CTL_DEBUG_VALUE		1	/* int: variable value */
-#define	CTL_DEBUG_MAXID		20
 
 /*
  * CTL_PROC subtype. Either a PID, or a magic value for the current proc.
@@ -1018,24 +917,16 @@ struct kinfo_vmentry {
 #define	PROC_CURPROC	(~((u_int)1 << 31))
 
 /*
- * CTL_PROC tree: either corename (string), or a limit
- * (rlimit.<type>.{hard,soft}, int).
+ * CTL_PROC tree: either corename (string), a limit
+ * (rlimit.<type>.{hard,soft}, int), a process stop
+ * condition, or paxflags.
  */
 #define	PROC_PID_CORENAME	1
 #define	PROC_PID_LIMIT		2
 #define	PROC_PID_STOPFORK	3
 #define	PROC_PID_STOPEXEC	4
 #define	PROC_PID_STOPEXIT	5
-#define	PROC_PID_MAXID		6
-
-#define	PROC_PID_NAMES { \
-	{ 0, 0 }, \
-	{ "corename", CTLTYPE_STRING }, \
-	{ "rlimit", CTLTYPE_NODE }, \
-	{ "stopfork", CTLTYPE_INT }, \
-	{ "stopexec", CTLTYPE_INT }, \
-	{ "stopexit", CTLTYPE_INT }, \
-}
+#define	PROC_PID_PAXFLAGS	6
 
 /* Limit types from <sys/resources.h> */
 #define	PROC_PID_LIMIT_CPU	(RLIMIT_CPU+1)
@@ -1045,38 +936,25 @@ struct kinfo_vmentry {
 #define	PROC_PID_LIMIT_CORE	(RLIMIT_CORE+1)
 #define	PROC_PID_LIMIT_RSS	(RLIMIT_RSS+1)
 #define	PROC_PID_LIMIT_MEMLOCK	(RLIMIT_MEMLOCK+1)
-#define PROC_PID_LIMIT_NPROC	(RLIMIT_NPROC+1)
+#define	PROC_PID_LIMIT_NPROC	(RLIMIT_NPROC+1)
 #define	PROC_PID_LIMIT_NOFILE	(RLIMIT_NOFILE+1)
 #define	PROC_PID_LIMIT_SBSIZE	(RLIMIT_SBSIZE+1)
 #define	PROC_PID_LIMIT_AS	(RLIMIT_AS+1)
 #define	PROC_PID_LIMIT_NTHR	(RLIMIT_NTHR+1)
-#define	PROC_PID_LIMIT_MAXID 	(RLIM_NLIMITS+1)
 
-#define	PROC_PID_LIMIT_NAMES { \
-	{ 0, 0 }, \
-	{ "cputime", CTLTYPE_NODE }, \
-	{ "filesize", CTLTYPE_NODE }, \
-	{ "datasize", CTLTYPE_NODE }, \
-	{ "stacksize", CTLTYPE_NODE }, \
-	{ "coredumpsize", CTLTYPE_NODE }, \
-	{ "memoryuse", CTLTYPE_NODE }, \
-	{ "memorylocked", CTLTYPE_NODE }, \
-	{ "maxproc", CTLTYPE_NODE }, \
-	{ "descriptors", CTLTYPE_NODE }, \
-	{ "sbsize", CTLTYPE_NODE }, \
-	{ "vmemoryuse", CTLTYPE_NODE }, \
-	{ "maxlwp", CTLTYPE_NODE }, \
-}
 /* for each type, either hard or soft value */
 #define	PROC_PID_LIMIT_TYPE_SOFT	1
 #define	PROC_PID_LIMIT_TYPE_HARD	2
-#define	PROC_PID_LIMIT_TYPE_MAXID	3
 
-#define	PROC_PID_LIMIT_TYPE_NAMES { \
-	{0, 0}, \
-	{ "soft", CTLTYPE_QUAD }, \
-	{ "hard", CTLTYPE_QUAD }, \
-}
+/*
+ * Export PAX flag definitions to userland.
+ *
+ * XXX These are duplicated from sys/pax.h but that header is not
+ * XXX installed.
+ */
+#define	CTL_PROC_PAXFLAGS_ASLR		0x01
+#define	CTL_PROC_PAXFLAGS_MPROTECT	0x02
+#define	CTL_PROC_PAXFLAGS_GUARD		0x04
 
 /*
  * CTL_EMUL definitions
@@ -1086,8 +964,6 @@ struct kinfo_vmentry {
  */
 #define	EMUL_LINUX	1
 #define	EMUL_LINUX32	5
-
-#define	EMUL_MAXID	6
 
 #ifdef _KERNEL
 
@@ -1135,47 +1011,60 @@ extern struct ctldebug debug10, debug11, debug12, debug13, debug14;
 extern struct ctldebug debug15, debug16, debug17, debug18, debug19;
 #endif	/* DEBUG */
 
-#define SYSCTLFN_PROTO const int *, u_int, void *, \
+#define	SYSCTLFN_PROTO const int *, u_int, void *, \
 	size_t *, const void *, size_t, \
 	const int *, struct lwp *, const struct sysctlnode *
-#define SYSCTLFN_ARGS const int *name, u_int namelen, \
+#define	SYSCTLFN_ARGS const int *name, u_int namelen, \
 	void *oldp, size_t *oldlenp, \
 	const void *newp, size_t newlen, \
 	const int *oname, struct lwp *l, \
 	const struct sysctlnode *rnode
-#define SYSCTLFN_CALL(node) name, namelen, oldp, \
+#define	SYSCTLFN_CALL(node) name, namelen, oldp, \
 	oldlenp, newp, newlen, \
 	oname, l, node
 
 #ifdef RUMP_USE_CTOR
+#include <sys/kernel.h>
+
 struct sysctl_setup_chain {
 	void (*ssc_func)(struct sysctllog **);
 	LIST_ENTRY(sysctl_setup_chain) ssc_entries;
 };
 LIST_HEAD(sysctl_boot_chain, sysctl_setup_chain);
-#define _SYSCTL_REGISTER(name)						\
+#define	_SYSCTL_REGISTER(name)						\
+static struct sysctl_setup_chain __CONCAT(ssc,name) = {			\
+	.ssc_func = name,						\
+};									\
 static void sysctlctor_##name(void) __attribute__((constructor));	\
 static void sysctlctor_##name(void)					\
 {									\
-        static struct sysctl_setup_chain ssc = {			\
-		.ssc_func = name,					\
-        };								\
-        extern struct sysctl_boot_chain sysctl_boot_chain;		\
-        LIST_INSERT_HEAD(&sysctl_boot_chain, &ssc, ssc_entries);	\
+	struct sysctl_setup_chain *ssc = &__CONCAT(ssc,name);		\
+	extern struct sysctl_boot_chain sysctl_boot_chain;		\
+	if (cold) {							\
+		LIST_INSERT_HEAD(&sysctl_boot_chain, ssc, ssc_entries);	\
+	}								\
+}									\
+static void sysctldtor_##name(void) __attribute__((destructor));	\
+static void sysctldtor_##name(void)					\
+{									\
+	struct sysctl_setup_chain *ssc = &__CONCAT(ssc,name);		\
+	if (cold) {							\
+		LIST_REMOVE(ssc, ssc_entries);				\
+	}								\
 }
 
 #else /* RUMP_USE_CTOR */
 
-#define _SYSCTL_REGISTER(name) __link_set_add_text(sysctl_funcs, name);
+#define	_SYSCTL_REGISTER(name) __link_set_add_text(sysctl_funcs, name);
 
 #endif /* RUMP_USE_CTOR */
 
 #ifdef _MODULE
 
-#define SYSCTL_SETUP_PROTO(name)				\
+#define	SYSCTL_SETUP_PROTO(name)				\
 	void name(struct sysctllog **)
 #ifdef SYSCTL_DEBUG_SETUP
-#define SYSCTL_SETUP(name, desc)				\
+#define	SYSCTL_SETUP(name, desc)				\
 	SYSCTL_SETUP_PROTO(name);				\
 	static void __CONCAT(___,name)(struct sysctllog **);	\
 	void name(struct sysctllog **clog) {			\
@@ -1184,7 +1073,7 @@ static void sysctlctor_##name(void)					\
 	_SYSCTL_REGISTER(name);					\
 	static void __CONCAT(___,name)(struct sysctllog **clog)
 #else  /* !SYSCTL_DEBUG_SETUP */
-#define SYSCTL_SETUP(name, desc)				\
+#define	SYSCTL_SETUP(name, desc)				\
 	SYSCTL_SETUP_PROTO(name);				\
 	_SYSCTL_REGISTER(name);					\
 	void name(struct sysctllog **clog)
@@ -1192,9 +1081,9 @@ static void sysctlctor_##name(void)					\
 
 #else /* !_MODULE */
 
-#define SYSCTL_SETUP_PROTO(name)
+#define	SYSCTL_SETUP_PROTO(name)
 #ifdef SYSCTL_DEBUG_SETUP
-#define SYSCTL_SETUP(name, desc)				\
+#define	SYSCTL_SETUP(name, desc)				\
 	static void __CONCAT(___,name)(struct sysctllog **);	\
 	static void name(struct sysctllog **clog) {		\
 		printf("%s\n", desc);				\
@@ -1202,7 +1091,7 @@ static void sysctlctor_##name(void)					\
 	_SYSCTL_REGISTER(name);					\
 	static void __CONCAT(___,name)(struct sysctllog **clog)
 #else  /* !SYSCTL_DEBUG_SETUP */
-#define SYSCTL_SETUP(name, desc)				\
+#define	SYSCTL_SETUP(name, desc)				\
 	static void name(struct sysctllog **);			\
 	_SYSCTL_REGISTER(name);					\
 	static void name(struct sysctllog **clog)
@@ -1227,8 +1116,8 @@ typedef int (*sysctlfn)(SYSCTLFN_PROTO);
 /*
  * used in more than just sysctl
  */
-void	fill_eproc(struct proc *, struct eproc *, bool);
-void	fill_kproc2(struct proc *, struct kinfo_proc2 *, bool);
+void	fill_eproc(struct proc *, struct eproc *, bool, bool);
+void	fill_kproc2(struct proc *, struct kinfo_proc2 *, bool, bool);
 
 /*
  * subsystem setup
@@ -1265,23 +1154,23 @@ int	sysctl_createv(struct sysctllog **, int,
 		       sysctlfn, u_quad_t, void *, size_t, ...);
 int	sysctl_destroyv(struct sysctlnode *, ...);
 
-#define VERIFY_FN(ctl_type, c_type) \
+#define	VERIFY_FN(ctl_type, c_type) \
 __always_inline static __inline void * \
 __sysctl_verify_##ctl_type##_arg(c_type *arg) \
 { \
     return arg; \
 }
 
-VERIFY_FN(CTLTYPE_NODE, struct sysctlnode);
-VERIFY_FN(CTLTYPE_INT, int);
-VERIFY_FN(CTLTYPE_STRING, char);
-VERIFY_FN(CTLTYPE_QUAD, int64_t);
-VERIFY_FN(CTLTYPE_STRUCT, void);
-VERIFY_FN(CTLTYPE_BOOL, bool);
-VERIFY_FN(CTLTYPE_LONG, long);
+VERIFY_FN(CTLTYPE_NODE, struct sysctlnode)
+VERIFY_FN(CTLTYPE_INT, int)
+VERIFY_FN(CTLTYPE_STRING, char)
+VERIFY_FN(CTLTYPE_QUAD, int64_t)
+VERIFY_FN(CTLTYPE_STRUCT, void)
+VERIFY_FN(CTLTYPE_BOOL, bool)
+VERIFY_FN(CTLTYPE_LONG, long)
 #undef VERIFY_FN
 
-#define sysctl_createv(lg, cfl, rn, cn, fl, type, nm, desc, fn, qv, newp, ...) \
+#define	sysctl_createv(lg, cfl, rn, cn, fl, type, nm, desc, fn, qv, newp, ...) \
     sysctl_createv(lg, cfl, rn, cn, fl, type, nm, desc, fn, qv, \
 	    __sysctl_verify_##type##_arg(newp), __VA_ARGS__)
 
@@ -1294,9 +1183,9 @@ void	sysctl_teardown(struct sysctllog **);
 void	sysctl_log_print(const struct sysctllog *);
 
 #ifdef SYSCTL_INCLUDE_DESCR
-#define SYSCTL_DESCR(s) s
+#define	SYSCTL_DESCR(s) s
 #else /* SYSCTL_INCLUDE_DESCR */
-#define SYSCTL_DESCR(s) NULL
+#define	SYSCTL_DESCR(s) NULL
 #endif /* SYSCTL_INCLUDE_DESCR */
 
 /*
@@ -1349,6 +1238,7 @@ int	proc_compare(const struct kinfo_proc2 *, const struct kinfo_lwp *,
     const struct kinfo_proc2 *, const struct kinfo_lwp *);
 void	*asysctl(const int *, size_t, size_t *);
 void	*asysctlbyname(const char *, size_t *);
+int	__learn_tree(int *, u_int, struct sysctlnode *);
 __END_DECLS
 
 #endif	/* !_KERNEL */
@@ -1364,19 +1254,19 @@ __END_DECLS
  * the expense of making things bigger on 32 bit platforms.
  */
 #if defined(_LP64) || (BYTE_ORDER == LITTLE_ENDIAN)
-#define __sysc_pad(type) union { uint64_t __sysc_upad; \
+#define	__sysc_pad(type) union { uint64_t __sysc_upad; \
 	struct { type __sysc_sdatum; } __sysc_ustr; }
 #else
-#define __sysc_pad(type) union { uint64_t __sysc_upad; \
+#define	__sysc_pad(type) union { uint64_t __sysc_upad; \
 	struct { uint32_t __sysc_spad; type __sysc_sdatum; } __sysc_ustr; }
 #endif
-#define __sysc_unpad(x) x.__sysc_ustr.__sysc_sdatum
+#define	__sysc_unpad(x) x.__sysc_ustr.__sysc_sdatum
 
 /*
  * The following is for gcc2, which doesn't handle __sysc_unpad().
  * The code gets a little less ugly this way.
  */
-#define sysc_init_field(field, value) 	\
+#define	sysc_init_field(field, value) 	\
 	.field = { .__sysc_ustr = { .__sysc_sdatum = (value), }, }
 
 struct sysctlnode {
@@ -1409,26 +1299,26 @@ struct sysctlnode {
 /*
  * padded data
  */
-#define suc_child	__sysc_unpad(_suc_child)
-#define sud_data	__sysc_unpad(_sud_data)
-#define sud_offset	__sysc_unpad(_sud_offset)
-#define sysctl_size	__sysc_unpad(_sysctl_size)
-#define sysctl_func	__sysc_unpad(_sysctl_func)
-#define sysctl_parent	__sysc_unpad(_sysctl_parent)
-#define sysctl_desc	__sysc_unpad(_sysctl_desc)
+#define	suc_child	__sysc_unpad(_suc_child)
+#define	sud_data	__sysc_unpad(_sud_data)
+#define	sud_offset	__sysc_unpad(_sud_offset)
+#define	sysctl_size	__sysc_unpad(_sysctl_size)
+#define	sysctl_func	__sysc_unpad(_sysctl_func)
+#define	sysctl_parent	__sysc_unpad(_sysctl_parent)
+#define	sysctl_desc	__sysc_unpad(_sysctl_desc)
 
 /*
  * nested data (may also be padded)
  */
-#define sysctl_csize	sysctl_un.scu_child.suc_csize
-#define sysctl_clen	sysctl_un.scu_child.suc_clen
-#define sysctl_child	sysctl_un.scu_child.suc_child
-#define sysctl_data	sysctl_un.scu_data.sud_data
-#define sysctl_offset	sysctl_un.scu_data.sud_offset
-#define sysctl_alias	sysctl_un.scu_alias
-#define sysctl_idata	sysctl_un.scu_idata
-#define sysctl_qdata	sysctl_un.scu_qdata
-#define sysctl_bdata	sysctl_un.scu_bdata
+#define	sysctl_csize	sysctl_un.scu_child.suc_csize
+#define	sysctl_clen	sysctl_un.scu_child.suc_clen
+#define	sysctl_child	sysctl_un.scu_child.suc_child
+#define	sysctl_data	sysctl_un.scu_data.sud_data
+#define	sysctl_offset	sysctl_un.scu_data.sud_offset
+#define	sysctl_alias	sysctl_un.scu_alias
+#define	sysctl_idata	sysctl_un.scu_idata
+#define	sysctl_qdata	sysctl_un.scu_qdata
+#define	sysctl_bdata	sysctl_un.scu_bdata
 
 /*
  * when requesting a description of a node (a set of nodes, actually),
@@ -1446,12 +1336,13 @@ struct sysctldesc {
 	char		descr_str[1];	/* not really 1...see above */
 };
 
-#define __sysc_desc_roundup(x) ((((x) - 1) | (sizeof(int32_t) - 1)) + 1)
-#define __sysc_desc_adv(d, l) \
+#define	__sysc_desc_roundup(x) ((((x) - 1) | (sizeof(int32_t) - 1)) + 1)
+#define	__sysc_desc_len(l) (offsetof(struct sysctldesc, descr_str) +\
+		__sysc_desc_roundup(l))
+#define	__sysc_desc_adv(d, l) \
 	(/*XXXUNCONST ptr cast*/(struct sysctldesc *) \
-	__UNCONST(((const char*)(d)) + offsetof(struct sysctldesc, descr_str) +\
-		__sysc_desc_roundup(l)))
-#define NEXT_DESCR(d) __sysc_desc_adv((d), (d)->descr_len)
+	__UNCONST(((const char*)(d)) + __sysc_desc_len(l)))
+#define	NEXT_DESCR(d) __sysc_desc_adv((d), (d)->descr_len)
 
 static __inline const struct sysctlnode *
 sysctl_rootof(const struct sysctlnode *n)

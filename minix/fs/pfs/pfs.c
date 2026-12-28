@@ -4,6 +4,7 @@
 #include <minix/fsdriver.h>
 #include <minix/vfsif.h>
 #include <minix/rs.h>
+#include <sys/queue.h>
 #include <assert.h>
 
 /*

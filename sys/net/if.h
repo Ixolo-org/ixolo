@@ -135,6 +135,12 @@ struct ifaddr;
 struct ifnet;
 struct rt_addrinfo;
 
+#ifdef __minix
+/* From netbsd-11's <net/if.h>, which comes with the routing socket step;
+ * the netbsd-11 <netinet/ip_var.h> already uses it. */
+typedef unsigned short if_index_t;
+#endif
+
 #define	IFNAMSIZ	IF_NAMESIZE
 
 /*

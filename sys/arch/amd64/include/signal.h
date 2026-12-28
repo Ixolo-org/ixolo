@@ -44,6 +44,10 @@ typedef int sig_atomic_t;
 #include <machine/trap.h>
 
 #if defined(_KERNEL) || defined(__minix)
+#ifdef __minix
+#include <sys/sigtypes.h>	/* sigset_t, for struct sigcontext (the netbsd-11
+				 * <sys/ptrace.h> includes <sys/siginfo.h> first) */
+#endif
 /*
  * Signal context for x86-64 (Minix amd64 port).
  * Uses 64-bit register names.

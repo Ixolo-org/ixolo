@@ -111,6 +111,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | 12 | small `lib/libc` dirs: `termios` (tcgetwinsize), `ssp`, `atomic`, `cdb`, `compat-43`, `thread-stub`, `dlfcn`, `misc`, `gmon`, `softfloat`, `include` | #619 |
 | 13 | `lib/libc/sys` man pages and glue (MINIX syscalls in `minix/lib/libc/sys` untouched; `kqueue.2` held) | #620 |
 | p2-01 | phase 2 step 1: additive headers (`include/`, `sys/sys/`, `sys/netinet/in_systm.h`, ...); unimplemented features stay behind `__minix` | #621 |
+| p2-02 | phase 2 step 2: headers that drop macros MINIX used (`sysctl.h` `*_MAXID`, `mount.h`, `queue.h`, `ptrace.h`, `sched.h`, netinet `*_var.h`, ...) and the fixes in lwip, trace, libsockevent, libvtreefs, pfs, traceroute; the IPv6 ND headers and `bpf.h` move to the routing-socket step | (PR) |
 
 ## Phase 0: the size of the work
 
