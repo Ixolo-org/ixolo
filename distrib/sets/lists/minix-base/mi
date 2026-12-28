@@ -66,6 +66,7 @@
 ./dev                                                   minix-base
 ./dev/pts                                               minix-base
 ./etc                                                   minix-base
+./etc/X11                                               minix-base      obsolete
 ./etc/X11/ctwm                                          minix-base      obsolete
 ./etc/boot.cfg.default                                  minix-base
 ./etc/csh.cshrc                                         minix-base

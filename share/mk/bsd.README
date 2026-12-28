@@ -1589,9 +1589,6 @@ DPADD		Additional dependencies for the program.  Usually used for
 		LIBY?=		${DESTDIR}/usr/lib/liby.a
 		LIBZ?=		${DESTDIR}/usr/lib/libz.a
 
-		The following X-Windows libraries are predefined for DPADD:
-
-
 SHAREDSTRINGS	If defined, a new .c.o rule is used that results in shared
 		strings, using xstr(1). Note that this will not work with
 		parallel makes.

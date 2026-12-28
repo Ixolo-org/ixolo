@@ -65,8 +65,7 @@
 #		(default: kern-GENERIC)
 #	SETS
 #		binary sets that should be extracted into image
-#		(default: modules base etc comp games man misc tests text
-#			  xbase xcomp xetc xfont xserver)
+#		(default: modules base etc comp games man misc tests text)
 #	SETS_DIR
 #		directory path where binary sets are stored
 #		(default: ${RELEASEDIR}/${RELEASEMACHINEDIR}/binary/sets)

@@ -76,9 +76,9 @@ print_toolchain_missing: .PHONY
 	@echo "${TOOLCHAIN_MISSING}"
 
 print_mkvars \
-print_set_lists_base print_set_lists_x print_set_lists_ext \
-list_set_lists_base list_set_lists_x list_set_lists_ext \
-list_set_files_base list_set_files_x list_set_files_ext \
+print_set_lists_base print_set_lists_ext \
+list_set_lists_base list_set_lists_ext \
+list_set_files_base list_set_files_ext \
 		: .PHONY
 	@${SETSENV}; rundir="${.CURDIR}"; . ./sets.subr; ${.TARGET}
 

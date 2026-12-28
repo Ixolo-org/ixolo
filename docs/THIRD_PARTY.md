@@ -138,8 +138,9 @@ reachover glue for a NetBSD `xsrc` snapshot (~xorg-server 1.10) that was
 never part of this repository; `MKX11` defaulted to off and could not
 build.  X clients, if ever wanted, come from pkgsrc.  The NetBSD build
 switches that remained (`MKX11`, `MKCOMPATX11`, `MKXORG_SERVER`, the
-`X11*` directory variables, the X sets) and the empty `/etc/X11` and
-`/etc/fonts` directories that mtree created were removed in December 2026.
+`X11*` directory variables, the X sets) and the empty `/etc/X11`,
+`/etc/fonts`, `/var/db/xdm` and `/var/db/xkb` directories that mtree
+created were removed in December 2026.
 
 Wayland was evaluated and rejected for now.  MINIX lacks the substrate
 Wayland compositors assume: no DRM/KMS (Linux kernel infrastructure),

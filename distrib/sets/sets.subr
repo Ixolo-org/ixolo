@@ -145,10 +145,8 @@ else
 fi
 if [ "${MKDEBUG}" = "no" -a "${MKDEBUGLIB}" = "no" ]; then
 	debugset=""
-	xdebugset=""
 else
 	debugset="minix-debug"
-	xdebugset="xdebug"
 fi
 # Determine lib type. Do this first so stlib also gets set.
 if [ "${OBJECT_FMT}" = "ELF" ]; then
@@ -669,11 +667,11 @@ print_mkvars()
 	done
 }
 
-# print_set_lists_{base,x,ext}
-# list_set_lists_{base,x,ext}
-# list_set_files_{base,x,ext}
+# print_set_lists_{base,ext}
+# list_set_lists_{base,ext}
+# list_set_files_{base,ext}
 for func in print_set_lists list_set_lists list_set_files; do
-	for x in base x ext; do
+	for x in base ext; do
 		if [ $x = base ]; then
 			list=nlists
 		else
