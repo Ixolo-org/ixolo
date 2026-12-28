@@ -11,7 +11,6 @@ SUBDIR+=	man
 SUBDIR+=	net
 SUBDIR+=	sbin
 SUBDIR+=	servers
-SUBDIR+=	share
 .if ${MKATF} == "yes"
 SUBDIR+=	tests
 .endif

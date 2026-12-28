@@ -15,10 +15,6 @@ SUBDIR+=	virtio_blk
 SUBDIR+=	nvme
 .  endif # x86_64
 
-.  if ${MACHINE_ARCH} == "earm"
-SUBDIR+=	mmc
-.  endif # ${MACHINE_ARCH} == "earm"
-
 SUBDIR+=	vnd
 .endif # ${MKIMAGEONLY} == "no"
 

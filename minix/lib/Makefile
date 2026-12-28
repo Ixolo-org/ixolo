@@ -40,12 +40,6 @@ SUBDIR+=	libacpi
 SUBDIR+=	libvirtio
 .endif
 
-.if (${MACHINE_ARCH} == "earm")
-SUBDIR+=	libclkconf
-SUBDIR+=	libgpio
-SUBDIR+=	libi2cdriver
-.endif
-
 .if (${MKMAGIC} == "yes")
 SUBDIR+=	libmagicrt
 .endif

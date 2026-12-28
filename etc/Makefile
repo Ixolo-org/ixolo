@@ -510,12 +510,6 @@ install-etc-files-safe: .PHONY .MAKE check_DESTDIR MAKEDEV
 	fi; \
 	${INSTALL_FILE} -o ${owner} -g ${group} -m ${mode} ${sdir}${files} ${tdir}${files:T};
 .endfor
-.if ${MACHINE_ARCH} == "earm"
-	${_MKMSG_INSTALL} ${DESTDIR}/etc/rc.capes
-	${INSTALL_DIR} ${DESTDIR}/etc/rc.capes
-	${INSTALL_FILE} -m ${BINMODE} -o ${BINOWN} -g ${BINGRP} ${NETBSDSRCDIR}/etc/rc.capes/* ${DESTDIR}/etc/rc.capes
-	${INSTALL_FILE} -m ${BINMODE} -o ${BINOWN} -g ${BINGRP} ${NETBSDSRCDIR}/minix/drivers/usb/usbd/usbd.conf ${DESTDIR}/etc/system.conf.d/usbd
-.endif # Minix/earm specific
 .for subdir in . defaults mtree namedb rc.d root skel
 	${MAKEDIRTARGET} ${subdir} configinstall
 .endfor

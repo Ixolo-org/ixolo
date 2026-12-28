@@ -10,9 +10,6 @@
 
 #include <ddekit/interrupt.h>		/* DDEKit based interrupt handling */
 
-#ifdef __arm__
-#include <minix/clkconf.h>		/* clkconf_* */
-#endif
 #include <minix/syslib.h>		/* sys_privctl */
 #include <minix/vm.h>			/* vm_map_phys_cached, VM_MAP_PHYS_UC */
 
@@ -98,11 +95,6 @@ hcd_os_interrupt_disable(int irq)
 void *
 hcd_os_regs_init(hcd_addr phys_addr, unsigned long addr_len)
 {
-#ifdef __arm__
-	/* Memory range where we need privileged access */
-	struct minix_mem_range mr;
-#endif
-
 	/* NULL unless initialization was fully completed */
 	void * virt_reg_base;
 
@@ -113,19 +105,6 @@ hcd_os_regs_init(hcd_addr phys_addr, unsigned long addr_len)
 	/* Must have been set before */
 	USB_ASSERT(0 != phys_addr, "Invalid base address!");
 	USB_ASSERT(0 != addr_len, "Invalid base length!");
-
-#ifdef __arm__
-	/* Non-PCI SoC MMIO: acquire the range directly.  On PCI platforms,
-	 * pci_reserve() already grants the controller's BAR memory ranges
-	 * via SYS_PRIV_ADD_MEM, so usbd does not need PRIVCTL. */
-	mr.mr_base = phys_addr;
-	mr.mr_limit = phys_addr + addr_len - 1;
-
-	if (EXIT_SUCCESS != sys_privctl(SELF, SYS_PRIV_ADD_MEM, &mr)) {
-		USB_MSG("Acquiring memory with sys_privctl() failed");
-		return NULL;
-	}
-#endif
 
 	/* Map it uncached for MMIO register access */
 	virt_reg_base = vm_map_phys_cached(SELF, (void *)phys_addr,
@@ -152,42 +131,6 @@ hcd_os_regs_deinit(hcd_addr virt_addr, unsigned long addr_len)
 	/* To keep USBD return value convention */
 	return (0 == vm_unmap_phys(SELF, (void*)virt_addr, addr_len)) ?
 		EXIT_SUCCESS : EXIT_FAILURE;
-}
-
-
-/*===========================================================================*
- *    hcd_os_clkconf                                                         *
- *===========================================================================*/
-int
-hcd_os_clkconf(unsigned long clk, unsigned long mask, unsigned long value)
-{
-	DEBUG_DUMP;
-
-#ifdef __arm__
-	/* Apparently clkconf_init may be called more than once anyway */
-	if ((0 == clkconf_init()) && (0 == clkconf_set(clk, mask, value)))
-		return EXIT_SUCCESS;
-	else
-		return EXIT_FAILURE;
-#else
-	/* Clock configuration is not applicable on this architecture */
-	return EXIT_SUCCESS;
-#endif
-}
-
-
-/*===========================================================================*
- *    hcd_os_clkconf_release                                                 *
- *===========================================================================*/
-int
-hcd_os_clkconf_release(void)
-{
-	DEBUG_DUMP;
-#ifdef __arm__
-	return clkconf_release();
-#else
-	return EXIT_SUCCESS;
-#endif
 }
 
 

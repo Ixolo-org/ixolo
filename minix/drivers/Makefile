@@ -3,13 +3,11 @@
 .if ${MKIMAGEONLY} == "no"
 SUBDIR+=	audio
 SUBDIR+=	clock
-SUBDIR+=	eeprom
 SUBDIR+=	examples
 SUBDIR+=	iommu
 SUBDIR+=	net
 SUBDIR+=	power
 SUBDIR+=	printer
-SUBDIR+=	sensors
 SUBDIR+=	system
 SUBDIR+=	usb
 SUBDIR+=	video

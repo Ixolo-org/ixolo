@@ -72,7 +72,6 @@ service_get_policies(struct policies * pol, index_t slot)
 		{ .label = "fxp", .policy_str = "reset" },
 		{ .label = "ip1000", .policy_str = "reset" },
 		{ .label = "lance", .policy_str = "reset" },
-		{ .label = "lan8710a", .policy_str = "reset" },
 		{ .label = "orinoco", .policy_str = "reset" },
 		{ .label = "rtl8139", .policy_str = "reset" },
 		{ .label = "rtl8169", .policy_str = "reset" },

@@ -30,11 +30,6 @@ rdrcv() {
 
 rdrcv "RDRC: ENTER ramdisk rc, arch=`sysenv arch 2>&1`"
 
-if [ X`sysenv arch` = Xearm ]
-then	echo Starting the mmc driver
-	minix-service -c up /service/mmc -dev /dev/c0d0
-fi
-
 if [ X`sysenv arch` = Xamd64 ]
 then	rdrcv "RDRC: amd64 branch entered"
 	# amd64 ramdisk: start what's available.  No legacy IDE/floppy yet.

@@ -226,7 +226,6 @@ LIB${_lib:tu}=	${DESTDIR}/usr/lib/lib${_lib:S/xx/++/:S/atf_c/atf-c/}.a
 	bdev \
 	blockdriver \
 	chardriver \
-	clkconf \
 	ddekit \
 	ddekit_usb_client \
 	ddekit_usb_server \
@@ -234,8 +233,6 @@ LIB${_lib:tu}=	${DESTDIR}/usr/lib/lib${_lib:S/xx/++/:S/atf_c/atf-c/}.a
 	elf \
 	exec \
 	fsdriver \
-	gpio \
-	i2cdriver \
 	inputdriver \
 	lwip \
 	minc \

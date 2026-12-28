@@ -321,12 +321,6 @@ void * hcd_os_regs_init(hcd_addr, unsigned long);
 /* Unregisters mapped memory */
 int hcd_os_regs_deinit(hcd_addr, unsigned long);
 
-/* Configure clocking */
-int hcd_os_clkconf(unsigned long, unsigned long, unsigned long);
-
-/* Release clocking */
-int hcd_os_clkconf_release(void);
-
 /* OS's sleep wrapper */
 void hcd_os_nanosleep(int);
 
