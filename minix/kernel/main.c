@@ -173,10 +173,6 @@ void kmain(kinfo_t *local_cbi)
       to simply work! */
    machine.board_id = get_board_id_by_name(env_get(BOARDVARNAME));
    __kmain_mark("KMAIN4");
-#ifdef __arm__
-  /* We want to initialize serial before we do any output */
-  arch_ser_init();
-#endif
   /* We can talk now */
   __kmain_mark("KMAIN5-pre-DEBUGBASIC");
   DEBUGBASIC(("MINIX booting\n"));

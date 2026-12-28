@@ -3119,7 +3119,7 @@
 ./usr/include/minix/netdriver.h                         minix-comp
 ./usr/include/minix/netsock.h                           minix-comp      obsolete
 ./usr/include/minix/optset.h                            minix-comp
-./usr/include/minix/padconf.h                           minix-comp
+./usr/include/minix/padconf.h                           minix-comp	obsolete
 ./usr/include/minix/param.h                             minix-comp
 ./usr/include/minix/partition.h                         minix-comp
 ./usr/include/minix/paths.h                             minix-comp

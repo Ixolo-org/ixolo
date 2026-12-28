@@ -268,7 +268,7 @@
 
 #  define SYS_SAFEMEMSET (KERNEL_CALL + 56)	/* sys_safememset() */
 
-#  define SYS_PADCONF (KERNEL_CALL + 57)	/* sys_padconf() */
+/* KERNEL_CALL + 57 was SYS_PADCONF (ARM pin multiplexing); unused. */
 
 /* Total */
 #define NR_SYS_CALLS	58	/* number of kernel calls */
@@ -465,10 +465,6 @@
 					 * marked scheduler 
 					 */
 
-/* Field names for SYS_PADCONF */
-#define PADCONF_PADCONF		m2_i1	/* pad to configure */
-#define PADCONF_MASK		m2_i2	/* mask to apply */
-#define PADCONF_VALUE		m2_i3	/* value to write */
 
 /*===========================================================================*
  *                Messages for the Reincarnation Server 		     *

@@ -39,11 +39,7 @@ struct mem_type mem_type_shared = {
 };
 
 static int shared_pt_flags(struct vir_region *vr){
-#if defined(__arm__)
-	return ARM_VM_PTE_CACHED;
-#else
 	return 0;
-#endif
 }
 
 static int shared_unreference(struct phys_region *pr)

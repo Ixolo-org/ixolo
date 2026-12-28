@@ -195,23 +195,14 @@ still build. Start them on amd64 once each has been tested there.
 dynamically linked programs. Even a minimal `ptrace`-based tool that loads
 symbols from shared objects would help.
 
-**Stack traces on ARM.** `kernel/trace(1)` stack traces work on x86 only.
-
 **Debugging guide.** Write up the magic keys (the function keys that dump
 process, memory and IPC state on the console) and how to read their output.
 
 ## ARM
 
-ARM isn't a current target: the amd64 port is. These stay listed so they
-aren't lost:
-
-- Drivers grant themselves access to their memory regions; that should come
-  from the system configuration.
-- Use the ASID/context ID register to reduce TLB flushes.
-- Single-step execution for `PT_STEP`.
-- Test the MMC driver; run the BeagleBone Black eMMC in 8-bit mode.
-- `system.conf` doesn't scale to several platforms.
-- A GPIO example application, and a GPIO library that talks to a server.
+The ARM (earm) port was removed in December 2026 so that work goes to amd64
+first. It returns once amd64 is sound and robust; the last commit that has it
+is `ae6f8d7232`.
 
 ## Userland and documentation
 

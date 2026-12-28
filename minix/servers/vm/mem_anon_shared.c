@@ -56,11 +56,7 @@ struct mem_type mem_type_anon_shared = {
 };
 
 static int anon_shared_pt_flags(struct vir_region *vr){
-#if defined(__arm__)
-	return ARM_VM_PTE_CACHED;
-#else
 	return 0;
-#endif
 }
 
 /* Put 'vr' on the ring after 'at'. */

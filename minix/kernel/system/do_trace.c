@@ -177,13 +177,6 @@ int do_trace(struct proc * caller, message * m_ptr)
 			return(EFAULT);
 		*(reg_t *) ((char *) &rp->p_reg + i) = (reg_t) tr_data;
 	}
-#elif defined(__arm__)
-	if (i == (int) &((struct proc *) 0)->p_reg.psr) {
-		/* only selected bits are changeable */
-		SET_USR_PSR(rp, tr_data);
-	} else {
-		*(reg_t *) ((char *) &rp->p_reg + i) = (reg_t) tr_data;
-	}
 #endif
 	m_ptr->m_krn_lsys_sys_trace.data = 0;
 	break;

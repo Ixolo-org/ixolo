@@ -258,8 +258,6 @@ void print_proc(struct proc *pp)
 		ex64lo(pp->p_cycles), pp->p_cpu,
 #if defined(__x86_64__)
 		(unsigned long) pp->p_seg.p_cr3,
-#elif defined(__arm__)
-		(unsigned long) pp->p_seg.p_ttbr,
 #endif
 		rtsflagstr(pp->p_rts_flags), miscflagstr(pp->p_misc_flags),
 		schedulerstr(pp->p_scheduler));

@@ -138,27 +138,6 @@ int do_sigsend(struct proc * caller, message * m_ptr)
   }
 #endif
 
-#if defined(__arm__)
-  fr.sf_sc.sc_spsr = rp->p_reg.psr;
-  fr.sf_sc.sc_r0 = rp->p_reg.retreg;
-  fr.sf_sc.sc_r1 = rp->p_reg.r1;
-  fr.sf_sc.sc_r2 = rp->p_reg.r2;
-  fr.sf_sc.sc_r3 = rp->p_reg.r3;
-  fr.sf_sc.sc_r4 = rp->p_reg.r4;
-  fr.sf_sc.sc_r5 = rp->p_reg.r5;
-  fr.sf_sc.sc_r6 = rp->p_reg.r6;
-  fr.sf_sc.sc_r7 = rp->p_reg.r7;
-  fr.sf_sc.sc_r8 = rp->p_reg.r8;
-  fr.sf_sc.sc_r9 = rp->p_reg.r9;
-  fr.sf_sc.sc_r10 = rp->p_reg.r10;
-  fr.sf_sc.sc_r11 = rp->p_reg.fp;
-  fr.sf_sc.sc_r12 = rp->p_reg.r12;
-  fr.sf_sc.sc_usr_sp = rp->p_reg.sp;
-  fr.sf_sc.sc_usr_lr = rp->p_reg.lr;
-  fr.sf_sc.sc_svc_lr = 0;	/* ? */
-  fr.sf_sc.sc_pc = rp->p_reg.pc;	/* R15 */
-#endif
-
   /* Finish the sigcontext initialization. */
   fr.sf_sc.sc_mask = smsg.sm_mask;
   fr.sf_sc.sc_flags = rp->p_misc_flags & MF_FPU_INITIALIZED;
@@ -252,18 +231,6 @@ int do_sigsend(struct proc * caller, message * m_ptr)
 	rp->p_reg.rdx = (reg_t) fr.sf_scp;
   }
   rp->p_reg.r15 = (reg_t) fr.sf_scp;
-#elif defined(__arm__)
-  /* use the ARM link register to set the return address from the signal
-   * handler
-   */
-  rp->p_reg.lr = (reg_t) smsg.sm_sigreturn;
-  if(rp->p_reg.lr & 1) { printf("sigsend: LSB LR makes no sense.\n"); }
-
-  /* pass signal handler parameters in registers */
-  rp->p_reg.retreg = (reg_t) smsg.sm_signo;
-  rp->p_reg.r1 = 0;	/* sf_code */
-  rp->p_reg.r2 = (reg_t) fr.sf_scp;
-  rp->p_misc_flags |= MF_CONTEXT_SET;
 #endif
 
   /* Signal handler should get clean FPU. */
