@@ -19,6 +19,7 @@ exec python3 releasetools/nbsync.py report --rev "$BASE" \
 	--note 'sys/sys/exec_elf.h=netbsd-11 keeping MINIX'\''s ELF note name; DF_1_BIND_NOW is DF_1_NOW (ld.elf_so headers.c, test182)' \
 	--note 'sys/arch/amd64/include/disklabel.h=netbsd-11: MAXPARTITIONS 16 with the generic minor layout; __HAVE_OLD_DISKLABEL dropped from <machine/types.h>' \
 	--note 'sys/arch/amd64/include/elf_machdep.h=MINIX'\''s file plus netbsd-11'\''s KERN_ELFSIZE' \
+	--note 'sys/sys/dkio.h=netbsd-11 with DIOCGSECTORALIGN behind !__minix until <sys/disk.h> defines struct disk_sectoralign' \
 	--note 'sys/sys/siginfo.h=netbsd-11: new _syscall and _ptrace_state members fit in the 128-byte siginfo_t; offsets unchanged' \
 	include/link_elf.h sys/sys/exec_elf.h sys/sys/disklabel.h sys/sys/dkio.h \
 	sys/sys/siginfo.h sys/arch/amd64/include/disklabel.h \

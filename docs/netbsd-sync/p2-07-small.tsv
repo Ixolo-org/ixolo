@@ -14,6 +14,6 @@ sys/netinet/ip_mroute.h	1.31	1.36	clean-pristine
 sys/netinet/tcp.h	1.31	1.37	clean-pristine	
 sys/netinet/udp.h	1.16	1.19	clean-pristine	
 sys/sys/disklabel.h	1.118	1.128	clean-pristine	
-sys/sys/dkio.h	1.21	1.26	clean-pristine	
+sys/sys/dkio.h	1.21	1.26	clean-pristine	netbsd-11 with DIOCGSECTORALIGN behind !__minix until <sys/disk.h> defines struct disk_sectoralign
 sys/sys/exec_elf.h	1.149	1.177.2.1	clean-merged	minix; netbsd-11 keeping MINIX's ELF note name; DF_1_BIND_NOW is DF_1_NOW (ld.elf_so headers.c, test182)
 sys/sys/siginfo.h	1.25	1.35	clean-pristine	netbsd-11: new _syscall and _ptrace_state members fit in the 128-byte siginfo_t; offsets unchanged
