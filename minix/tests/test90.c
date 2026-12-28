@@ -6,6 +6,7 @@
  */
 #include <stdlib.h>
 #include <string.h>
+#include <sys/param.h>
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -2485,7 +2486,7 @@ recv_creds(int fd, char * buf, size_t size, int flags, int * rflags,
 		assert(msg.msg_controllen >= sizeof(control.cmsg));
 		assert(control.cmsg.cmsg_len <= msg.msg_controllen);
 		len = control.cmsg.cmsg_len - CMSG_LEN(0);
-		assert(len >= sizeof(struct sockcred));
+		assert(len >= SOCKCREDSIZE(0));
 		assert(len <= SOCKCREDSIZE(NGROUPS_MAX));
 		if (*sc_len > len)
 			*sc_len = len;
@@ -2495,6 +2496,81 @@ recv_creds(int fd, char * buf, size_t size, int flags, int * rflags,
 
 	*rflags = msg.msg_flags;
 	return r;
+}
+
+/*
+ * Receive one byte with LOCAL_OCREDS credentials and check them.  Return the
+ * number of credential bytes received.
+ */
+static size_t
+recv_ocreds(int fd, char expect)
+{
+	union {
+		char buf[CMSG_SPACE(SOCKCREDSIZE(NGROUPS_MAX))];
+		struct cmsghdr cmsg;
+	} control;
+	struct msghdr msg;
+	struct iovec iov;
+	unsigned int ocred[5];	/* uid, euid, gid, egid, ngroups */
+	size_t len;
+	char buf[1];
+
+	iov.iov_base = buf;
+	iov.iov_len = sizeof(buf);
+	memset(&control, 0, sizeof(control));
+	memset(&msg, 0, sizeof(msg));
+	msg.msg_iov = &iov;
+	msg.msg_iovlen = 1;
+	msg.msg_control = &control;
+	msg.msg_controllen = sizeof(control);
+
+	if (recvmsg(fd, &msg, 0) != 1) e(0);
+	if (buf[0] != expect) e(0);
+	if (msg.msg_flags != 0) e(0);
+	if (msg.msg_controllen == 0)
+		return 0;
+
+	if (control.cmsg.cmsg_level != SOL_SOCKET) e(0);
+	if (control.cmsg.cmsg_type != 0x04) e(0);	/* old SCM_CREDS */
+	len = control.cmsg.cmsg_len - CMSG_LEN(0);
+	memcpy(ocred, CMSG_DATA(&control.cmsg), sizeof(ocred));
+	if (ocred[0] != getuid()) e(0);
+	if (ocred[1] != geteuid()) e(0);
+	if (ocred[2] != getgid()) e(0);
+	if (ocred[3] != getegid()) e(0);
+	if (ocred[4] > NGROUPS_MAX) e(0);
+	/* The old SOCKCREDSIZE: sizeof(struct sockcred70) is 24. */
+	if (len != 20 + sizeof(gid_t) * MAX(ocred[4], 1)) e(0);
+	return len;
+}
+
+static void
+sub90m_ocreds(int type)
+{
+	int fd[2], val;
+	socklen_t len;
+
+	get_socket_pair(type, fd);
+
+	val = 1;
+	if (setsockopt(fd[0], 0, LOCAL_OCREDS, &val, sizeof(val)) != 0) e(0);
+	len = sizeof(val);
+	if (getsockopt(fd[0], 0, LOCAL_OCREDS, &val, &len) != 0) e(0);
+	if (val != 1) e(0);
+	len = sizeof(val);
+	if (getsockopt(fd[0], 0, LOCAL_CREDS, &val, &len) != 0) e(0);
+	if (val != 0) e(0);
+
+	if (send(fd[1], "A", 1, 0) != 1) e(0);
+	if (send(fd[1], "B", 1, 0) != 1) e(0);
+
+	if (recv_ocreds(fd[0], 'A') == 0) e(0);
+	if (type == SOCK_DGRAM) {
+		if (recv_ocreds(fd[0], 'B') == 0) e(0);
+	} else if (recv_ocreds(fd[0], 'B') != 0) e(0);
+
+	if (close(fd[0]) != 0) e(0);
+	if (close(fd[1]) != 0) e(0);
 }
 
 /*
@@ -2533,7 +2609,8 @@ sub90m(int type)
 		e(0);
 	if (buf[0] != 'A') e(0);
 	if (rflags != 0) e(0);
-	if (len != sizeof(sc)) e(0);
+	if (len != MIN(sizeof(sc), SOCKCREDSIZE(sc.sc_ngroups))) e(0);
+	if (sc.sc_pid != getpid()) e(0);
 	if (sc.sc_uid != getuid()) e(0);
 	if (sc.sc_euid != geteuid()) e(0);
 
@@ -2568,7 +2645,8 @@ sub90m(int type)
 		e(0);
 	if (buf[0] != 'D') e(0);
 	if (rflags != 0) e(0);
-	if (len != sizeof(sc)) e(0);
+	if (len != MIN(sizeof(sc), SOCKCREDSIZE(sc.sc_ngroups))) e(0);
+	if (sc.sc_pid != getpid()) e(0);
 	if (sc.sc_uid != getuid()) e(0);
 	if (sc.sc_euid != geteuid()) e(0);
 
@@ -2644,7 +2722,8 @@ test90m(void)
 		e(0);
 	if (buf[0] != 'A') e(0);
 	if (rflags != 0) e(0);
-	if (len != sizeof(sc)) e(0);
+	if (len != MIN(sizeof(sc), SOCKCREDSIZE(sc.sc_ngroups))) e(0);
+	if (sc.sc_pid != getpid()) e(0);
 	if (sc.sc_uid != getuid()) e(0);
 	if (sc.sc_euid != geteuid()) e(0);
 
@@ -2660,12 +2739,21 @@ test90m(void)
 		e(0);
 	if (buf[0] != 'C') e(0);
 	if (rflags != 0) e(0);
-	if (len != sizeof(sc)) e(0);
+	if (len != MIN(sizeof(sc), SOCKCREDSIZE(sc.sc_ngroups))) e(0);
+	if (sc.sc_pid != getpid()) e(0);
 	if (sc.sc_uid != getuid()) e(0);
 	if (sc.sc_euid != geteuid()) e(0);
 
 	if (close(fd[0]) != 0) e(0);
 	if (close(fd[1]) != 0) e(0);
+
+	/*
+	 * LOCAL_OCREDS, for binaries built before netbsd-11 renumbered
+	 * SCM_CREDS: the old layout, without sc_pid, as control type 0x04,
+	 * with room for at least one group.  On streams it is one-shot too.
+	 */
+	sub90m_ocreds(SOCK_DGRAM);
+	sub90m_ocreds(SOCK_STREAM);
 }
 
 /*
