@@ -403,7 +403,7 @@ main() {
 	do
 		label=$(basename ${service})
 		service_policies=$(grep policies ${service}|cut -d: -f2)
-	if echo "${service_policies}" | grep -q "[a-zA-Z]"
+		if echo "${service_policies}" | grep -q "[a-zA-Z]"
 		then
 			echo "# testing ${label} :: live update+rollback"
 			result=$(lu_test ${service} ${label})

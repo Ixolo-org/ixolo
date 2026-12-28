@@ -900,6 +900,10 @@ int map_pin_memory(struct vmproc *vmp)
 	/* Scan all memory regions. */
 	pt_assert(&vmp->vm_pt);
 	while((vr = region_get_iter(&iter))) {
+		if(vr->flags & VR_NOACCESS) {
+			region_incr_iter(&iter);
+			continue;
+		}
 		/* Make sure the region is mapped to physical memory, writable
 		 * if the region is.  A read-only region (the text of a
 		 * write-protected image, a new VM instance's among them) is

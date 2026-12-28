@@ -81,9 +81,13 @@ static int phys_pagefault(struct vmproc *vmp, struct vir_region *region,
 {
 	phys_bytes arg = region->param.direct.phys, phmem;
 	assert(arg != MAP_NONE);
-	assert(ph->ph->phys == MAP_NONE);
 	phmem = arg + ph->offset;
 	assert(phmem != MAP_NONE);
+	if(!write && ph->ph->phys != MAP_NONE) {
+		assert(ph->ph->phys == phmem);
+		return OK;
+	}
+	assert(ph->ph->phys == MAP_NONE);
 	ph->ph->phys = phmem;
 	return OK;
 }
