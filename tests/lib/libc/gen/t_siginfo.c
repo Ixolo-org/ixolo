@@ -120,10 +120,6 @@ ATF_TC_BODY(sigalarm, tc)
 {
 	struct sigaction sa;
 
-#ifdef __minix
-	atf_tc_expect_fail("MINIX: PM sends SIGALRM from alarm(3) without "
-	    "SI_TIMER and the timer in si_value");
-#endif
 	sa.sa_flags = SA_SIGINFO;
 	sa.sa_sigaction = sigalrm_action;
 	sigemptyset(&sa.sa_mask);
