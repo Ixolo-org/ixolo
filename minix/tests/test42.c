@@ -123,10 +123,8 @@ int a;
 
   if (m & 00000001) timed_test(test_wait);
   if (m & 00000002) timed_test(test_exec);
-#if !defined(__arm__)
   /* BJG: single-stepping isn't implemented on ARM */
   if (m & 00000004) timed_test(test_step);
-#endif
   if (m & 00000010) timed_test(test_sig);
   if (m & 00000020) timed_test(test_exit);
   if (m & 00000040) timed_test(test_term);

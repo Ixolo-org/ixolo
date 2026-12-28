@@ -46,10 +46,6 @@
 #define USE_STATECTL       1	/* let a process control its state */
 #define USE_MCONTEXT       1	/* enable getting/setting of machine context */
 
-#if defined(__arm__)
-#define USE_PADCONF        1	/* configure pinmux */
-#endif /* __arm__ */
-
 /* This section contains defines for valuable system resources that are used
  * by device drivers. The number of elements of the vectors is determined by 
  * the maximum needed by any given driver. The number of interrupt hooks may

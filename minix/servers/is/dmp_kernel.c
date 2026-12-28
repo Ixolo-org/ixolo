@@ -316,12 +316,6 @@ static char *p_rts_flags_str(int flags)
  *				proctab_dmp    				     *
  *===========================================================================*/
 
-#if defined(__arm__)
-void proctab_dmp(void)
-{
-    /* LSC FIXME: Not implemented for arm */
-}
-#endif				/* defined(__arm__) */
 
 #if defined(__x86_64__)
 void proctab_dmp(void)

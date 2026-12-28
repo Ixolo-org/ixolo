@@ -62,11 +62,7 @@ static int phys_pt_flags(struct vir_region *vr){
 #endif
 	case VM_MAP_PHYS_DEFAULT:
 	default:
-#if defined(__arm__)
-		return ARM_VM_PTE_DEVICE;
-#else
 		return 0;
-#endif
 	}
 }
 

@@ -260,11 +260,6 @@ void system_init(void)
   /* Profiling. */
   map(SYS_SPROF, do_sprofile);         /* start/stop statistical profiling */
 
-  /* arm-specific. */
-#if defined(__arm__)
-  map(SYS_PADCONF, do_padconf);		/* configure pinmux */
-#endif
-
   /* i386/x86_64-specific. */
 #if defined(__x86_64__)
   map(SYS_READBIOS, do_readbios);	/* read from BIOS locations */

@@ -72,11 +72,6 @@ int getuctx(ucontext_t *ucp)
  *===========================================================================*/
 void makecontext(ucontext_t *ucp, void (*func)(void), int argc, ...)
 {
-#if defined(__arm__)
-  va_list ap;
-  unsigned int *stack_top;
-#endif
-
   /* There are a number of situations that are erroneous, but we can't actually
      tell the caller something is wrong, because this is a void function.
      Instead, mcontext_t contains a magic field that has to be set
@@ -91,68 +86,7 @@ void makecontext(ucontext_t *ucp, void (*func)(void), int argc, ...)
   }
 
   if (ucp->uc_mcontext.mc_magic == MCF_MAGIC) {
-#if   defined(__arm__)
-	/* The caller provides a pointer to a stack that we can use to run our
-	   context on. When the context starts, control is given to the
-	   requested function. When the function finishes, it returns to the
-	   _ctx_start wrapper that calls resumecontext (after setting up
-	   resumecontext's parameter).
-
-	   The first four arguments for the function will be passed in
-	   regs r0-r3 as specified by the ABI, and the rest will go on
-	   the stack.  The ucp is saved in r4 so that we can
-	   eventually pass it to resumecontext. The r4 register is
-	   callee-preserved, so the ucp will remain valid in r4 when
-	   _ctx_start runs. _ctx_start will move the ucp from r4 into
-	   r0, so that the ucp is the first paramater for resumecontext.
-	   Then, _ctx_start will call resumecontext. Resumecontext, in turn,
-	   checks whether another context is ready to be executed
-	   (i.e., uc_link != NULL) or exit(2)s the process. */
-
-	/* Find the top of the stack from which we grow downwards. */
-	stack_top = (unsigned int *) ((uintptr_t ) ucp->uc_stack.ss_sp +
-						   ucp->uc_stack.ss_size);
-
-	/* Align the arguments to 16 bytes (we might lose a few bytes of stack
-	   space here).*/
-	stack_top = (unsigned int *) ((uintptr_t) stack_top & ~0xf);
-
-	/* Make room for `func' routine arguments that don't fit in r0-r3 */
-	if (argc > 4)
-		stack_top -= argc - 4;
-
-	/* Adjust the machine context to point to the top of this stack and the
-	   program counter to the 'func' entry point. Set lr to ctx_start, so
-	   ctx_start runs after 'func'. Save ucp in r4 */
-	_UC_MACHINE_SET_FP(ucp, 0); /* Clear frame pointer */
-	_UC_MACHINE_SET_STACK(ucp, (reg_t) stack_top);
-	_UC_MACHINE_SET_PC(ucp, (reg_t) func);
-	_UC_MACHINE_SET_LR(ucp, (reg_t) ctx_start);
-	_UC_MACHINE_SET_R4(ucp, (reg_t) ucp);
-
-	/* Copy arguments to r0-r3 and stack. */
-	va_start(ap, argc);
-	/* Pass up to four arguments in registers. */
-	if (argc-- > 0)
-		_UC_MACHINE_SET_R0(ucp, va_arg(ap, uintptr_t));
-	if (argc-- > 0)
-		_UC_MACHINE_SET_R1(ucp, va_arg(ap, uintptr_t));
-	if (argc-- > 0)
-		_UC_MACHINE_SET_R2(ucp, va_arg(ap, uintptr_t));
-	if (argc-- > 0)
-		_UC_MACHINE_SET_R3(ucp, va_arg(ap, uintptr_t));
-	/* Pass the rest on the stack. */
-	while (argc-- > 0) {
-		*stack_top++ = va_arg(ap, uintptr_t);
-	}
-	va_end(ap);
-
-	/* If we ran out of stack space, invalidate stack pointer. Eventually,
-	   swapcontext will choke on this and return ENOMEM. */
-	if (stack_top == ucp->uc_stack.ss_sp) {
-		_UC_MACHINE_SET_STACK(ucp, 0);
-	}
-#elif defined(__x86_64__) || defined(__amd64__)
+#if   defined(__x86_64__) || defined(__amd64__)
 	/* System V AMD64 ABI: first 6 integer args in rdi, rsi, rdx, rcx, r8, r9;
 	 * additional args on the stack at [RSP+8], [RSP+16], ...
 	 *

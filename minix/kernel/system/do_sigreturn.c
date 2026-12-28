@@ -78,26 +78,6 @@ int do_sigreturn(struct proc * caller, message * m_ptr)
   rp->p_reg.sp = sc.sc_rsp;
 #endif
 
-#if defined(__arm__)
-  rp->p_reg.psr = sc.sc_spsr;
-  rp->p_reg.retreg = sc.sc_r0;
-  rp->p_reg.r1 = sc.sc_r1;
-  rp->p_reg.r2 = sc.sc_r2;
-  rp->p_reg.r3 = sc.sc_r3;
-  rp->p_reg.r4 = sc.sc_r4;
-  rp->p_reg.r5 = sc.sc_r5;
-  rp->p_reg.r6 = sc.sc_r6;
-  rp->p_reg.r7 = sc.sc_r7;
-  rp->p_reg.r8 = sc.sc_r8;
-  rp->p_reg.r9 = sc.sc_r9;
-  rp->p_reg.r10 = sc.sc_r10;
-  rp->p_reg.fp = sc.sc_r11;
-  rp->p_reg.r12 = sc.sc_r12;
-  rp->p_reg.sp = sc.sc_usr_sp;
-  rp->p_reg.lr = sc.sc_usr_lr;
-  rp->p_reg.pc = sc.sc_pc;
-#endif
-
   /* Restore the registers. */
   arch_proc_setcontext(rp, &rp->p_reg, 1, sc.trap_style);
 

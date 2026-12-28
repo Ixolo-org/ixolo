@@ -233,7 +233,6 @@ int sys_out(int port, u32_t value, int type);
 int sys_in(int port, u32_t *value, int type);
 
 /* arm pinmux */
-int sys_padconf(u32_t padconf, u32_t mask, u32_t value);
 
 /* pci.c */
 void pci_init(void);

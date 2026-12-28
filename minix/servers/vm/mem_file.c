@@ -41,11 +41,7 @@ struct mem_type mem_type_mappedfile = {
 };
 
 static int mappedfile_pt_flags(struct vir_region *vr){
-#if defined(__arm__)
-	return ARM_VM_PTE_CACHED;
-#else
 	return 0;
-#endif
 }
 
 static int mappedfile_unreference(struct phys_region *pr)

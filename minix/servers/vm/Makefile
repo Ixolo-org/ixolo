@@ -9,10 +9,6 @@ SRCS=	main.c alloc.c utility.c exit.c fork.c break.c \
 	mem_cache.c cache.c vfs.c mem_file.c fdref.c acl.c lz4.c zstore.c \
 	swapstore.c swapio.c swappage.c mem_anon_shared.c mlock.c
 
-.if ${MACHINE_ARCH} == "earm"
-LDFLAGS+= -T ${.CURDIR}/arch/${MACHINE_ARCH}/vm.lds
-.endif
-
 .if ${MKPAE:Uno} != "no"
 CPPFLAGS+= -DPAE=1
 .endif
