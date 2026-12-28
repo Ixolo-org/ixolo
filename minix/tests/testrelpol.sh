@@ -352,7 +352,7 @@ main() {
 	local labels service_policies
 
 	# A compositor holds the input driver: restarting it hangs the compositor.
-	if ps -ef | grep -v grep | grep -q -E 'wlcompd|fbcompd'
+	if ps -ax -o comm= | grep -q -E '(wl|fb)compd'
 	then
 		echo "# This test can't be run while a compositor is running"
 		echo "not ok # A compositor is running"
