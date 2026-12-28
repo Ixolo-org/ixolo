@@ -1,0 +1,5 @@
+# nbsync report of 37ce89012c4 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+sys/sys/socket.h	1.117	1.134	conflicts	1; unmarked local change; only struct sockcred (sc_pid), SOCKCREDSIZE and SCM_CREDS 0x10 from netbsd-11; the NET_RT_* and AF_* changes wait for step 9
+sys/sys/un.h	1.56	1.61	clean-pristine	
+sys/sys/unpcb.h	1.17	1.19	clean-pristine	
