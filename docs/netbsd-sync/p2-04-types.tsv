@@ -1,0 +1,21 @@
+# nbsync report of c99541b54e0 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+include/unistd.h	1.145	1.169	conflicts	1; minix; the _BSD_INTPTR_T_ guard from netbsd-11
+lib/libpuffs/puffs.h	1.126	1.130	clean-merged	minix; MINIX: __register_t as in netbsd-11 (the full merge goes with libpuffs)
+libexec/ld.elf_so/paths.c	1.41	1.43	clean-pristine	drops the unused <sys/mbuf.h>, as netbsd-11 does
+share/mk/bsd.prog.mk	1.292	1.356.2.3	conflicts	8; minix
+sys/arch/amd64/include/multiboot.h	1.8		not-in-netbsd	never at this path; MINIX: __uint64_t for what was paddr_t; <minix/type.h> brings it into ordinary programs
+sys/arch/amd64/include/types.h	1.46	1.73	conflicts	11; minix; netbsd-11: paddr_t, vaddr_t, register_t only with _KERNEL/_KMEMUSER/_KERNTYPES/_STANDALONE; MINIX defines _KERNTYPES for _MINIX_SYSTEM and keeps __HAVE_OLD_DISKLABEL until disklabel.h (step 7)
+sys/arch/i386/include/types.h	1.83	1.95	clean-merged	minix; netbsd-11 with MINIX's TLS guard and the same _MINIX_SYSTEM rule
+sys/fs/puffs/puffs_msgif.h	1.84	1.87	clean-merged	minix; MINIX: __register_t as in netbsd-11 (the full merge goes with libpuffs)
+sys/netinet/in.h	1.97	1.115	clean-pristine	the _BSD_UINTn_T_ guards from netbsd-11
+sys/sys/idtype.h	1.5	1.5	local-only	upstream unchanged; netbsd-11: idtype_t is the enum (int width, as before; PM gets it as an int)
+sys/sys/ktrace.h	1.61	1.71	clean-pristine	
+sys/sys/sem.h	1.37	1.37	local-only	upstream unchanged; MINIX: the kernel prototypes MINIX exposes take __register_t
+sys/sys/stdint.h	1.7	1.8	clean-pristine	
+sys/sys/types.h	1.95	1.106	clean-merged	minix; netbsd-11: the _BSD_INTn_T_ guards; idtype_t moves to <sys/idtype.h>
+sys/uvm/uvm_extern.h	1.194	1.234.2.1	clean-pristine	
+sys/uvm/uvm_map.h	1.72	1.80	clean-pristine	
+sys/uvm/uvm_pager.h	1.43	1.49	clean-pristine	
+sys/uvm/uvm_param.h	1.35	1.42	conflicts	1; minix; netbsd-11: VM_MAXID is gone; nothing used it
+sys/uvm/uvm_pmap.h	1.38	1.43	clean-pristine	

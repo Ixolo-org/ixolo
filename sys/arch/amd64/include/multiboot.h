@@ -54,12 +54,14 @@ struct multiboot_header {
 	uint32_t	mh_flags;
 	uint32_t	mh_checksum;
 
-	/* Valid if mh_flags sets MULTIBOOT_HEADER_HAS_ADDR. */
-	paddr_t		mh_header_addr;
-	paddr_t		mh_load_addr;
-	paddr_t		mh_load_end_addr;
-	paddr_t		mh_bss_end_addr;
-	paddr_t		mh_entry_addr;
+	/* Valid if mh_flags sets MULTIBOOT_HEADER_HAS_ADDR.  __uint64_t is what
+	 * paddr_t was; netbsd-11 hides paddr_t outside the kernel, and
+	 * <minix/type.h> brings this header into ordinary programs. */
+	__uint64_t	mh_header_addr;
+	__uint64_t	mh_load_addr;
+	__uint64_t	mh_load_end_addr;
+	__uint64_t	mh_bss_end_addr;
+	__uint64_t	mh_entry_addr;
 
 	/* Valid if mh_flags sets MULTIBOOT_HEADER_HAS_VBE. */
 	uint32_t	mh_mode_type;

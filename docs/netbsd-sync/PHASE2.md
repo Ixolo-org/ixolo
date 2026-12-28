@@ -117,7 +117,9 @@ Each step is one PR, stacked, with build, ATF and the quick suite at 1 and
    `sys_errlist`/`sys_nerr`.
 7. **Small changes MINIX doesn't depend on:**
    - `exec_elf.h`, with the `DF_1_NOW` fix in ld.elf_so and test182;
-   - `link_elf.h`, `disklabel.h` and `dkio.h`;
+   - `link_elf.h`, `disklabel.h` and `dkio.h`, with the amd64
+     `<machine/disklabel.h>` (netbsd-11's minor layout) and the end of
+     MINIX's `__HAVE_OLD_DISKLABEL` in `<machine/types.h>` (kept in step 4);
    - `siginfo.h`, where the x86_64 layout is unchanged;
    - the netinet `__packed` removals, where sizes are unchanged.
 8. Decision 3(d): UNIX-domain credentials.

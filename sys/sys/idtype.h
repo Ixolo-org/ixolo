@@ -4,6 +4,9 @@
  * Copyright (c) 2016 The NetBSD Foundation, Inc.
  * All rights reserved.
  *
+ * This code is derived from software contributed to The NetBSD Foundation
+ * by Christos Zoulas.
+ *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
  * are met:
@@ -25,24 +28,22 @@
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
  */
-
 #ifndef _SYS_IDTYPE_H_
-#define	_SYS_IDTYPE_H_
+#define _SYS_IDTYPE_H_
 
 /*
  * Using the solaris constants, some of them are not applicable to us
  * Do not re-order the list, or add elements in the middle as this will
- * break the ABI of the system calls using this. We set a high private
+ * break the ABI of the system calls using this.  We set a high private
  * maximum so that new values can be added in the future without
  * changing the width of the type.
  */
-/* <sys/types.h> declares idtype_t itself (as int); these are its values. */
-enum {
+typedef enum {
 	P_MYID = -1,	/* Me/my process group */
 	P_ALL,		/* All processes. */
 	P_PID,		/* A process identifier. */
 	P_LWPID,	/* An LWP identifier. */
-	P_PPID,		/* A parent process identifier. */
+	P_PPID,		/* A parent process identifier.	*/
 	P_PGID,		/* A process group identifier. */
 	P_SID,		/* A session identifier. */
 	P_CID,		/* A scheduling class identifier. */
@@ -50,12 +51,12 @@ enum {
 	P_GID,		/* A group identifier. */
 	P_TASKID,	/* A task identifier. */
 	P_PROJID,	/* A project identifier. */
-	P_POOLID,	/* A resource pool identifier. */
+	P_POOLID,	/* A pool identifier. */
 	P_ZONEID,	/* A zone identifier. */
 	P_CTID,		/* A (process) contract identifier. */
 	P_CPUID,	/* CPU identifier. */
 	P_PSETID,	/* Processor set identifier. */
 	_P_MAXIDTYPE = 0x7fffffff
-};
+} idtype_t;
 
-#endif /* !_SYS_IDTYPE_H_ */
+#endif /* _SYS_IDTYPE_H_ */
