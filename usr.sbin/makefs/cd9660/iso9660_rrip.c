@@ -366,10 +366,15 @@ cd9660_rrip_initialize_inode(cd9660node *node)
 	 */
 
 	if ((node->node != NULL) && (node->node->inode != NULL)) {
+		fsnode *pxnode = (node->rr_relocated != NULL &&
+		    node->rr_relocated->node != NULL &&
+		    node->rr_relocated->node->inode != NULL) ?
+		    node->rr_relocated->node : node->node;
+
 		/* PX - POSIX attributes */
 		attr = cd9660node_susp_create_node(SUSP_TYPE_RRIP,
 			SUSP_ENTRY_RRIP_PX, "PX", SUSP_LOC_ENTRY);
-		cd9660node_rrip_px(attr, node->node);
+		cd9660node_rrip_px(attr, pxnode);
 
 		TAILQ_INSERT_TAIL(&node->head, attr, rr_ll);
 
