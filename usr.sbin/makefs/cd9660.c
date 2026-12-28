@@ -534,7 +534,7 @@ cd9660_makefs(const char *image, const char *dir, fsnode *root,
 	/* Actually, we now need to add the REAL root node, at level 0 */
 
 	real_root = cd9660_allocate_cd9660node();
-	real_root->isoDirRecord = emalloc(sizeof(*real_root->isoDirRecord));
+	real_root->isoDirRecord = ecalloc(1, sizeof(*real_root->isoDirRecord));
 	/* Leave filename blank for root */
 	memset(real_root->isoDirRecord->name, 0,
 	    ISO_FILENAME_MAXLENGTH_WITH_PADDING);
@@ -883,7 +883,7 @@ cd9660_translate_node(iso9660_disk *diskStructure, fsnode *node,
 			printf("%s: NULL node passed, returning\n", __func__);
 		return 0;
 	}
-	newnode->isoDirRecord = emalloc(sizeof(*newnode->isoDirRecord));
+	newnode->isoDirRecord = ecalloc(1, sizeof(*newnode->isoDirRecord));
 	/* Set the node pointer */
 	newnode->node = node;
 
@@ -1997,9 +1997,17 @@ cd9660_create_virtual_entry(iso9660_disk *diskStructure, const char *name,
 	if (temp == NULL)
 		return NULL;
 
-	tfsnode = emalloc(sizeof(*tfsnode));
+	/*
+	 * Zeroed, so the child, first and next links of a virtual node (the
+	 * rr_moved directory, a relocated directory's placeholder, and "." /
+	 * "..") are NULL and flags/type do not read garbage:
+	 * cd9660node_rrip_dirlinks() walks those links, and the placeholder
+	 * carries the moved directory's inode, so it looks like a directory
+	 * there.
+	 */
+	tfsnode = ecalloc(1, sizeof(*tfsnode));
 	tfsnode->name = estrdup(name);
-	temp->isoDirRecord = emalloc(sizeof(*temp->isoDirRecord));
+	temp->isoDirRecord = ecalloc(1, sizeof(*temp->isoDirRecord));
 
 	cd9660_convert_filename(diskStructure, tfsnode->name,
 	    temp->isoDirRecord->name, file);
