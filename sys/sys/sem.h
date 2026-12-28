@@ -209,7 +209,7 @@ extern struct semid_ds *sema;		/* semaphore id pool */
 } while (0)
 
 void do_semop_init(void);
-int do_semop1(struct lwp*, int, struct sembuf*, size_t, struct timespec*, register_t*);
+int do_semop1(struct lwp*, int, struct sembuf*, size_t, struct timespec*, __register_t*);
 
 #endif /* _KERNEL */
 
@@ -241,7 +241,7 @@ int	seminit(void);
 int	semfini(void);
 void	semexit(struct proc *, void *);
 
-int	semctl1(struct lwp *, int, int, int, void *, register_t *);
+int	semctl1(struct lwp *, int, int, int, void *, __register_t *);
 #define get_semctl_arg(cmd, sembuf, arg) \
     ((cmd) == IPC_SET || (cmd) == IPC_STAT ? (void *)sembuf \
     : (cmd) == GETALL || (cmd) == SETVAL || (cmd) == SETALL ? (void *)arg \

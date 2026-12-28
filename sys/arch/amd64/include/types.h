@@ -1,4 +1,4 @@
-/*	$NetBSD: types.h,v 1.46 2015/08/27 12:30:51 pooka Exp $	*/
+/*	$NetBSD: types.h,v 1.73 2025/05/08 05:31:16 imil Exp $	*/
 
 /*-
  * Copyright (c) 1990 The Regents of the University of California.
@@ -31,15 +31,20 @@
  *	@(#)types.h	7.5 (Berkeley) 3/9/91
  */
 
-#ifndef	_AMD64_MACHTYPES_H_
-#define	_AMD64_MACHTYPES_H_
+#ifndef	_X86_64_TYPES_H_
+#define	_X86_64_TYPES_H_
 
-#ifdef _KERNEL_OPT
-#include "opt_xen.h"
-#endif
+#ifdef __x86_64__
+
 #include <sys/cdefs.h>
 #include <sys/featuretest.h>
 #include <machine/int_types.h>
+
+#if defined(__minix) && defined(_MINIX_SYSTEM) && !defined(_KERNTYPES)
+/* __minix: the system (kernel, servers, drivers) keeps paddr_t, vaddr_t
+ * and register_t; netbsd-11 hides them from other programs. */
+#define	_KERNTYPES
+#endif
 
 #if defined(_KERNEL)
 typedef struct label_t {
@@ -47,66 +52,98 @@ typedef struct label_t {
 } label_t;
 #endif
 
-#if defined(_NETBSD_SOURCE)
-
-/* amd64 always has 64-bit physical addresses */
-typedef __uint64_t	paddr_t;
-typedef __uint64_t	psize_t;
+#if defined(_KERNEL) || defined(_KMEMUSER) || defined(_KERNTYPES) || defined(_STANDALONE)
+typedef unsigned long	paddr_t;
+typedef unsigned long	psize_t;
+typedef unsigned long	vaddr_t;
+typedef unsigned long	vsize_t;
 #define	PRIxPADDR	"lx"
 #define	PRIxPSIZE	"lx"
 #define	PRIuPSIZE	"lu"
-
-typedef unsigned long	vaddr_t;
-typedef unsigned long	vsize_t;
 #define	PRIxVADDR	"lx"
 #define	PRIxVSIZE	"lx"
 #define	PRIuVSIZE	"lu"
-#endif /* _NETBSD_SOURCE */
 
-typedef int		pmc_evid_t;
-typedef __uint64_t	pmc_ctr_t;
-typedef long		register_t;
+typedef long int	register_t;
+typedef int		register32_t;
 #define	PRIxREGISTER	"lx"
+#define	PRIxREGISTER32	"x"
 
+#endif
+
+typedef long int		__register_t;
 typedef	unsigned char		__cpu_simple_lock_nv_t;
+
+/* __cpu_simple_lock_t used to be a full word. */
+#define	__CPU_SIMPLE_LOCK_PAD
 
 #define	__SIMPLELOCK_LOCKED	1
 #define	__SIMPLELOCK_UNLOCKED	0
 
-/* x86-64 does not have strict alignment requirements. */
+#if !__has_feature(undefined_behavior_sanitizer) && \
+	!defined(__SANITIZE_UNDEFINED__)
+/* The amd64 does not have strict alignment requirements. */
 #define	__NO_STRICT_ALIGNMENT
+#endif
 
 #define	__HAVE_NEW_STYLE_BUS_H
-#define	__HAVE_CPU_DATA_FIRST
 #define	__HAVE_CPU_COUNTER
+#define	__HAVE_CPU_DATA_FIRST
 #define	__HAVE_CPU_BOOTCONF
 #define	__HAVE_MD_CPU_OFFLINE
 #define	__HAVE_SYSCALL_INTERN
 #define	__HAVE_MINIMAL_EMUL
+#ifdef __minix
+/* __minix: MINIX's <machine/disklabel.h> still has the pre-netbsd-11 minor
+ * layout (OLDMAXPARTITIONS); it goes with disklabel.h in PHASE2 step 7. */
 #define	__HAVE_OLD_DISKLABEL
-#if defined(_KERNEL)
-#define __HAVE_ATOMIC64_OPS
 #endif
+#define	__HAVE_ATOMIC64_OPS
+#define	__HAVE_MM_MD_KERNACC
 #define	__HAVE_ATOMIC_AS_MEMBAR
 #define	__HAVE_CPU_LWP_SETPRIVATE
-#define	__HAVE_INTR_CONTROL
-#define	__HAVE_MM_MD_OPEN
 #define	__HAVE___LWP_GETPRIVATE_FAST
+#ifdef __minix
 /*
  * TLS (Variant II) is enabled on MINIX/amd64: ld.elf_so sets up each
  * program's TCB and installs it into the %fs base via _lwp_setprivate()
  * (a userland WRFSBASE, since CR4.FSGSBASE is enabled), and the kernel
  * saves/restores the user %fs base across context switches.
  */
+#endif
 #define	__HAVE_TLS_VARIANT_II
 #define	__HAVE_COMMON___TLS_GET_ADDR
+#define	__HAVE_INTR_CONTROL
+#define	__HAVE_CPU_RNG
+#define	__HAVE_COMPAT_NETBSD32
+#define	__HAVE_MM_MD_DIRECT_MAPPED_IO
+#define	__HAVE_MM_MD_DIRECT_MAPPED_PHYS
+#define	__HAVE_UCAS_FULL
+#define	__HAVE_BUS_SPACE_8
+#define	__HAVE_BOOT_DURATION
 
-#if defined(_KERNEL)
+#ifdef _KERNEL_OPT
 #define	__HAVE_RAS
 
-#if !defined(XEN) && !defined(NO_PCI_MSI_MSIX)
-#define __HAVE_PCI_MSI_MSIX
+#include "opt_xen.h"
+#include "opt_kasan.h"
+#include "opt_kmsan.h"
+#ifdef KASAN
+#define	__HAVE_KASAN_INSTR_BUS
+#endif
+#if defined(__x86_64__) && !defined(XENPV)
+#if !defined(KASAN) && !defined(KMSAN)
+#define	__HAVE_PCPU_AREA 1
+#define	__HAVE_DIRECT_MAP 1
+#endif
+#define	__HAVE_CPU_UAREA_ROUTINES 1
 #endif
 #endif
 
-#endif	/* _AMD64_MACHTYPES_H_ */
+#else	/*	!__x86_64__	*/
+
+#include <i386/types.h>
+
+#endif	/*	__x86_64__	*/
+
+#endif	/* _X86_64_TYPES_H_ */

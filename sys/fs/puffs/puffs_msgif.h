@@ -596,7 +596,7 @@ struct puffs_vnmsg_pathconf {
 	struct puffs_req	pvn_pr;
 
 	int			pvnr_name;		/* OUT	*/
-	register_t		pvnr_retval;		/* IN	*/
+	__register_t		pvnr_retval;		/* IN	*/
 };
 
 struct puffs_vnmsg_advlock {

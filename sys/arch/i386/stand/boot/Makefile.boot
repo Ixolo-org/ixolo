@@ -1,4 +1,4 @@
-# $NetBSD: Makefile.boot,v 1.67 2015/08/20 11:39:28 uebayasi Exp $
+# $NetBSD: Makefile.boot,v 1.68 2016/01/23 21:22:47 christos Exp $
 
 S=	${.CURDIR}/../../../../..
 

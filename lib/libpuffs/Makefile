@@ -1,4 +1,4 @@
-#	$NetBSD: Makefile,v 1.25 2012/03/21 05:37:43 matt Exp $
+#	$NetBSD: Makefile,v 1.26 2016/01/23 21:22:46 christos Exp $
 #
 
 .include <bsd.own.mk>
@@ -24,7 +24,7 @@ SRCS+=		inode.c link.c main.c misc.c mount.c open.c path.c \
 		protect.c read.c stadir.c time.c utility.c \
 		table.c
 
-CPPFLAGS+= -D_MINIX_SYSTEM -I${.CURDIR} -I${NETBSDSRCDIR}/minix/lib/libpuffs
+CPPFLAGS+= -D_MINIX_SYSTEM -D_KERNTYPES -I${.CURDIR} -I${NETBSDSRCDIR}/minix/lib/libpuffs
 
 NOGCCERROR=yes
 .endif # defined(__MINIX)
