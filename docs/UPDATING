@@ -1,3 +1,21 @@
+20261229:
+	The C library is now libc.so.13 (NetBSD 11 symbol names: sigaction
+	is __sigaction_siginfo and dup3 is __dup3100 in new binaries).
+	Static programs, which is nearly all of the base system, keep working
+	as they are.  Dynamically linked programs and packages built against
+	libc.so.12 stop working once it is removed: rebuild them, or install
+	packages built for this release.
+
+	Also changed since 3.4.0 by the NetBSD 11 libc sync:
+	- the default locale is C.UTF-8 (/etc/profile sets LANG unless it is
+	  already set);
+	- the time zone code is tzcode 2025b.
+
+	After "make build" *and* a reboot, remove the old libraries, which are
+	marked obsolete:
+
+		# postinstall fix obsolete
+
 20261114:
 	The system is now called Ixolo; MINIX 3 remains its kernel.  See
 	docs/NAMING.md.  Nothing needs to be done for software to keep

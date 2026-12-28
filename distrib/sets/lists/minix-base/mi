@@ -916,6 +916,14 @@
 ./usr/lib/libc.so                                       minix-base
 ./usr/lib/libc.so.12                                    minix-base      obsolete
 ./usr/lib/libc.so.12.187                                minix-base      obsolete
+./usr/lib/libc.so.12.197                                minix-base      obsolete
+./usr/lib/libc.so.12.198                                minix-base      obsolete
+./usr/lib/libc.so.12.199                                minix-base      obsolete
+./usr/lib/libc.so.12.200                                minix-base      obsolete
+./usr/lib/libc.so.12.201                                minix-base      obsolete
+./usr/lib/libc.so.12.202                                minix-base      obsolete
+./usr/lib/libc.so.12.203                                minix-base      obsolete
+./usr/lib/libc.so.12.204                                minix-base      obsolete
 ./usr/lib/libc.so.12.205                                minix-base      obsolete
 ./usr/lib/libc.so.13                                    minix-base
 ./usr/lib/libc.so.13.0                                  minix-base
