@@ -119,7 +119,11 @@ void pt_clear_lwp_alias(pt_t *pt);
 void pt_free(pt_t *pt);
 int pt_map_in_range(struct vmproc *src_vmp, struct vmproc *dst_vmp,
 	vir_bytes start, vir_bytes end);
+#if defined(__x86_64__)
+int pt_share_vmwindow(struct vmproc *dst_vmp);
+#else
 int pt_ptmap(struct vmproc *src_vmp, struct vmproc *dst_vmp);
+#endif
 int pt_ptalloc_in_range(pt_t *pt, vir_bytes start, vir_bytes end, u32_t
 	flags, int verify);
 void pt_clearmapcache(void);

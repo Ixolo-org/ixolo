@@ -227,6 +227,11 @@ static int rs_memctl_make_vm_instance(struct vmproc *new_vm_vmp)
 	pt_assert(&this_vm_vmp->vm_pt);
 
 	/* Check if the operation is allowed. */
+	if(new_vm_vmp == this_vm_vmp ||
+	    (new_vm_vmp->vm_flags & VMF_VM_INSTANCE)) {
+		printf("VM: rs_memctl_make_vm_instance: already a VM instance\n");
+		return EINVAL;
+	}
 	assert(num_vm_instances == 1 || num_vm_instances == 2);
 	if(num_vm_instances == 2) {
 		printf("VM can currently support no more than 2 VM instances at the time.");
@@ -240,39 +245,63 @@ static int rs_memctl_make_vm_instance(struct vmproc *new_vm_vmp)
 	/* Pin memory for the new VM instance. */
 	r = map_pin_memory(new_vm_vmp);
 	if(r != OK) {
-		return r;
+		goto fail;
 	}
 
+	flags = 0;
+	verify = FALSE;
+#if defined(__x86_64__)
+	/* The new VM instance needs to reach VM's page tables and its own, at
+	 * the addresses VM has them, and VM's other pages.  They are all in
+	 * VM's own window: share that.  The rest of VM is its image and heap,
+	 * below the kernel's mappings: preallocate the new instance's page
+	 * tables there, so that VM's heap can be transferred without
+	 * allocating anything.
+	 */
+	r = pt_ptalloc_in_range(&new_vm_vmp->vm_pt,
+		VM_OWN_HEAPBASE, VM_HOLE_START, flags, verify);
+	if(r != OK) {
+		goto fail;
+	}
+	r = pt_share_vmwindow(new_vm_vmp);
+	if(r != OK) {
+		goto fail;
+	}
+#else
 	/* Preallocate page tables for the entire address space for both
 	 * VM and the new VM instance.
 	 */
-	flags = 0;
-	verify = FALSE;
 	r = pt_ptalloc_in_range(&this_vm_vmp->vm_pt,
 		VM_OWN_HEAPBASE, VM_DATATOP, flags, verify);
 	if(r != OK) {
-		return r;
+		goto fail;
 	}
 	r = pt_ptalloc_in_range(&new_vm_vmp->vm_pt,
 		VM_OWN_HEAPBASE, VM_DATATOP, flags, verify);
 	if(r != OK) {
-		return r;
+		goto fail;
 	}
 
 	/* Let the new VM instance map VM's page tables and its own. */
 	r = pt_ptmap(this_vm_vmp, new_vm_vmp);
 	if(r != OK) {
-		return r;
+		goto fail;
 	}
 	r = pt_ptmap(new_vm_vmp, new_vm_vmp);
 	if(r != OK) {
-		return r;
+		goto fail;
 	}
+#endif
 
 	pt_assert(&this_vm_vmp->vm_pt);
 	pt_assert(&new_vm_vmp->vm_pt);
 
 	return OK;
+
+fail:
+	new_vm_vmp->vm_flags &= ~VMF_VM_INSTANCE;
+	num_vm_instances--;
+	return r;
 }
 
 /*===========================================================================*

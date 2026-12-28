@@ -916,6 +916,7 @@ int pt_map_in_range(struct vmproc *src_vmp, struct vmproc *dst_vmp,
 	long pde, pte;
 	vir_bytes viraddr;
 	pt_t *pt, *dst_pt;
+	int r;
 
 	pt = &src_vmp->vm_pt;
 	dst_pt = &dst_vmp->vm_pt;
@@ -925,38 +926,111 @@ int pt_map_in_range(struct vmproc *src_vmp, struct vmproc *dst_vmp,
 	assert(end % VM_PAGE_SIZE == 0);
 
 	assert( /* ARCH_VM_PDE(start) >= 0 && */ start <= end);
-	assert(ARCH_VM_PDE(end) < PT_NPDES);
+	if(start == end)
+		return OK;
+	assert(ARCH_VM_PDE(end - 1) < PT_NPDES);
 
 #if LU_DEBUG
 	printf("VM: pt_map_in_range: src = %d, dst = %d\n",
 		src_vmp->vm_endpoint, dst_vmp->vm_endpoint);
-	printf("VM: pt_map_in_range: transferring from 0x%08x (pde %d pte %d) to 0x%08x (pde %d pte %d)\n",
-		start, ARCH_VM_PDE(start), ARCH_VM_PTE(start),
-		end, ARCH_VM_PDE(end), ARCH_VM_PTE(end));
+	printf("VM: pt_map_in_range: transferring from 0x%lx (pde %ld pte %lu) to 0x%lx (pde %ld pte %lu)\n",
+		(unsigned long) start, (long) ARCH_VM_PDE(start),
+		(unsigned long) ARCH_VM_PTE(start),
+		(unsigned long) end, (long) ARCH_VM_PDE(end),
+		(unsigned long) ARCH_VM_PTE(end));
 #endif
 
-	/* Scan all page-table entries in the range. */
-	for(viraddr = start; viraddr <= end; viraddr += VM_PAGE_SIZE) {
-		pde = ARCH_VM_PDE(viraddr);
-		if(!(PT_DIR(pt, pde) & ARCH_VM_PDE_PRESENT)) {
-			if(viraddr == VM_DATATOP) break;
+	/* Scan the page tables that are there: the range may be terabytes. */
+	for(pde = pt_nextpde(pt, ARCH_VM_PDE(start)); pde >= 0;
+	    pde = pt_nextpde(pt, pde + 1)) {
+		viraddr = (vir_bytes) pde * ARCH_BIG_PAGE_SIZE;
+		if(viraddr >= end)
+			break;
+
+#if defined(__x86_64__)
+		/* A shared PML4 slot (see pt_share_vmwindow()) needs no
+		 * transfer: skip the whole 512 GB slot at once. */
+		if(pt->pt_root->pdpts[PDE_PML4(pde)] ==
+		    dst_pt->pt_root->pdpts[PDE_PML4(pde)]) {
+			pde = (((long) PDE_PML4(pde) + 1) << 18) - 1;
 			continue;
 		}
-		pte = ARCH_VM_PTE(viraddr);
-		if(!(PT_PT(pt, pde)[pte] & ARCH_VM_PTE_PRESENT)) {
-			if(viraddr == VM_DATATOP) break;
+#endif
+		assert(!(PT_DIR(pt, pde) & ARCH_VM_BIGPAGE));
+		assert(PT_PT(pt, pde));
+
+		/* A page table both have (see pt_share_vmwindow()) needs no
+		 * transfer. */
+		if(PT_PT(pt, pde) == PT_PT(dst_pt, pde))
 			continue;
+
+		for(pte = 0; pte < ARCH_VM_PT_ENTRIES;
+		    pte++, viraddr += VM_PAGE_SIZE) {
+			if(viraddr < start)
+				continue;
+			if(viraddr >= end)
+				break;
+			if(!(PT_PT(pt, pde)[pte] & ARCH_VM_PTE_PRESENT))
+				continue;
+
+			/* Normally preallocated, see
+			 * rs_memctl_make_vm_instance(). */
+			if(!PT_PT(dst_pt, pde) &&
+			    (r = pt_ptalloc(dst_pt, pde, 0)) != OK)
+				return r;
+
+			/* Transfer the mapping. */
+			PT_PT(dst_pt, pde)[pte] = PT_PT(pt, pde)[pte];
 		}
-
-		/* Transfer the mapping. */
-		PT_PT(dst_pt, pde)[pte] = PT_PT(pt, pde)[pte];
-		assert(PT_PT(dst_pt, pde));
-
-                if(viraddr == VM_DATATOP) break;
 	}
 
 	return OK;
 }
+
+#if defined(__x86_64__)
+/*===========================================================================*
+ *			     pt_share_vmwindow		     		     *
+ *===========================================================================*/
+int pt_share_vmwindow(struct vmproc *dst_vmp)
+{
+/* Let another VM instance have the running VM's window for the pages it
+ * allocates for itself (VM_OWN_MMAPBASE to VM_OWN_MMAPTOP): every slab, page
+ * directory and page table, and VM's view of them, is in there.  The window
+ * is whole PML4 entries, so the instances share the PDPTs, and with them all
+ * that is mapped below: also what is mapped after this.  pt_free() leaves the
+ * window alone when one of the instances goes.
+ */
+	pt_t *pt = &vmprocess->vm_pt, *dst_pt = &dst_vmp->vm_pt;
+	int l4, first, last, r;
+
+	first = PDE_PML4(ARCH_VM_PDE(VM_OWN_MMAPBASE));
+	last = PDE_PML4(ARCH_VM_PDE(VM_OWN_MMAPTOP - 1));
+	assert(pt->pt_root && dst_pt->pt_root);
+	assert(first >= 1 && first <= last && last < PT_ROOT_SLOTS);
+	assert(((vir_bytes) first << 39) == VM_OWN_MMAPBASE);
+	assert(((vir_bytes) (last + 1) << 39) == VM_OWN_MMAPTOP);
+	assert(dst_pt != pt);
+
+	for(l4 = first; l4 <= last; l4++) {
+		/* The new instance must not have anything there itself. */
+		if(dst_pt->pt_root->pdpts[l4] ||
+		    (dst_pt->pt_pml4[l4] & ARCH_VM_PAGE_PRESENT)) {
+			printf("VM: pt_share_vmwindow: window in use\n");
+			return EINVAL;
+		}
+		/* A PDPT made later would not be shared: make it now. */
+		if((r = pt_pdalloc(pt, (long) l4 << 18)) != OK)
+			return r;
+	}
+
+	for(l4 = first; l4 <= last; l4++) {
+		dst_pt->pt_root->pdpts[l4] = pt->pt_root->pdpts[l4];
+		dst_pt->pt_pml4[l4] = pt->pt_pml4[l4];
+	}
+
+	return OK;
+}
+#else
 
 /*===========================================================================*
  *				pt_ptmap		     		     *
@@ -1023,6 +1097,7 @@ int pt_ptmap(struct vmproc *src_vmp, struct vmproc *dst_vmp)
 
 	return OK;
 }
+#endif
 
 void pt_clearmapcache(void)
 {
@@ -1920,6 +1995,14 @@ void pt_free(pt_t *pt)
 	for(l4 = 0; l4 < PT_ROOT_SLOTS; l4++) {
 		if(!(pp = root->pdpts[l4]))
 			continue;
+		/* VM's own window, which another VM instance shares: it is
+		 * the running VM's (see pt_share_vmwindow()). */
+		if(pt != &vmprocess->vm_pt && vmprocess->vm_pt.pt_root &&
+		    pp == vmprocess->vm_pt.pt_root->pdpts[l4]) {
+			root->pdpts[l4] = NULL;
+			pt->pt_pml4[l4] = 0;
+			continue;
+		}
 		for(l3 = 0; l3 < ARCH_VM_PT_ENTRIES; l3++) {
 			if(!(pd = pp->pds[l3]))
 				continue;
@@ -1942,6 +2025,7 @@ void pt_free(pt_t *pt)
 		vm_freepages((vir_bytes) pp->pds, 1);
 		SLABFREE(pp);
 		root->pdpts[l4] = NULL;
+		pt->pt_pml4[l4] = 0;
 	}
 #else
 	for(i = 0; i < ARCH_VM_DIR_ENTRIES; i++)
