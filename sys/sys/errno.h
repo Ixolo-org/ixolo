@@ -1,4 +1,4 @@
-/*	$NetBSD: errno.h,v 1.40 2013/01/02 18:51:53 dsl Exp $	*/
+/*	$NetBSD: errno.h,v 1.42 2020/03/08 22:09:43 mgorny Exp $	*/
 
 /*
  * Copyright (c) 1982, 1986, 1989, 1993
@@ -168,11 +168,15 @@
 #define	ENOATTR		(_SIGN 93 )		/* Attribute not found */
 
 /* Realtime, XSI STREAMS option errors */
-#define	EMULTIHOP	(_SIGN 94 )		/* Multihop attempted */ 
+#define	EMULTIHOP	(_SIGN 94 )		/* Multihop attempted */
 #define	ENOLINK		(_SIGN 95 )		/* Link has been severed */
 #define	EPROTO		(_SIGN 96 )		/* Protocol error */
 
-#define	ELAST		(_SIGN 96 )		/* Must equal largest errno */
+/* Robust mutexes */
+#define	EOWNERDEAD	(_SIGN 97 )		/* Previous owner died */
+#define	ENOTRECOVERABLE	(_SIGN 98 )		/* State not recoverable */
+
+#define	ELAST		(_SIGN 98 )		/* Must equal largest errno */
 
 #if defined(_KERNEL) || defined(_KMEMUSER)
 /* pseudo-errors returned inside kernel to modify return to process */

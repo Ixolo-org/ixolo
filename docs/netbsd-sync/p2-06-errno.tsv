@@ -1,0 +1,5 @@
+# nbsync report of 79dfa707908 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+lib/libc/gen/errlist.awk	1.4	1.4	local-only	upstream unchanged
+lib/libc/nls/C.msg			no-id	netbsd-11 (no RCS id): the two new errors and upstream's wording fixes
+sys/sys/errno.h	1.40	1.42	conflicts	2; minix; netbsd-11 keeping MINIX's _SIGN (negative codes in servers) and its codes 200-217
