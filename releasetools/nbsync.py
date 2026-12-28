@@ -24,6 +24,8 @@
 # "merge" writes the clean results into the tree; with --conflicts it also
 # writes conflicted files, with diff3 markers, for resolution by hand.
 # Files NetBSD added under PATH are listed as new-upstream, never added.
+# Those under an arch/ directory whose platform our tree dropped (it has
+# .../arch but no .../arch/NAME) are left out and only counted (dropped-arch).
 #
 # Statuses:
 #   identical        same as on the branch
@@ -143,6 +145,44 @@ def tracked_files(paths, rev=None):
     return files
 
 
+def dropped_arch(path, rev=None, cache=None):
+    """True if PATH is under .../arch/NAME/ and our tree (at REV, or the
+    working tree when REV is None) has .../arch but no NAME directory in it:
+    a platform we removed."""
+    if cache is None:
+        cache = {}
+    parts = path.split("/")
+    for i in range(len(parts) - 2):
+        if parts[i] != "arch":
+            continue
+        arch_rel = "/".join(parts[:i + 1])
+        if rev is None:
+            key = (None, "/".join(parts[:i + 2]))
+            if key not in cache:
+                arch = os.path.join(TOP, *parts[:i + 1])
+                cache[key] = os.path.isdir(arch) and \
+                    not os.path.isdir(os.path.join(arch, parts[i + 1]))
+            if cache[key]:
+                return True
+        else:
+            tkey = (rev, arch_rel)
+            if tkey not in cache:
+                chk = git(TOP, "cat-file", "-t", "%s:%s" % (rev, arch_rel),
+                          check=False)
+                if chk.returncode != 0 or chk.stdout.strip() != b"tree":
+                    cache[tkey] = None
+                else:
+                    out = git(TOP, "ls-tree", "-d", "-z", "--name-only", rev,
+                              "--", arch_rel + "/", check=False)
+                    cache[tkey] = {
+                        p.decode() for p in out.stdout.split(b"\0") if p
+                    }
+            subdirs = cache[tkey]
+            if subdirs is not None and "/".join(parts[:i + 2]) not in subdirs:
+                return True
+    return False
+
+
 def upstream_files(paths):
     out = git(NBSRC, "ls-tree", "-r", "-z", "--name-only", NBREF, "--", *paths).stdout
     return [p for p in out.decode().split("\0") if p]
@@ -246,8 +286,14 @@ def main():
                 note = "; ".join(x for x in (note, notes[path]) if x)
             rows.append((path, orev, trev, status, note))
     blobs = Blobs()
+    dropped = 0
+    dropped_cache = {}
     for path in upstream_files(paths):
         if path not in ours_set:
+            if path not in holds and path not in notes and \
+                    dropped_arch(path, args.rev, dropped_cache):
+                dropped += 1
+                continue
             data = blobs.get("%s:%s" % (NBREF, path))
             tid = file_id(data, path) if data is not None else None
             note = holds.get(path, notes.get(path, ""))
@@ -268,6 +314,9 @@ def main():
         counts[r[3]] = counts.get(r[3], 0) + 1
     for k in sorted(counts):
         print("%-18s %5d" % (k, counts[k]), file=sys.stderr)
+    if dropped:
+        print("%-18s %5d  (not in the manifest)" % ("dropped-arch", dropped),
+              file=sys.stderr)
 
 
 if __name__ == "__main__":
