@@ -19,9 +19,10 @@ Taking over the work: see `HANDOFF.md` (state, roadmap, setup, traps).
 - Keep jemalloc. Do not resync NetBSD's malloc over it.
 - Keep the citrus/iconv modules built into libc (static). MINIX binaries are
   static, and dlopen'd modules would leave them without locales or iconv.
-- libc is `libc.so.12`. New symbols mean a minor bump in
-  `lib/libc/shlib_version`, with the set lists updated to match. A major bump
-  is a separate decision; no batch makes one on its own.
+- libc is `libc.so.13` (major bump in phase 2 step 5, decided 2026-12-27).
+  New symbols mean a minor bump in `lib/libc/shlib_version`, with the set
+  lists updated to match. A major bump is a separate decision; no batch makes
+  one on its own.
 - `libexec/ld.elf_so` goes last, merged by hand.
 - Set lists: never delete a line to silence a build error; fix the build or
   the list entry. New man pages go in `distrib/sets/lists/minix-man/mi`.
@@ -114,6 +115,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p2-02 | phase 2 step 2: headers that drop macros MINIX used (`sysctl.h` `*_MAXID`, `mount.h`, `queue.h`, `ptrace.h`, `sched.h`, netinet `*_var.h`, ...) and the fixes in lwip, trace, libsockevent, libvtreefs, pfs, traceroute; the IPv6 ND headers and `bpf.h` move to the routing-socket step | #627 |
 | p2-03 | phase 2 step 3: the hand merges that keep MINIX's parts (`cdefs.h` `__dso_protected`, `assert.h` `static_assert`, `signal.h` SIGRTMAX 62, `mman.h` MINIX `MAP_*`, `wait.h` without `wait6()`) plus `poll.h`, `time.h`, `ssp.h` (keeping the `__ssp_protected_` rename clang needs); trace no longer needs `WOPTSCHECKED` | #634 |
 | p2-04 | phase 2 step 4: `types.h`, `idtype.h` (enum), `stdint.h`, x86 `machine/types.h` (`paddr_t`/`vaddr_t`/`register_t` only for the kernel, `_KERNTYPES` and MINIX system code), the uvm headers, `ktrace.h`, and NetBSD's `_KERNTYPES` build rule | #635 |
+| p2-05 | phase 2 step 5: libc.so.13; `sigaction` → `__sigaction_siginfo`, `dup3` → `__dup3100` (plain names kept as weak aliases), no compat aliases for `__sigaction14`; `__NetBSD_Version__` 11.1, dhcpcd keeps its pre-8.0 paths on MINIX | (PR) |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
 
 ## Phase 0: the size of the work

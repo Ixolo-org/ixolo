@@ -914,9 +914,11 @@
 ./usr/lib/libc++.so.1.0                                 minix-base      libcxx
 ./usr/lib/libc.pc                                       minix-base      obsolete
 ./usr/lib/libc.so                                       minix-base
-./usr/lib/libc.so.12                                    minix-base
+./usr/lib/libc.so.12                                    minix-base      obsolete
 ./usr/lib/libc.so.12.187                                minix-base      obsolete
-./usr/lib/libc.so.12.205                                minix-base
+./usr/lib/libc.so.12.205                                minix-base      obsolete
+./usr/lib/libc.so.13                                    minix-base
+./usr/lib/libc.so.13.0                                  minix-base
 ./usr/lib/libcom_err.so                                 minix-base      crypto
 ./usr/lib/libcom_err.so.8                               minix-base      crypto
 ./usr/lib/libcom_err.so.8.0                             minix-base      crypto
