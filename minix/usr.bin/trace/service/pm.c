@@ -25,7 +25,9 @@ static const struct flags wait4_options[] = {
 	FLAG(WALLSIG),
 	FLAG(WNOWAIT),
 	FLAG(WNOZOMBIE),
+#ifdef WOPTSCHECKED	/* gone from the netbsd-11 <sys/wait.h> */
 	FLAG(WOPTSCHECKED),
+#endif
 };
 
 static void

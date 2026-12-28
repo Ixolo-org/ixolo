@@ -133,7 +133,9 @@ Each step is one PR, stacked, with build, ATF and the quick suite at 1 and
    `netinet/tcp_var.h` with `netinet/tcpip.h` and `usr.bin/netstat`.
 10. Decision 3(c): interface media.
 11. Decision 3(a): statvfs.
-12. Decision 4: kernel-only headers.
+12. Decision 4: kernel-only headers, with `include/Makefile` and
+    `sys/sys/Makefile` (moved here from step 3: their INCS lists follow the
+    kernel headers).
 
 ## Headers in the additive PR (A)
 
