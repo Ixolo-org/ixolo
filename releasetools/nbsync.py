@@ -24,6 +24,8 @@
 # "merge" writes the clean results into the tree; with --conflicts it also
 # writes conflicted files, with diff3 markers, for resolution by hand.
 # Files NetBSD added under PATH are listed as new-upstream, never added.
+# Those under an arch/ directory whose platform our tree dropped (it has
+# .../arch but no .../arch/NAME) are left out and only counted (dropped-arch).
 #
 # Statuses:
 #   identical        same as on the branch
@@ -143,6 +145,23 @@ def tracked_files(paths, rev=None):
     return files
 
 
+def dropped_arch(path, cache={}):
+    """True if PATH is under .../arch/NAME/ and our tree has .../arch but no
+    NAME in it: a platform we removed (only x86_64 and amd64 are kept)."""
+    parts = path.split("/")
+    for i in range(len(parts) - 2):
+        if parts[i] != "arch":
+            continue
+        key = "/".join(parts[:i + 2])
+        if key not in cache:
+            arch = os.path.join(TOP, *parts[:i + 1])
+            cache[key] = os.path.isdir(arch) and \
+                not os.path.exists(os.path.join(arch, parts[i + 1]))
+        if cache[key]:
+            return True
+    return False
+
+
 def upstream_files(paths):
     out = git(NBSRC, "ls-tree", "-r", "-z", "--name-only", NBREF, "--", *paths).stdout
     return [p for p in out.decode().split("\0") if p]
@@ -246,8 +265,12 @@ def main():
                 note = "; ".join(x for x in (note, notes[path]) if x)
             rows.append((path, orev, trev, status, note))
     blobs = Blobs()
+    dropped = 0
     for path in upstream_files(paths):
         if path not in ours_set:
+            if path not in holds and path not in notes and dropped_arch(path):
+                dropped += 1
+                continue
             data = blobs.get("%s:%s" % (NBREF, path))
             tid = file_id(data, path) if data is not None else None
             note = holds.get(path, notes.get(path, ""))
@@ -268,6 +291,9 @@ def main():
         counts[r[3]] = counts.get(r[3], 0) + 1
     for k in sorted(counts):
         print("%-18s %5d" % (k, counts[k]), file=sys.stderr)
+    if dropped:
+        print("%-18s %5d  (not in the manifest)" % ("dropped-arch", dropped),
+              file=sys.stderr)
 
 
 if __name__ == "__main__":
