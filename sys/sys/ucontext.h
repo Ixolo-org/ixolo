@@ -1,7 +1,7 @@
-/*	$NetBSD: ucontext.h,v 1.18 2013/03/06 18:16:58 pooka Exp $	*/
+/*	$NetBSD: ucontext.h,v 1.24 2024/05/25 13:44:48 riastradh Exp $	*/
 
 /*-
- * Copyright (c) 1999, 2003 The NetBSD Foundation, Inc.
+ * Copyright (c) 1999, 2003, 2024 The NetBSD Foundation, Inc.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -33,7 +33,50 @@
 #define _SYS_UCONTEXT_H_
 
 #include <sys/sigtypes.h>
+
+/* uc_flags */
+#define _UC_SIGMASK	0x01		/* valid uc_sigmask */
+#define _UC_STACK	0x02		/* valid uc_stack */
+#define _UC_CPU		0x04		/* valid GPR context in uc_mcontext */
+#define _UC_FPU		0x08		/* valid FPU context in uc_mcontext */
+#define	_UC_MD_BIT5	0x00000020	/* MD bits.  see below */
+#define	_UC_MD_BIT16	0x00010000
+#define	_UC_MD_BIT17	0x00020000
+#define	_UC_MD_BIT18	0x00040000
+#define	_UC_MD_BIT19	0x00080000
+#define	_UC_MD_BIT20	0x00100000
+#define	_UC_MD_BIT21	0x00200000
+#define	_UC_MD_BIT30	0x40000000
+
+/*
+ * if your port needs more MD bits, please choose bits from _UC_MD_BIT*
+ * rather than picking random unused bits.
+ *
+ * For historical reasons, some common flags have machine-dependent
+ * definitions.  All platforms must define and handle those flags,
+ * which are:
+ *
+ * 	_UC_TLSBASE	Context contains valid pthread private pointer 
+ *
+ *	_UC_SETSTACK	Context uses signal stack
+ *
+ *	_UC_CLRSTACK	Context does not use signal stack
+ */
+
 #include <machine/mcontext.h>
+
+#if defined(__minix)
+/*
+ * MINIX's own uc_flags, on MD bits amd64 leaves free (it uses 16, 17, 19
+ * and 20; see <machine/mcontext.h>).  getcontext()/setcontext() skip the
+ * signal mask or the FPU state when asked to (libmthread and VFS's worker
+ * threads switch with both), and swapcontext() marks a context it has
+ * already swapped back to.
+ */
+#define	_UC_IGNSIGM	_UC_MD_BIT18
+#define	_UC_SWAPPED	_UC_MD_BIT21
+#define	_UC_IGNFPU	_UC_MD_BIT30
+#endif /* defined(__minix) */
 
 typedef struct __ucontext	ucontext_t;
 
@@ -52,59 +95,21 @@ struct __ucontext {
 #define _UC_UCONTEXT_ALIGN (~0)
 #endif
 
-/* uc_flags */
-#define _UC_SIGMASK	0x01		/* valid uc_sigmask */
-#define _UC_STACK	0x02		/* valid uc_stack */
-#define _UC_CPU		0x04		/* valid GPR context in uc_mcontext */
-#define _UC_FPU		0x08		/* valid FPU context in uc_mcontext */
-#if defined(__minix)
-#define	_UC_SWAPPED	0x10000
-#define _UC_IGNFPU      0x20000
-#define _UC_IGNSIGM     0x40000
-#endif /* defined(__minix) */
-#define	_UC_MD		0x400f0020	/* MD bits.  see below */
+#ifndef __UCONTEXT_SIZE
+#define	__UCONTEXT_SIZE		sizeof(ucontext_t)
+#endif
 
-/*
- * if your port needs more MD bits, please try to choose bits from _UC_MD
- * first, rather than picking random unused bits.
- *
- * _UC_MD details
- *
- * 	_UC_TLSBASE	Context contains valid pthread private pointer 
- *			All ports must define this MD flag
- * 			0x00040000	hppa, mips
- * 			0x00000020	alpha
- *			0x00080000	all other ports
- *
- *	_UC_SETSTACK	Context uses signal stack
- *			0x00020000	arm
- *			[undefined]	alpha, powerpc and vax
- *			0x00010000	other ports
- *
- *	_UC_CLRSTACK	Context does not use signal stack
- *			0x00040000	arm
- *			[undefined]	alpha, powerpc and vax
- *			0x00020000	other ports
- *
- *	_UC_POWERPC_VEC Context does not use signal stack
- *			0x00010000	powerpc only
- *
- *	_UC_POWERPC_SPE	Context contains valid SPE context
- *			0x00020000	powerpc only
- *
- *	_UC_M68K_UC_USER Used by m68k machdep code, but undocumented
- *			0x40000000	m68k only
- *
- *	_UC_ARM_VFP	Unused
- *			0x00010000	arm only
- *
- *	_UC_VM		Context contains valid virtual 8086 context
- *			0x00040000	i386, amd64 only
- *
- *	_UC_FXSAVE	Context contains FPU context in that 
- *			is in FXSAVE format in XMM space 
- *			0x00000020	i386, amd64 only
- */
+#ifndef _UC_TLSBASE
+#error	_UC_TLSBASE not defined.
+#endif
+
+#ifndef _UC_SETSTACK
+#error	_UC_SETSTACK not defined.
+#endif
+
+#ifndef _UC_CLRSTACK
+#error	_UC_CLRSTACK not defined.
+#endif
 
 #ifdef _KERNEL
 struct lwp;
@@ -119,16 +124,5 @@ int	cpu_mcontext_validate(struct lwp *, const mcontext_t *);
 __CTASSERT(sizeof(ucontext_t) == __UCONTEXT_SIZE);
 #endif
 #endif /* _KERNEL */
-
-#if defined(__minix)
-__BEGIN_DECLS
-void resumecontext(ucontext_t *ucp);
- 
-/* These functions get and set ucontext structure through PM/kernel. They don't
- * manipulate the stack. */
-int getuctx(ucontext_t *ucp);
-int setuctx(const ucontext_t *ucp);
-__END_DECLS
-#endif /* defined(__minix) */
 
 #endif /* !_SYS_UCONTEXT_H_ */

@@ -1,0 +1,4 @@
+# nbsync report of 9c1e49ccd8a against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+sys/arch/amd64/include/mcontext.h			no-id	MINIX register layout (kernel stack frame); netbsd-11 flag definitions
+sys/sys/ucontext.h	1.18	1.24	conflicts	1; minix; netbsd-11, plus the MINIX flags on _UC_MD_BIT18/21/30
