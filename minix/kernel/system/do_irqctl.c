@@ -89,7 +89,7 @@ int do_irqctl(struct proc * caller, message * m_ptr)
        * is returned on the notification message if a interrupt occurs.
        */
       notify_id = m_ptr->m_lsys_krn_sys_irqctl.hook_id;
-      if (notify_id < 0 || notify_id > CHAR_BIT * sizeof(irq_id_t) - 1)
+      if (notify_id < 0 || (size_t)notify_id >= CHAR_BIT * sizeof(irq_id_t))
 	  return(EINVAL);
 
       /* Try to find an existing mapping to override. */
@@ -143,7 +143,7 @@ int do_irqctl(struct proc * caller, message * m_ptr)
       }
 
       notify_id = m_ptr->m_lsys_krn_sys_irqctl.hook_id;
-      if (notify_id < 0 || notify_id > CHAR_BIT * sizeof(irq_id_t) - 1)
+      if (notify_id < 0 || (size_t)notify_id >= CHAR_BIT * sizeof(irq_id_t))
 	  return(EINVAL);
 
       /* Reserve a free MSI vector (also yields its address/data pair). */
@@ -234,7 +234,7 @@ static int generic_handler(irq_hook_t * hook)
    * sending the notification message, this bit map will be magically set
    * as an argument. 
    */
-  priv(proc_addr(proc_nr))->s_int_pending |= (1 << hook->notify_id);
+  priv(proc_addr(proc_nr))->s_int_pending |= ((irq_id_t)1 << hook->notify_id);
 
   /* Build notification message and return. */
   mini_notify(proc_addr(HARDWARE), hook->proc_nr_e);
