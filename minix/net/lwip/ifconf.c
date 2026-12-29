@@ -124,6 +124,7 @@ ifconf_ioctl_ifreq(unsigned long request, const struct sockdriver_data * data)
 		return OK;
 
 	case SIOCSIFMEDIA:
+	case OSIOCSIFMEDIA:
 		return ifdev_set_ifmedia(ifdev, ifr.ifr_media);
 
 	case SIOCGIFMTU:
@@ -1030,6 +1031,7 @@ ifconf_ioctl(struct sock * sock, unsigned long request,
 	case SIOCSIFFLAGS:
 	case SIOCSIFMETRIC:
 	case SIOCSIFMEDIA:
+	case OSIOCSIFMEDIA:
 	case SIOCSIFMTU:
 	case SIOCIFCREATE:
 	case SIOCIFDESTROY:
