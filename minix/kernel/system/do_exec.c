@@ -50,8 +50,12 @@ int do_exec(struct proc * caller, message * m_ptr)
    * newly created thread its own TLS.  arch_proc_reset() (called from
    * arch_proc_init) cleared p_fsbase to 0; a normal exec passes 0 here and lets
    * ld.elf_so install the TCB itself via WRFSBASE. */
-  if (m_ptr->m_lsys_krn_sys_exec.tlsbase != 0)
+  if (m_ptr->m_lsys_krn_sys_exec.tlsbase != 0) {
+	/* WRFSBASE faults in kernel mode on a non-canonical value. */
+	if (!USER_PC_OK(m_ptr->m_lsys_krn_sys_exec.tlsbase))
+		return EINVAL;
 	rp->p_seg.p_fsbase = (reg_t) m_ptr->m_lsys_krn_sys_exec.tlsbase;
+  }
 
   /* Pass an initial first argument (%rdi) if one was supplied — used to hand a
    * new thread its trampoline cookie (the pthread_t).  arch_proc_init() set up

@@ -193,6 +193,9 @@ do_lwp_create(void)
   tlsbase = m_in.m_lc_pm_lwp_create.tlsbase;
   if (entry == 0 || stack == 0)
 	return EINVAL;
+  /* The TLS base is loaded into %fs base for the thread: user half only. */
+  if (tlsbase >= (vir_bytes)0x0000800000000000UL)
+	return EINVAL;
 
   if ((procs_in_use == NR_PROCS) ||
 	(procs_in_use >= NR_PROCS-LAST_FEW && rmp->mp_effuid != 0)) {

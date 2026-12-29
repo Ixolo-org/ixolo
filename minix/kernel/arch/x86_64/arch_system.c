@@ -753,6 +753,14 @@ void restore_user_context(struct proc *p)
      * reloaded for the process we are about to resume.  Captured on kernel
      * entry (see context_stop()).  No-op until userland actually uses TLS.
      */
+    /*
+     * Backstop, as for the program counter: WRFSBASE faults in kernel mode
+     * on a non-canonical value.  A user-mode WRFSBASE can only have set a
+     * canonical one, so this changes nothing a process could have done.
+     */
+    if ((reg_t)((int64_t)(p->p_seg.p_fsbase << 16) >> 16) !=
+        p->p_seg.p_fsbase)
+        p->p_seg.p_fsbase = 0;
     if (use_fsgsbase)
         write_fsbase(p->p_seg.p_fsbase);
 
