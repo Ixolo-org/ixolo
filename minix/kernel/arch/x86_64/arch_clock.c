@@ -169,8 +169,10 @@ void arch_timer_int_handler(void)
 	 * path serviced it.
 	 */
 #ifdef USE_APIC
-	if (lapic_addr)
+	if (lapic_addr) {
+		lapic_timer_fired();	/* the deadline has passed: re-arm */
 		lapic_restart_timer();
+	}
 #endif
 }
 
