@@ -327,7 +327,7 @@ _rtld_digest_dynamic(const char *execname, Obj_Entry *obj)
 #endif
 		case DT_FLAGS:
 			/* As DT_TEXTREL, DT_SYMBOLIC and DT_FLAGS_1's
-			 * DF_1_BIND_NOW, which a link may leave out. */
+			 * DF_1_NOW, which a link may leave out. */
 			if (dynp->d_un.d_val & DF_TEXTREL)
 				obj->textrel = true;
 			if (dynp->d_un.d_val & DF_SYMBOLIC)
@@ -341,7 +341,7 @@ _rtld_digest_dynamic(const char *execname, Obj_Entry *obj)
 			break;
 
 		case DT_FLAGS_1:
-			if (dynp->d_un.d_val & DF_1_BIND_NOW)
+			if (dynp->d_un.d_val & DF_1_NOW)
 				obj->z_now = true;
 			obj->z_nodelete =
 			    ((dynp->d_un.d_val & DF_1_NODELETE) != 0);

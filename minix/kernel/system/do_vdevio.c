@@ -99,6 +99,18 @@ int do_vdevio(struct proc * caller, message * m_ptr)
 	}
   }
 
+  /* Ports must be aligned to the access size; check them all before any
+   * I/O is done, so a bad request does nothing. */
+  for (i=0; i<vec_size; i++) {
+	switch (io_type) {
+	case _DIO_BYTE: port= pvb[i].port; break;
+	case _DIO_WORD: port= pvw[i].port; break;
+	default:	port= pvl[i].port; break;
+	}
+	if (port & (io_size - 1))
+		return EINVAL;
+  }
+
   /* Perform actual device I/O for byte, word, and long values */
   switch (io_type) {
   case _DIO_BYTE: 					 /* byte values */
@@ -112,8 +124,6 @@ int do_vdevio(struct proc * caller, message * m_ptr)
       {
 	for (i=0; i<vec_size; i++)  
 	{
-		port= pvw[i].port;
-		if (port & 1) goto bad;
 		pvw[i].value = inw( pvw[i].port);  
 	}
       }
@@ -121,8 +131,6 @@ int do_vdevio(struct proc * caller, message * m_ptr)
       {
 	for (i=0; i<vec_size; i++) 
 	{
-		port= pvw[i].port;
-		if (port & 1) goto bad;
 		outw( pvw[i].port, pvw[i].value); 
 	}
       }
@@ -132,8 +140,6 @@ int do_vdevio(struct proc * caller, message * m_ptr)
       {
 	for (i=0; i<vec_size; i++)
 	{
-		port= pvl[i].port;
-		if (port & 3) goto bad;
 		pvl[i].value = inl(pvl[i].port);  
 	}
       }
@@ -141,9 +147,7 @@ int do_vdevio(struct proc * caller, message * m_ptr)
       {
 	for (i=0; i<vec_size; i++)
 	{
-		port= pvl[i].port;
-		if (port & 3) goto bad;
-		outl( pvb[i].port, pvl[i].value); 
+		outl( pvl[i].port, pvl[i].value); 
 	}
       }
   }
@@ -155,10 +159,6 @@ int do_vdevio(struct proc * caller, message * m_ptr)
 	  (phys_bytes) bytes)) != OK)
 		return r;
   return(OK);
-
-bad:
-	panic("do_vdevio: unaligned port: %d", port);
-	return EPERM;
 }
 
 #endif /* USE_VDEVIO */

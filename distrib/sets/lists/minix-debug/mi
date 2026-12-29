@@ -1048,6 +1048,8 @@
 ./usr/libdata/debug/usr/tests/minix-posix/blocktest/blocktest.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/minix-posix/ddekit        minix-debug
 ./usr/libdata/debug/usr/tests/minix-posix/ddekit/ddekittest_driver.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/minix-posix/kcalltest     minix-debug
+./usr/libdata/debug/usr/tests/minix-posix/kcalltest/kcalltest.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/minix-posix/mod.debug     minix-debug     debug
 ./usr/libdata/debug/usr/tests/minix-posix/npf           minix-debug
 ./usr/libdata/debug/usr/tests/minix-posix/npf/npfdev_test.debug minix-debug     debug

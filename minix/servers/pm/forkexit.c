@@ -193,9 +193,11 @@ do_lwp_create(void)
   tlsbase = m_in.m_lc_pm_lwp_create.tlsbase;
   if (entry == 0 || stack == 0)
 	return EINVAL;
+#if defined(__x86_64__)
   /* The TLS base is loaded into %fs base for the thread: user half only. */
   if (tlsbase >= (vir_bytes)0x0000800000000000UL)
 	return EINVAL;
+#endif
 
   if ((procs_in_use == NR_PROCS) ||
 	(procs_in_use >= NR_PROCS-LAST_FEW && rmp->mp_effuid != 0)) {
@@ -1305,8 +1307,11 @@ exit_proc(
   clock_t user_time, sys_time;
   message m;
 
-  /* Do not create core files for set uid execution */
-  if (dump_core && rmp->mp_realuid != rmp->mp_effuid)
+  /* Do not create core files for set-id execution, nor for a process that
+   * has changed its ids since (TAINTED covers both): its memory may hold what
+   * the other ids could read. */
+  if (dump_core && (rmp->mp_realuid != rmp->mp_effuid ||
+      (process_of(rmp)->mp_flags & TAINTED)))
 	dump_core = FALSE;
 
   /* System processes are destroyed before informing VFS, meaning that VFS can
