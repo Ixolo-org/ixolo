@@ -83,6 +83,9 @@
 ./usr/tests/minix-posix/ddekit/ddekittest               minix-tests
 ./usr/tests/minix-posix/ddekit/ddekittest_driver        minix-tests
 ./usr/tests/minix-posix/ddekit/system.conf              minix-tests
+./usr/tests/minix-posix/dstest                          minix-tests
+./usr/tests/minix-posix/dstest/dstest                   minix-tests
+./usr/tests/minix-posix/dstest/dstest.conf              minix-tests
 ./usr/tests/minix-posix/mod                             minix-tests     pic
 ./usr/tests/minix-posix/npf                             minix-tests
 ./usr/tests/minix-posix/npf/npfdev_test                 minix-tests
@@ -317,6 +320,7 @@
 ./usr/tests/minix-posix/test193                         minix-tests
 ./usr/tests/minix-posix/test194                         minix-tests
 ./usr/tests/minix-posix/test207                         minix-tests
+./usr/tests/minix-posix/testds                          minix-tests
 ./usr/tests/minix-posix/testext2                        minix-tests
 ./usr/tests/minix-posix/testinterp                      minix-tests
 ./usr/tests/minix-posix/testisofs                       minix-tests
