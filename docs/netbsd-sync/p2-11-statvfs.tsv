@@ -1,0 +1,4 @@
+# nbsync report of 84ada3b3763 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+lib/libc/include/namespace.h	1.206	1.206	local-only	upstream unchanged; drops the __minix statvfs/fstatvfs/fhstatvfs mappings, as netbsd-11 did
+sys/sys/statvfs.h	1.18	1.21	clean-merged	minix; netbsd-11 keeping MINIX's ST_NOTRUNC, now 0x100000000 (bit 32)

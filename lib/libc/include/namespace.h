@@ -347,11 +347,6 @@
 #define freeifaddrs		_freeifaddrs
 #define freelocale		_freelocale
 #define fscanf_l		_fscanf_l
-#ifdef __minix	/* minix/lib/libc/sys/{f,}statvfs.c alias these; netbsd-11 dropped them */
-#define fhstatvfs		_fhstatvfs
-#define fstatvfs		_fstatvfs
-#define statvfs(a, b)		_statvfs(a, b)
-#endif
 #define ftok			_ftok
 #define ftruncate		_ftruncate
 #define fts_children		_fts_children

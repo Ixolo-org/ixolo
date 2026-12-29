@@ -981,8 +981,9 @@ typedef struct {
 	int32_t flags;
 	size_t len;
 	vir_bytes buf;		/* struct statvfs */
+	size_t size;		/* sizeof(struct statvfs), 0: the old layout */
 
-	uint8_t padding[44];
+	uint8_t padding[36];
 } mess_lc_vfs_getvfsstat;
 _ASSERT_MSG_SIZE(mess_lc_vfs_getvfsstat);
 
@@ -1231,8 +1232,9 @@ typedef struct {
 	size_t len;
 	vir_bytes name;
 	vir_bytes buf;
+	size_t size;		/* sizeof(struct statvfs), 0: the old layout */
 
-	uint8_t padding[36];
+	uint8_t padding[28];
 } mess_lc_vfs_statvfs1;
 _ASSERT_MSG_SIZE(mess_lc_vfs_statvfs1);
 
