@@ -93,11 +93,6 @@ typedef	unsigned char		__cpu_simple_lock_nv_t;
 #define	__HAVE_MD_CPU_OFFLINE
 #define	__HAVE_SYSCALL_INTERN
 #define	__HAVE_MINIMAL_EMUL
-#ifdef __minix
-/* __minix: MINIX's <machine/disklabel.h> still has the pre-netbsd-11 minor
- * layout (OLDMAXPARTITIONS); it goes with disklabel.h in PHASE2 step 7. */
-#define	__HAVE_OLD_DISKLABEL
-#endif
 #define	__HAVE_ATOMIC64_OPS
 #define	__HAVE_MM_MD_KERNACC
 #define	__HAVE_ATOMIC_AS_MEMBAR
