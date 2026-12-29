@@ -410,6 +410,47 @@ put_flags(struct trace_proc * proc, const char * name, const struct flags * fp,
 		put_text(proc, "0");
 }
 
+void
+put_flags_ul(struct trace_proc * proc, const char * name,
+	const struct flags * fp, unsigned int num, const char * fmt,
+	unsigned long value)
+{
+	unsigned long left;
+	int first;
+
+	if (valuesonly) {
+		put_value(proc, name, fmt, value);
+
+		return;
+	}
+
+	put_field(proc, name, "");
+
+	for (first = TRUE, left = value; num > 0; fp++, num--) {
+		if ((value & fp->mask) == fp->value) {
+			if (first)
+				first = FALSE;
+			else
+				put_text(proc, "|");
+			put_text(proc, fp->name);
+
+			left -= fp->value;
+		}
+	}
+
+	if (left != 0) {
+		if (first)
+			first = FALSE;
+		else
+			put_text(proc, "|");
+
+		put_fmt(proc, fmt, left);
+	}
+
+	if (first)
+		put_text(proc, "0");
+}
+
 /*
  * Print a tail field at the end of an array.  The given 'count' value is the
  * total number of elements in the array, or 0 to indicate that an error

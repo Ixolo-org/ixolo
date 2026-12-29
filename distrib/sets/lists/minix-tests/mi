@@ -316,6 +316,7 @@
 ./usr/tests/minix-posix/test192                         minix-tests
 ./usr/tests/minix-posix/test193                         minix-tests
 ./usr/tests/minix-posix/test194                         minix-tests
+./usr/tests/minix-posix/test195                         minix-tests
 ./usr/tests/minix-posix/test198                         minix-tests
 ./usr/tests/minix-posix/test202                         minix-tests
 ./usr/tests/minix-posix/test203                         minix-tests

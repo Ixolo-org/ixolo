@@ -3,7 +3,9 @@
 #include <lib.h>
 
 #include <sys/event.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <string.h>
 
 int _sys___kevent100(int, const struct kevent *, size_t, struct kevent *, size_t, const struct timespec *);
@@ -36,6 +38,11 @@ _sys___kevent100(int fd, const struct kevent *changelist, size_t nchanges,
 {
 	message m;
 
+	if (nchanges > INT_MAX || nevents > INT_MAX) {
+		errno = EINVAL;
+		return -1;
+	}
+
 	memset(&m, 0, sizeof(m));
 	m.m_lc_vfs_kevent.fd = fd;
 	m.m_lc_vfs_kevent.changelist = (vir_bytes)changelist;
@@ -51,4 +58,5 @@ _sys___kevent100(int fd, const struct kevent *changelist, size_t nchanges,
 #ifdef __weak_alias
 /* libpthread's cancellation points (pthread_cancelstub.c) override these. */
 __weak_alias(__kevent100, _sys___kevent100)
+__weak_alias(kevent, _sys___kevent100)
 #endif

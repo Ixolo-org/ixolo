@@ -123,6 +123,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p2-11 | phase 2 step 11: statvfs; netbsd-11's struct (64-bit `f_spare`, `f_mntfromlabel`) and the `__*90`/`__*190` names (plain names kept as weak aliases); the VFS requests carry the structure size and VFS serves the old layout to requests without one; `ST_NOTRUNC` moves to bit 32 | #654 |
 | p2-11b | phase 2 step 11b: kqueue (option B); netbsd-11's 72-byte `struct kevent` (`ext[4]`), `__kevent100`, `EVFILT_FS`/`EVFILT_EMPTY` defined (refused); the VFS request carries the element size and VFS serves the old 40-byte layout to requests without one; `event.h` and `kqueue.2` leave the held list | #655 |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
+| p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | #639 |
 
 ## Phase 0: the size of the work
 

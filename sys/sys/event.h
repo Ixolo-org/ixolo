@@ -83,11 +83,34 @@ _EV_SET(struct kevent *_kevp, uintptr_t _ident, uint32_t _filter,
 	_kevp->fflags = _fflags;
 	_kevp->data = _data;
 	_kevp->udata = _udata;
+	_kevp->ext[0] = 0;
+	_kevp->ext[1] = 0;
+	_kevp->ext[2] = 0;
+	_kevp->ext[3] = 0;
 }
 
+#ifdef __cplusplus
+template <typename _T>
+static __inline void *
+_ev_set_udata(_T _v)
+{
+	return (void *)(uintptr_t)_v;
+}
+#if __cplusplus >= 201103L
+static __inline void *
+_ev_set_udata(decltype(nullptr))
+{
+	return nullptr;
+}
+#endif
 #define EV_SET(kevp, ident, filter, flags, fflags, data, udata)	\
-    _EV_SET((kevp), __CAST(uintptr_t, (ident)), (filter), (flags), \
-    (fflags), (data), __CAST(void *, (udata)))
+    _EV_SET((kevp), (uintptr_t)(ident), (filter), (flags), \
+    (fflags), (data), _ev_set_udata((udata)))
+#else
+#define EV_SET(kevp, ident, filter, flags, fflags, data, udata)	\
+    _EV_SET((kevp), (uintptr_t)(ident), (filter), (flags), \
+    (fflags), (data), (void *)(uintptr_t)(udata))
+#endif
 
 /* actions */
 #define	EV_ADD		0x0001U		/* add event to kq (implies ENABLE) */

@@ -81,7 +81,7 @@ struct knote {
   uint32_t kn_fflags;
   int64_t kn_data;
   void *kn_udata;
-  uint64_t kn_ext[2];		/* ext[2], ext[3]: passed through */
+  uint64_t kn_ext[4];		/* ext[0..3]: preserved as NetBSD 11 */
   int kn_disabled;
   int kn_triggered;		/* EVFILT_USER */
   struct filp *kn_filp;		/* EVFILT_READ, _WRITE, _VNODE */
@@ -640,8 +640,8 @@ void kq_proc_fork(pid_t ppid, struct fproc *cp)
 				ck->kn_flags = kn->kn_flags;
 				ck->kn_fflags = kn->kn_fflags;
 				ck->kn_udata = kn->kn_udata;
-				ck->kn_ext[0] = kn->kn_ext[0];
-				ck->kn_ext[1] = kn->kn_ext[1];
+				memcpy(ck->kn_ext, kn->kn_ext,
+				    sizeof(ck->kn_ext));
 				ck->kn_pending = NOTE_CHILD;
 				ck->kn_data = ppid;
 				kq_procs++;
@@ -858,8 +858,7 @@ static int kq_change(struct kqueue *kq, struct kevent *kev)
   if (action & EV_ADD) {
 	kn->kn_flags = kev->flags & (EV_ONESHOT | EV_CLEAR | EV_DISPATCH);
 	kn->kn_udata = kev->udata;
-	kn->kn_ext[0] = kev->ext[2];	/* as NetBSD: the caller's own */
-	kn->kn_ext[1] = kev->ext[3];
+	memcpy(kn->kn_ext, kev->ext, sizeof(kn->kn_ext));
 	kn->kn_disabled = FALSE;
 	kn->kn_armed = TRUE;		/* reported if ready now */
 	switch (kn->kn_filter) {
@@ -941,6 +940,8 @@ static int kq_ready(struct knote *kn, clock_t now, fd_set *rdready,
   int64_t data = 0;
   uint32_t flags = 0, fflags = 0;
 
+  memset(kev, 0, sizeof(*kev));
+
   if (kn->kn_disabled)
 	return FALSE;
 
@@ -1021,9 +1022,7 @@ static int kq_ready(struct knote *kn, clock_t now, fd_set *rdready,
   kev->fflags = fflags;
   kev->data = data;
   kev->udata = kn->kn_udata;
-  kev->ext[0] = kev->ext[1] = 0;	/* filter specific: none here */
-  kev->ext[2] = kn->kn_ext[0];
-  kev->ext[3] = kn->kn_ext[1];
+  memcpy(kev->ext, kn->kn_ext, sizeof(kev->ext));
   return TRUE;
 }
 
@@ -1139,7 +1138,7 @@ int kq_output(struct kqueue *kq, endpoint_t ep, fd_set *rdready,
  * Returns their number, or an error.  This function MUST NOT block its
  * calling thread.
  */
-  static struct kevent buf[KQ_CHUNK];
+  struct kevent buf[KQ_CHUNK];
   clock_t now;
   int i, n, done, r;
   size_t esize = old ? sizeof(struct kevent50) : sizeof(struct kevent);

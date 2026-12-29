@@ -168,7 +168,10 @@ test198c(void)
 	m.rtm.rtm_msglen = sizeof(m.rtm) + RT_ROUNDUP(sizeof(*sin));
 	if (write(s, &m, m.rtm.rtm_msglen) != m.rtm.rtm_msglen) e(2);
 	do {
-		if ((n = read(s, &m, sizeof(m))) <= 0) e(3);
+		if ((n = read(s, &m, sizeof(m))) <= 0) {
+			e(3);
+			break;
+		}
 	} while (m.rtm.rtm_pid != pid || m.rtm.rtm_seq != 1);
 	if (m.rtm.rtm_type != RTM_GET) e(4);
 	if (m.rtm.rtm_errno != 0) e(5);
