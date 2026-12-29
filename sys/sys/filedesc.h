@@ -1,4 +1,4 @@
-/*	$NetBSD: filedesc.h,v 1.63 2012/02/11 23:16:18 martin Exp $	*/
+/*	$NetBSD: filedesc.h,v 1.73 2025/07/16 19:14:14 kre Exp $	*/
 
 /*-
  * Copyright (c) 2008 The NetBSD Foundation, Inc.
@@ -102,15 +102,25 @@
  * the same way, but in this case it's ok: ff_exclose can only be
  * modified while the descriptor slot is live, and ff_allocated when
  * it's invalid.
+ *
+ * NOTE: ff_exclose should generally be set with fd_set_exclose(), not
+ * written to directly, when implementing flags like O_CLOEXEC or
+ * SOCK_CLOEXEC, so that struct filedesc::fd_exclose is updated as
+ * needed.  See PR kern/58822: close-on-exec is broken for dup3 and
+ * opening cloning devices (fixed).
+ * Same with fd_set_foclose() for O_CLOFORK, SOCK_CLOFORK, etc.
  */
 typedef struct fdfile {
-	bool		ff_exclose;	/* :: close on exec flag */
+	bool		ff_exclose;	/* :: close on exec (fd_set_exclose) */
+	bool		ff_foclose;	/* :: close on fork (fd_set_foclose) */
 	bool		ff_allocated;	/* d: descriptor slot is allocated */
 	u_int		ff_refcnt;	/* a: reference count on structure */
 	struct file	*ff_file;	/* d: pointer to file if open */
 	SLIST_HEAD(,knote) ff_knlist;	/* d: knotes attached to this fd */
 	kcondvar_t	ff_closing;	/* d: notifier for close */
 } fdfile_t;
+
+#define FDFILE_SIZE ((sizeof(fdfile_t)+CACHE_LINE_SIZE-1)/CACHE_LINE_SIZE*CACHE_LINE_SIZE)
 
 /* Reference count */
 #define	FR_CLOSING	(0x80000000)	/* closing: must interlock */
@@ -132,7 +142,7 @@ typedef struct filedesc {
 	 * Built-in fdfile_t records first, since they have strict
 	 * alignment requirements.
 	 */
-	uint8_t		fd_dfdfile[NDFDFILE][CACHE_LINE_SIZE];
+	uint8_t		fd_dfdfile[NDFDFILE][FDFILE_SIZE];
 	/*
 	 * All of the remaining fields are locked by fd_lock.
 	 */
@@ -148,6 +158,7 @@ typedef struct filedesc {
 	int		fd_freefile;	/* approx. next free file */
 	int		fd_unused;	/* unused */
 	bool		fd_exclose;	/* non-zero if >0 fd with EXCLOSE */
+	bool		fd_foclose;	/* non-zero if >0 fd with FOCLOSE */
 	/*
 	 * This structure is used when the number of open files is
 	 * <= NDFILE, and are then pointed to by the pointers above.
@@ -162,13 +173,21 @@ typedef struct filedesc {
 	uint32_t	fd_dlomap[NDENTRIES];
 } filedesc_t;
 
+/*
+ * Working directory, root and umask information.  Serialization:
+ *
+ * a	atomic operations
+ * l	cwdi_lock
+ */
 typedef struct cwdinfo {
-	struct vnode	*cwdi_cdir;	/* current directory */
-	struct vnode	*cwdi_rdir;	/* root directory */
-	struct vnode	*cwdi_edir;	/* emulation root (if known) */
-	krwlock_t	cwdi_lock;	/* lock on entire struct */
-	u_short		cwdi_cmask;	/* mask for file creation */
-	u_int		cwdi_refcnt;	/* reference count */
+	struct vnode	*cwdi_cdir;	/* l: current directory */
+	struct vnode	*cwdi_rdir;	/* l: root directory */
+	struct vnode	*cwdi_edir;	/* l: emulation root (if known) */
+	u_int		cwdi_cmask;	/* a: mask for file creation */
+	u_int		cwdi_refcnt;	/* a: reference count */
+
+	krwlock_t	cwdi_lock	/* :: lock on struct */
+	    __aligned(COHERENCY_UNIT);	/* -> gets own cache line */
 } cwdinfo_t;
 
 #ifdef _KERNEL
@@ -177,12 +196,14 @@ struct fileops;
 struct socket;
 struct proc;
 
+extern struct cwdinfo cwdi0;
+
 /*
  * Kernel global variables and routines.
  */
 void	fd_sys_init(void);
 int	fd_open(const char*, int, int, int*);
-int	fd_dupopen(int, int *, int, int);
+int	fd_dupopen(int, bool, int, int *);
 int	fd_alloc(struct proc *, int, int *);
 void	fd_tryexpand(struct proc *);
 int	fd_allocfile(file_t **, int *);
@@ -205,11 +226,12 @@ int	fd_getsock1(unsigned, struct socket **, file_t **);
 void	fd_putvnode(unsigned);
 void	fd_putsock(unsigned);
 int	fd_close(unsigned);
-int	fd_dup(file_t *, int, int *, bool);
+int	fd_dup(file_t *, int, int *, bool, bool);
 int	fd_dup2(file_t *, unsigned, int);
 int	fd_clone(file_t *, unsigned, int, const struct fileops *, void *);
 void	fd_set_exclose(struct lwp *, int, bool);
-int	pipe1(struct lwp *, register_t *, int);
+void	fd_set_foclose(struct lwp *, int, bool);
+int	pipe1(struct lwp *, int *, int);
 int	dodup(struct lwp *, int, int, int, register_t *);
 
 void	cwd_sys_init(void);

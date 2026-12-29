@@ -1,4 +1,4 @@
-/*	$NetBSD: spl.h,v 1.9 2009/03/07 21:59:25 ad Exp $	*/
+/*	$NetBSD: spl.h,v 1.11 2025/05/19 15:34:35 bouyer Exp $	*/
 
 /*-
  * Copyright (c)2005 YAMAMOTO Takashi,
@@ -39,10 +39,13 @@
 #endif /* !defined(_KERNEL) && !defined(_KMEMUSER) */
 
 #define	_SPL_DECL(x, X)	\
-	static __inline int \
+	static __inline __always_inline int \
 	spl##x(void) \
 	{ return splraiseipl(makeiplcookie(IPL_##X)); }
 
+#if defined(IPL_SOFTBIO)
+_SPL_DECL(softbio, SOFTBIO)
+#endif /* defined(IPL_SOFTBIO) */
 #if defined(IPL_SOFTCLOCK)
 _SPL_DECL(softclock, SOFTCLOCK)
 #endif /* defined(IPL_SOFTCLOCK) */
