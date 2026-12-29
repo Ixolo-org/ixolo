@@ -26,6 +26,13 @@ int do_exec(struct proc * caller, message * m_ptr)
 
   if(!isokendpt(m_ptr->m_lsys_krn_sys_exec.endpt, &proc_nr))
 	return EINVAL;
+#if defined(__x86_64__)
+  /* WRFSBASE faults in kernel mode on a non-canonical value.  Validate before
+   * mutating rp or calling arch_proc_init(). */
+  if (m_ptr->m_lsys_krn_sys_exec.tlsbase != 0 &&
+      !USER_PC_OK(m_ptr->m_lsys_krn_sys_exec.tlsbase))
+	return EINVAL;
+#endif
 
   rp = proc_addr(proc_nr);
 

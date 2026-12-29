@@ -380,10 +380,13 @@ static int req_getdents_actual(
   if (cpf_revoke(grant_id) == GRANT_FAULTED) return(ERESTART);
 
   if (r == OK) {
-	*new_pos = m.m_fs_vfs_getdents.seek_pos;
-	r = m.m_fs_vfs_getdents.nbytes;
-	if (r > 0 && (size_t) r > size)
+	if (m.m_fs_vfs_getdents.nbytes > size ||
+	    m.m_fs_vfs_getdents.nbytes > INT_MAX) {
 		r = EIO;	/* more than asked for */
+	} else {
+		*new_pos = m.m_fs_vfs_getdents.seek_pos;
+		r = (int) m.m_fs_vfs_getdents.nbytes;
+	}
   }
 
   return(r);
@@ -810,8 +813,13 @@ static int req_rdlink_actual(endpoint_t fs_e, ino_t inode_nr,
 
   if (cpf_revoke(grant_id) == GRANT_FAULTED) return(ERESTART);
 
-  if (r == OK) r = m.m_fs_vfs_rdlink.nbytes;
-  if (r > 0 && (size_t) r > len) r = EIO;	/* more than asked for */
+  if (r == OK) {
+	if (m.m_fs_vfs_rdlink.nbytes > len ||
+	    m.m_fs_vfs_rdlink.nbytes > INT_MAX)
+		r = EIO;	/* more than asked for */
+	else
+		r = (int) m.m_fs_vfs_rdlink.nbytes;
+  }
 
   return(r);
 }

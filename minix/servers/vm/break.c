@@ -141,6 +141,9 @@ int real_brk(struct vmproc *vmp, vir_bytes v)
 	vir_bytes end = 0;
 	int lock;
 
+	if(v > VM_DATATOP)
+		return(ENOMEM);
+
 	if(vm_rlimit_exceeded(vmp, 0, 1 /*check_data*/))
 		return(ENOMEM);
 

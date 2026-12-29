@@ -1,4 +1,4 @@
-/*	$NetBSD: disklabel.h,v 1.5 2011/08/30 12:39:55 bouyer Exp $	*/
+/*	$NetBSD: disklabel.h,v 1.10 2011/08/30 12:39:52 bouyer Exp $	*/
 
 /*
  * Copyright (c) 1994 Christopher G. Demetriou
@@ -30,14 +30,15 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#ifndef _AMD64_DISKLABEL_H_
-#define _AMD64_DISKLABEL_H_
+#ifndef _X86_64_DISKLABEL_H_
+#define _X86_64_DISKLABEL_H_
 
-#define LABELUSESMBR		1	/* use MBR partitioning */
+#if defined(__x86_64__) || defined(HAVE_NBTOOL_CONFIG_H)
+
+#define LABELUSESMBR		1	/* use MBR partitionning */
 #define	LABELSECTOR		1	/* sector containing label */
 #define	LABELOFFSET		0	/* offset of label in sector */
 #define	MAXPARTITIONS		16	/* number of partitions */
-#define	OLDMAXPARTITIONS	8	/* number of partitions before 1.6 */
 #define	RAW_PART		3	/* raw partition: XX?d (XXX) */
 
 /*
@@ -45,14 +46,6 @@
  * This maintains backward compatibility with device nodes created before
  * MAXPARTITIONS was increased.
  */
-#define __AMD64_MAXDISKS	((1 << 20) / MAXPARTITIONS)
-#define DISKUNIT(dev)	((minor(dev) / OLDMAXPARTITIONS) % __AMD64_MAXDISKS)
-#define DISKPART(dev)	((minor(dev) % OLDMAXPARTITIONS) + \
-    ((minor(dev) / (__AMD64_MAXDISKS * OLDMAXPARTITIONS)) * OLDMAXPARTITIONS))
-#define	DISKMINOR(unit, part) \
-    (((unit) * OLDMAXPARTITIONS) + ((part) % OLDMAXPARTITIONS) + \
-     ((part) / OLDMAXPARTITIONS) * (__AMD64_MAXDISKS * OLDMAXPARTITIONS))
-
 /* Pull in MBR partition definitions. */
 #if HAVE_NBTOOL_CONFIG_H
 #include <nbinclude/sys/bootblock.h>
@@ -72,4 +65,10 @@ struct cpu_disklabel {
 };
 #endif
 
-#endif /* _AMD64_DISKLABEL_H_ */
+#else	/*	__x86_64__	*/
+
+#include <i386/disklabel.h>
+
+#endif	/*	__x86_64__	*/
+
+#endif /* _X86_64_DISKLABEL_H_ */

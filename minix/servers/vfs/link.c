@@ -346,7 +346,7 @@ static int rename_path(char name1[PATH_MAX], struct vnode *start1,
 	stickycheck.l_vmnt_lock = VMNT_READ;
 	stickycheck.l_vnode_lock = VNODE_READ;
 	vp = advance(old_dirp, &stickycheck, fp);
-	assert(vmp2 == NULL);
+	if (vmp2 != NULL) unlock_vmnt(vmp2);
 	if (vp != NULL) {
 		if (vp->v_uid != fp->fp_effuid &&
 		    old_dirp->v_uid != fp->fp_effuid &&
@@ -406,7 +406,7 @@ static int rename_path(char name1[PATH_MAX], struct vnode *start1,
 	stickycheck.l_vmnt_lock = VMNT_READ;
 	stickycheck.l_vnode_lock = VNODE_READ;
 	vp = advance(new_dirp, &stickycheck, fp);
-	assert(vmp2 == NULL);
+	if (vmp2 != NULL) unlock_vmnt(vmp2);
 	if (vp != NULL) {
 		if (vp->v_uid != fp->fp_effuid)
 			r = EPERM;
