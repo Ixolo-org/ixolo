@@ -211,7 +211,7 @@ int map_ph_writept(struct vmproc *vmp, struct vir_region *vr,
 
 struct vir_region* map_region_lookup_type(struct vmproc *vmp, u32_t flags);
 int map_get_phys(struct vmproc *vmp, vir_bytes addr, phys_bytes *r);
-int map_get_ref(struct vmproc *vmp, vir_bytes addr, u8_t *cnt);
+int map_get_ref(struct vmproc *vmp, vir_bytes addr, u32_t *cnt);
 unsigned int physregions(struct vir_region *vr);
 int map_evict_clean_page(struct phys_block *pb);
 void map_unmap_shared_page(struct phys_block *pb);

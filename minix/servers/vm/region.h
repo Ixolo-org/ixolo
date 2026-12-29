@@ -28,7 +28,14 @@ struct phys_block {
 
 	/* first in list of phys_regions that reference this block */
 	struct phys_region	*firstregion;	
-	u8_t			refcount;	/* Refcount of these pages */
+	/*
+	 * Refcount of these pages.  Every mapping of a cached file page and
+	 * every fork copy adds one, so 8 bits wrapped after 255 mappings and
+	 * the block could be freed while still mapped.  32 bits cannot wrap
+	 * (VM_MAX_MAP_COUNT regions per process, NR_PROCS processes); the
+	 * struct stays the same size.
+	 */
+	u32_t			refcount;
 	u8_t			flags;
 
 	/* When PBF_COMPRESSED: handle of the compressed page contents in
