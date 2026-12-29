@@ -827,8 +827,10 @@ int do_svrctl(void)
       if (sys_datacopy(who_e, ptr, SELF, (vir_bytes) &sysgetenv,
               sizeof(sysgetenv)) != OK) return(EFAULT);
 
-      /* Set a param override? */
+      /* Set a param override?  The overrides are what other programs and
+       * services read back as boot parameters: root only. */
       if (req == PMSETPARAM || req == OPMSETPARAM) {
+  	if (mp->mp_effuid != SUPER_USER) return EPERM;
   	if (local_params >= MAX_LOCAL_PARAMS) return ENOSPC;
   	if (sysgetenv.keylen <= 0
   	 || sysgetenv.keylen >=
