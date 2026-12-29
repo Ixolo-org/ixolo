@@ -788,9 +788,10 @@ ifconf_ioctl_v6_ndireq(unsigned long request,
 		return sockdriver_copyout(data, 0, &ndi, sizeof(ndi));
 
 	case SIOCSIFINFO_IN6:
-		/* TODO: all the other fields.. */
+		/* TODO: all the other fields (chlim/basereachable/retrans).
+		 * NetBSD 11 no longer sets ndi.flags via SIOCSIFINFO_IN6. */
+		return OK;
 
-		/* FALLTHROUGH */
 	case SIOCSIFINFO_FLAGS:
 		return ifdev_set_nd6flags(ifdev, ndi.ndi.flags);
 

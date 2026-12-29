@@ -120,6 +120,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p2-09 | phase 2 step 9: the routing socket and IPv6 ND; `route.h`, `if.h` (`ifa_msghdr` with `ifam_addrflags`), `if_dl.h` (32-byte `sockaddr_dl`), `socket.h` (`NET_RT_IFLIST` 6), `sockio.h` (media still 53/54), `in6_var.h`/`nd6.h`/`nd.h`, the PCB/TCP headers; route, arp, ndp, rtadvd, netstat; lwIP answers both layouts (`NET_RT_OIFLIST`, the old ND ioctls and flags) and gains IPv4 `SIOCGNBRINFO` | #650 |
 | p2-09b | phase 2 step 9b: `bpf.h`, `bpfdesc.h`; `BIOC[GS]DIRECTION` (same numbers as `BIOC[GS]SEESENT`, `BPF_D_OUT` new), `bde_direction`; lwIP's BPF device keeps a direction and steps `net.bpf.peers` by the caller's element size | #652 |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
+| p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | #639 |
 
 ## Phase 0: the size of the work
 
