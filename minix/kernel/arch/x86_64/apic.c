@@ -864,8 +864,36 @@ void lapic_restart_timer(void)
 		lapic_set_timer_one_shot(1000000 / system_hz);
 }
 
+/*
+ * The timer interrupt is the proof that the deadline fired, whatever the TSC
+ * reads: KVM can inject it slightly before the guest TSC reaches the deadline,
+ * and then lapic_restart_timer() saw "still pending" and armed nothing, so
+ * the CPU could halt with no timer at all.  Called from the timer interrupt
+ * before lapic_restart_timer().
+ */
+void lapic_timer_fired(void)
+{
+	lapic_tsc_deadline[cpuid] = 0;
+}
+
 void lapic_microsec_sleep(unsigned count)
 {
+	if (use_tsc_deadline) {
+		/*
+		 * The current-count register reads 0 in TSC-deadline mode, so
+		 * polling it would not wait at all (and would leave a stray
+		 * deadline armed).  Busy-wait on the TSC instead.
+		 */
+		u64_t now, end;
+
+		read_tsc_64(&now);
+		end = now + (u64_t)count * (u64_t)cpu_info[cpuid].freq;
+		do {
+			arch_pause();
+			read_tsc_64(&now);
+		} while (now < end);
+		return;
+	}
 	lapic_set_timer_one_shot(count);
 	while (lapic_read(LAPIC_TIMER_CCR))
 		arch_pause();

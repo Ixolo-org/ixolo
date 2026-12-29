@@ -188,11 +188,15 @@ int main(void)
 		 * Fire-and-forget: no reply (avoids VFS<->VM sync). */
 		do_swapon(&msg);
 		continue;
+	} else if (msg.m_type == VM_PAGEFAULT &&
+	    !IPC_STATUS_FLAGS_TEST(rcv_sts, IPC_FLG_MSG_FROM_KERNEL)) {
+		/*
+		 * Only the kernel reports page faults.  Handling a forged one
+		 * would make us clear a fault the sender is not in.  Refuse it
+		 * (the reply goes out below), without flooding the console.
+		 */
+		result = EPERM;
 	} else if (msg.m_type == VM_PAGEFAULT) {
-		if (!IPC_STATUS_FLAGS_TEST(rcv_sts, IPC_FLG_MSG_FROM_KERNEL)) {
-			printf("VM: process %d faked VM_PAGEFAULT "
-					"message!\n", msg.m_source);
-		}
 		do_pagefaults(&msg);
 		/*
 		 * do not reply to this call, the caller is unblocked by
