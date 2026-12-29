@@ -30,12 +30,13 @@
 #define _AMD64_MCONTEXT_H_
 
 /*
- * mcontext extensions to handle signal delivery.
+ * mcontext extensions to handle signal delivery.  The register layout below
+ * is MINIX's (the kernel's stack frame); the flags are netbsd-11's.
  */
-#define _UC_SETSTACK	0x00010000
-#define _UC_CLRSTACK	0x00020000
-#define _UC_VM		0x00040000
-#define	_UC_TLSBASE	0x00080000
+#define _UC_SETSTACK	_UC_MD_BIT16
+#define _UC_CLRSTACK	_UC_MD_BIT17
+#define	_UC_TLSBASE	_UC_MD_BIT19
+#define	_UC_XSAVE	_UC_MD_BIT20
 
 /*
  * General register state for x86-64.
@@ -94,11 +95,6 @@ typedef struct {
 } mcontext_t;
 
 #define MCF_MAGIC	0xd50cc0de	/* mcontext magic number */
-
-/* Minix-compatible ucontext flags (match sys/sys/ucontext.h) */
-#define _UC_FPU		0x08
-#define _UC_IGNFPU	0x20000
-#define _UC_IGNSIGM	0x40000
 
 /* Accessor macros for machine context fields */
 #define _UC_MACHINE_SP(uc)	((uc)->uc_mcontext.__gregs[_REG_RSP])
