@@ -117,6 +117,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p2-04 | phase 2 step 4: `types.h`, `idtype.h` (enum), `stdint.h`, x86 `machine/types.h` (`paddr_t`/`vaddr_t`/`register_t` only for the kernel, `_KERNTYPES` and MINIX system code), the uvm headers, `ktrace.h`, and NetBSD's `_KERNTYPES` build rule | #635 |
 | p2-05 | phase 2 step 5: libc.so.13; `sigaction` → `__sigaction_siginfo`, `dup3` → `__dup3100` (plain names kept as weak aliases), no compat aliases for `__sigaction14`; `__NetBSD_Version__` 11.1, dhcpcd keeps its pre-8.0 paths on MINIX | #641 |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
+| p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | #639 |
 
 ## Phase 0: the size of the work
 
