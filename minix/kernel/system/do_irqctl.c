@@ -89,7 +89,8 @@ int do_irqctl(struct proc * caller, message * m_ptr)
        * is returned on the notification message if a interrupt occurs.
        */
       notify_id = m_ptr->m_lsys_krn_sys_irqctl.hook_id;
-      if (notify_id > CHAR_BIT * sizeof(irq_id_t) - 1) return(EINVAL);
+      if (notify_id < 0 || notify_id > CHAR_BIT * sizeof(irq_id_t) - 1)
+	  return(EINVAL);
 
       /* Try to find an existing mapping to override. */
       hook_ptr = NULL;
@@ -142,7 +143,8 @@ int do_irqctl(struct proc * caller, message * m_ptr)
       }
 
       notify_id = m_ptr->m_lsys_krn_sys_irqctl.hook_id;
-      if (notify_id > CHAR_BIT * sizeof(irq_id_t) - 1) return(EINVAL);
+      if (notify_id < 0 || notify_id > CHAR_BIT * sizeof(irq_id_t) - 1)
+	  return(EINVAL);
 
       /* Reserve a free MSI vector (also yields its address/data pair). */
       r = ioapic_alloc_msi(&msi_irq_vec, &msi_addr, &msi_data);
