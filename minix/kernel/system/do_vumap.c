@@ -100,9 +100,17 @@ int do_vumap(struct proc *caller, message *m_ptr)
 			 * is there but not writable goes to VM as well, which
 			 * breaks copy-on-write sharing or refuses the call.
 			 */
-			if ((access & CPF_READ) &&
-			    !vm_lookup_range(procp, vir_addr, NULL, size, 0))
-				return EFAULT;
+			if (access & CPF_READ) {
+				vir_bytes present;
+				if (!(access & CPF_WRITE))
+					return EFAULT;
+				present = vm_lookup_range(procp, vir_addr,
+				    NULL, size, 0);
+				if (!present)
+					return EFAULT;
+				return vm_check_range(caller, procp, vir_addr,
+				    present, 1);
+			}
 
 			/* This call may suspend the current call, or return an
 			 * error for a previous invocation.

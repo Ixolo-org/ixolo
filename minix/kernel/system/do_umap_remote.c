@@ -44,6 +44,9 @@ int do_umap_remote(struct proc * caller, message * m_ptr)
 		return(EINVAL);
   targetpr = proc_addr(proc_nr);
 
+  if (count <= 0)
+	return EINVAL;
+
   /* Verify grantee endpoint */
   if (grantee == SELF) {
 	grantee = caller->p_endpoint;
@@ -91,6 +94,9 @@ int do_umap_remote(struct proc * caller, message * m_ptr)
 	printf("SYSTEM:do_umap: umap_local failed\n");
 	return EFAULT;
       }
+      /* Only a process with a page table has addresses to look up. */
+      if(isemptyp(targetpr) || targetpr->p_seg.p_cr3 == 0)
+	return EINVAL;
       if(vm_lookup(targetpr, lin_addr, &phys_addr, NULL) != OK) {
 	printf("SYSTEM:do_umap: vm_lookup failed\n");
 	return EFAULT;

@@ -76,7 +76,7 @@ scan_dynamic(struct objinfo *oi, const Elf_Dyn *dyn)
 		    (dyn->d_tag == DT_FLAGS &&
 		    (dyn->d_un.d_val & DF_BIND_NOW)) ||
 		    (dyn->d_tag == DT_FLAGS_1 &&
-		    (dyn->d_un.d_val & DF_1_BIND_NOW)))
+		    (dyn->d_un.d_val & DF_1_NOW)))
 			oi->bindnow = 1;
 	}
 }

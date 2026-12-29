@@ -216,6 +216,8 @@ void write_fsbase(reg_t base);
 void   fpu_init(void);
 size_t fpu_get_save_size(void);
 void fpu_sanitize_state(char *state);
+void fpu_frame_legacy(const char *state, char *frame);
+void fpu_legacy_in_use(char *state);
 /* returns true if pfu is present and initialized */
 int is_fpu(void);
 void ser_putc(char);
