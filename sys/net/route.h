@@ -280,7 +280,9 @@ static const char *rtm_names[] = {
  * setsockopt defines used for the filtering.
  */
 #define	RO_MSGFILTER	1	/* array of which rtm_type to send to client */
+#ifndef __minix	/* __minix: no RTM_MISS destination filter yet */
 #define	RO_MISSFILTER	2	/* array of sockaddrs to match miss dst */
+#endif
 
 #define	RO_FILTSA_MAX	30	/* maximum number of sockaddrs per filter */
 

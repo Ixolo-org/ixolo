@@ -19,13 +19,13 @@ struct calls {
 };
 
 struct flags {
-	unsigned int mask;
-	unsigned int value;
+	unsigned long mask;
+	unsigned long value;
 	const char *name;
 };
 #define FLAG(f) { f, f, #f }
 #define FLAG_MASK(m,f) { m, f, #f }
-#define FLAG_ZERO(f) { ~0, f, #f }
+#define FLAG_ZERO(f) { ~0UL, f, #f }
 
 /* not great, but it prevents a massive potential for typos.. */
 #define NAME(r) case r: return #r

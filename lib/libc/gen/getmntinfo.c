@@ -47,6 +47,10 @@ __RCSID("$NetBSD: getmntinfo.c,v 1.17 2012/03/20 16:36:05 matt Exp $");
 #include <errno.h>
 #include <stdlib.h>
 
+#ifdef __weak_alias
+__weak_alias(getmntinfo, __getmntinfo90)
+#endif
+
 /*
  * Return information about mounted filesystems.
  */

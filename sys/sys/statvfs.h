@@ -113,7 +113,9 @@ struct statvfs {
 #define	ST_NODEV	MNT_NODEV
 #define	ST_UNION	MNT_UNION
 #define	ST_ASYNC	MNT_ASYNC
+#ifdef MNT_ACLS
 #define	ST_ACLS		MNT_ACLS
+#endif
 #define	ST_NOCOREDUMP	MNT_NOCOREDUMP
 #define	ST_RELATIME	MNT_RELATIME
 #define	ST_IGNORE	MNT_IGNORE
