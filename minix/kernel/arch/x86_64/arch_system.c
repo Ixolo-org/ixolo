@@ -138,12 +138,10 @@ void fpu_frame_legacy(const char *state, char *frame)
  */
 void fpu_legacy_in_use(char *state)
 {
-    u64_t xstate_bv;
+    u64_t xstate_bv = 3ULL;	/* x87, SSE; clear handler's upper state */
 
     if (!use_xsave)
         return;
-    memcpy(&xstate_bv, state + XSAVE_XSTATE_BV, sizeof(xstate_bv));
-    xstate_bv |= 3ULL;	/* x87, SSE */
     memcpy(state + XSAVE_XSTATE_BV, &xstate_bv, sizeof(xstate_bv));
 }
 
