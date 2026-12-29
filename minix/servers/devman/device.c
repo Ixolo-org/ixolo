@@ -433,13 +433,13 @@ int do_del_device(message *msg)
 	if (dev == NULL )  {
 		printf("devman: no dev with id %d\n",dev_id);
 		res = ENODEV;
-	}
-
-#if 0
-	if  (dev->parent->owner != ep) {
+	} else if (dev == &root_dev) {
+		res = EPERM;
+	} else if (dev->owner != msg->m_source &&
+	    dev->parent->owner != msg->m_source) {
+		/* Only the driver that added the device, or its parent's. */
 		res = EPERM;
 	}
-#endif 
 
 	if (!res) {
 		devman_device_remove_event(dev);
