@@ -2006,7 +2006,23 @@ test94h(void)
 	if (ioctl(ufd, BIOCGSEESENT, &uval) != 0) e(0);
 	if (uval != 0) e(0);
 
-	uval = 2;
+	/*
+	 * netbsd-11: BIOC[GS]SEESENT are BIOC[GS]DIRECTION, whose BPF_D_IN (0)
+	 * and BPF_D_INOUT (1) are the old values; 2 is BPF_D_OUT, and anything
+	 * else is refused.
+	 */
+	uval = BPF_D_OUT;
+	if (ioctl(ufd, BIOCSDIRECTION, &uval) != 0) e(0);
+
+	uval = 0;
+	if (ioctl(ufd, BIOCGDIRECTION, &uval) != 0) e(0);
+	if (uval != BPF_D_OUT) e(0);
+
+	uval = 3;
+	if (ioctl(ufd, BIOCSDIRECTION, &uval) != -1) e(0);
+	if (errno != EINVAL) e(0);
+
+	uval = 1;
 	if (ioctl(ufd, BIOCSSEESENT, &uval) != 0) e(0);
 
 	if (ioctl(ufd, BIOCGSEESENT, &uval) != 0) e(0);
@@ -2348,7 +2364,7 @@ test94j(void)
 		if (bde[slot].bde_state != BPF_IDLE) e(0);
 		if (bde[slot].bde_immediate != 0) e(0);
 		if (bde[slot].bde_hdrcmplt != 0) e(0);
-		if (bde[slot].bde_seesent != 1) e(0);
+		if (bde[slot].bde_direction != BPF_D_INOUT) e(0);
 		if (bde[slot].bde_rcount < count * 3 + 1) e(0);
 		if (bde[slot].bde_dcount != count) e(0);
 		if (bde[slot].bde_ccount != count * 3) e(0);
@@ -2410,7 +2426,7 @@ test94j(void)
 		if (bde[slot].bde_state != BPF_IDLE) e(0);
 		if (bde[slot].bde_immediate != 1) e(0);
 		if (bde[slot].bde_hdrcmplt != 1) e(0);
-		if (bde[slot].bde_seesent != 0) e(0);
+		if (bde[slot].bde_direction != BPF_D_IN) e(0);
 		if (bde[slot].bde_rcount != 0) e(0);
 		if (bde[slot].bde_dcount != 0) e(0);
 		if (bde[slot].bde_ccount != 0) e(0);

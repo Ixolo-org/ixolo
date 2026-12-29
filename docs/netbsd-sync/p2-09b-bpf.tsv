@@ -1,0 +1,4 @@
+# nbsync report of 26b83de1a81 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+sys/net/bpf.h	1.67	1.82	conflicts	1; minix; netbsd-11 (its bpf_dump/bpf_image prototypes replace the MINIX addition)
+sys/net/bpfdesc.h	1.38	1.50	clean-pristine	
