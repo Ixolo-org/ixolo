@@ -3213,8 +3213,8 @@
 ./usr/include/net/if_ether.h                            minix-comp
 ./usr/include/net/if_ieee1394.h                         minix-comp
 ./usr/include/net/if_media.h                            minix-comp
-./usr/include/net/if_stats.h                            minix-comp
 ./usr/include/net/if_pflog.h                            minix-comp
+./usr/include/net/if_stats.h                            minix-comp
 ./usr/include/net/if_types.h                            minix-comp
 ./usr/include/net/nd.h                                  minix-comp
 ./usr/include/net/net_stats.h                           minix-comp

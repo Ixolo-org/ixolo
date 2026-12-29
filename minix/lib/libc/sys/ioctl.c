@@ -170,6 +170,7 @@ ioctl_convert_bpf_to_minix(void * data, unsigned long * request)
 
 	switch (*request) {
 	case BIOCSETF:
+	case BIOCSETWF:
 		bf = (struct bpf_program *)data;
 
 		if (bf->bf_len > __arraycount(mbf->mbf_insns)) {
@@ -180,10 +181,12 @@ ioctl_convert_bpf_to_minix(void * data, unsigned long * request)
 		mbf = (struct minix_bpf_program *)malloc(sizeof(*mbf));
 		if (mbf != NULL) {
 			mbf->mbf_len = bf->bf_len;
-			memcpy(mbf->mbf_insns, bf->bf_insns,
-			    bf->bf_len * sizeof(mbf->mbf_insns[0]));
+			if (bf->bf_len > 0)
+				memcpy(mbf->mbf_insns, bf->bf_insns,
+				    bf->bf_len * sizeof(mbf->mbf_insns[0]));
 
-			*request = MINIX_BIOCSETF;
+			*request = (*request == BIOCSETF) ?
+			    MINIX_BIOCSETF : MINIX_BIOCSETWF;
 		} else
 			errno = ENOMEM;
 
@@ -349,6 +352,7 @@ int     ioctl(int fd, unsigned long request, ...)
 		break;
 
 	case BIOCSETF:
+	case BIOCSETWF:
 	case BIOCGDLTLIST:
 		if ((addr = ioctl_convert_bpf_to_minix(data, &request)) == 0)
 			return -1;	/* errno has already been set */
@@ -388,6 +392,7 @@ int     ioctl(int fd, unsigned long request, ...)
 			ioctl_convert_bpf_from_minix(addr, data, request_save);
 		/* FALLTHROUGH */
 	case BIOCSETF:
+	case BIOCSETWF:
 		free((void *)addr);
 		break;
 

@@ -121,6 +121,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p2-09b | phase 2 step 9b: `bpf.h`, `bpfdesc.h`; `BIOC[GS]DIRECTION` (same numbers as `BIOC[GS]SEESENT`, `BPF_D_OUT` new), `bde_direction`; lwIP's BPF device keeps a direction and steps `net.bpf.peers` by the caller's element size | #652 |
 | p2-10 | phase 2 step 10: interface media; `SIOC[SG]IFMEDIA` 55/56, `if_media.h` (`IFM_2500_T` 29 and the new subtypes); `MINIX_SIOCGIFMEDIA` keeps 54 and lwIP still answers `SIOCSIFMEDIA` on 53 | #653 |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
+| p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | #639 |
 
 ## Phase 0: the size of the work
 

@@ -1871,6 +1871,7 @@ sockevent_setsockopt(sockid_t id, int level, int name,
 		case SO_REUSEPORT:
 		case SO_NOSIGPIPE:
 		case SO_TIMESTAMP:
+		case SO_RERROR:
 			/*
 			 * Simple on-off options.  Changing them does not
 			 * involve the socket driver.
@@ -2040,6 +2041,7 @@ sockevent_getsockopt(sockid_t id, int level, int name,
 		case SO_REUSEPORT:
 		case SO_NOSIGPIPE:
 		case SO_TIMESTAMP:
+		case SO_RERROR:
 			val = !!(sock->sock_opt & (unsigned int)name);
 
 			return sockdriver_copyout_opt(data, &val, sizeof(val),
