@@ -65,6 +65,8 @@ static struct bpfdev {
 	size_t bpf_hlen;		/* used part of hold buffer */
 	struct bpf_insn *bpf_filter;	/* verified BPF filter, or NULL */
 	size_t bpf_filterlen;		/* length of filter, for munmap */
+	struct bpf_insn *bpf_wfilter;	/* verified write BPF filter, or NULL */
+	size_t bpf_wfilterlen;		/* length of write filter, for munmap */
 	pid_t bpf_pid;			/* process ID of last using process */
 	clock_t bpf_timeout;		/* timeout for read calls (0 = none) */
 	struct {			/* state for pending read request */
@@ -90,6 +92,7 @@ static struct bpfdev {
 /* 0x08 was BPFF_SEESENT; see bpf_direction */
 #define BPFF_HDRCMPLT	0x10		/* do not fill in link-layer source */
 #define BPFF_FEEDBACK	0x20		/* feed back written packet as input */
+#define BPFF_LOCKED	0x40		/* configuration locked (BIOCLOCK) */
 
 static TAILQ_HEAD(, bpfdev_link) bpfl_freelist;	/* list of free BPF devices */
 
@@ -194,6 +197,8 @@ bpfdev_open(devminor_t minor, int access __unused, endpoint_t user_endpt)
 	bpf->bpf_pid = getnpid(user_endpt);
 	bpf->bpf_read.br_endpt = NONE;
 	bpf->bpf_select.bs_endpt = NONE;
+	bpf->bpf_wfilter = NULL;
+	bpf->bpf_wfilterlen = 0;
 
 	return CDEV_CLONED | bpfdev_get_minor(bpf);
 }
@@ -235,6 +240,15 @@ bpfdev_close(devminor_t minor)
 			panic("munmap failed: %d", -errno);
 
 		bpf->bpf_filter = NULL;
+	}
+
+	if (bpf->bpf_wfilter != NULL) {
+		assert(bpf->bpf_wfilterlen > 0);
+
+		if (munmap(bpf->bpf_wfilter, bpf->bpf_wfilterlen) != 0)
+			panic("munmap failed: %d", -errno);
+
+		bpf->bpf_wfilter = NULL;
 	}
 
 	/*
@@ -564,6 +578,14 @@ bpfdev_write(devminor_t minor, uint64_t position, endpoint_t endpt,
 	}
 	assert(off == size);
 
+	if (bpf->bpf_wfilter != NULL &&
+	    bpf_filter_ext(bpf->bpf_wfilter, pbuf, (u_char *)pbuf->payload,
+	    pbuf->tot_len, pbuf->len) == 0) {
+		pbuf_free(pbuf);
+
+		return EPERM;
+	}
+
 	/*
 	 * In feedback mode, we cannot use the same packet buffers for both
 	 * output and input, so make a copy.  We do this before calling the
@@ -693,14 +715,17 @@ bpfdev_flush(struct bpfdev * bpf)
 
 /*
  * Install a filter program on the BPF device.  A new filter replaces any old
- * one.  A zero-sized filter simply clears a previous filter.  On success,
- * perform a flush and return OK.  On failure, return a negative error code
- * without making any modifications to the current filter.
+ * one.  A zero-sized filter simply clears a previous filter.  When 'is_write'
+ * is zero, install the read filter and flush on success; when non-zero,
+ * install the write filter without flushing.  On failure, return a negative
+ * error code without making any modifications to the current filter.
  */
 static int
-bpfdev_setfilter(struct bpfdev * bpf, endpoint_t endpt, cp_grant_id_t grant)
+bpfdev_setfilter(struct bpfdev * bpf, endpoint_t endpt, cp_grant_id_t grant,
+	int is_write)
 {
-	struct bpf_insn *filter;
+	struct bpf_insn *filter, **slot;
+	size_t *lenp;
 	unsigned int count;
 	size_t len;
 	int r;
@@ -736,13 +761,22 @@ bpfdev_setfilter(struct bpfdev * bpf, endpoint_t endpt, cp_grant_id_t grant)
 	} else
 		filter = NULL;
 
-	if (bpf->bpf_filter != NULL)
-		(void)munmap(bpf->bpf_filter, bpf->bpf_filterlen);
+	if (is_write) {
+		slot = &bpf->bpf_wfilter;
+		lenp = &bpf->bpf_wfilterlen;
+	} else {
+		slot = &bpf->bpf_filter;
+		lenp = &bpf->bpf_filterlen;
+	}
 
-	bpf->bpf_filter = filter;
-	bpf->bpf_filterlen = len;
+	if (*slot != NULL)
+		(void)munmap(*slot, *lenp);
 
-	bpfdev_flush(bpf);
+	*slot = filter;
+	*lenp = len;
+
+	if (!is_write)
+		bpfdev_flush(bpf);
 
 	return OK;
 }
@@ -782,6 +816,23 @@ bpfdev_ioctl(devminor_t minor, unsigned long request, endpoint_t endpt,
 
 	bpf->bpf_pid = getnpid(user_endpt);
 
+	if (bpf->bpf_flags & BPFF_LOCKED) {
+		switch (request) {
+		case BIOCSBLEN:
+		case MINIX_BIOCSETF:
+		case MINIX_BIOCSETWF:
+		case BIOCPROMISC:
+		case BIOCSETIF:
+		case BIOCIMMEDIATE:
+		case BIOCSHDRCMPLT:
+		case BIOCSDLT:
+		case BIOCSDIRECTION:
+		case BIOCSRTIMEOUT:
+		case BIOCSFEEDBACK:
+			return EPERM;
+		}
+	}
+
 	/* These are in order of the NetBSD BIOC.. IOCTL numbers. */
 	switch (request) {
 	case BIOCGBLEN:
@@ -815,7 +866,15 @@ bpfdev_ioctl(devminor_t minor, unsigned long request, endpoint_t endpt,
 		return OK;
 
 	case MINIX_BIOCSETF:
-		return bpfdev_setfilter(bpf, endpt, grant);
+		return bpfdev_setfilter(bpf, endpt, grant, 0 /*is_write*/);
+
+	case MINIX_BIOCSETWF:
+		return bpfdev_setfilter(bpf, endpt, grant, 1 /*is_write*/);
+
+	case BIOCLOCK:
+		bpf->bpf_flags |= BPFF_LOCKED;
+
+		return OK;
 
 	case BIOCPROMISC:
 		if (bpf->bpf_ifdev == NULL)
@@ -1293,6 +1352,7 @@ bpfdev_get_info(struct bpf_d_ext * bde, const struct bpfdev * bpf)
 	bde->bde_immediate = !!(bpf->bpf_flags & BPFF_IMMEDIATE);
 	bde->bde_hdrcmplt = !!(bpf->bpf_flags & BPFF_HDRCMPLT);
 	bde->bde_direction = bpf->bpf_direction;
+	bde->bde_locked = !!(bpf->bpf_flags & BPFF_LOCKED);
 	/*
 	 * NetBSD updates the process ID upon device open, close, ioctl, and
 	 * poll.  From those, only open and ioctl make sense for us.  Sadly

@@ -28,6 +28,7 @@ struct minix_bpf_program {
 };
 
 #define MINIX_BIOCSETF		_IOW_BIG(2, struct minix_bpf_program)
+#define MINIX_BIOCSETWF		_IOW_BIG(4, struct minix_bpf_program)
 
 /* BIOCGDLTLIST: retrieve list of possible data link types. */
 #define MINIX_BPF_MAXDLT	256
