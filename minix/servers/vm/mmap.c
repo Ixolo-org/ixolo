@@ -23,6 +23,7 @@
 
 #include <errno.h>
 #include <assert.h>
+#include <limits.h>
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -415,6 +416,12 @@ int do_mmap(message *m)
 	}
 	if(len > VM_DATATOP)
 		return ENOMEM;
+	if((m->m_mmap.flags & (MAP_SHARED | MAP_PRIVATE)) ==
+	    (MAP_SHARED | MAP_PRIVATE))
+		return EINVAL;
+	if(!(m->m_mmap.flags & MAP_ANON) && m->m_mmap.fd != -1 &&
+	    (m->m_mmap.offset < 0 || (m->m_mmap.offset % VM_PAGE_SIZE) != 0))
+		return EINVAL;
 
 	/* Physical placement is for drivers.  MAP_USERMEM is for services;
 	 * it shares its bit with MAP_ALIGNED(n) for odd n, which jemalloc
@@ -726,7 +733,7 @@ int do_get_refcount(message *m)
 	int r, n;
 	struct vmproc *vmp;
 	endpoint_t target;
-	u8_t cnt;
+	u32_t cnt = 0;
 	vir_bytes addr;
 
 	target = m->m_lsys_vm_getref.endpt;
@@ -739,7 +746,7 @@ int do_get_refcount(message *m)
 
 	r = map_get_ref(vmp, addr, &cnt);
 
-	m->m_lsys_vm_getref.retc = cnt;
+	m->m_lsys_vm_getref.retc = (cnt > INT_MAX) ? INT_MAX : (int)cnt;
 	return r;
 }
 

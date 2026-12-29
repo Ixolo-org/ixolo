@@ -15,6 +15,7 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <lib.h>
 #include <string.h>
 #include <unistd.h>
@@ -161,6 +162,48 @@ test_limits(void)
 	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) e(8);
 }
 
+static void
+test_flags_and_offset(void)
+{
+	message m;
+	int fd, err;
+	char buf[PG];
+
+	subtest = 5;
+
+	/* Both MAP_SHARED and MAP_PRIVATE is invalid. */
+	if (raw_mmap(0, PG, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_SHARED | MAP_PRIVATE, &err) != MAP_FAILED) e(1);
+	else if (err != EINVAL) e(2);
+
+	/* File mappings must have a non-negative, page-aligned offset. */
+	fd = open("t204_file", O_RDWR | O_CREAT | O_TRUNC, 0600);
+	if (fd < 0) e(3);
+	memset(buf, 0, sizeof(buf));
+	if (write(fd, buf, sizeof(buf)) != (ssize_t)sizeof(buf)) e(4);
+
+	memset(&m, 0, sizeof(m));
+	m.m_mmap.len = PG;
+	m.m_mmap.prot = PROT_READ;
+	m.m_mmap.flags = MAP_PRIVATE;
+	m.m_mmap.fd = fd;
+	m.m_mmap.offset = -1;
+	m.m_mmap.forwhom = SELF;
+	if (_syscall(VM_PROC_NR, VM_MMAP, &m) == 0) e(5);
+	else if (errno != EINVAL) e(6);
+
+	m.m_mmap.offset = 1;
+	if (_syscall(VM_PROC_NR, VM_MMAP, &m) == 0) e(7);
+	else if (errno != EINVAL) e(8);
+
+	m.m_mmap.offset = -(off_t)PG;
+	if (_syscall(VM_PROC_NR, VM_MMAP, &m) == 0) e(9);
+	else if (errno != EINVAL) e(10);
+
+	close(fd);
+	unlink("t204_file");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -170,6 +213,7 @@ main(int argc, char **argv)
 	test_huge();
 	test_flags();
 	test_limits();
+	test_flags_and_offset();
 
 	quit();
 	return 0;

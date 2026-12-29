@@ -1339,11 +1339,18 @@ int do_svrctl(void)
 				 sizeof(sysgetenv)) != OK)
 			return(EFAULT);
 
-		/* Basic sanity checking */
+		/*
+		 * Basic sanity checking.  The key is copied into search_key
+		 * and terminated at keylen, for both requests.
+		 */
+		if (sysgetenv.keylen == 0 ||
+		    sysgetenv.keylen > (sizeof(search_key) - 1))
+			return(EINVAL);
 		if (svrctl == VFSSETPARAM) {
-			if (sysgetenv.keylen <= 0 ||
-			    sysgetenv.keylen > (sizeof(search_key) - 1) ||
-			    sysgetenv.vallen <= 0 ||
+			/* Changing VFS's settings is for the superuser. */
+			if (!super_user)
+				return(EPERM);
+			if (sysgetenv.vallen <= 0 ||
 			    sysgetenv.vallen >= sizeof(val)) {
 				return(EINVAL);
 			}
@@ -1376,6 +1383,11 @@ int do_svrctl(void)
 			}
 		} else { /* VFSGETPARAM */
 			char small_buf[60];
+
+			/* The dumps flood the console: superuser only. */
+			if ((!strcmp(search_key, "print_traces") ||
+			    !strcmp(search_key, "print_select")) && !super_user)
+				return(EPERM);
 
 			r = ESRCH;
 			if (!strcmp(search_key, "print_traces")) {
@@ -1440,8 +1452,10 @@ int pm_dumpcore(int csig, vir_bytes exe_name, vir_bytes regs_ptr)
 
   /* open core file */
   snprintf(core_path, PATH_MAX, "%s.%d", CORE_NAME, fp->fp_pid);
-  r = core_fd = common_open(core_path, O_WRONLY | O_CREAT | O_TRUNC,
-	CORE_MODE, FALSE /*for_exec*/, NULL);
+  /* Never through a symlink someone left under that name. */
+  r = core_fd = common_open(core_path,
+	O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, CORE_MODE,
+	FALSE /*for_exec*/, NULL);
   if (r < 0) goto core_exit;
 
   /* get process name */

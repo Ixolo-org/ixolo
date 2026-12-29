@@ -39,6 +39,10 @@ int do_fork(struct proc * caller, message * m_ptr)
   if(!isokendpt(m_ptr->m_lsys_krn_sys_fork.endpt, &p_proc))
 	return EINVAL;
 
+  if (iskerneln(p_proc)) return(EPERM);
+  if (m_ptr->m_lsys_krn_sys_fork.slot < 0 ||
+      m_ptr->m_lsys_krn_sys_fork.slot >= NR_PROCS) return(EINVAL);
+
   rpp = proc_addr(p_proc);
   rpc = proc_addr(m_ptr->m_lsys_krn_sys_fork.slot);
   if (isemptyp(rpp) || ! isemptyp(rpc)) return(EINVAL);
