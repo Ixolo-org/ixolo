@@ -58,6 +58,7 @@ static struct selectentry {
   struct kqueue *kq;	/* a kevent(2) waiting, not a select(2) */
   vir_bytes kq_events;	/* kevent: where the events go */
   int kq_nevents;	/* kevent: room for this many */
+  int kq_old;		/* kevent: in the old 40-byte layout */
 } selecttab[MAXSELECTS];
 
 /* A kevent(2) uses the select machinery to wait for its descriptors.  Its fd
@@ -858,7 +859,7 @@ static int select_result(struct selectentry *se)
 	return(se->error);
   if (se->kq != NULL)
 	return kq_output(se->kq, se->req_endpt, &se->ready_readfds,
-	    &se->ready_writefds, se->kq_events, se->kq_nevents);
+	    &se->ready_writefds, se->kq_events, se->kq_nevents, se->kq_old);
   if ((r = copy_fdsets(se, se->nfds, TO_PROC)) != OK)
 	return(r);
   return(se->nreadyfds);
@@ -868,7 +869,8 @@ static int select_result(struct selectentry *se)
  *				select_kevent				     *
  *===========================================================================*/
 int select_kevent(struct kqueue *kq, fd_set *readfds, fd_set *writefds,
-	int nfds, int block, clock_t ticks, vir_bytes events, int nevents)
+	int nfds, int block, clock_t ticks, vir_bytes events, int nevents,
+	int old)
 {
 /* A kevent(2) call by the current process: wait as select(2) would for the
  * given descriptors of its kqueue to become ready, for at most 'ticks' clock
@@ -895,6 +897,7 @@ int select_kevent(struct kqueue *kq, fd_set *readfds, fd_set *writefds,
   se->kq = kq;
   se->kq_events = events;
   se->kq_nevents = nevents;
+  se->kq_old = old;
   se->block = block;
   se->expiry = 0;
 

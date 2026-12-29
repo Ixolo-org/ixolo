@@ -1269,6 +1269,7 @@ typedef struct {
 	int fd;
 	int nchanges;
 	int nevents;
+	int esize;			/* sizeof(struct kevent); 0: old 40 */
 	vir_bytes changelist;		/* const struct kevent * */
 	vir_bytes eventlist;		/* struct kevent * */
 	vir_bytes timeout;		/* const struct timespec *, or 0 */
