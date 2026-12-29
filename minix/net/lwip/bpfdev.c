@@ -57,6 +57,7 @@ static struct bpfdev {
 	TAILQ_ENTRY(bpfdev) bpf_next;	/* next on free or interface list */
 	struct ifdev *bpf_ifdev;	/* associated interface, or NULL */
 	unsigned int bpf_flags;		/* flags (BPFF_) */
+	unsigned int bpf_direction;	/* packets to see (BPF_D_) */
 	size_t bpf_size;		/* size of packet buffers */
 	char *bpf_sbuf;			/* store buffer (mmap'd, or NULL) */
 	char *bpf_hbuf;			/* hold buffer (mmap'd, or NULL) */
@@ -86,7 +87,7 @@ static struct bpfdev {
 #define BPFF_IN_USE	0x01		/* this BPF device object is in use */
 #define BPFF_PROMISC	0x02		/* promiscuous mode enabled */
 #define BPFF_IMMEDIATE	0x04		/* immediate mode is enabled */
-#define BPFF_SEESENT	0x08		/* also process host-sent packets */
+/* 0x08 was BPFF_SEESENT; see bpf_direction */
 #define BPFF_HDRCMPLT	0x10		/* do not fill in link-layer source */
 #define BPFF_FEEDBACK	0x20		/* feed back written packet as input */
 
@@ -187,7 +188,8 @@ bpfdev_open(devminor_t minor, int access __unused, endpoint_t user_endpt)
 
 	memset(bpf, 0, sizeof(*bpf));
 
-	bpf->bpf_flags = BPFF_IN_USE | BPFF_SEESENT;
+	bpf->bpf_flags = BPFF_IN_USE;
+	bpf->bpf_direction = BPF_D_INOUT;
 	bpf->bpf_size = BPF_BUF_DEF;
 	bpf->bpf_pid = getnpid(user_endpt);
 	bpf->bpf_read.br_endpt = NONE;
@@ -963,21 +965,25 @@ bpfdev_ioctl(devminor_t minor, unsigned long request, endpoint_t endpt,
 		return sys_safecopyto(endpt, grant, 0, (vir_bytes)&bfl,
 		    sizeof(bfl));
 
-	case BIOCGSEESENT:
-		uval = !!(bpf->bpf_flags & BPFF_SEESENT);
+	/*
+	 * The old BIOC[GS]SEESENT have the same numbers, and their values 0
+	 * and 1 are BPF_D_IN and BPF_D_INOUT, so they need nothing extra.
+	 */
+	case BIOCGDIRECTION:
+		uval = bpf->bpf_direction;
 
 		return sys_safecopyto(endpt, grant, 0, (vir_bytes)&uval,
 		    sizeof(uval));
 
-	case BIOCSSEESENT:
+	case BIOCSDIRECTION:
 		if ((r = sys_safecopyfrom(endpt, grant, 0, (vir_bytes)&uval,
 		    sizeof(uval))) != OK)
 			return r;
 
-		if (uval)
-			bpf->bpf_flags |= BPFF_SEESENT;
-		else
-			bpf->bpf_flags &= ~BPFF_SEESENT;
+		if (uval != BPF_D_IN && uval != BPF_D_INOUT &&
+		    uval != BPF_D_OUT)
+			return EINVAL;
+		bpf->bpf_direction = uval;
 
 		return OK;
 
@@ -1107,8 +1113,8 @@ bpfdev_select(devminor_t minor, unsigned int ops, endpoint_t endpt)
  * suspended read and select requests as appropriate.  This function is also
  * called through bpfdev_output() below.
  */
-void
-bpfdev_input(struct bpfdev_link * bpfl, const struct pbuf * pbuf)
+static void
+bpfdev_capture(struct bpfdev_link * bpfl, const struct pbuf * pbuf)
 {
 	struct bpfdev *bpf = (struct bpfdev *)bpfl;
 	struct timespec ts;
@@ -1257,8 +1263,21 @@ bpfdev_output(struct bpfdev_link * bpfl, const struct pbuf * pbuf)
 {
 	struct bpfdev *bpf = (struct bpfdev *)bpfl;
 
-	if (bpf->bpf_flags & BPFF_SEESENT)
-		bpfdev_input(bpfl, pbuf);
+	if (bpf->bpf_direction != BPF_D_IN)
+		bpfdev_capture(bpfl, pbuf);
+}
+
+/*
+ * Process an incoming packet on the interface to which the given BPF device
+ * is attached, unless the device only wants outgoing ones.
+ */
+void
+bpfdev_input(struct bpfdev_link * bpfl, const struct pbuf * pbuf)
+{
+	struct bpfdev *bpf = (struct bpfdev *)bpfl;
+
+	if (bpf->bpf_direction != BPF_D_OUT)
+		bpfdev_capture(bpfl, pbuf);
 }
 
 /*
@@ -1273,7 +1292,7 @@ bpfdev_get_info(struct bpf_d_ext * bde, const struct bpfdev * bpf)
 	bde->bde_state = BPF_IDLE;
 	bde->bde_immediate = !!(bpf->bpf_flags & BPFF_IMMEDIATE);
 	bde->bde_hdrcmplt = !!(bpf->bpf_flags & BPFF_HDRCMPLT);
-	bde->bde_seesent = !!(bpf->bpf_flags & BPFF_SEESENT);
+	bde->bde_direction = bpf->bpf_direction;
 	/*
 	 * NetBSD updates the process ID upon device open, close, ioctl, and
 	 * poll.  From those, only open and ioctl make sense for us.  Sadly
@@ -1334,7 +1353,7 @@ bpfdev_peers(struct rmib_call * call, struct rmib_node * node __unused,
 				return r;
 		}
 
-		off += sizeof(bde);
+		off += size;	/* the caller's element size (older binaries) */
 		if (max > 0 && --max == 0)
 			break;
 	}
