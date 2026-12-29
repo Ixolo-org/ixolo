@@ -1,4 +1,4 @@
-/*	$NetBSD: msgbuf.h,v 1.15 2007/11/07 00:19:08 ad Exp $	*/
+/*	$NetBSD: msgbuf.h,v 1.18 2022/10/26 23:28:43 riastradh Exp $	*/
 
 /*
  * Copyright (c) 1981, 1984, 1993
@@ -47,10 +47,17 @@ struct	kern_msgbuf {
 extern int	msgbufmapped;		/* is the message buffer mapped */
 extern int	msgbufenabled;		/* is logging to the buffer enabled */
 extern struct	kern_msgbuf *msgbufp;	/* the mapped buffer, itself. */
+extern int	log_open;		/* is /dev/klog open? */
 
 void	initmsgbuf(void *, size_t);
 void	loginit(void);
 void	logputchar(int);
+
+static __inline int
+logenabled(const struct kern_msgbuf *mbp)
+{
+	return msgbufenabled && mbp->msg_magic == MSG_MAGIC;
+}
 #endif
 
 #endif /* !_SYS_MSGBUF_H_ */

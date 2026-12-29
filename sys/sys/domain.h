@@ -1,4 +1,4 @@
-/*	$NetBSD: domain.h,v 1.32 2015/04/22 19:46:08 roy Exp $	*/
+/*	$NetBSD: domain.h,v 1.35 2022/09/03 02:53:18 thorpej Exp $	*/
 
 /*
  * Copyright (c) 1982, 1986, 1993
@@ -85,12 +85,11 @@ struct	domain {
 	                                             socklen_t,
 						     const struct sockaddr *);
 	const struct sockaddr *dom_sa_any;
-	struct ifqueue *dom_ifqueues[2]; /* ifqueue for domain */
+	struct ifqueue *dom_ifqueues[2]; /* XXX G/C ifqueue for domain */
 	STAILQ_ENTRY(domain) dom_link;
 	struct	mowner dom_mowner;
 	uint_fast8_t	dom_sa_cmpofs;
 	uint_fast8_t	dom_sa_cmplen;
-	struct dom_rtlist dom_rtcache;
 };
 
 STAILQ_HEAD(domainhead,domain);
@@ -104,6 +103,7 @@ STAILQ_HEAD(domainhead,domain);
 extern struct domainhead domains;
 void domain_attach(struct domain *);
 void domaininit(bool);
+void domaininit_post(void);
 #endif
 
 #endif /* !_SYS_DOMAIN_H_ */

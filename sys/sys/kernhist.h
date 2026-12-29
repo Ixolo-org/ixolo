@@ -1,4 +1,4 @@
-/*	$NetBSD: kernhist.h,v 1.9 2014/03/30 15:53:37 matt Exp $	*/
+/*	$NetBSD: kernhist.h,v 1.27 2024/05/12 10:34:56 rillig Exp $	*/
 
 /*
  * Copyright (c) 1997 Charles D. Cranor and Washington University.
@@ -46,23 +46,56 @@
  */
 
 struct kern_history_ent {
-	struct timeval tv; 		/* time stamp */
-	int cpunum;
+	struct bintime bt; 		/* time stamp */
+	uint32_t cpunum;
 	const char *fmt;		/* printf format */
 	size_t fmtlen;			/* length of printf format */
 	const char *fn;			/* function name */
 	size_t fnlen;			/* length of function name */
-	u_long call;			/* function call number */
-	u_long v[4];			/* values */
+	uint32_t call;			/* function call number */
+	uintmax_t v[4];			/* values */
 };
 
 struct kern_history {
 	const char *name;		/* name of this history */
 	size_t namelen;			/* length of name, not including null */
 	LIST_ENTRY(kern_history) list;	/* link on list of all histories */
-	unsigned int n;			/* number of entries */
-	unsigned int f;			/* next free one */
+	uint32_t n;			/* number of entries */
+	uint32_t f;			/* next free one */
 	struct kern_history_ent *e;	/* the allocated entries */
+	int s;				/* our sysctl number */
+};
+
+/*
+ * structs for exporting history info via sysctl(3)
+ */
+
+/*
+ * Bump this version definition whenever the contents of the
+ * sysctl structures change.
+ */
+
+#define KERNHIST_SYSCTL_VERSION 1
+
+/* info for a single history event */
+struct sysctl_history_event {
+	struct bintime	she_bintime;
+	uintmax_t	she_values[4];
+	uint32_t	she_callnumber;
+	uint32_t	she_cpunum;
+	uint32_t	she_fmtoffset;
+	uint32_t	she_funcoffset;
+};
+
+/* list of all events for a single history */
+struct sysctl_history {
+	uint32_t	filler;
+	uint32_t	sh_nameoffset;
+	uint32_t	sh_numentries;
+	uint32_t	sh_nextfree;
+	struct sysctl_history_event
+			sh_events[];
+	/* char		sh_strings[]; */	/* follows last sh_events */
 };
 
 LIST_HEAD(kern_history_head, kern_history);
@@ -85,6 +118,9 @@ LIST_HEAD(kern_history_head, kern_history);
 #define	KERNHIST_UVMPDHIST	0x00000002	/* pdhist */
 #define	KERNHIST_UVMUBCHIST	0x00000004	/* ubchist */
 #define	KERNHIST_UVMLOANHIST	0x00000008	/* loanhist */
+#define	KERNHIST_USBHIST	0x00000010	/* usbhist */
+#define	KERNHIST_SCDEBUGHIST	0x00000020	/* scdebughist */
+#define	KERNHIST_BIOHIST	0x00000040	/* biohist */
 
 #ifdef _KERNEL
 
@@ -96,7 +132,6 @@ LIST_HEAD(kern_history_head, kern_history);
 #define KERNHIST_DECL(NAME)
 #define KERNHIST_DEFINE(NAME)
 #define KERNHIST_INIT(NAME,N)
-#define KERNHIST_INIT_STATIC(NAME,BUF)
 #define KERNHIST_LOG(NAME,FMT,A,B,C,D)
 #define KERNHIST_CALLARGS(NAME,FMT,A,B,C,D)
 #define KERNHIST_CALLED(NAME)
@@ -112,6 +147,12 @@ extern	struct kern_history_head kern_histories;
 #define KERNHIST_DECL(NAME) extern struct kern_history NAME
 #define KERNHIST_DEFINE(NAME) struct kern_history NAME
 
+#define KERNHIST_LINK_STATIC(NAME) \
+do { \
+	LIST_INSERT_HEAD(&kern_histories, &(NAME), list); \
+	sysctl_kernhist_new(&(NAME)); \
+} while (0)
+
 #define KERNHIST_INIT(NAME,N) \
 do { \
 	(NAME).name = __STRING(NAME); \
@@ -120,8 +161,9 @@ do { \
 	(NAME).f = 0; \
 	(NAME).e = (struct kern_history_ent *) \
 		kmem_zalloc(sizeof(struct kern_history_ent) * (N), KM_SLEEP); \
-	LIST_INSERT_HEAD(&kern_histories, &(NAME), list); \
-} while (/*CONSTCOND*/ 0)
+	(NAME).s = 0; \
+	KERNHIST_LINK_STATIC(NAME); \
+} while (0)
 
 #define KERNHIST_INITIALIZER(NAME,BUF) \
 { \
@@ -130,22 +172,9 @@ do { \
 	.n = sizeof(BUF) / sizeof(struct kern_history_ent), \
 	.f = 0, \
 	.e = (struct kern_history_ent *) (BUF), \
+	.s = 0, \
 	/* BUF will inititalized to zeroes by being in .bss */ \
 }
-
-#define KERNHIST_LINK_STATIC(NAME) \
-	LIST_INSERT_HEAD(&kern_histories, &(NAME), list)
-
-#define KERNHIST_INIT_STATIC(NAME,BUF) \
-do { \
-	(NAME).name = __STRING(NAME); \
-	(NAME).namelen = strlen(__STRING(NAME)); \
-	(NAME).n = sizeof(BUF) / sizeof(struct kern_history_ent); \
-	(NAME).f = 0; \
-	(NAME).e = (struct kern_history_ent *) (BUF); \
-	memset((NAME).e, 0, sizeof(struct kern_history_ent) * (NAME).n); \
-	KERNHIST_LINK_STATIC(NAME); \
-} while (/*CONSTCOND*/ 0)
 
 #ifndef KERNHIST_DELAY
 #define KERNHIST_DELAY	100000
@@ -156,11 +185,11 @@ extern int kernhist_print_enabled;
 #define KERNHIST_PRINTNOW(E) \
 do { \
 		if (kernhist_print_enabled) { \
-			kernhist_entry_print(E); \
+			kernhist_entry_print(E, printf); \
 			if (KERNHIST_DELAY != 0) \
 				DELAY(KERNHIST_DELAY); \
 		} \
-} while (/*CONSTCOND*/ 0)
+} while (0)
 #else
 #define KERNHIST_PRINTNOW(E) /* nothing */
 #endif
@@ -174,25 +203,25 @@ do { \
 	} while (atomic_cas_uint(&(NAME).f, _i_, _j_) != _i_); \
 	struct kern_history_ent * const _e_ = &(NAME).e[_i_]; \
 	if (__predict_true(!cold)) \
-		microtime(&_e_->tv); \
-	_e_->cpunum = cpu_number(); \
+		bintime(&_e_->bt); \
+	_e_->cpunum = (uint32_t)cpu_number(); \
 	_e_->fmt = (FMT); \
 	_e_->fmtlen = strlen(FMT); \
 	_e_->fn = _kernhist_name; \
 	_e_->fnlen = strlen(_kernhist_name); \
 	_e_->call = _kernhist_call; \
-	_e_->v[0] = (u_long)(A); \
-	_e_->v[1] = (u_long)(B); \
-	_e_->v[2] = (u_long)(C); \
-	_e_->v[3] = (u_long)(D); \
+	_e_->v[0] = (uintmax_t)(A); \
+	_e_->v[1] = (uintmax_t)(B); \
+	_e_->v[2] = (uintmax_t)(C); \
+	_e_->v[3] = (uintmax_t)(D); \
 	KERNHIST_PRINTNOW(_e_); \
-} while (/*CONSTCOND*/ 0)
+} while (0)
 
 #define KERNHIST_CALLED(NAME) \
 do { \
-	_kernhist_call = atomic_inc_uint_nv(&_kernhist_cnt); \
+	_kernhist_call = atomic_inc_32_nv(&_kernhist_cnt); \
 	KERNHIST_LOG(NAME, "called!", 0, 0, 0, 0); \
-} while (/*CONSTCOND*/ 0)
+} while (0)
 
 /*
  * This extends kernhist to avoid wasting a separate "called!" entry on every
@@ -200,37 +229,40 @@ do { \
  */
 #define KERNHIST_CALLARGS(NAME, FMT, A, B, C, D) \
 do { \
-	_kernhist_call = atomic_inc_uint_nv(&_kernhist_cnt); \
+	_kernhist_call = atomic_inc_32_nv(&_kernhist_cnt); \
 	KERNHIST_LOG(NAME, "called: "FMT, (A), (B), (C), (D)); \
-} while (/*CONSTCOND*/ 0)
+} while (0)
 
 #define KERNHIST_FUNC(FNAME) \
-	static unsigned int _kernhist_cnt = 0; \
+	static uint32_t _kernhist_cnt = 0; \
 	static const char *const _kernhist_name = FNAME; \
-	unsigned int _kernhist_call = 0;
+	uint32_t _kernhist_call = 0;
 
 #ifdef DDB
-#define KERNHIST_DUMP(NAME)	kernhist_dump(&NAME)
+#define KERNHIST_DUMP(NAME)	kernhist_dump(&NAME, 0, printf)
 #else
 #define KERNHIST_DUMP(NAME)
 #endif
 
-
-static inline void kernhist_entry_print(const struct kern_history_ent *);
-
-static inline void
-kernhist_entry_print(const struct kern_history_ent *e)
+static __inline void
+kernhist_entry_print(const struct kern_history_ent *e, void (*pr)(const char *, ...) __printflike(1, 2))
 {
-	printf("%06" PRIu64 ".%06d ", e->tv.tv_sec, e->tv.tv_usec);
-	printf("%s#%ld@%d: ", e->fn, e->call, e->cpunum);
-	printf(e->fmt, e->v[0], e->v[1], e->v[2], e->v[3]);
-	printf("\n");
+	struct timeval tv;
+
+	bintime2timeval(&e->bt, &tv);
+	pr("%06ld.%06ld ", (long int)tv.tv_sec, (long int)tv.tv_usec);
+	pr("%s#%" PRIu32 "@%" PRIu32 ": ", e->fn, e->call, e->cpunum);
+	pr(e->fmt, e->v[0], e->v[1], e->v[2], e->v[3]);
+	pr("\n");
 }
 
 #if defined(DDB)
-void	kernhist_dump(struct kern_history *);
-void	kernhist_print(void (*)(const char *, ...) __printflike(1, 2));
+void	kernhist_dump(struct kern_history *, size_t, void (*)(const char *, ...) __printflike(1, 2));
+void	kernhist_print(void *, size_t, const char *, void (*)(const char *, ...) __printflike(1, 2));
 #endif /* DDB */
+
+void sysctl_kernhist_init(void);
+void sysctl_kernhist_new(struct kern_history *);
 
 #endif /* KERNHIST */
 
