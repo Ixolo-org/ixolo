@@ -49,7 +49,7 @@ static void map_printregion(struct vir_region *vr)
 	printf("\t\tphysblocks:\n");
 	for(i = 0; i < vr->length/VM_PAGE_SIZE; i++) {
 		if(!(ph=vr->physblocks[i])) continue;
-		printf("\t\t@ %lx (refs %d): phys 0x%lx, %s\n",
+		printf("\t\t@ %lx (refs %u): phys 0x%lx, %s\n",
 			(vr->vaddr + ph->offset),
 			ph->ph->refcount, ph->ph->phys,
 		pt_writable(vr->parent, vr->vaddr + ph->offset) ? "W" : "R");
