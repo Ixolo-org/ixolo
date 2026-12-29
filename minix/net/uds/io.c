@@ -79,6 +79,7 @@
 #define UDS_CRED_OLD	0x80	/* in the length byte: deliver as SCM_OCREDS */
 
 __CTASSERT(UDS_MAXCREDLEN < UDS_CRED_OLD);
+__CTASSERT(offsetof(struct sockcred, sc_uid) == sizeof(pid_t));
 
 #define uds_get_head(uds) 	\
 	((size_t)((uds)->uds_tail + (uds)->uds_len) % UDS_BUF)
