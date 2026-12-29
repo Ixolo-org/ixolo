@@ -1440,8 +1440,10 @@ int pm_dumpcore(int csig, vir_bytes exe_name, vir_bytes regs_ptr)
 
   /* open core file */
   snprintf(core_path, PATH_MAX, "%s.%d", CORE_NAME, fp->fp_pid);
-  r = core_fd = common_open(core_path, O_WRONLY | O_CREAT | O_TRUNC,
-	CORE_MODE, FALSE /*for_exec*/, NULL);
+  /* Never through a symlink someone left under that name. */
+  r = core_fd = common_open(core_path,
+	O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, CORE_MODE,
+	FALSE /*for_exec*/, NULL);
   if (r < 0) goto core_exit;
 
   /* get process name */
