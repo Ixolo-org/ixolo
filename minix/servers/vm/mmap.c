@@ -403,6 +403,28 @@ int do_mmap(message *m)
 		return EINVAL;
 	}
 
+	/* libc checks these too, but a request can come without libc.  A
+	 * fixed address must be page aligned (POSIX); a hint is only a hint,
+	 * so it is rounded down.  A length past the address space can never
+	 * be mapped. */
+	if(addr % VM_PAGE_SIZE) {
+		if(m->m_mmap.flags & MAP_FIXED)
+			return EINVAL;
+		addr -= addr % VM_PAGE_SIZE;
+		m->m_mmap.addr = (void *) addr;	/* for mmap_file_cont() */
+	}
+	if(len > VM_DATATOP)
+		return ENOMEM;
+
+	/* Physical placement is for drivers.  MAP_USERMEM is for services;
+	 * it shares its bit with MAP_ALIGNED(n) for odd n, which jemalloc
+	 * passes, so it is dropped rather than refused. */
+	if(!(m->m_mmap.flags & MAP_THIRDPARTY) && acl_is_user_proc(vmp)) {
+		if(m->m_mmap.flags & (MAP_CONTIG | MAP_LOWER16M | MAP_LOWER1M))
+			return EINVAL;
+		m->m_mmap.flags &= ~MAP_USERMEM;
+	}
+
 	/* Enforce RLIMIT_AS: a new mapping that would push the process past its
 	 * address-space soft limit fails here, so a runaway allocation returns
 	 * ENOMEM to that process instead of pressuring the whole system. */
@@ -598,7 +620,8 @@ int do_remap(message *m)
 	sa = (vir_bytes) m->m_lsys_vm_vmremap.src_addr;
 	size = m->m_lsys_vm_vmremap.size;
 
-	if (size <= 0) return EINVAL;
+	if (size <= 0 || size > VM_DATATOP) return EINVAL;
+	if (da % VM_PAGE_SIZE || (da && da > VM_DATATOP - size)) return EINVAL;
 
 	if ((r = vm_isokendpt((endpoint_t) m->m_lsys_vm_vmremap.destination, &dn)) != OK)
 		return EINVAL;
@@ -810,7 +833,11 @@ int do_munmap(message *m)
 	                return EFAULT;
 		}
 		len = vr->length;
-	} else len = roundup(m->VMUM_LEN, VM_PAGE_SIZE);
+	} else {
+		if(m->VMUM_LEN > VM_DATATOP)
+			return EINVAL;
+		len = roundup(m->VMUM_LEN, VM_PAGE_SIZE);
+	}
 
 	return map_unmap_range(vmp, addr, len);
 }
