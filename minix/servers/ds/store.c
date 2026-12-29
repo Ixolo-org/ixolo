@@ -335,33 +335,36 @@ int do_publish(message *m_ptr)
 	break;
   case DSF_TYPE_STR:
   case DSF_TYPE_MEM:
-	length = m_ptr->m_ds_req.val_len;
-	/* Allocate a new data buffer if necessary. */
-	if(!(dsp->flags & DSF_IN_USE)) {
-		if((dsp->u.mem.data = malloc(length)) == NULL)
-			return ENOMEM;
-		dsp->u.mem.reallen = length;
-	} else if(length > dsp->u.mem.reallen) {
-		free(dsp->u.mem.data);
-		if((dsp->u.mem.data = malloc(length)) == NULL)
-			return ENOMEM;
-		dsp->u.mem.reallen = length;
-	}
+  {
+	void *data;
 
-	/* Copy the memory range. */
+	length = m_ptr->m_ds_req.val_len;
+	if(length == 0 && (flags & DSF_TYPE_STR))
+		return EINVAL;		/* no room for the terminator */
+
+	/* Copy into a new buffer first.  The old value, if any, stays in
+	 * place until the new one is complete: a failed overwrite leaves it
+	 * as it was, instead of freed but still in use. */
+	if((data = malloc(length ? length : 1)) == NULL)
+		return ENOMEM;
 	r = sys_safecopyfrom(m_ptr->m_source, m_ptr->m_ds_req.val_in.grant,
-	        0, (vir_bytes) dsp->u.mem.data, length);
+	        0, (vir_bytes) data, length);
 	if(r != OK) {
 		printf("DS: publish: memory map/copy failed from %d: %d\n",
 			m_ptr->m_source, r);
-		free(dsp->u.mem.data);
+		free(data);
 		return r;
 	}
+	if(flags & DSF_TYPE_STR)
+		((char*)data)[length-1] = '\0';
+
+	if(dsp->flags & DSF_IN_USE)
+		free(dsp->u.mem.data);
+	dsp->u.mem.data = data;
+	dsp->u.mem.reallen = length;
 	dsp->u.mem.length = length;
-	if(flags & DSF_TYPE_STR) {
-		((char*)dsp->u.mem.data)[length-1] = '\0';
-	}
 	break;
+  }
   default:
 	return EINVAL;
   }
@@ -655,6 +658,11 @@ int do_getsysinfo(const message *m_ptr)
   vir_bytes src_addr;
   size_t length;
   int s;
+
+  /* The whole store, every service's values, is for services: RS
+   * publishes a label for each, under its endpoint. */
+  if (lookup_label_entry(m_ptr->m_source) == NULL)
+	return EPERM;
 
   switch(m_ptr->m_lsys_getsysinfo.what) {
   case SI_DATA_STORE:
