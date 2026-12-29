@@ -1,4 +1,4 @@
-/*	$NetBSD: ksem.h,v 1.14 2012/11/25 01:05:04 christos Exp $	*/
+/*	$NetBSD: ksem.h,v 1.17 2023/07/11 11:37:29 riastradh Exp $	*/
 
 /*
  * Copyright (c) 2002 Alfred Perlstein <alfred@FreeBSD.org>
@@ -31,15 +31,32 @@
 
 #include <sys/cdefs.h>
 
+#include <sys/types.h>
+
 struct timespec;
 
 #ifdef _KERNEL
+
+#include <sys/condvar.h>
+#include <sys/mutex.h>
+#include <sys/queue.h>
+
+#ifndef _KMEMUSER		/* XXX hack for fstat(8) */
+#include <sys/systm.h>
+#endif
+
+struct lwp;
+struct proc;
+
 #define	KSEM_MAX	128
 
 typedef struct ksem {
 	LIST_ENTRY(ksem)	ks_entry;	/* global list entry */
+	struct proc *		ks_pshared_proc;/* owner of pshared sem */
+	intptr_t		ks_pshared_id;	/* global id for pshared sem */
 	kmutex_t		ks_lock;	/* lock on this ksem */
 	kcondvar_t		ks_cv;		/* condition variable */
+	u_int			ks_pshared_fd;	/* fd in owning proc */
 	u_int			ks_ref;		/* number of references */
 	u_int			ks_value;	/* current value */
 	u_int			ks_waiters;	/* number of waiters */
@@ -51,13 +68,21 @@ typedef struct ksem {
 	gid_t			ks_gid;		/* creator gid */
 } ksem_t;
 
-int do_ksem_init(struct lwp *, unsigned int, intptr_t *, copyout_t);
+int do_ksem_init(struct lwp *, unsigned int, intptr_t *, copyin_t, copyout_t);
 int do_ksem_open(struct lwp *, const char *, int, mode_t, unsigned int,
     intptr_t *, copyout_t);
 int do_ksem_wait(struct lwp *, intptr_t, bool, struct timespec *);
 
 extern int	ksem_max;
-#endif
+#endif /* _KERNEL */
+
+#if defined(_KERNEL) || defined(_LIBC)
+#define	KSEM_PSHARED		0x50535244U	/* 'PSRD' */
+
+#define	KSEM_MARKER_MASK	0xff000001U
+#define	KSEM_MARKER_MIN		0x01000001U
+#define	KSEM_PSHARED_MARKER	0x70000001U	/* 'p' << 24 | 1 */
+#endif /* _KERNEL || _LIBC */
 
 #ifdef _LIBC
 __BEGIN_DECLS
