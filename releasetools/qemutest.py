@@ -66,7 +66,7 @@ QUICK_TESTS = ("1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 "
                "124 125 126 127 128 129 130 131 132 133 134 135 136 137 "
                "138 139 140 141 142 143 144 145 146 147 148 149 150 151 "
                "152 153 154 155 156 157 158 159 160 161 162 163 164 165 "
-               "166 167 168 169 170 171 172 173 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 192 193 sh1 interp mfs mfs4 ext2 isofs npfdeps "
+               "166 167 168 169 170 171 172 173 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 192 193 199 sh1 interp mfs mfs4 ext2 isofs npfdeps "
                "npf")
 
 # Where the tests live on the image and how much ramdisk they get (KB).
@@ -406,6 +406,32 @@ def kvm_usable():
     return os.access("/dev/kvm", os.R_OK | os.W_OK)
 
 
+# Lines that mean the kernel or a system service crashed while a test ran.
+# A kernel panic, or a core service dying, is "panic"; a server's panic(),
+# a failed assert() or a service that RS had to restart is "crash".  Either
+# replaces the test's own verdict, so that a test which "only" hangs or
+# fails because the system went down is reported as what it was.
+CRASH_PATTERNS = (
+    ("panic", re.compile(rb"kernel panic: [^\r\n]*")),
+    ("panic", re.compile(rb"core system service died: [^\r\n]*")),
+    ("crash", re.compile(rb"[\w.-]+\(-?\d+\): panic: [^\r\n]*")),
+    ("crash", re.compile(rb'assertion "[^"]*" failed[^\r\n]*')),
+    ("crash", re.compile(rb"RS: [^\r\n]* completed restart")),
+)
+
+
+def crash_in(data):
+    """Return (kind, lines) for the crash messages in `data` (bytes), the
+    worst kind first, or (None, []) if there are none."""
+    kind, lines = None, []
+    for k, rx in CRASH_PATTERNS:
+        for m in rx.finditer(data):
+            lines.append(m.group(0).decode("utf-8", "replace").strip())
+            if kind is None or (k == "panic" and kind != "panic"):
+                kind = k
+    return kind, lines
+
+
 def tap_verdict(name, out):
     """What `run -T -t name` said about that one test."""
     if re.search(r"^not ok test %s\b" % re.escape(name), out, re.M):
@@ -681,6 +707,9 @@ def main():
         for n, t in enumerate(tests, 1):
             t0 = time.time()
             out = ""
+            ser_start = len(ser.buf)	# where this test's transcript starts
+            crash = (None, [])
+            crash_data = b""
             kbefore = (guest.kmessages(kmess_addr)
                        if kmess_addr is not None else None)
             try:
@@ -690,6 +719,8 @@ def main():
                 if verdict == "fail" and kbefore is not None:
                     guest.fail_dump(kmess_addr, kbefore, os.path.join(
                         args.log_dir, "fail-%s.txt" % t.replace("/", "_")))
+                crash_data = bytes(ser.buf[ser_start:])
+                crash = crash_in(crash_data)
             except Timeout:
                 # A hung test is thrown away together with its guest: ^C
                 # only reaches the foreground job, and what a storage or VM
@@ -708,6 +739,13 @@ def main():
                     ser.interrupt()
                 except Timeout:
                     verdict = "wedge"
+                # Look for a panic before the guest goes: on the serial line,
+                # and in the kernel message ring if it was dumped.
+                data = bytes(ser.buf[ser_start:])
+                if kmess_addr is not None and os.path.exists(dump):
+                    data += open(dump, "rb").read()
+                crash_data = data
+                crash = crash_in(data)
                 reboots += 1
                 guest.stop()
                 if reboots > args.max_reboots:
@@ -723,6 +761,19 @@ def main():
                     results[t] = verdict
                     break
                 ser = guest.ser
+            if crash[0] is not None:
+                verdict = crash[0]
+                excerpt = os.path.join(args.log_dir, "%s-%s.txt"
+                                       % (crash[0], t.replace("/", "_")))
+                with open(excerpt, "w") as f:
+                    f.write("\n".join(crash[1]) + "\n\n"
+                            "--- what the test printed, and the kernel's "
+                            "messages if they were dumped ---\n")
+                    f.write(crash_data.decode("utf-8", "replace"))
+                for line in crash[1][:5]:
+                    print("qemutest: test %s: %s" % (t, line), flush=True)
+                print("qemutest: test %s: details in %s" % (t, excerpt),
+                      flush=True)
             # A known failure that fails is expected; one that passes means
             # the list is stale, which is worth failing the run for.
             if t in xfail and verdict != "skip":
