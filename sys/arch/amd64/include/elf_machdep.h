@@ -14,6 +14,7 @@
 #define	ELF32_MACHDEP_ID		EM_386
 #define	ELF64_MACHDEP_ID		EM_X86_64
 
+#define	KERN_ELFSIZE		64	/* netbsd-11; <sys/exec_elf.h> uses it with _KERNEL (VFS exec.c) */
 #define ARCH_ELFSIZE		64	/* MD native binary size */
 
 /* x86-64 relocations (System V ABI supplement) */

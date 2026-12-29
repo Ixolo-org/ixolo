@@ -1,8 +1,8 @@
 /* Test 203 - kevent in netbsd-11's layout (with ext[4]) and the one before.
  *
  * Subtest 1: through libc, an EVFILT_READ event on a pipe comes back with
- * ext[2] and ext[3] as given and ext[0], ext[1] zero; EVFILT_FS, which MINIX
- * does not implement, is refused.
+ * ext[0..3] preserved unchanged; EVFILT_FS, which MINIX does not implement,
+ * is refused.
  * Subtest 2: a request without an element size (what the libc of binaries
  * built before sends) uses the old 40-byte struct kevent.
  * Subtest 3: a request with an element size VFS does not know is refused.
@@ -61,7 +61,7 @@ test203a(void)
 	if (kevent(kq, NULL, 0, &out, 1, &ts) != 1) e(6);
 	if (out.ident != (uintptr_t)p[0] || out.filter != EVFILT_READ) e(7);
 	if (out.udata != (void *)0x1234 || out.data != 1) e(8);
-	if (out.ext[0] != 0 || out.ext[1] != 0) e(9);
+	if (out.ext[0] != 11 || out.ext[1] != 22) e(9);
 	if (out.ext[2] != 33 || out.ext[3] != 44) e(10);
 
 	EV_SET(&kev, p[0], EVFILT_FS, EV_ADD, 0, 0, NULL);
