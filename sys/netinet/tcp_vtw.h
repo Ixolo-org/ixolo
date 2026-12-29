@@ -1,4 +1,4 @@
-/*	$NetBSD: tcp_vtw.h,v 1.6 2012/11/23 14:48:31 joerg Exp $	*/
+/*	$NetBSD: tcp_vtw.h,v 1.11 2024/10/07 23:17:00 jakllsch Exp $	*/
 /*
  * Copyright (c) 2011 The NetBSD Foundation, Inc.
  * All rights reserved.
@@ -126,7 +126,6 @@
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <net/if.h>
-#include <net/route.h>
 #include <netinet/in.h>
 #include <netinet/in_systm.h>
 #include <netinet/ip.h>
@@ -144,7 +143,6 @@
 #include <netinet6/ip6_var.h>
 #include <netinet6/in6_var.h>
 #include <netinet/icmp6.h>
-#include <netinet6/nd6.h>
 
 #define	VTW_NCLASS	(1+3)		/* # different classes */
 
@@ -153,7 +151,11 @@
  */
 struct fatp_mi;
 
+#if CACHE_LINE_SIZE >= 128
+typedef uint64_t fatp_word_t;
+#else
 typedef uint32_t fatp_word_t;
+#endif
 
 typedef struct fatp_mi	fatp_t;
 
@@ -163,7 +165,7 @@ typedef struct fatp_mi	fatp_t;
 #define	FATP_NTAGS	(CACHE_LINE_SIZE / sizeof(fatp_word_t) - 1)
 #define	FATP_NXT_WIDTH	(sizeof(fatp_word_t) * NBBY - FATP_NTAGS)
 
-#define	FATP_MAX	(1 << FATP_NXT_WIDTH)
+#define	FATP_MAX	(1 << (FATP_NXT_WIDTH < 31 ? FATP_NXT_WIDTH : 31))
 
 /* Worked example: ULP32 with 64-byte cacheline (32-bit x86):
  * 15 tags per cacheline.  At most 2^17 fat pointers per fatp_ctl_t.
@@ -176,13 +178,13 @@ struct fatp_mi {
 	fatp_word_t	tag[FATP_NTAGS];	/* 15 tags per CL */
 };
 
-static inline int
+static __inline int
 fatp_ntags(void)
 {
 	return FATP_NTAGS;
 }
 
-static inline int
+static __inline int
 fatp_full(fatp_t *fp) 
 {
 	fatp_t full;
@@ -299,7 +301,7 @@ typedef struct vtw_stats	vtw_stats_t;
 
 /*!\brief	follow fatp next 'pointer'
  */
-static inline fatp_t *
+static __inline fatp_t *
 fatp_next(fatp_ctl_t *fat, fatp_t *fp)
 {
 	return fp->nxt ? fat->base + fp->nxt-1 : 0;
@@ -307,21 +309,21 @@ fatp_next(fatp_ctl_t *fat, fatp_t *fp)
 
 /*!\brief determine a collection-relative fat pointer index.
  */
-static inline uint32_t
+static __inline uint32_t
 fatp_index(fatp_ctl_t *fat, fatp_t *fp)
 {
 	return fp ? 1 + (fp - fat->base) : 0;
 }
 
 
-static inline uint32_t
+static __inline uint32_t
 v4_tag(uint32_t faddr, uint32_t fport, uint32_t laddr, uint32_t lport)
 {
 	return (ntohl(faddr)   + ntohs(fport)
 		+ ntohl(laddr) + ntohs(lport));
 }
 
-static inline uint32_t
+static __inline uint32_t
 v6_tag(const struct in6_addr *faddr, uint16_t fport,
        const struct in6_addr *laddr, uint16_t lport)
 {
@@ -332,7 +334,7 @@ v6_tag(const struct in6_addr *faddr, uint16_t fport,
 #endif
 }
 
-static inline uint32_t
+static __inline uint32_t
 v4_port_tag(uint16_t lport)
 {
 	uint32_t tag = lport ^ (lport << 11);
@@ -347,7 +349,7 @@ v4_port_tag(uint16_t lport)
 	return tag;
 }
 
-static inline uint32_t
+static __inline uint32_t
 v6_port_tag(uint16_t lport)
 {
 	return v4_port_tag(lport);

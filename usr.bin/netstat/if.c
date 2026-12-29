@@ -1,4 +1,4 @@
-/*	$NetBSD: if.c,v 1.82 2015/09/20 00:30:04 mrg Exp $	*/
+/*	$NetBSD: if.c,v 1.109 2022/12/28 18:34:33 mrg Exp $	*/
 
 /*
  * Copyright (c) 1983, 1988, 1993
@@ -34,7 +34,7 @@
 #if 0
 static char sccsid[] = "from: @(#)if.c	8.2 (Berkeley) 2/21/94";
 #else
-__RCSID("$NetBSD: if.c,v 1.82 2015/09/20 00:30:04 mrg Exp $");
+__RCSID("$NetBSD: if.c,v 1.109 2022/12/28 18:34:33 mrg Exp $");
 #endif
 #endif /* not lint */
 
@@ -73,34 +73,40 @@ __RCSID("$NetBSD: if.c,v 1.82 2015/09/20 00:30:04 mrg Exp $");
 
 struct	iftot {
 	char ift_name[IFNAMSIZ];	/* interface name */
-	u_quad_t ift_ip;		/* input packets */
-	u_quad_t ift_ib;		/* input bytes */
-	u_quad_t ift_ie;		/* input errors */
-	u_quad_t ift_op;		/* output packets */
-	u_quad_t ift_ob;		/* output bytes */
-	u_quad_t ift_oe;		/* output errors */
-	u_quad_t ift_co;		/* collisions */
-	int ift_dr;			/* drops */
+	uint64_t ift_ip;		/* input packets */
+	uint64_t ift_ib;		/* input bytes */
+	uint64_t ift_ie;		/* input errors */
+	uint64_t ift_iq;		/* input drops */
+	uint64_t ift_op;		/* output packets */
+	uint64_t ift_ob;		/* output bytes */
+	uint64_t ift_oe;		/* output errors */
+	uint64_t ift_oq;		/* output drops */
+	uint64_t ift_co;		/* collisions */
+};
+
+struct if_data_ext {
+	uint64_t ifi_oqdrops;
 };
 
 static void set_lines(void);
-static void print_addr(struct sockaddr *, struct sockaddr **, struct if_data *,
-    struct ifnet *);
+static void print_addr(const int, struct sockaddr *, struct sockaddr **,
+    struct if_data *, struct ifnet *, struct if_data_ext *);
 static void sidewaysintpr(u_int, u_long);
 
 static void iftot_banner(struct iftot *);
 static void iftot_print_sum(struct iftot *, struct iftot *);
 static void iftot_print(struct iftot *, struct iftot *);
 
-static void catchalarm __P((int));
+static void catchalarm(int);
 static void get_rtaddrs(int, struct sockaddr *, struct sockaddr **);
 static void fetchifs(void);
 
+static int if_data_ext_get(const char *, struct if_data_ext *);
 static void intpr_sysctl(void);
 static void intpr_kvm(u_long, void (*)(const char *));
 
 struct iftot iftot[MAXIF], ip_cur, ip_old, sum_cur, sum_old;
-bool	signalled;			/* set if alarm goes off "early" */
+static sig_atomic_t signalled;		/* set when alarm goes off */
 
 static unsigned redraw_lines = 21;
 
@@ -132,36 +138,58 @@ intpr(int interval, u_long ifnetaddr, void (*pfunc)(const char *))
 		return;
 	}
 
-	if (use_sysctl) {
+	if (use_sysctl)
 		intpr_sysctl();
-	} else {
+	else
 		intpr_kvm(ifnetaddr, pfunc);
-	}
-
 }
 
 static void
 intpr_header(void)
 {
 
-	if (!sflag & !pflag) {
+	if (!sflag && !pflag) {
 		if (bflag) {
 			printf("%-5.5s %-5.5s %-13.13s %-17.17s "
-			       "%10.10s %10.10s",
-			       "Name", "Mtu", "Network", "Address", 
-			       "Ibytes", "Obytes");
+			    "%10.10s %10.10s",
+			    "Name", "Mtu", "Network", "Address",
+			    "Ibytes", "Obytes");
 		} else {
 			printf("%-5.5s %-5.5s %-13.13s %-17.17s "
-			       "%8.8s %5.5s %8.8s %5.5s %5.5s",
-			       "Name", "Mtu", "Network", "Address", "Ipkts", "Ierrs",
-			       "Opkts", "Oerrs", "Colls");
+			    "%8.8s %5.5s",
+			    "Name", "Mtu", "Network", "Address", "Ipkts", "Ierrs");
+			if (dflag)
+				printf(" %6.6s", "Idrops");
+			printf(" %8.8s %5.5s %5.5s",
+			    "Opkts", "Oerrs", "Colls");
 		}
+		if (dflag)
+			printf(" %6.6s", "Odrops");
 		if (tflag)
 			printf(" %4.4s", "Time");
-		if (dflag)
-			printf(" %5.5s", "Drops");
 		putchar('\n');
 	}
+}
+
+int
+if_data_ext_get(const char *ifname, struct if_data_ext *dext)
+{
+	char namebuf[1024];
+	size_t len;
+	uint64_t drops;
+
+	/* For sysctl */
+	snprintf(namebuf, sizeof(namebuf),
+	    "net.interfaces.%s.sndq.drops", ifname);
+	len = sizeof(drops);
+	if (sysctlbyname(namebuf, &drops, &len, NULL, 0) == -1) {
+		warn("%s", namebuf);
+		dext->ifi_oqdrops = 0;
+		return -1;
+	} else
+		dext->ifi_oqdrops = drops;
+
+	return 0;
 }
 
 static void
@@ -169,7 +197,9 @@ intpr_sysctl(void)
 {
 	struct if_msghdr *ifm;
 	int mib[6] = { CTL_NET, AF_ROUTE, 0, 0, NET_RT_IFLIST, 0 };
-	char *buf = NULL, *next, *lim, *cp;
+	static char *buf = NULL;
+	static size_t olen;
+	char *next, *lim, *cp;
 	struct rt_msghdr *rtm;
 	struct ifa_msghdr *ifam;
 	struct if_data *ifd = NULL;
@@ -177,12 +207,19 @@ intpr_sysctl(void)
 	struct sockaddr_dl *sdl;
 	uint64_t total = 0;
 	size_t len;
+	int did = 1, rtax = 0, n;
 	char name[IFNAMSIZ + 1];	/* + 1 for `*' */
+	char origname[IFNAMSIZ];	/* without `*' */
+	int ifindex = 0;
 
 	if (prog_sysctl(mib, 6, NULL, &len, NULL, 0) == -1)
 		err(1, "sysctl");
-	if ((buf = malloc(len)) == NULL)
-		err(1, NULL);
+	if (len > olen) {
+		free(buf);
+		if ((buf = malloc(len)) == NULL)
+			err(1, NULL);
+		olen = len;
+	}
 	if (prog_sysctl(mib, 6, buf, &len, NULL, 0) == -1)
 		err(1, "sysctl");
 
@@ -190,6 +227,8 @@ intpr_sysctl(void)
 
 	lim = buf + len;
 	for (next = buf; next < lim; next += rtm->rtm_msglen) {
+		struct if_data_ext dext;
+
 		rtm = (struct rt_msghdr *)next;
 		if (rtm->rtm_version != RTM_VERSION)
 			continue;
@@ -203,49 +242,51 @@ intpr_sysctl(void)
 			get_rtaddrs(ifm->ifm_addrs, sa, rti_info);
 
 			sdl = (struct sockaddr_dl *)rti_info[RTAX_IFP];
-			if (sdl == NULL || sdl->sdl_family != AF_LINK) {
+			if (sdl == NULL || sdl->sdl_family != AF_LINK)
 				continue;
-			}
+
 			bzero(name, sizeof(name));
 			if (sdl->sdl_nlen >= IFNAMSIZ)
 				memcpy(name, sdl->sdl_data, IFNAMSIZ - 1);
-			else if (sdl->sdl_nlen > 0) 
+			else if (sdl->sdl_nlen > 0)
 				memcpy(name, sdl->sdl_data, sdl->sdl_nlen);
 
-			if (interface != 0 && strcmp(name, interface) != 0)
+			if (interface != NULL && strcmp(name, interface) != 0)
 				continue;
 
-			/* mark inactive interfaces with a '*' */
+			ifindex = sdl->sdl_index;
+
+			/* Keep the original name */
+			strcpy(origname, name);
+
+			/* Mark inactive interfaces with a '*' */
 			cp = strchr(name, '\0');
-			if ((ifm->ifm_flags & IFF_UP) == 0)
+			if ((ifm->ifm_flags & IFF_UP) == 0) {
 				*cp++ = '*';
-			*cp = '\0';
+				*cp = '\0';
+			}
 
 			if (qflag) {
 				total = ifd->ifi_ibytes + ifd->ifi_obytes +
 				    ifd->ifi_ipackets + ifd->ifi_ierrors +
 				    ifd->ifi_opackets + ifd->ifi_oerrors +
 				    ifd->ifi_collisions;
-				if (tflag)
-					total += 0; // XXX-elad ifnet.if_timer;
 				if (dflag)
-					total += 0; // XXX-elad ifnet.if_snd.ifq_drops;
+					total += ifd->ifi_iqdrops;
 				if (total == 0)
 					continue;
 			}
-
-			printf("%-5s %-5" PRIu64, name, ifd->ifi_mtu);
-#ifdef __minix
-			/* There should be a space between Mtu and Network. */
-			printf(" ");
-#endif /* __minix */
-			print_addr(rti_info[RTAX_IFP], rti_info, ifd, NULL);
+			/* Skip the first one */
+			if (did) {
+				did = 0;
+				continue;
+			}
+			rtax = RTAX_IFP;
 			break;
-
 		case RTM_NEWADDR:
 			if (qflag && total == 0)
 				continue;
-			if (interface != 0 && strcmp(name, interface) != 0)
+			if (interface != NULL && strcmp(name, interface) != 0)
 				continue;
 			ifam = (struct ifa_msghdr *)next;
 			if ((ifam->ifam_addrs & (RTA_NETMASK | RTA_IFA |
@@ -255,20 +296,23 @@ intpr_sysctl(void)
 			sa = (struct sockaddr *)(ifam + 1);
 
 			get_rtaddrs(ifam->ifam_addrs, sa, rti_info);
-
-			printf("%-5s %-5" PRIu64, name, ifd->ifi_mtu);
-#ifdef __minix
-			/*
-			 * There should be a space between Mtu and Network.
-			 * Maintainer's note: this has been fixed in NetBSD
-			 * upstream already; drop this change as soon as it
-			 * creates any conflict at all! --dcvmoole
-			 */
-			printf(" ");
-#endif /* __minix */
-			print_addr(rti_info[RTAX_IFA], rti_info, ifd, NULL);
+			rtax = RTAX_IFA;
+			did = 1;
 			break;
+		default:
+			continue;
 		}
+		if (vflag)
+			n = strlen(name) < 5 ? 5 : strlen(name);
+		else
+			n = 5;
+
+		printf("%-*.*s %-5" PRIu64 " ", n, n, name, ifd->ifi_mtu);
+		if (dflag)
+			if_data_ext_get(origname, &dext);
+
+		print_addr(ifindex, rti_info[rtax], rti_info, ifd,
+		    NULL, dflag ? &dext : NULL);
 	}
 }
 
@@ -281,13 +325,27 @@ union ifaddr_u {
 };
 
 static void
+ifname_to_ifdata(int s, const char *ifname, struct if_data * const ifd)
+{
+	struct ifdatareq ifdr;
+
+	memset(ifd, 0, sizeof(*ifd));
+	strlcpy(ifdr.ifdr_name, ifname, sizeof(ifdr.ifdr_name));
+	if (ioctl(s, SIOCGIFDATA, &ifdr) != 0)
+		return;
+	memcpy(ifd, &ifdr.ifdr_data, sizeof(ifdr.ifdr_data));
+}
+
+static void
 intpr_kvm(u_long ifnetaddr, void (*pfunc)(const char *))
 {
 	struct ifnet ifnet;
+	struct if_data ifd;
 	union ifaddr_u ifaddr;
 	u_long ifaddraddr;
 	struct ifnet_head ifhead;	/* TAILQ_HEAD */
 	char name[IFNAMSIZ + 1];	/* + 1 for `*' */
+	int s;
 
 	if (ifnetaddr == 0) {
 		printf("ifnet: symbol not defined\n");
@@ -303,6 +361,9 @@ intpr_kvm(u_long ifnetaddr, void (*pfunc)(const char *))
 		return;
 	ifnetaddr = (u_long)ifhead.tqh_first;
 
+	if ((s = socket(AF_INET, SOCK_DGRAM, 0)) == -1)
+		return;
+
 	intpr_header();
 
 	ifaddraddr = 0;
@@ -316,7 +377,7 @@ intpr_kvm(u_long ifnetaddr, void (*pfunc)(const char *))
 			memmove(name, ifnet.if_xname, IFNAMSIZ);
 			name[IFNAMSIZ - 1] = '\0';	/* sanity */
 			ifnetaddr = (u_long)ifnet.if_list.tqe_next;
-			if (interface != 0 && strcmp(name, interface) != 0)
+			if (interface != NULL && strcmp(name, interface) != 0)
 				continue;
 			cp = strchr(name, '\0');
 
@@ -342,7 +403,8 @@ intpr_kvm(u_long ifnetaddr, void (*pfunc)(const char *))
 		} else {
 			struct sockaddr *sa;
 
-			if (kread(ifaddraddr, (char *)&ifaddr, sizeof ifaddr)) {
+			if (kread(ifaddraddr, (char *)&ifaddr, sizeof ifaddr))
+			{
 				ifaddraddr = 0;
 				continue;
 			}
@@ -350,16 +412,107 @@ intpr_kvm(u_long ifnetaddr, void (*pfunc)(const char *))
 			cp = (CP(ifaddr.ifa.ifa_addr) - CP(ifaddraddr)) +
 			    CP(&ifaddr);
 			sa = (struct sockaddr *)cp;
-			print_addr(sa, (void *)&ifaddr, &ifnet.if_data, &ifnet);
+			ifname_to_ifdata(s, name, &ifd);
+			print_addr(ifnet.if_index, sa, (void *)&ifaddr,
+			    &ifd, &ifnet, NULL);
 		}
 		ifaddraddr = (u_long)ifaddr.ifa.ifa_list.tqe_next;
 	}
-
+	close(s);
 }
 
 static void
-print_addr(struct sockaddr *sa, struct sockaddr **rtinfo, struct if_data *ifd,
-    struct ifnet *ifnet)
+mc_print(const int ifindex, const size_t ias, const char *oid, int *mcast_oids,
+    void (*pr)(const void *))
+{
+	uint8_t *mcast_addrs, *p;
+	const size_t incr = 2 * ias + sizeof(uint32_t);
+	size_t len;
+
+	if (mcast_oids[0] == 0) {
+		size_t oidlen = 4;
+		if (sysctlnametomib(oid, mcast_oids, &oidlen) == -1) {
+			warnx("'%s' not found", oid);
+			return;
+		}
+		if (oidlen != 3) {
+			warnx("Wrong OID path for '%s'", oid);
+			return;
+		}
+	}
+
+	if (mcast_oids[3] == ifindex)
+		return;
+	mcast_oids[3] = ifindex;
+
+	mcast_addrs = asysctl(mcast_oids, 4, &len);
+	if (mcast_addrs == NULL && len != 0) {
+		warn("failed to read '%s'", oid);
+		return;
+	}
+	if (len) {
+		p = mcast_addrs;
+		while (len >= incr) {
+			(*pr)((p + ias));
+			p += incr;
+			len -= incr;
+		}
+	}
+	free(mcast_addrs);
+}
+
+#ifdef INET6
+static void
+ia6_print(const struct in6_addr *ia)
+{
+	struct sockaddr_in6 as6;
+	char hbuf[NI_MAXHOST];		/* for getnameinfo() */
+	int n;
+
+	memset(&as6, 0, sizeof(as6));
+	as6.sin6_len = sizeof(struct sockaddr_in6);
+	as6.sin6_family = AF_INET6;
+	as6.sin6_addr = *ia;
+	inet6_getscopeid(&as6, INET6_IS_ADDR_MC_LINKLOCAL);
+	if (getnameinfo((struct sockaddr *)&as6, as6.sin6_len, hbuf,
+	    sizeof(hbuf), NULL, 0, NI_NUMERICHOST) != 0) {
+		strlcpy(hbuf, "??", sizeof(hbuf));
+	}
+	if (vflag)
+		n = strlen(hbuf) < 17 ? 17 : strlen(hbuf);
+	else
+		n = 17;
+	printf("\n%25s %-*.*s ", "", n, n, hbuf);
+}
+
+static void
+mc6_print(const int ifindex)
+{
+	static int mcast_oids[4];
+
+	mc_print(ifindex, sizeof(struct in6_addr), "net.inet6.multicast",
+	    mcast_oids, (void (*)(const void *))ia6_print);
+}
+#endif
+
+static void
+ia4_print(const struct in_addr *ia)
+{
+	printf("\n%25s %-17.17s ", "", routename4(ia->s_addr, nflag));
+}
+
+static void
+mc4_print(const int ifindex)
+{
+	static int mcast_oids[4];
+
+	mc_print(ifindex, sizeof(struct in_addr), "net.inet.multicast",
+	    mcast_oids, (void (*)(const void *))ia4_print);
+}
+
+static void
+print_addr(const int ifindex, struct sockaddr *sa, struct sockaddr **rtinfo,
+    struct if_data *ifd, struct ifnet *ifnet, struct if_data_ext *dext)
 {
 	char hexsep = '.';		/* for hexprint */
 	static const char hexfmt[] = "%02x%c";	/* for hexprint */
@@ -381,7 +534,8 @@ print_addr(struct sockaddr *sa, struct sockaddr **rtinfo, struct if_data *ifd,
 	case AF_INET:
 		sin = (struct sockaddr_in *)sa;
 		if (use_sysctl) {
-			netmask = *((struct sockaddr_in *)rtinfo[RTAX_NETMASK]);
+			netmask =
+			    *((struct sockaddr_in *)rtinfo[RTAX_NETMASK]);
 		} else {
 			struct in_ifaddr *ifaddr_in = (void *)rtinfo;
 			netmask.sin_addr.s_addr = ifaddr_in->ia_subnetmask;
@@ -399,23 +553,21 @@ print_addr(struct sockaddr *sa, struct sockaddr **rtinfo, struct if_data *ifd,
 			n = 17;
 		printf("%-*.*s ", n, n, cp);
 
-		if (aflag && ifnet) {
+		if (!aflag)
+			break;
+		if (ifnet) {
 			u_long multiaddr;
 			struct in_multi inm;
 			union ifaddr_u *ifaddr = (union ifaddr_u *)rtinfo;
 
-			multiaddr = (u_long)
-			    ifaddr->in.ia_multiaddrs.lh_first;
+			multiaddr = (u_long)ifaddr->in.ia_multiaddrs.lh_first;
 			while (multiaddr != 0) {
-				kread(multiaddr, (char *)&inm,
-				   sizeof inm);
-				printf("\n%25s %-17.17s ", "",
-				   routename4(
-				      inm.inm_addr.s_addr, nflag));
-				multiaddr =
-				   (u_long)inm.inm_list.le_next;
+				kread(multiaddr, (char *)&inm, sizeof inm);
+				ia4_print(&inm.inm_addr);
+				multiaddr = (u_long)inm.inm_list.le_next;
 			}
-		}
+		} else
+			mc4_print(ifindex);
 		break;
 #ifdef INET6
 	case AF_INET6:
@@ -426,9 +578,9 @@ print_addr(struct sockaddr *sa, struct sockaddr **rtinfo, struct if_data *ifd,
 			sin6->sin6_scope_id = 0;
 #endif
 
-		if (use_sysctl) {
+		if (use_sysctl)
 			netmask6 = (struct sockaddr_in6 *)rtinfo[RTAX_NETMASK];
-		} else {
+		else {
 			struct in6_ifaddr *ifaddr_in6 = (void *)rtinfo;
 			netmask6 = &ifaddr_in6->ia_prefixmask;
 		}
@@ -452,49 +604,27 @@ print_addr(struct sockaddr *sa, struct sockaddr **rtinfo, struct if_data *ifd,
 			n = 17;
 		printf("%-*.*s ", n, n, cp);
 
-		if (aflag && ifnet) {
+		if (!aflag)
+			break;
+		if (ifnet) {
 			u_long multiaddr;
 			struct in6_multi inm;
-			struct sockaddr_in6 as6;
 			union ifaddr_u *ifaddr = (union ifaddr_u *)rtinfo;
-		
-			multiaddr = (u_long)
-			    ifaddr->in6.ia6_multiaddrs.lh_first;
+
+			multiaddr = (u_long)ifaddr->in6._ia6_multiaddrs.lh_first;
 			while (multiaddr != 0) {
-				kread(multiaddr, (char *)&inm,
-				   sizeof inm);
-				memset(&as6, 0, sizeof(as6));
-				as6.sin6_len = sizeof(struct sockaddr_in6);
-				as6.sin6_family = AF_INET6;
-				as6.sin6_addr = inm.in6m_addr;
-				inet6_getscopeid(&as6,
-				    INET6_IS_ADDR_MC_LINKLOCAL);
-				if (getnameinfo((struct sockaddr *)&as6,
-				    as6.sin6_len, hbuf,
-				    sizeof(hbuf), NULL, 0,
-				    niflag) != 0) {
-					strlcpy(hbuf, "??",
-					    sizeof(hbuf));
-				}
-				cp = hbuf;
-				if (vflag)
-				    n = strlen(cp) < 17
-					? 17 : strlen(cp);
-				else
-				    n = 17;
-				printf("\n%25s %-*.*s ", "",
-				    n, n, cp);
-				multiaddr =
-				   (u_long)inm.in6m_entry.le_next;
+				kread(multiaddr, (char *)&inm, sizeof inm);
+				ia6_print(&inm.in6m_addr);
+				multiaddr = (u_long)inm.in6m_entry.le_next;
 			}
-		}
+		} else
+			mc6_print(ifindex);
 		break;
 #endif /*INET6*/
 #ifndef SMALL
 	case AF_APPLETALK:
-		printf("atalk:%-7.7s ",
-		       atalk_print(sa,0x10));
-		printf("%-17.17s ", atalk_print(sa,0x0b));
+		printf("atalk:%-7.7s ", atalk_print(sa, 0x10));
+		printf("%-17.17s ", atalk_print(sa, 0x0b));
 		break;
 #endif
 	case AF_LINK:
@@ -543,17 +673,21 @@ print_addr(struct sockaddr *sa, struct sockaddr **rtinfo, struct if_data *ifd,
 		else
 			printf("%10llu", (unsigned long long)ifd->ifi_obytes);
 	} else {
-		printf("%8llu %5llu %8llu %5llu %5llu",
+		printf("%8llu %5llu",
 			(unsigned long long)ifd->ifi_ipackets,
-			(unsigned long long)ifd->ifi_ierrors,
+			(unsigned long long)ifd->ifi_ierrors);
+		if (dflag)
+			printf(" %6" PRIu64, ifd->ifi_iqdrops);
+		printf(" %8llu %5llu %5llu",
 			(unsigned long long)ifd->ifi_opackets,
 			(unsigned long long)ifd->ifi_oerrors,
 			(unsigned long long)ifd->ifi_collisions);
 	}
+	if (dflag)
+		printf(" %6" PRIu64, ifnet ?
+		    ifnet->if_snd.ifq_drops : dext->ifi_oqdrops);
 	if (tflag)
 		printf(" %4d", ifnet ? ifnet->if_timer : 0);
-	if (dflag)
-		printf(" %5d", ifnet ? ifnet->if_snd.ifq_drops : 0);
 	putchar('\n');
 }
 
@@ -616,9 +750,7 @@ iftot_print(struct iftot *cur, struct iftot *old)
 		    cur->ift_oe - old->ift_oe,
 		    cur->ift_co - old->ift_co);
 	if (dflag)
-		printf(" %5llu",
-		    /* XXX ifnet.if_snd.ifq_drops - ip->ift_dr); */
-		    0LL);
+		printf(" %5" PRIu64, cur->ift_oq - old->ift_oq);
 }
 
 static void
@@ -637,13 +769,15 @@ iftot_print_sum(struct iftot *cur, struct iftot *old)
 		    cur->ift_co - old->ift_co);
 
 	if (dflag)
-		printf(" %5llu", (unsigned long long)(cur->ift_dr - old->ift_dr));
+		printf(" %5" PRIu64, cur->ift_oq - old->ift_oq);
 }
 
 __dead static void
 sidewaysintpr_sysctl(unsigned interval)
 {
+	struct itimerval it;
 	sigset_t emptyset;
+	sigset_t noalrm;
 	unsigned line;
 
 	set_lines();
@@ -655,9 +789,18 @@ sidewaysintpr_sysctl(unsigned interval)
 		exit(1);
 	}
 
-	(void)signal(SIGALRM, catchalarm);
+	sigemptyset(&emptyset);
+	sigemptyset(&noalrm);
+	sigaddset(&noalrm, SIGALRM);
+	sigprocmask(SIG_SETMASK, &noalrm, NULL);
+
 	signalled = 0;
-	(void)alarm(interval);
+	(void)signal(SIGALRM, catchalarm);
+
+	it.it_interval.tv_sec = it.it_value.tv_sec = interval;
+	it.it_interval.tv_usec = it.it_value.tv_usec = 0;
+	setitimer(ITIMER_REAL, &it, NULL);
+
 banner:
 	iftot_banner(&ip_cur);
 
@@ -680,11 +823,10 @@ loop:
 	putchar('\n');
 	fflush(stdout);
 	line++;
-	sigemptyset(&emptyset);
-	if (!signalled)
+	if (signalled == 0)
 		sigsuspend(&emptyset);
+
 	signalled = 0;
-	(void)alarm(interval);
 	if (line == redraw_lines)
 		goto banner;
 	goto loop;
@@ -695,13 +837,16 @@ static void
 sidewaysintpr_kvm(unsigned interval, u_long off)
 {
 	struct itimerval it;
+	sigset_t emptyset;
+	sigset_t noalrm;
 	struct ifnet ifnet;
+	struct if_data ifd;
 	u_long firstifnet;
 	struct iftot *ip, *total;
 	unsigned line;
 	struct iftot *lastif, *sum, *interesting;
 	struct ifnet_head ifhead;	/* TAILQ_HEAD */
-	int oldmask;
+	int s;
 
 	set_lines();
 
@@ -713,6 +858,9 @@ sidewaysintpr_kvm(unsigned interval, u_long off)
 	if (kread(off, (char *)&ifhead, sizeof ifhead))
 		return;
 	firstifnet = (u_long)ifhead.tqh_first;
+
+	if ((s = socket(AF_INET, SOCK_DGRAM, 0)) == -1)
+		return;
 
 	lastif = iftot;
 	sum = iftot + MAXIF - 1;
@@ -737,8 +885,13 @@ sidewaysintpr_kvm(unsigned interval, u_long off)
 	}
 	lastif = ip;
 
+	sigemptyset(&emptyset);
+	sigemptyset(&noalrm);
+	sigaddset(&noalrm, SIGALRM);
+	sigprocmask(SIG_SETMASK, &noalrm, NULL);
+
+	signalled = 0;
 	(void)signal(SIGALRM, catchalarm);
-	signalled = false;
 
 	it.it_interval.tv_sec = it.it_value.tv_sec = interval;
 	it.it_interval.tv_usec = it.it_value.tv_usec = 0;
@@ -769,11 +922,12 @@ banner:
 		ip->ift_ip = 0;
 		ip->ift_ib = 0;
 		ip->ift_ie = 0;
+		ip->ift_iq = 0;
 		ip->ift_op = 0;
 		ip->ift_ob = 0;
 		ip->ift_oe = 0;
+		ip->ift_oq = 0;
 		ip->ift_co = 0;
-		ip->ift_dr = 0;
 	}
 	putchar('\n');
 	if (bflag)
@@ -801,65 +955,66 @@ loop:
 	sum->ift_ip = 0;
 	sum->ift_ib = 0;
 	sum->ift_ie = 0;
+	sum->ift_iq = 0;
 	sum->ift_op = 0;
 	sum->ift_ob = 0;
 	sum->ift_oe = 0;
+	sum->ift_oq = 0;
 	sum->ift_co = 0;
-	sum->ift_dr = 0;
 	for (off = firstifnet, ip = iftot; off && ip < lastif; ip++) {
 		if (kread(off, (char *)&ifnet, sizeof ifnet)) {
 			off = 0;
 			continue;
 		}
+		ifname_to_ifdata(s, ip->ift_name, &ifd);
 		if (ip == interesting) {
 			if (bflag) {
 				char humbuf[HUMBUF_SIZE];
 
 				if (hflag && humanize_number(humbuf,
 				    sizeof(humbuf),
-				    ifnet.if_ibytes - ip->ift_ib, "",
+				    ifd.ifi_ibytes - ip->ift_ib, "",
 				    HN_AUTOSCALE, HN_NOSPACE | HN_B) > 0)
 					printf("%10s %8.8s ", humbuf, " ");
 				else
-					printf("%10llu %8.8s ", 
+					printf("%10llu %8.8s ",
 					    (unsigned long long)
-					    (ifnet.if_ibytes-ip->ift_ib), " ");
+					    (ifd.ifi_ibytes-ip->ift_ib), " ");
 
 				if (hflag && humanize_number(humbuf,
 				    sizeof(humbuf),
-				    ifnet.if_obytes - ip->ift_ob, "",
+				    ifd.ifi_obytes - ip->ift_ob, "",
 				    HN_AUTOSCALE, HN_NOSPACE | HN_B) > 0)
 					printf("%10s %5.5s", humbuf, " ");
 				else
-					printf("%10llu %5.5s", 
+					printf("%10llu %5.5s",
 					    (unsigned long long)
-					    (ifnet.if_obytes-ip->ift_ob), " ");
+					    (ifd.ifi_obytes-ip->ift_ob), " ");
 			} else {
 				printf("%8llu %5llu %8llu %5llu %5llu",
 				    (unsigned long long)
-					(ifnet.if_ipackets - ip->ift_ip),
+					(ifd.ifi_ipackets - ip->ift_ip),
 				    (unsigned long long)
-					(ifnet.if_ierrors - ip->ift_ie),
+					(ifd.ifi_ierrors - ip->ift_ie),
 				    (unsigned long long)
-					(ifnet.if_opackets - ip->ift_op),
+					(ifd.ifi_opackets - ip->ift_op),
 				    (unsigned long long)
-					(ifnet.if_oerrors - ip->ift_oe),
+					(ifd.ifi_oerrors - ip->ift_oe),
 				    (unsigned long long)
-					(ifnet.if_collisions - ip->ift_co));
+					(ifd.ifi_collisions - ip->ift_co));
 			}
 			if (dflag)
-				printf(" %5llu",
-				    (unsigned long long)
-					(ifnet.if_snd.ifq_drops - ip->ift_dr));
+				printf(" %5" PRIu64,
+					ifnet.if_snd.ifq_drops - ip->ift_oq);
 		}
-		ip->ift_ip = ifnet.if_ipackets;
-		ip->ift_ib = ifnet.if_ibytes;
-		ip->ift_ie = ifnet.if_ierrors;
-		ip->ift_op = ifnet.if_opackets;
-		ip->ift_ob = ifnet.if_obytes;
-		ip->ift_oe = ifnet.if_oerrors;
-		ip->ift_co = ifnet.if_collisions;
-		ip->ift_dr = ifnet.if_snd.ifq_drops;
+		ip->ift_ip = ifd.ifi_ipackets;
+		ip->ift_ib = ifd.ifi_ibytes;
+		ip->ift_ie = ifd.ifi_ierrors;
+		ip->ift_op = ifd.ifi_opackets;
+		ip->ift_ob = ifd.ifi_obytes;
+		ip->ift_oe = ifd.ifi_oerrors;
+		ip->ift_co = ifd.ifi_collisions;
+		ip->ift_oq = ifnet.if_snd.ifq_drops;
 		sum->ift_ip += ip->ift_ip;
 		sum->ift_ib += ip->ift_ib;
 		sum->ift_ie += ip->ift_ie;
@@ -867,7 +1022,7 @@ loop:
 		sum->ift_ob += ip->ift_ob;
 		sum->ift_oe += ip->ift_oe;
 		sum->ift_co += ip->ift_co;
-		sum->ift_dr += ip->ift_dr;
+		sum->ift_oq += ip->ift_oq;
 		off = (u_long)ifnet.if_list.tqe_next;
 	}
 	if (lastif - iftot > 0) {
@@ -879,7 +1034,7 @@ loop:
 			    HN_AUTOSCALE, HN_NOSPACE | HN_B) > 0)
 				printf("  %10s %8.8s ", humbuf, " ");
 			else
-				printf("  %10llu %8.8s ", 
+				printf("  %10llu %8.8s ",
 				    (unsigned long long)
 				    (sum->ift_ib - total->ift_ib), " ");
 
@@ -888,7 +1043,7 @@ loop:
 			    HN_AUTOSCALE, HN_NOSPACE | HN_B) > 0)
 				printf("%10s %5.5s", humbuf, " ");
 			else
-				printf("%10llu %5.5s", 
+				printf("%10llu %5.5s",
 				    (unsigned long long)
 				    (sum->ift_ob - total->ift_ob), " ");
 		} else {
@@ -906,18 +1061,16 @@ loop:
 		}
 		if (dflag)
 			printf(" %5llu",
-			    (unsigned long long)(sum->ift_dr - total->ift_dr));
+			    (unsigned long long)(sum->ift_oq - total->ift_oq));
 	}
 	*total = *sum;
 	putchar('\n');
 	fflush(stdout);
 	line++;
-	oldmask = sigblock(sigmask(SIGALRM));
-	if (! signalled) {
-		sigpause(0);
-	}
-	sigsetmask(oldmask);
-	signalled = false;
+	if (signalled == 0)
+		sigsuspend(&emptyset);
+
+	signalled = 0;
 	if (line == redraw_lines)
 		goto banner;
 	goto loop;
@@ -934,11 +1087,10 @@ static void
 sidewaysintpr(unsigned int interval, u_long off)
 {
 
-	if (use_sysctl) {
+	if (use_sysctl)
 		sidewaysintpr_sysctl(interval);
-	} else {
+	else
 		sidewaysintpr_kvm(interval, off);
-	}
 }
 
 /*
@@ -954,7 +1106,7 @@ catchalarm(int signo)
 
 static void
 get_rtaddrs(int addrs, struct sockaddr *sa, struct sockaddr **rti_info)
-{   
+{
 	int i;
 
 	for (i = 0; i < RTAX_MAX; i++) {
@@ -962,7 +1114,7 @@ get_rtaddrs(int addrs, struct sockaddr *sa, struct sockaddr **rti_info)
 			rti_info[i] = sa;
 			sa = (struct sockaddr *)((char *)(sa) +
 			    RT_ROUNDUP(sa->sa_len));
-		} else 
+		} else
 			rti_info[i] = NULL;
 	}
 }
@@ -976,17 +1128,25 @@ fetchifs(void)
 	struct if_data *ifd = NULL;
 	struct sockaddr *sa, *rti_info[RTAX_MAX];
 	struct sockaddr_dl *sdl;
-	char *buf, *next, *lim;
+	static char *buf = NULL;
+	static size_t olen;
+	struct if_data_ext dext;
+	char *next, *lim;
 	char name[IFNAMSIZ];
 	size_t len;
 
 	if (prog_sysctl(mib, 6, NULL, &len, NULL, 0) == -1)
 		err(1, "sysctl");
-	if ((buf = malloc(len)) == NULL)
-		err(1, NULL);
+	if (len > olen) {
+		free(buf);
+		if ((buf = malloc(len)) == NULL)
+			err(1, NULL);
+		olen = len;
+	}
 	if (prog_sysctl(mib, 6, buf, &len, NULL, 0) == -1)
 		err(1, "sysctl");
 
+	memset(&dext, 0, sizeof(dext));
 	lim = buf + len;
 	for (next = buf; next < lim; next += rtm->rtm_msglen) {
 		rtm = (struct rt_msghdr *)next;
@@ -1006,10 +1166,16 @@ fetchifs(void)
 			bzero(name, sizeof(name));
 			if (sdl->sdl_nlen >= IFNAMSIZ)
 				memcpy(name, sdl->sdl_data, IFNAMSIZ - 1);
-			else if (sdl->sdl_nlen > 0) 
+			else if (sdl->sdl_nlen > 0)
 				memcpy(name, sdl->sdl_data, sdl->sdl_nlen);
 
-			if (interface != 0 && !strcmp(name, interface)) {
+			if_data_ext_get(name, &dext);
+
+			if ((interface != NULL && !strcmp(name, interface)) ||
+			    (interface == NULL &&
+			    ((ip_cur.ift_ib + ip_cur.ift_ob) == 0 ||
+			     (ip_cur.ift_ib + ip_cur.ift_ob <
+			     ifd->ifi_ibytes + ifd->ifi_obytes)))) {
 				strlcpy(ip_cur.ift_name, name,
 				    sizeof(ip_cur.ift_name));
 				ip_cur.ift_ip = ifd->ifi_ipackets;
@@ -1019,8 +1185,8 @@ fetchifs(void)
 				ip_cur.ift_ob = ifd->ifi_obytes;
 				ip_cur.ift_oe = ifd->ifi_oerrors;
 				ip_cur.ift_co = ifd->ifi_collisions;
-				ip_cur.ift_dr = 0;
-				    /* XXX-elad ifnet.if_snd.ifq_drops */
+				ip_cur.ift_iq = ifd->ifi_iqdrops;
+				ip_cur.ift_oq = dext.ifi_oqdrops;
 			}
 
 			sum_cur.ift_ip += ifd->ifi_ipackets;
@@ -1030,21 +1196,16 @@ fetchifs(void)
 			sum_cur.ift_ob += ifd->ifi_obytes;
 			sum_cur.ift_oe += ifd->ifi_oerrors;
 			sum_cur.ift_co += ifd->ifi_collisions;
-			sum_cur.ift_dr += 0; /* XXX-elad ifnet.if_snd.ifq_drops */
+			sum_cur.ift_iq += ifd->ifi_iqdrops;
+			sum_cur.ift_oq += dext.ifi_oqdrops;
 			break;
 		}
 	}
-	if (interface == NULL) {
-		strlcpy(ip_cur.ift_name, name,
-		    sizeof(ip_cur.ift_name));
-		ip_cur.ift_ip = ifd->ifi_ipackets;
-		ip_cur.ift_ib = ifd->ifi_ibytes;
-		ip_cur.ift_ie = ifd->ifi_ierrors;
-		ip_cur.ift_op = ifd->ifi_opackets;
-		ip_cur.ift_ob = ifd->ifi_obytes;
-		ip_cur.ift_oe = ifd->ifi_oerrors;
-		ip_cur.ift_co = ifd->ifi_collisions;
-		ip_cur.ift_dr = 0;
-		    /* XXX-elad ifnet.if_snd.ifq_drops */
-	}
+
+	/*
+	 * If we picked an interface, be sure to keep using it for the rest
+	 * of this instance.
+	 */
+	if (interface == NULL)
+		interface = ip_cur.ift_name;
 }

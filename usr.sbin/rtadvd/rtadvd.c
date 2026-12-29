@@ -1,10 +1,10 @@
-/*	$NetBSD: rtadvd.c,v 1.50 2015/06/15 04:15:33 ozaki-r Exp $	*/
+/*	$NetBSD: rtadvd.c,v 1.83 2025/02/26 04:49:46 andvar Exp $	*/
 /*	$KAME: rtadvd.c,v 1.92 2005/10/17 14:40:02 suz Exp $	*/
 
 /*
  * Copyright (C) 1995, 1996, 1997, and 1998 WIDE Project.
  * All rights reserved.
- * 
+ *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
  * are met:
@@ -16,7 +16,7 @@
  * 3. Neither the name of the project nor the names of its contributors
  *    may be used to endorse or promote products derived from this software
  *    without specific prior written permission.
- * 
+ *
  * THIS SOFTWARE IS PROVIDED BY THE PROJECT AND CONTRIBUTORS ``AS IS'' AND
  * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
  * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
@@ -54,19 +54,23 @@
 #include <string.h>
 #include <stdlib.h>
 #include <syslog.h>
-#if defined(__NetBSD__) || defined(__minix)
+#include <signal.h>
+#include <stdarg.h>
+#if defined(__NetBSD__) || defined(__minix)	/* __minix: util.h (pidfile_lock) */
 #include <util.h>
 #endif
 #include <poll.h>
 #include <pwd.h>
 
 #include "rtadvd.h"
-#include "rrenum.h"
 #include "advcap.h"
 #include "timer.h"
 #include "if.h"
 #include "config.h"
 #include "dump.h"
+#include "logit.h"
+#include "prog_ops.h"
+#include "expandm.h"
 
 struct msghdr rcvmhdr;
 static unsigned char *rcvcmsgbuf;
@@ -81,12 +85,10 @@ struct iovec rcviov[2];
 struct iovec sndiov[2];
 struct sockaddr_in6 rcvfrom;
 static const char *dumpfilename = "/var/run/rtadvd.dump"; /* XXX configurable */
-static char *mcastif;
 int sock;
 int rtsock = -1;
-int accept_rr = 0;
-int dflag = 0, sflag = 0;
-int Cflag = 0;
+int Cflag = 0, dflag = 0, sflag = 0, Dflag;
+static int after_daemon = 0;
 
 static char **if_argv;
 static int if_argc;
@@ -164,7 +166,7 @@ static void rs_input(int, struct nd_router_solicit *,
     struct in6_pktinfo *, struct sockaddr_in6 *);
 static void ra_input(int, struct nd_router_advert *,
     struct in6_pktinfo *, struct sockaddr_in6 *);
-static struct rainfo *ra_output(struct rainfo *);
+static struct rainfo *ra_output(struct rainfo *, bool);
 static int prefix_check(struct nd_opt_prefix_info *, struct rainfo *,
     struct sockaddr_in6 *);
 static int nd6_options(struct nd_opt_hdr *, int, union nd_opts *, uint32_t);
@@ -180,32 +182,31 @@ main(int argc, char *argv[])
 	int i, ch;
 	int fflag = 0, logopt;
 	struct passwd *pw;
+	const char *pidfilepath = NULL;
+	pid_t pid;
 
 	/* get command line options and arguments */
-#define OPTIONS "c:dDfM:Rs"
+#define OPTIONS "Cc:dDfp:s"
 	while ((ch = getopt(argc, argv, OPTIONS)) != -1) {
 #undef OPTIONS
 		switch (ch) {
 		case 'c':
 			conffile = optarg;
 			break;
+		case 'C':
+			Cflag++;
+			break;
 		case 'd':
-			dflag = 1;
+			dflag++;
 			break;
 		case 'D':
-			dflag = 2;
+			Dflag++;
 			break;
 		case 'f':
 			fflag = 1;
 			break;
-		case 'M':
-			mcastif = optarg;
-			break;
-		case 'R':
-			fprintf(stderr, "rtadvd: "
-				"the -R option is currently ignored.\n");
-			/* accept_rr = 1; */
-			/* run anyway... */
+		case 'p':
+			pidfilepath = optarg;
 			break;
 		case 's':
 			sflag = 1;
@@ -215,11 +216,23 @@ main(int argc, char *argv[])
 	argc -= optind;
 	argv += optind;
 	if (argc == 0) {
-		fprintf(stderr,
-			"usage: rtadvd [-DdfRs] [-c conffile]"
-			" [-M ifname] interface ...\n");
-		exit(1);
+		fprintf(stderr, "Usage: %s [-CDdfs] [-c conffile]"
+		    " [-p pidfile] interface ...\n", getprogname());
+		return EXIT_FAILURE;
 	}
+
+	if ((pid = pidfile_lock(pidfilepath)) != 0) {
+		if (pid == -1) {
+			logit(LOG_ERR, "pidfile_lock: %m");
+		} else {
+			logit(LOG_ERR, "Another instance of `%s' is running "
+			    "(pid %d); exiting.", getprogname(), pid);
+		}
+		return EXIT_FAILURE;
+	}
+
+	if (prog_init && prog_init() == -1)
+		err(EXIT_FAILURE, "init failed");
 
 	logopt = LOG_NDELAY | LOG_PID;
 	if (fflag)
@@ -235,12 +248,12 @@ main(int argc, char *argv[])
 	errno = 0; /* Ensure errno is 0 so we know if getpwnam errors or not */
 	if ((pw = getpwnam(RTADVD_USER)) == NULL) {
 		if (errno == 0)
-			syslog(LOG_ERR,
+			logit(LOG_ERR,
 			    "user %s does not exist, aborting",
 			    RTADVD_USER);
 		else
-			syslog(LOG_ERR, "getpwnam: %s: %m", RTADVD_USER);
-		exit(1);
+			logit(LOG_ERR, "getpwnam: %s: %m", RTADVD_USER);
+		return EXIT_FAILURE;
 	}
 
 	/* timer initialization */
@@ -251,19 +264,14 @@ main(int argc, char *argv[])
 	while (argc--)
 		getconfig(*argv++, 1);
 
-	if (!fflag)
-		daemon(1, 0);
+	if (!fflag) {
+		prog_daemon(1, 0);
+		after_daemon = 1;
+		if (pidfile_lock(pidfilepath) != 0)
+			logit(LOG_ERR, " pidfile_lock: %m");
+	}
 
 	sock_open();
-
-#if defined(__NetBSD__) || defined(__minix)
-	/* record the current PID */
-	if (pidfile(NULL) < 0) {
-		syslog(LOG_ERR,
-		    "<%s> failed to open the pid log file, run anyway.",
-		    __func__);
-	}
-#endif
 
 	set[0].fd = sock;
 	set[0].events = POLLIN;
@@ -274,21 +282,22 @@ main(int argc, char *argv[])
 	} else
 		set[1].fd = -1;
 
-	syslog(LOG_INFO, "dropping privileges to %s", RTADVD_USER);
-	if (chroot(pw->pw_dir) == -1) {
-		syslog(LOG_ERR, "chroot: %s: %m", pw->pw_dir);
-		exit(1);
+	logit(LOG_INFO, "dropping privileges to %s", RTADVD_USER);
+	tzset();
+	if (prog_chroot(pw->pw_dir) == -1) {
+		logit(LOG_ERR, "chroot: %s: %m", pw->pw_dir);
+		return EXIT_FAILURE;
 	}
-	if (chdir("/") == -1) {
-		syslog(LOG_ERR, "chdir: /: %m");
-		exit(1);
+	if (prog_chdir("/") == -1) {
+		logit(LOG_ERR, "chdir: /: %m");
+		return EXIT_FAILURE;
 	}
-	if (setgroups(1, &pw->pw_gid) == -1 ||
-	    setgid(pw->pw_gid) == -1 || 
-	    setuid(pw->pw_uid) == -1)
+	if (prog_setgroups(1, &pw->pw_gid) == -1 ||
+	    prog_setgid(pw->pw_gid) == -1 ||
+	    prog_setuid(pw->pw_uid) == -1)
 	{
-		syslog(LOG_ERR, "failed to drop privileges: %m");
-		exit(1);
+		logit(LOG_ERR, "failed to drop privileges: %m");
+		return EXIT_FAILURE;
 	}
 
 	signal(SIGINT, set_die);
@@ -304,7 +313,7 @@ main(int argc, char *argv[])
 
 		if (do_reconf) { /* SIGHUP */
 			do_reconf = 0;
-			syslog(LOG_INFO, "<%s> reloading config on SIGHUP",
+			logit(LOG_INFO, "%s: reloading config on SIGHUP",
 			       __func__);
 			argc = if_argc;
 			argv = if_argv;
@@ -321,24 +330,30 @@ main(int argc, char *argv[])
 		}
 
 		if (timeout != NULL) {
-			syslog(LOG_DEBUG,
-			    "<%s> set timer to %ld:%ld. waiting for "
+			logit(LOG_DEBUG,
+			    "%s: set timer to %jd:%jd. waiting for "
 			    "inputs or timeout", __func__,
-			    (long int)timeout->tv_sec,
-			    (long int)timeout->tv_nsec);
+			    (intmax_t)timeout->tv_sec,
+			    (intmax_t)timeout->tv_nsec);
 		} else {
-			syslog(LOG_DEBUG,
-			    "<%s> there's no timer. waiting for inputs",
+			logit(LOG_DEBUG,
+			    "%s: there's no timer. waiting for inputs",
 			    __func__);
 		}
 
-		if ((i = poll(set, 2, timeout ? (timeout->tv_sec * 1000 +
-		    (timeout->tv_nsec + 999999) / 1000000) : INFTIM)) < 0)
+		if ((i = prog_poll(set, 2, timeout ? (timeout->tv_sec * 1000 +
+		    (timeout->tv_nsec + 999999) / 1000000) : INFTIM)) == -1)
 		{
 			/* EINTR would occur upon SIGUSR1 for status dump */
-			if (errno != EINTR)
-				syslog(LOG_ERR, "<%s> poll: %m", __func__);
-			continue;
+			if (errno == EINTR) {
+				if (do_die)
+					die();
+				continue;
+			}
+
+			logit(LOG_ERR, "%s: poll: %m", __func__);
+			if (Dflag)
+				exit(1);
 		}
 		if (i == 0)	/* timeout */
 			continue;
@@ -347,7 +362,7 @@ main(int argc, char *argv[])
 		if (set[0].revents & POLLIN)
 			rtadvd_input();
 	}
-	exit(0);		/* NOTREACHED */
+	return EXIT_SUCCESS;	/* NOTREACHED */
 }
 
 static void
@@ -381,26 +396,26 @@ die(void)
 
 	if (waiting) {
 		if (TAILQ_FIRST(&ralist)) {
-			syslog(LOG_INFO,
-			       "<%s> waiting for expiration of all RA timers",
+			logit(LOG_INFO,
+			       "%s: waiting for expiration of all RA timers",
 			       __func__);
 			return;
 		}
-		syslog(LOG_NOTICE, "<%s> gracefully terminated", __func__);
+		logit(LOG_NOTICE, "%s: gracefully terminated", __func__);
 		free(rcvcmsgbuf);
 		free(sndcmsgbuf);
-		exit(0);
+		exit(EXIT_SUCCESS);
 		/* NOT REACHED */
 	}
 
 	if (TAILQ_FIRST(&ralist) == NULL) {
-		syslog(LOG_NOTICE, "<%s> gracefully terminated", __func__);
-		exit(0);
+		logit(LOG_NOTICE, "%s: gracefully terminated", __func__);
+		exit(EXIT_SUCCESS);
 		/* NOT REACHED */
 	}
 
 	waiting = 1;
-	syslog(LOG_NOTICE, "<%s> final RA transmission started", __func__);
+	logit(LOG_NOTICE, "%s: final RA transmission started", __func__);
 
 	TAILQ_FOREACH_SAFE(rai, &ralist, next, ran) {
 		if (rai->leaving) {
@@ -423,10 +438,23 @@ die(void)
 		rai->mininterval = MIN_DELAY_BETWEEN_RAS;
 		rai->maxinterval = MIN_DELAY_BETWEEN_RAS;
 		rai->leaving_adv = MAX_FINAL_RTR_ADVERTISEMENTS;
-		ra_output(rai);
-		ra_timer_update((void *)rai, &rai->timer->tm);
+		ra_output(rai, false);
+		ra_timer_update(rai, &rai->timer->tm);
 		rtadvd_set_timer(&rai->timer->tm, rai->timer);
 	}
+	exit(EXIT_SUCCESS);
+}
+
+static void
+ra_timer_reset(struct rainfo *rai)
+{
+
+	rtadvd_remove_timer(&rai->timer);
+	rai->timer = rtadvd_add_timer(ra_timeout, ra_timer_update, rai, rai);
+	ra_timer_update(rai, &rai->timer->tm);
+	rtadvd_set_timer(&rai->timer->tm, rai->timer);
+	rtadvd_remove_timer(&rai->timer_sol);
+	rai->timer_sol = rtadvd_add_timer(ra_timeout_sol, NULL, rai, NULL);
 }
 
 static void
@@ -447,7 +475,7 @@ rtmsg_input(void)
 	int prefixchange = 0, argc;
 
 	memset(&buffer, 0, sizeof(buffer));
-	n = read(rtsock, &buffer, sizeof(buffer));
+	n = prog_read(rtsock, &buffer, sizeof(buffer));
 
 	/* We read the buffer first to clear the FD */
 	if (do_die)
@@ -455,9 +483,9 @@ rtmsg_input(void)
 
 	msg = buffer.data;
 	if (dflag > 1) {
-		syslog(LOG_DEBUG, "<%s> received a routing message "
-		    "(type = %d, len = %d)", __func__, rtmsg_type(msg),
-		    rtmsg_len(msg));
+		logit(LOG_DEBUG, "%s: received a routing message "
+		    "(type = %d [%s], len = %d)", __func__, rtmsg_type(msg),
+		    rtmsg_typestr(msg), rtmsg_len(msg));
 	}
 	if (n > rtmsg_len(msg)) {
 		/*
@@ -465,8 +493,8 @@ rtmsg_input(void)
 		 * a routing socket.
 		 */
 		if (dflag > 1)
-			syslog(LOG_DEBUG,
-			    "<%s> received data length is larger than "
+			logit(LOG_DEBUG,
+			    "%s: received data length is larger than "
 			    "1st routing message len. multiple messages? "
 			    "read %d bytes, but 1st msg len = %d",
 			    __func__, n, rtmsg_len(msg));
@@ -505,8 +533,8 @@ rtmsg_input(void)
 		case RTM_IFANNOUNCE:
 			ifindex = get_ifan_ifindex(next);
 			if (get_ifan_what(next) == IFAN_ARRIVAL) {
-				syslog(LOG_DEBUG,
-		    		       "<%s> interface %s arrived",
+				logit(LOG_DEBUG,
+				       "%s: interface %s arrived",
 				       __func__,
 				       if_indextoname(ifindex, ifname));
 				if (if_argc == 0) {
@@ -531,9 +559,8 @@ rtmsg_input(void)
 		default:
 			/* should not reach here */
 			if (dflag > 1) {
-				syslog(LOG_DEBUG,
-				       "<%s:%d> unknown rtmsg %d on %s",
-				       __func__, __LINE__, type,
+				logit(LOG_DEBUG, "%s: unknown rtmsg %d on %s",
+				       __func__, type,
 				       if_indextoname(ifindex, ifname));
 			}
 			continue;
@@ -541,8 +568,8 @@ rtmsg_input(void)
 
 		if ((rai = if_indextorainfo(ifindex)) == NULL) {
 			if (dflag > 1) {
-				syslog(LOG_DEBUG,
-				       "<%s> route changed on "
+				logit(LOG_DEBUG,
+				       "%s: route changed on "
 				       "non advertising interface %s (%d)",
 				       __func__,
 				       if_indextoname(ifindex, ifname),
@@ -565,7 +592,7 @@ rtmsg_input(void)
 			/* sanity check for plen */
 			/* as RFC2373, prefixlen is at least 4 */
 			if (plen < 4 || plen > 127) {
-				syslog(LOG_INFO, "<%s> new interface route's"
+				logit(LOG_INFO, "%s: new interface route's"
 				    "plen %d is invalid for a prefix",
 				    __func__, plen);
 				break;
@@ -580,8 +607,8 @@ rtmsg_input(void)
 					update_prefix(prefix);
 					prefixchange = 1;
 				} else if (dflag > 1) {
-					syslog(LOG_DEBUG,
-					    "<%s> new prefix(%s/%d) "
+					logit(LOG_DEBUG,
+					    "%s: new prefix(%s/%d) "
 					    "added on %s, "
 					    "but it was already in list",
 					    __func__,
@@ -591,6 +618,7 @@ rtmsg_input(void)
 				}
 				break;
 			}
+			/* __minix: add_prefix() reports allocation failure. */
 			if (add_prefix(rai, ifindex, addr, plen) == 0)
 				prefixchange = 1;
 			break;
@@ -606,8 +634,8 @@ rtmsg_input(void)
 			/* sanity check for plen */
 			/* as RFC2373, prefixlen is at least 4 */
 			if (plen < 4 || plen > 127) {
-				syslog(LOG_INFO,
-				    "<%s> deleted interface route's "
+				logit(LOG_INFO,
+				    "%s: deleted interface route's "
 				    "plen %d is invalid for a prefix",
 				    __func__, plen);
 				break;
@@ -615,8 +643,8 @@ rtmsg_input(void)
 			prefix = find_prefix(rai, addr, plen);
 			if (prefix == NULL) {
 				if (dflag > 1) {
-					syslog(LOG_DEBUG,
-					    "<%s> prefix(%s/%d) was "
+					logit(LOG_DEBUG,
+					    "%s: prefix(%s/%d) was "
 					    "deleted on %s, "
 					    "but it was not in list",
 					    __func__,
@@ -640,8 +668,8 @@ rtmsg_input(void)
 #ifdef RTM_IFANNOUNCE
 		case RTM_IFANNOUNCE:
 			if (get_ifan_what(next) == IFAN_DEPARTURE) {
-				syslog(LOG_DEBUG,
-		    		       "<%s> interface %s departed",
+				logit(LOG_DEBUG,
+				       "%s: interface %s departed",
 				       __func__, rai->ifname);
 				TAILQ_REMOVE(&ralist, rai, next);
 				if (rai->leaving)
@@ -654,9 +682,9 @@ rtmsg_input(void)
 		default:
 			/* should not reach here */
 			if (dflag > 1) {
-				syslog(LOG_DEBUG,
-				    "<%s:%d> unknown rtmsg %d on %s",
-				    __func__, __LINE__, type,
+				logit(LOG_DEBUG,
+				    "%s: unknown rtmsg %d on %s",
+				    __func__, type,
 				    if_indextoname(ifindex, ifname));
 			}
 			return;
@@ -665,30 +693,26 @@ rtmsg_input(void)
 		/* check if an interface flag is changed */
 		if ((oldifflags & IFF_UP) != 0 &&	/* UP to DOWN */
 		    (rai->ifflags & IFF_UP) == 0) {
-			syslog(LOG_INFO,
-			    "<%s> interface %s becomes down. stop timer.",
+			logit(LOG_INFO,
+			    "%s: interface %s becomes down. stop timer.",
 			    __func__, rai->ifname);
 			rtadvd_remove_timer(&rai->timer);
 		} else if ((oldifflags & IFF_UP) == 0 && /* DOWN to UP */
 			 (rai->ifflags & IFF_UP) != 0) {
-			syslog(LOG_INFO,
-			    "<%s> interface %s becomes up. restart timer.",
+			logit(LOG_INFO,
+			    "%s: interface %s becomes up. restart timer.",
 			    __func__, rai->ifname);
 
 			rai->initcounter = 0; /* reset the counter */
 			rai->waiting = 0; /* XXX */
-			rtadvd_remove_timer(&rai->timer);
-			rai->timer = rtadvd_add_timer(ra_timeout,
-			    ra_timer_update, rai, rai);
-			ra_timer_update((void *)rai, &rai->timer->tm);
-			rtadvd_set_timer(&rai->timer->tm, rai->timer);
+			ra_timer_reset(rai);
 		} else if (prefixchange && rai->ifflags & IFF_UP) {
 			/*
 			 * An advertised prefix has been added or invalidated.
 			 * Will notice the change in a short delay.
 			 */
 			rai->initcounter = 0;
-			ra_timer_set_short_delay(rai);
+			ra_timer_set_short_delay(rai, rai->timer);
 		}
 	}
 
@@ -700,15 +724,11 @@ rtadvd_input(void)
 {
 	ssize_t i;
 	int *hlimp = NULL;
-#ifdef OLDRAWSOCKET
-	struct ip6_hdr *ip;
-#endif 
 	struct icmp6_hdr *icp;
 	int ifindex = 0;
 	struct cmsghdr *cm;
 	struct in6_pktinfo *pi = NULL;
 	char ntopbuf[INET6_ADDRSTRLEN], ifnamebuf[IFNAMSIZ];
-	struct in6_addr dst = in6addr_any;
 	struct rainfo *rai;
 
 	/*
@@ -717,7 +737,7 @@ rtadvd_input(void)
 	 * receive options.
 	 */
 	rcvmhdr.msg_controllen = rcvcmsgbuflen;
-	if ((i = recvmsg(sock, &rcvmhdr, 0)) < 0)
+	if ((i = prog_recvmsg(sock, &rcvmhdr, 0)) == -1)
 		return;
 
 	/* We read the buffer first to clear the FD */
@@ -733,7 +753,6 @@ rtadvd_input(void)
 		    cm->cmsg_len == CMSG_LEN(sizeof(struct in6_pktinfo))) {
 			pi = (struct in6_pktinfo *)(CMSG_DATA(cm));
 			ifindex = pi->ipi6_ifindex;
-			dst = pi->ipi6_addr;
 		}
 		if (cm->cmsg_level == IPPROTO_IPV6 &&
 		    cm->cmsg_type == IPV6_HOPLIMIT &&
@@ -741,22 +760,22 @@ rtadvd_input(void)
 			hlimp = (int *)CMSG_DATA(cm);
 	}
 	if (ifindex == 0) {
-		syslog(LOG_ERR,
-		       "<%s> failed to get receiving interface",
+		logit(LOG_ERR,
+		       "%s: failed to get receiving interface",
 		       __func__);
 		return;
 	}
 	if (hlimp == NULL) {
-		syslog(LOG_ERR,
-		       "<%s> failed to get receiving hop limit",
+		logit(LOG_ERR,
+		       "%s: failed to get receiving hop limit",
 		       __func__);
 		return;
 	}
 
 	if ((rai = if_indextorainfo(pi->ipi6_ifindex)) == NULL) {
 		if (dflag > 1) {
-			syslog(LOG_DEBUG,
-			       "<%s> received data for non advertising "
+			logit(LOG_DEBUG,
+			       "%s: received data for non advertising "
 			       "interface (%s)",
 			       __func__,
 			       if_indextoname(pi->ipi6_ifindex, ifnamebuf));
@@ -768,33 +787,21 @@ rtadvd_input(void)
 	 * just discard the data.
 	 */
 	if ((rai->ifflags & IFF_UP) == 0) {
-		syslog(LOG_INFO,
-		       "<%s> received data on a disabled interface (%s)",
+		logit(LOG_INFO,
+		       "%s: received data on a disabled interface (%s)",
 		       __func__,
 		       if_indextoname(pi->ipi6_ifindex, ifnamebuf));
 		return;
 	}
 
-#ifdef OLDRAWSOCKET
-	if ((size_t)i < sizeof(struct ip6_hdr) + sizeof(struct icmp6_hdr)) {
-		syslog(LOG_ERR,
-		       "<%s> packet size(%d) is too short",
-		       __func__, i);
-		return;
-	}
-
-	ip = (struct ip6_hdr *)rcvmhdr.msg_iov[0].iov_base;
-	icp = (struct icmp6_hdr *)(ip + 1); /* XXX: ext. hdr? */
-#else
 	if ((size_t)i < sizeof(struct icmp6_hdr)) {
-		syslog(LOG_ERR,
-		       "<%s> packet size(%zd) is too short",
+		logit(LOG_ERR,
+		       "%s: packet size(%zd) is too short",
 		       __func__, i);
 		return;
 	}
 
 	icp = (struct icmp6_hdr *)rcvmhdr.msg_iov[0].iov_base;
-#endif
 
 	switch (icp->icmp6_type) {
 	case ND_ROUTER_SOLICIT:
@@ -804,8 +811,8 @@ rtadvd_input(void)
 		 *      but we can't completely rely on them.
 		 */
 		if (*hlimp != 255) {
-			syslog(LOG_NOTICE,
-			    "<%s> RS with invalid hop limit(%d) "
+			logit(LOG_NOTICE,
+			    "%s: RS with invalid hop limit(%d) "
 			    "received from %s on %s",
 			    __func__, *hlimp,
 			    inet_ntop(AF_INET6, &rcvfrom.sin6_addr, ntopbuf,
@@ -814,8 +821,8 @@ rtadvd_input(void)
 			return;
 		}
 		if (icp->icmp6_code) {
-			syslog(LOG_NOTICE,
-			    "<%s> RS with invalid ICMP6 code(%d) "
+			logit(LOG_NOTICE,
+			    "%s: RS with invalid ICMP6 code(%d) "
 			    "received from %s on %s",
 			    __func__, icp->icmp6_code,
 			    inet_ntop(AF_INET6, &rcvfrom.sin6_addr, ntopbuf,
@@ -824,8 +831,8 @@ rtadvd_input(void)
 			return;
 		}
 		if ((size_t)i < sizeof(struct nd_router_solicit)) {
-			syslog(LOG_NOTICE,
-			    "<%s> RS from %s on %s does not have enough "
+			logit(LOG_NOTICE,
+			    "%s: RS from %s on %s does not have enough "
 			    "length (len = %zd)",
 			    __func__,
 			    inet_ntop(AF_INET6, &rcvfrom.sin6_addr, ntopbuf,
@@ -841,8 +848,8 @@ rtadvd_input(void)
 		 * XXX: there's a same dilemma as above... 
 		 */
 		if (*hlimp != 255) {
-			syslog(LOG_NOTICE,
-			    "<%s> RA with invalid hop limit(%d) "
+			logit(LOG_NOTICE,
+			    "%s: RA with invalid hop limit(%d) "
 			    "received from %s on %s",
 			    __func__, *hlimp,
 			    inet_ntop(AF_INET6, &rcvfrom.sin6_addr, ntopbuf,
@@ -851,8 +858,8 @@ rtadvd_input(void)
 			return;
 		}
 		if (icp->icmp6_code) {
-			syslog(LOG_NOTICE,
-			    "<%s> RA with invalid ICMP6 code(%d) "
+			logit(LOG_NOTICE,
+			    "%s: RA with invalid ICMP6 code(%d) "
 			    "received from %s on %s",
 			    __func__, icp->icmp6_code,
 			    inet_ntop(AF_INET6, &rcvfrom.sin6_addr, ntopbuf,
@@ -861,8 +868,8 @@ rtadvd_input(void)
 			return;
 		}
 		if ((size_t)i < sizeof(struct nd_router_advert)) {
-			syslog(LOG_NOTICE,
-			    "<%s> RA from %s on %s does not have enough "
+			logit(LOG_NOTICE,
+			    "%s: RA from %s on %s does not have enough "
 			    "length (len = %zd)",
 			    __func__,
 			    inet_ntop(AF_INET6, &rcvfrom.sin6_addr, ntopbuf,
@@ -872,16 +879,6 @@ rtadvd_input(void)
 		}
 		ra_input(i, (struct nd_router_advert *)icp, pi, &rcvfrom);
 		break;
-	case ICMP6_ROUTER_RENUMBERING:
-		if (accept_rr == 0) {
-			syslog(LOG_ERR, "<%s> received a router renumbering "
-			    "message, but not allowed to be accepted",
-			    __func__);
-			break;
-		}
-		rr_input(i, (struct icmp6_router_renum *)icp, pi, &rcvfrom,
-			 &dst);
-		break;
 	default:
 		/*
 		 * Note that this case is POSSIBLE, especially just
@@ -889,12 +886,10 @@ rtadvd_input(void)
 		 * could receive message after opening the socket and
 		 * before setting ICMP6 type filter(see sock_open()).
 		 */
-		syslog(LOG_ERR, "<%s> invalid icmp type(%d)",
+		logit(LOG_ERR, "%s: invalid icmp type(%d)",
 		    __func__, icp->icmp6_type);
 		return;
 	}
-
-	return;
 }
 
 static void
@@ -906,8 +901,8 @@ rs_input(int len, struct nd_router_solicit *rs,
 	struct rainfo *rai;
 	struct soliciter *sol;
 
-	syslog(LOG_DEBUG,
-	       "<%s> RS received from %s on %s",
+	logit(LOG_DEBUG,
+	       "%s: RS received from %s on %s",
 	       __func__,
 	       inet_ntop(AF_INET6, &from->sin6_addr,
 			 ntopbuf, INET6_ADDRSTRLEN),
@@ -919,8 +914,8 @@ rs_input(int len, struct nd_router_solicit *rs,
 	if (nd6_options((struct nd_opt_hdr *)(rs + 1),
 			len - sizeof(struct nd_router_solicit),
 			&ndopts, NDOPT_FLAG_SRCLINKADDR)) {
-		syslog(LOG_INFO,
-		       "<%s> ND option check failed for an RS from %s on %s",
+		logit(LOG_INFO,
+		       "%s: ND option check failed for an RS from %s on %s",
 		       __func__,
 		       inet_ntop(AF_INET6, &from->sin6_addr,
 				 ntopbuf, INET6_ADDRSTRLEN),
@@ -935,8 +930,8 @@ rs_input(int len, struct nd_router_solicit *rs,
 	 */
 	if (IN6_IS_ADDR_UNSPECIFIED(&from->sin6_addr) &&
 	    ndopts.nd_opts_src_lladdr) {
-		syslog(LOG_INFO,
-		       "<%s> RS from unspecified src on %s has a link-layer"
+		logit(LOG_INFO,
+		       "%s: RS from unspecified src on %s has a link-layer"
 		       " address option",
 		       __func__,
 		       if_indextoname(pi->ipi6_ifindex, ifnamebuf));
@@ -944,16 +939,16 @@ rs_input(int len, struct nd_router_solicit *rs,
 	}
 
 	if ((rai = if_indextorainfo(pi->ipi6_ifindex)) == NULL) {
-		syslog(LOG_INFO,
-		       "<%s> RS received on non advertising interface(%s)",
+		logit(LOG_INFO,
+		       "%s: RS received on non advertising interface(%s)",
 		       __func__,
 		       if_indextoname(pi->ipi6_ifindex, ifnamebuf));
 		goto done;
 	}
 
 	if (rai->leaving) {
-		syslog(LOG_INFO,
-		       "<%s> RS received on reconfiguring advertising interface(%s)",
+		logit(LOG_INFO,
+		       "%s: RS received on reconfiguring advertising interface(%s)",
 		       __func__, rai->ifname);
 		goto done;
 	}
@@ -966,12 +961,20 @@ rs_input(int len, struct nd_router_solicit *rs,
 	 */
 
 	/* record sockaddr waiting for RA, if possible */
-	sol = malloc(sizeof(*sol));
-	if (sol) {
-		sol->addr = *from;
-		/* XXX RFC2553 need clarification on flowinfo */
-		sol->addr.sin6_flowinfo = 0;
-		TAILQ_INSERT_HEAD(&rai->soliciter, sol, next);
+	TAILQ_FOREACH(sol, &rai->soliciter, next) {
+		if (IN6_ARE_ADDR_EQUAL(&sol->addr.sin6_addr, &from->sin6_addr))
+			break;
+	}
+	if (sol == NULL) {
+		sol = malloc(sizeof(*sol));
+		if (sol == NULL) {
+			logit(LOG_ERR, "%s: malloc: %m", __func__);
+		} else {
+			sol->addr = *from;
+			/* XXX RFC2553 need clarification on flowinfo */
+			sol->addr.sin6_flowinfo = 0;
+			TAILQ_INSERT_TAIL(&rai->soliciter, sol, next);
+		}
 	}
 
 	/*
@@ -981,15 +984,14 @@ rs_input(int len, struct nd_router_solicit *rs,
 	if (rai->waiting++)
 		goto done;
 
-	ra_timer_set_short_delay(rai);
+	ra_timer_set_short_delay(rai, rai->timer_sol);
 
 done:
 	free_ndopts(&ndopts);
-	return;
 }
 
 void
-ra_timer_set_short_delay(struct rainfo *rai)
+ra_timer_set_short_delay(struct rainfo *rai, struct rtadvd_timer *timer)
 {
 	long delay;	/* must not be greater than 1000000 */
 	struct timespec interval, now, min_delay, tm_tmp, *rest;
@@ -1006,7 +1008,7 @@ ra_timer_set_short_delay(struct rainfo *rai)
 	interval.tv_nsec = delay;
 	rest = rtadvd_timer_rest(rai->timer);
 	if (timespeccmp(rest, &interval, <)) {
-		syslog(LOG_DEBUG, "<%s> random delay is larger than "
+		logit(LOG_DEBUG, "%s: random delay is larger than "
 		    "the rest of current timer", __func__);
 		interval = *rest;
 	}
@@ -1018,7 +1020,7 @@ ra_timer_set_short_delay(struct rainfo *rai)
 	 * MIN_DELAY_BETWEEN_RAS plus the random value after the
 	 * previous advertisement was sent.
 	 */
-	clock_gettime(CLOCK_MONOTONIC, &now);
+	prog_clock_gettime(CLOCK_MONOTONIC, &now);
 	timespecsub(&now, &rai->lastsent, &tm_tmp);
 	min_delay.tv_sec = MIN_DELAY_BETWEEN_RAS;
 	min_delay.tv_nsec = 0;
@@ -1026,7 +1028,7 @@ ra_timer_set_short_delay(struct rainfo *rai)
 		timespecsub(&min_delay, &tm_tmp, &min_delay);
 		timespecadd(&min_delay, &interval, &interval);
 	}
-	rtadvd_set_timer(&interval, rai->timer);
+	rtadvd_set_timer(&interval, timer);
 }
 
 static void
@@ -1041,8 +1043,8 @@ ra_input(int len, struct nd_router_advert *ra,
 	struct nd_optlist *optp;
 	int inconsistent = 0;
 
-	syslog(LOG_DEBUG,
-	       "<%s> RA received from %s on %s",
+	logit(LOG_DEBUG,
+	       "%s: RA received from %s on %s",
 	       __func__,
 	       inet_ntop(AF_INET6, &from->sin6_addr,
 			 ntopbuf, INET6_ADDRSTRLEN),
@@ -1057,8 +1059,8 @@ ra_input(int len, struct nd_router_advert *ra,
 	    NDOPT_FLAG_PREFIXINFO | NDOPT_FLAG_MTU |
 	    NDOPT_FLAG_RDNSS | NDOPT_FLAG_DNSSL))
 	{
-		syslog(LOG_INFO,
-		    "<%s> ND option check failed for an RA from %s on %s",
+		logit(LOG_INFO,
+		    "%s: ND option check failed for an RA from %s on %s",
 		    __func__,
 		    inet_ntop(AF_INET6, &from->sin6_addr,
 		        ntopbuf, INET6_ADDRSTRLEN),
@@ -1070,8 +1072,8 @@ ra_input(int len, struct nd_router_advert *ra,
 	 * RA consistency check according to RFC-2461 6.2.7
 	 */
 	if ((rai = if_indextorainfo(pi->ipi6_ifindex)) == 0) {
-		syslog(LOG_INFO,
-		       "<%s> received RA from %s on non-advertising"
+		logit(LOG_INFO,
+		       "%s: received RA from %s on non-advertising"
 		       " interface(%s)",
 		       __func__,
 		       inet_ntop(AF_INET6, &from->sin6_addr,
@@ -1080,18 +1082,18 @@ ra_input(int len, struct nd_router_advert *ra,
 		goto done;
 	}
 	if (rai->leaving) {
-		syslog(LOG_DEBUG,
-		       "<%s> received RA on re-configuring interface (%s)",
+		logit(LOG_DEBUG,
+		       "%s: received RA on re-configuring interface (%s)",
 			__func__, rai->ifname);
 		goto done;
 	}
 	rai->rainput++;		/* increment statistics */
-	
+
 	/* Cur Hop Limit value */
 	if (ra->nd_ra_curhoplimit && rai->hoplimit &&
 	    ra->nd_ra_curhoplimit != rai->hoplimit) {
-		syslog(LOG_INFO,
-		       "<%s> CurHopLimit inconsistent on %s:"
+		logit(LOG_INFO,
+		       "%s: CurHopLimit inconsistent on %s:"
 		       " %d from %s, %d from us",
 		       __func__,
 		       rai->ifname,
@@ -1104,8 +1106,8 @@ ra_input(int len, struct nd_router_advert *ra,
 	/* M flag */
 	if ((ra->nd_ra_flags_reserved & ND_RA_FLAG_MANAGED) !=
 	    rai->managedflg) {
-		syslog(LOG_INFO,
-		       "<%s> M flag inconsistent on %s:"
+		logit(LOG_INFO,
+		       "%s: M flag inconsistent on %s:"
 		       " %s from %s, %s from us",
 		       __func__,
 		       rai->ifname,
@@ -1118,8 +1120,8 @@ ra_input(int len, struct nd_router_advert *ra,
 	/* O flag */
 	if ((ra->nd_ra_flags_reserved & ND_RA_FLAG_OTHER) !=
 	    rai->otherflg) {
-		syslog(LOG_INFO,
-		       "<%s> O flag inconsistent on %s:"
+		logit(LOG_INFO,
+		       "%s: O flag inconsistent on %s:"
 		       " %s from %s, %s from us",
 		       __func__,
 		       rai->ifname,
@@ -1133,8 +1135,8 @@ ra_input(int len, struct nd_router_advert *ra,
 	reachabletime = ntohl(ra->nd_ra_reachable);
 	if (reachabletime && rai->reachabletime &&
 	    reachabletime != rai->reachabletime) {
-		syslog(LOG_INFO,
-		       "<%s> ReachableTime inconsistent on %s:"
+		logit(LOG_INFO,
+		       "%s: ReachableTime inconsistent on %s:"
 		       " %d from %s, %d from us",
 		       __func__,
 		       rai->ifname,
@@ -1148,8 +1150,8 @@ ra_input(int len, struct nd_router_advert *ra,
 	retranstimer = ntohl(ra->nd_ra_retransmit);
 	if (retranstimer && rai->retranstimer &&
 	    retranstimer != rai->retranstimer) {
-		syslog(LOG_INFO,
-		       "<%s> RetranceTimer inconsistent on %s:"
+		logit(LOG_INFO,
+		       "%s: RetranceTimer inconsistent on %s:"
 		       " %d from %s, %d from us",
 		       __func__,
 		       rai->ifname,
@@ -1163,8 +1165,8 @@ ra_input(int len, struct nd_router_advert *ra,
 	if (ndopts.nd_opts_mtu) {
 		mtu = ntohl(ndopts.nd_opts_mtu->nd_opt_mtu_mtu);
 		if (mtu && rai->linkmtu && mtu != rai->linkmtu) {
-			syslog(LOG_INFO,
-			       "<%s> MTU option value inconsistent on %s:"
+			logit(LOG_INFO,
+			       "%s: MTU option value inconsistent on %s:"
 			       " %d from %s, %d from us",
 			       __func__,
 			       rai->ifname, mtu,
@@ -1185,10 +1187,9 @@ ra_input(int len, struct nd_router_advert *ra,
 
 	if (inconsistent)
 		rai->rainconsistent++;
-	
+
 done:
 	free_ndopts(&ndopts);
-	return;
 }
 
 /* return a non-zero value if the received prefix is inconsitent with ours */
@@ -1201,21 +1202,24 @@ prefix_check(struct nd_opt_prefix_info *pinfo,
 	int inconsistent = 0;
 	char ntopbuf[INET6_ADDRSTRLEN], prefixbuf[INET6_ADDRSTRLEN];
 	struct timespec now;
+	struct in6_addr prefix;
 
 #if 0				/* impossible */
 	if (pinfo->nd_opt_pi_type != ND_OPT_PREFIX_INFORMATION)
-		return(0);
+		return 0;
 #endif
+
+	memcpy(&prefix, &pinfo->nd_opt_pi_prefix, sizeof(prefix));
 
 	/*
 	 * log if the adveritsed prefix has link-local scope(sanity check?)
 	 */
-	if (IN6_IS_ADDR_LINKLOCAL(&pinfo->nd_opt_pi_prefix)) {
-		syslog(LOG_INFO,
-		       "<%s> link-local prefix %s/%d is advertised "
+	if (IN6_IS_ADDR_LINKLOCAL(&prefix)) {
+		logit(LOG_INFO,
+		       "%s: link-local prefix %s/%d is advertised "
 		       "from %s on %s",
 		       __func__,
-		       inet_ntop(AF_INET6, &pinfo->nd_opt_pi_prefix,
+		       inet_ntop(AF_INET6, &prefix,
 				 prefixbuf, INET6_ADDRSTRLEN),
 		       pinfo->nd_opt_pi_prefix_len,
 		       inet_ntop(AF_INET6, &from->sin6_addr,
@@ -1223,18 +1227,18 @@ prefix_check(struct nd_opt_prefix_info *pinfo,
 		       rai->ifname);
 	}
 
-	if ((pp = find_prefix(rai, &pinfo->nd_opt_pi_prefix,
+	if ((pp = find_prefix(rai, &prefix,
 			      pinfo->nd_opt_pi_prefix_len)) == NULL) {
-		syslog(LOG_INFO,
-		       "<%s> prefix %s/%d from %s on %s is not in our list",
+		logit(LOG_INFO,
+		       "%s: prefix %s/%d from %s on %s is not in our list",
 		       __func__,
-		       inet_ntop(AF_INET6, &pinfo->nd_opt_pi_prefix,
+		       inet_ntop(AF_INET6, &prefix,
 				 prefixbuf, INET6_ADDRSTRLEN),
 		       pinfo->nd_opt_pi_prefix_len,
 		       inet_ntop(AF_INET6, &from->sin6_addr,
 				 ntopbuf, INET6_ADDRSTRLEN),
 		       rai->ifname);
-		return(0);
+		return 0;
 	}
 
 	preferred_time = ntohl(pinfo->nd_opt_pi_preferred_time);
@@ -1246,17 +1250,17 @@ prefix_check(struct nd_opt_prefix_info *pinfo,
 		 * XXX: can we really expect that all routers on the link
 		 * have synchronized clocks?
 		 */
-		clock_gettime(CLOCK_MONOTONIC, &now);
+		prog_clock_gettime(CLOCK_MONOTONIC, &now);
 		preferred_time += now.tv_sec;
 
 		if (!pp->timer && rai->clockskew &&
 		    llabs((long long)preferred_time - pp->pltimeexpire) > rai->clockskew) {
-			syslog(LOG_INFO,
-			       "<%s> preferred lifetime for %s/%d"
+			logit(LOG_INFO,
+			       "%s: preferred lifetime for %s/%d"
 			       " (decr. in real time) inconsistent on %s:"
 			       " %d from %s, %ld from us",
 			       __func__,
-			       inet_ntop(AF_INET6, &pinfo->nd_opt_pi_prefix,
+			       inet_ntop(AF_INET6, &prefix,
 					 prefixbuf, INET6_ADDRSTRLEN),
 			       pinfo->nd_opt_pi_prefix_len,
 			       rai->ifname, preferred_time,
@@ -1266,12 +1270,12 @@ prefix_check(struct nd_opt_prefix_info *pinfo,
 			inconsistent++;
 		}
 	} else if (!pp->timer && preferred_time != pp->preflifetime) {
-		syslog(LOG_INFO,
-		       "<%s> preferred lifetime for %s/%d"
+		logit(LOG_INFO,
+		       "%s: preferred lifetime for %s/%d"
 		       " inconsistent on %s:"
 		       " %d from %s, %d from us",
 		       __func__,
-		       inet_ntop(AF_INET6, &pinfo->nd_opt_pi_prefix,
+		       inet_ntop(AF_INET6, &prefix,
 				 prefixbuf, INET6_ADDRSTRLEN),
 		       pinfo->nd_opt_pi_prefix_len,
 		       rai->ifname, preferred_time,
@@ -1282,17 +1286,17 @@ prefix_check(struct nd_opt_prefix_info *pinfo,
 
 	valid_time = ntohl(pinfo->nd_opt_pi_valid_time);
 	if (pp->vltimeexpire) {
-		clock_gettime(CLOCK_MONOTONIC, &now);
+		prog_clock_gettime(CLOCK_MONOTONIC, &now);
 		valid_time += now.tv_sec;
 
 		if (!pp->timer && rai->clockskew &&
 		    llabs((long long)valid_time - pp->vltimeexpire) > rai->clockskew) {
-			syslog(LOG_INFO,
-			       "<%s> valid lifetime for %s/%d"
+			logit(LOG_INFO,
+			       "%s: valid lifetime for %s/%d"
 			       " (decr. in real time) inconsistent on %s:"
 			       " %d from %s, %ld from us",
 			       __func__,
-			       inet_ntop(AF_INET6, &pinfo->nd_opt_pi_prefix,
+			       inet_ntop(AF_INET6, &prefix,
 					 prefixbuf, INET6_ADDRSTRLEN),
 			       pinfo->nd_opt_pi_prefix_len,
 			       rai->ifname, preferred_time,
@@ -1302,12 +1306,12 @@ prefix_check(struct nd_opt_prefix_info *pinfo,
 			inconsistent++;
 		}
 	} else if (!pp->timer && valid_time != pp->validlifetime) {
-		syslog(LOG_INFO,
-		       "<%s> valid lifetime for %s/%d"
+		logit(LOG_INFO,
+		       "%s: valid lifetime for %s/%d"
 		       " inconsistent on %s:"
 		       " %d from %s, %d from us",
 		       __func__,
-		       inet_ntop(AF_INET6, &pinfo->nd_opt_pi_prefix,
+		       inet_ntop(AF_INET6, &prefix,
 				 prefixbuf, INET6_ADDRSTRLEN),
 		       pinfo->nd_opt_pi_prefix_len,
 		       rai->ifname, valid_time,
@@ -1317,7 +1321,7 @@ prefix_check(struct nd_opt_prefix_info *pinfo,
 		inconsistent++;
 	}
 
-	return(inconsistent);
+	return inconsistent;
 }
 
 struct prefix *
@@ -1336,13 +1340,13 @@ find_prefix(struct rainfo *rai, const struct in6_addr *prefix, int plen)
 		if (memcmp(prefix, &pp->prefix, bytelen))
 			continue;
 		if (bitlen == 0 ||
-		    ((prefix->s6_addr[bytelen] & bitmask) == 
+		    ((prefix->s6_addr[bytelen] & bitmask) ==
 		     (pp->prefix.s6_addr[bytelen] & bitmask))) {
-			return(pp);
+			return pp;
 		}
 	}
 
-	return(NULL);
+	return NULL;
 }
 
 /* check if p0/plen0 matches p1/plen1; return 1 if matches, otherwise 0. */
@@ -1354,19 +1358,19 @@ prefix_match(struct in6_addr *p0, int plen0,
 	unsigned char bitmask;
 
 	if (plen0 < plen1)
-		return(0);
+		return 0;
 	bytelen = plen1 / 8;
 	bitlen = plen1 % 8;
 	bitmask = 0xff << (8 - bitlen);
-	if (memcmp((void *)p0, (void *)p1, bytelen))
-		return(0);
+	if (memcmp(p0, p1, bytelen))
+		return 0;
 	if (bitlen == 0 ||
 	    ((p0->s6_addr[bytelen] & bitmask) ==
-	     (p1->s6_addr[bytelen] & bitmask))) { 
-		return(1);
+	     (p1->s6_addr[bytelen] & bitmask))) {
+		return 1;
 	}
 
-	return(0);
+	return 0;
 }
 
 static int
@@ -1377,20 +1381,20 @@ nd6_options(struct nd_opt_hdr *hdr, int limit,
 
 	for (; limit > 0; limit -= optlen) {
 		if ((size_t)limit < sizeof(struct nd_opt_hdr)) {
-			syslog(LOG_INFO, "<%s> short option header", __func__);
+			logit(LOG_INFO, "%s: short option header", __func__);
 			goto bad;
 		}
 
 		hdr = (struct nd_opt_hdr *)((char *)hdr + optlen);
 		if (hdr->nd_opt_len == 0) {
-			syslog(LOG_INFO,
-			    "<%s> bad ND option length(0) (type = %d)",
+			logit(LOG_INFO,
+			    "%s: bad ND option length(0) (type = %d)",
 			    __func__, hdr->nd_opt_type);
 			goto bad;
 		}
 		optlen = hdr->nd_opt_len << 3;
 		if (optlen > limit) {
-			syslog(LOG_INFO, "<%s> short option", __func__);
+			logit(LOG_INFO, "%s: short option", __func__);
 			goto bad;
 		}
 
@@ -1398,13 +1402,13 @@ nd6_options(struct nd_opt_hdr *hdr, int limit,
 		    hdr->nd_opt_type != ND_OPT_RDNSS &&
 		    hdr->nd_opt_type != ND_OPT_DNSSL)
 		{
-			syslog(LOG_INFO, "<%s> unknown ND option(type %d)",
+			logit(LOG_INFO, "%s: unknown ND option(type %d)",
 			    __func__, hdr->nd_opt_type);
 			continue;
 		}
 
 		if ((ndopt_flags[hdr->nd_opt_type] & optflags) == 0) {
-			syslog(LOG_INFO, "<%s> unexpected ND option(type %d)",
+			logit(LOG_INFO, "%s: unexpected ND option(type %d)",
 			    __func__, hdr->nd_opt_type);
 			continue;
 		}
@@ -1423,7 +1427,7 @@ nd6_options(struct nd_opt_hdr *hdr, int limit,
 		    (hdr->nd_opt_type == ND_OPT_DNSSL &&
 		    optlen < (int)sizeof(struct nd_opt_dnssl)))
 		{
-			syslog(LOG_INFO, "<%s> invalid option length",
+			logit(LOG_INFO, "%s: invalid option length",
 			    __func__);
 			continue;
 		}
@@ -1437,8 +1441,8 @@ nd6_options(struct nd_opt_hdr *hdr, int limit,
 		case ND_OPT_SOURCE_LINKADDR:
 		case ND_OPT_MTU:
 			if (ndopts->nd_opt_array[hdr->nd_opt_type]) {
-				syslog(LOG_INFO,
-				    "<%s> duplicated ND option (type = %d)",
+				logit(LOG_INFO,
+				    "%s: duplicated ND option (type = %d)",
 				    __func__, hdr->nd_opt_type);
 			}
 			ndopts->nd_opt_array[hdr->nd_opt_type] = hdr;
@@ -1453,7 +1457,7 @@ nd6_options(struct nd_opt_hdr *hdr, int limit,
 				continue;
 			}
 			if ((pfxlist = malloc(sizeof(*pfxlist))) == NULL) {
-				syslog(LOG_ERR, "<%s> can't allocate memory",
+				logit(LOG_ERR, "%s: can't allocate memory",
 				    __func__);
 				goto bad;
 			}
@@ -1467,12 +1471,11 @@ nd6_options(struct nd_opt_hdr *hdr, int limit,
 		}
 	}
 
-	return(0);
+	return 0;
 
   bad:
 	free_ndopts(ndopts);
-
-	return(-1);
+	return -1;
 }
 
 static void
@@ -1500,71 +1503,59 @@ sock_open(void)
 				CMSG_SPACE(sizeof(int));
 	rcvcmsgbuf = malloc(rcvcmsgbuflen);
 	if (rcvcmsgbuf == NULL) {
-		syslog(LOG_ERR, "<%s> malloc: %m", __func__);
-		exit(1);
+		logit(LOG_ERR, "%s: malloc: %m", __func__);
+		exit(EXIT_FAILURE);
 	}
 
 	sndcmsgbuflen = CMSG_SPACE(sizeof(struct in6_pktinfo));
 	sndcmsgbuf = malloc(sndcmsgbuflen);
 	if (sndcmsgbuf == NULL) {
-		syslog(LOG_ERR, "<%s> malloc: %m", __func__);
-		exit(1);
+		logit(LOG_ERR, "%s: malloc: %m", __func__);
+		exit(EXIT_FAILURE);
 	}
 
-	if ((sock = socket(AF_INET6, SOCK_RAW, IPPROTO_ICMPV6)) < 0) {
-		syslog(LOG_ERR, "<%s> socket: %m", __func__);
-		exit(1);
+	if ((sock = prog_socket(AF_INET6, SOCK_RAW, IPPROTO_ICMPV6)) == -1) {
+		logit(LOG_ERR, "%s: socket: %m", __func__);
+		exit(EXIT_FAILURE);
 	}
 
 	/* RFC 4861 Section 4.2 */
 	on = 255;
-	if (setsockopt(sock, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &on,
+	if (prog_setsockopt(sock, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &on,
 		       sizeof(on)) == -1) {
-		syslog(LOG_ERR, "<%s> IPV6_MULTICAST_HOPS: %m", __func__);
-		exit(1);
+		logit(LOG_ERR, "%s: IPV6_MULTICAST_HOPS: %m", __func__);
+		exit(EXIT_FAILURE);
+	}
+	on = 255;
+	if (prog_setsockopt(sock, IPPROTO_IPV6, IPV6_UNICAST_HOPS, &on,
+		       sizeof(on)) == -1) {
+		logit(LOG_ERR, "%s: IPV6_UNICAST_HOPS: %m", __func__);
+		exit(EXIT_FAILURE);
 	}
 
 	/* specify to tell receiving interface */
 	on = 1;
-#ifdef IPV6_RECVPKTINFO
-	if (setsockopt(sock, IPPROTO_IPV6, IPV6_RECVPKTINFO, &on,
-		       sizeof(on)) < 0) {
-		syslog(LOG_ERR, "<%s> IPV6_RECVPKTINFO: %m", __func__);
-		exit(1);
+	if (prog_setsockopt(sock, IPPROTO_IPV6, IPV6_RECVPKTINFO, &on,
+		       sizeof(on)) == -1) {
+		logit(LOG_ERR, "%s: IPV6_RECVPKTINFO: %m", __func__);
+		exit(EXIT_FAILURE);
 	}
-#else  /* old adv. API */
-	if (setsockopt(sock, IPPROTO_IPV6, IPV6_PKTINFO, &on,
-		       sizeof(on)) < 0) {
-		syslog(LOG_ERR, "<%s> IPV6_PKTINFO: %m", __func__);
-		exit(1);
-	}
-#endif 
 
 	on = 1;
 	/* specify to tell value of hoplimit field of received IP6 hdr */
-#ifdef IPV6_RECVHOPLIMIT
-	if (setsockopt(sock, IPPROTO_IPV6, IPV6_RECVHOPLIMIT, &on,
-		       sizeof(on)) < 0) {
-		syslog(LOG_ERR, "<%s> IPV6_RECVHOPLIMIT: %m", __func__);
-		exit(1);
+	if (prog_setsockopt(sock, IPPROTO_IPV6, IPV6_RECVHOPLIMIT, &on,
+		       sizeof(on)) == -1) {
+		logit(LOG_ERR, "%s: IPV6_RECVHOPLIMIT: %m", __func__);
+		exit(EXIT_FAILURE);
 	}
-#else  /* old adv. API */
-	if (setsockopt(sock, IPPROTO_IPV6, IPV6_HOPLIMIT, &on,
-		       sizeof(on)) < 0) {
-		syslog(LOG_ERR, "<%s> IPV6_HOPLIMIT: %m", __func__);
-		exit(1);
-	}
-#endif
 
 	ICMP6_FILTER_SETBLOCKALL(&filt);
 	ICMP6_FILTER_SETPASS(ND_ROUTER_SOLICIT, &filt);
 	ICMP6_FILTER_SETPASS(ND_ROUTER_ADVERT, &filt);
-	if (accept_rr)
-		ICMP6_FILTER_SETPASS(ICMP6_ROUTER_RENUMBERING, &filt);
-	if (setsockopt(sock, IPPROTO_ICMPV6, ICMP6_FILTER, &filt,
-		       sizeof(filt)) < 0) {
-		syslog(LOG_ERR, "<%s> IICMP6_FILTER: %m", __func__);
-		exit(1);
+	if (prog_setsockopt(sock, IPPROTO_ICMPV6, ICMP6_FILTER, &filt,
+		       sizeof(filt)) == -1) {
+		logit(LOG_ERR, "%s: IICMP6_FILTER: %m", __func__);
+		exit(EXIT_FAILURE);
 	}
 
 	/*
@@ -1573,53 +1564,20 @@ sock_open(void)
 	if (inet_pton(AF_INET6, ALLROUTERS_LINK,
 	    mreq.ipv6mr_multiaddr.s6_addr) != 1)
 	{
-		syslog(LOG_ERR, "<%s> inet_pton failed(library bug?)",
+		logit(LOG_ERR, "%s: inet_pton failed(library bug?)",
 		    __func__);
-		exit(1);
+		exit(EXIT_FAILURE);
 	}
 	TAILQ_FOREACH(ra, &ralist, next) {
 		mreq.ipv6mr_interface = ra->ifindex;
-		if (setsockopt(sock, IPPROTO_IPV6, IPV6_JOIN_GROUP, &mreq,
-			       sizeof(mreq)) < 0) {
-			syslog(LOG_ERR, "<%s> IPV6_JOIN_GROUP(link) on %s: %m",
+		if (prog_setsockopt(sock, IPPROTO_IPV6, IPV6_JOIN_GROUP, &mreq,
+			       sizeof(mreq)) == -1) {
+			logit(LOG_ERR, "%s: IPV6_JOIN_GROUP(link) on %s: %m",
 			       __func__, ra->ifname);
-			exit(1);
+			continue;
 		}
 	}
 
-	/*
-	 * When attending router renumbering, join all-routers site-local
-	 * multicast group. 
-	 */
-	if (accept_rr) {
-		if (inet_pton(AF_INET6, ALLROUTERS_SITE,
-		     mreq.ipv6mr_multiaddr.s6_addr) != 1)
-		{
-			syslog(LOG_ERR, "<%s> inet_pton failed(library bug?)",
-			    __func__);
-			exit(1);
-		}
-		ra = TAILQ_FIRST(&ralist);
-		if (mcastif) {
-			if ((mreq.ipv6mr_interface = if_nametoindex(mcastif))
-			    == 0) {
-				syslog(LOG_ERR,
-				       "<%s> invalid interface: %s",
-				       __func__, mcastif);
-				exit(1);
-			}
-		} else
-			mreq.ipv6mr_interface = ra->ifindex;
-		if (setsockopt(sock, IPPROTO_IPV6, IPV6_JOIN_GROUP,
-			       &mreq, sizeof(mreq)) < 0) {
-			syslog(LOG_ERR,
-			       "<%s> IPV6_JOIN_GROUP(site) on %s: %m",
-			       __func__,
-			       mcastif ? mcastif : ra->ifname);
-			exit(1);
-		}
-	}
-	
 	/* initialize msghdr for receiving packets */
 	rcviov[0].iov_base = answer;
 	rcviov[0].iov_len = sizeof(answer);
@@ -1634,20 +1592,34 @@ sock_open(void)
 	sndmhdr.msg_namelen = sizeof(struct sockaddr_in6);
 	sndmhdr.msg_iov = sndiov;
 	sndmhdr.msg_iovlen = 1;
-	sndmhdr.msg_control = (void *)sndcmsgbuf;
+	sndmhdr.msg_control = sndcmsgbuf;
 	sndmhdr.msg_controllen = sndcmsgbuflen;
-	
-	return;
 }
 
 /* open a routing socket to watch the routing table */
 static void
 rtsock_open(void)
 {
-	if ((rtsock = socket(PF_ROUTE, SOCK_RAW, 0)) < 0) {
-		syslog(LOG_ERR, "<%s> socket: %m", __func__);
-		exit(1);
+#ifdef RO_MSGFILTER
+	unsigned char msgfilter[] = {
+		RTM_ADD, RTM_DELETE,
+		RTM_NEWADDR, RTM_DELADDR,
+#ifdef RTM_IFANNOUNCE
+		RTM_IFANNOUNCE,
+#endif
+		RTM_IFINFO,
+	};
+#endif
+
+	if ((rtsock = prog_socket(PF_ROUTE, SOCK_RAW, 0)) == -1) {
+		logit(LOG_ERR, "%s: socket: %m", __func__);
+		exit(EXIT_FAILURE);
 	}
+#ifdef RO_MSGFILTER
+	if (prog_setsockopt(rtsock, PF_ROUTE, RO_MSGFILTER,
+	    &msgfilter, sizeof(msgfilter)) == -1)
+		logit(LOG_ERR, "%s: RO_MSGFILTER: %m", __func__);
+#endif
 }
 
 struct rainfo *
@@ -1657,14 +1629,14 @@ if_indextorainfo(unsigned int idx)
 
 	TAILQ_FOREACH(rai, &ralist, next) {
 		if (rai->ifindex == idx)
-			return(rai);
+			return rai;
 	}
 
-	return(NULL);		/* search failed */
+	return NULL;		/* search failed */
 }
 
 struct rainfo *
-ra_output(struct rainfo *rai)
+ra_output(struct rainfo *rai, bool solicited)
 {
 	int i;
 	struct cmsghdr *cm;
@@ -1672,7 +1644,7 @@ ra_output(struct rainfo *rai)
 	struct soliciter *sol;
 
 	if ((rai->ifflags & IFF_UP) == 0) {
-		syslog(LOG_DEBUG, "<%s> %s is not up, skip sending RA",
+		logit(LOG_DEBUG, "%s: %s is not up, skip sending RA",
 		       __func__, rai->ifname);
 		return NULL;
 	}
@@ -1683,8 +1655,8 @@ ra_output(struct rainfo *rai)
 	sndmhdr.msg_iov[0].iov_base = (void *)rai->ra_data;
 	sndmhdr.msg_iov[0].iov_len = rai->ra_datalen;
 
-	cm = CMSG_FIRSTHDR(&sndmhdr);
 	/* specify the outgoing interface */
+	cm = CMSG_FIRSTHDR(&sndmhdr);
 	cm->cmsg_level = IPPROTO_IPV6;
 	cm->cmsg_type = IPV6_PKTINFO;
 	cm->cmsg_len = CMSG_LEN(sizeof(struct in6_pktinfo));
@@ -1692,38 +1664,41 @@ ra_output(struct rainfo *rai)
 	memset(&pi->ipi6_addr, 0, sizeof(pi->ipi6_addr));	/*XXX*/
 	pi->ipi6_ifindex = rai->ifindex;
 
-	syslog(LOG_DEBUG,
-	       "<%s> send RA on %s, # of waitings = %d",
+	logit(LOG_DEBUG,
+	       "%s: send RA on %s, # of waitings = %d",
 	       __func__, rai->ifname, rai->waiting); 
 
-	i = sendmsg(sock, &sndmhdr, 0);
-
-	if (i < 0 || (size_t)i != rai->ra_datalen)  {
-		if (i < 0) {
-			syslog(LOG_ERR, "<%s> sendmsg on %s: %m",
-			       __func__, rai->ifname);
+	if (solicited) {
+		/* unicast solicited RA's as per RFC 7772 */
+		while ((sol = TAILQ_FIRST(&rai->soliciter)) != NULL) {
+			sndmhdr.msg_name = (void *)&sol->addr;
+			i = prog_sendmsg(sock, &sndmhdr, 0);
+			if (i < 0 || (size_t)i != rai->ra_datalen)  {
+				if (i < 0) {
+					logit(LOG_ERR,
+					    "%s: unicast sendmsg on %s: %m",
+					    __func__, rai->ifname);
+				}
+			}
+			TAILQ_REMOVE(&rai->soliciter, sol, next);
+			free(sol);
 		}
+
+		/* reset waiting counter */
+		rai->waiting = 0;
+
+		/* disable timer */
+		rai->timer_sol->enabled = false;
+
+		return rai;
 	}
 
-	/*
-	 * unicast advertisements
-	 * XXX commented out.  reason: though spec does not forbit it, unicast
-	 * advert does not really help
-	 */
-	while ((sol = TAILQ_FIRST(&rai->soliciter)) != NULL) {
-#if 0
-		sndmhdr.msg_name = (void *)&sol->addr;
-		i = sendmsg(sock, &sndmhdr, 0);
-		if (i < 0 || i != rai->ra_datalen)  {
-			if (i < 0) {
-				syslog(LOG_ERR,
-				    "<%s> unicast sendmsg on %s: %m",
-				    __func__, rai->ifname);
-			}
+	i = prog_sendmsg(sock, &sndmhdr, 0);
+	if (i < 0 || (size_t)i != rai->ra_datalen)  {
+		if (i < 0) {
+			logit(LOG_ERR, "%s: sendmsg on %s: %m",
+			       __func__, rai->ifname);
 		}
-#endif
-		TAILQ_REMOVE(&rai->soliciter, sol, next);
-		free(sol);
 	}
 
 	if (rai->leaving_adv > 0) {
@@ -1734,14 +1709,11 @@ ra_output(struct rainfo *rai)
 				free_rainfo(rai);
 				return NULL;
 			}
-			syslog(LOG_DEBUG,
-			       "<%s> expired RA,"
+			logit(LOG_DEBUG,
+			       "%s: expired RA,"
 			       " new config active for interface (%s)",
 			       __func__, rai->ifname);
-			rai->leaving_for->timer = rtadvd_add_timer(ra_timeout,
-			    ra_timer_update,
-			    rai->leaving_for, rai->leaving_for);
-			ra_timer_set_short_delay(rai->leaving_for);
+			ra_timer_reset(rai->leaving_for);
 			rai->leaving_for->leaving = NULL;
 			free_rainfo(rai);
 			return NULL;
@@ -1754,30 +1726,22 @@ ra_output(struct rainfo *rai)
 	rai->raoutput++;
 
 	/* update timestamp */
-	clock_gettime(CLOCK_MONOTONIC, &rai->lastsent);
-
-	/* reset waiting conter */
-	rai->waiting = 0;
-
+	prog_clock_gettime(CLOCK_MONOTONIC, &rai->lastsent);
 	return rai;
 }
 
-/* process RA timer */
+/* process unsolicited RA timer */
 struct rtadvd_timer *
 ra_timeout(void *data)
 {
 	struct rainfo *rai = (struct rainfo *)data;
 
-#ifdef notyet
-	/* if necessary, reconstruct the packet. */
-#endif
-
-	syslog(LOG_DEBUG,
-	       "<%s> RA timer on %s is expired",
+	logit(LOG_DEBUG,
+	       "%s: unsolicited RA timer on %s is expired",
 	       __func__, rai->ifname);
 
-	if (ra_output(rai))
-		return(rai->timer);
+	if (ra_output(rai, false))
+		return rai->timer;
 	return NULL;
 }
 
@@ -1787,12 +1751,12 @@ ra_timeout_sol(void *data)
 {
 	struct rainfo *rai = (struct rainfo *)data;
 
-	syslog(LOG_DEBUG,
-	       "<%s> RA timer on %s is expired (solicited)",
+	logit(LOG_DEBUG,
+	       "%s: solicited RA timer on %s is expired",
 	       __func__, rai->ifname);
 
-	ra_output(rai);
-
+	if (ra_output(rai, true))
+		return rai->timer_sol;
 	return NULL;
 }
 
@@ -1827,10 +1791,29 @@ ra_timer_update(void *data, struct timespec *tm)
 	tm->tv_sec = interval;
 	tm->tv_nsec = 0;
 
-	syslog(LOG_DEBUG,
-	       "<%s> RA timer on %s is set to %ld:%ld",
+	logit(LOG_DEBUG,
+	       "%s: RA timer on %s is set to %jd:%jd",
 	       __func__, rai->ifname,
-	       (long int)tm->tv_sec, (long int)tm->tv_nsec);
+	       (intmax_t)tm->tv_sec, (intmax_t)tm->tv_nsec);
+}
 
-	return;
+void
+logit(int level, const char *fmt, ...)
+{
+	va_list ap;
+	char *buf;
+
+	va_start(ap, fmt);
+	if (!Dflag && after_daemon) {
+		vsyslog(level, fmt, ap);
+		goto out;
+	}
+	if (level >= LOG_INFO && !dflag) {
+		goto out;
+	}
+
+	vwarnx(expandm(fmt, "", &buf), ap);
+	free(buf);
+out:
+	va_end(ap);
 }

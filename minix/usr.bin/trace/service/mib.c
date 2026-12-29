@@ -369,10 +369,12 @@ put_net_route_rtable(struct trace_proc * proc, const char * name,
 			case NET_RT_DUMP: text = "<dump>"; break;
 			case NET_RT_FLAGS: text = "<flags>"; break;
 			case NET_RT_IFLIST: text = "<iflist>"; break;
+			case NET_RT_OIFLIST: text = "<oiflist>"; break;
 			}
 			break;
 		case 2:
-			if (mib[1] == NET_RT_IFLIST && mib[i] == 0)
+			if ((mib[1] == NET_RT_IFLIST ||
+			    mib[1] == NET_RT_OIFLIST) && mib[i] == 0)
 				text = "<all>";
 		}
 

@@ -161,6 +161,11 @@ static ssize_t tcpsock_pcblist(struct rmib_call *, struct rmib_node *,
 
 /* The CTL_NET {PF_INET,PF_INET6} IPPROTO_TCP subtree. */
 /* TODO: add many more and make some of them writable.. */
+#ifndef TCPCTL_MAXID
+/* netbsd-11 dropped TCPCTL_MAXID; MINIX's extra nodes keep their numbers. */
+#define TCPCTL_MAXID	35
+#endif
+
 static struct rmib_node net_inet_tcp_table[] = {
 /* 2*/	[TCPCTL_SENDSPACE]	= RMIB_INT(RMIB_RO, TCP_SNDBUF_DEF,
 				    "sendspace",

@@ -51,6 +51,27 @@ union sockaddr_any {
 #define IP6_BITS	128		/* number of bits in an IPv6 address */
 
 /*
+ * Routing flags netbsd-11 dropped from <net/route.h>.  Binaries built before
+ * may still pass them; we accept them as before but never report them.
+ * (RTF_LLINFO was the same bit as RTF_LLDATA; RTF_CLONING is RTF_CONNECTED.)
+ */
+#define RTF_OXRESOLVE	0x200		/* was RTF_XRESOLVE */
+#define RTF_OCLONED	0x2000		/* was RTF_CLONED */
+
+/*
+ * ND6 interface flags netbsd-11 dropped (router advertisements are now
+ * handled in userland).  Binaries built before may still set them.
+ */
+#define ND6_IFF_OACCEPT_RTADV	0x02	/* was ND6_IFF_ACCEPT_RTADV */
+#define ND6_IFF_OOVERRIDE_RTADV	0x10	/* was ND6_IFF_OVERRIDE_RTADV */
+#define IPV6CTL_OACCEPT_RTADV	12	/* was IPV6CTL_ACCEPT_RTADV */
+/*
+ * netbsd-11 dropped IPV6CTL_MAXID (its kernel creates the temporary address
+ * nodes dynamically).  We keep them at the numbers they always had.
+ */
+#define IPV6CTL_OMAXID		45
+
+/*
  * Each socket module maintains its own set of sockets, but all sockets must be
  * given globally unique identifiers.  Therefore, we use these modifier masks,
  * which are bitwise OR'ed with the per-module socket identifiers.

@@ -43,7 +43,7 @@ static struct rmib_node net_inet6_ip6_table[] = {
 				    "sending of ICMPv6 redirect messages"),
 /* 3*/	[IPV6CTL_DEFHLIM]	= RMIB_INT(RMIB_RO, IP_DEFAULT_TTL, "hlim",
 				    "Hop limit for an INET6 datagram"),
-/*12*/	[IPV6CTL_ACCEPT_RTADV]	= RMIB_INTPTR(RMIB_RW, &ifaddr_accept_rtadv,
+/*12*/	[IPV6CTL_OACCEPT_RTADV]	= RMIB_INTPTR(RMIB_RW, &ifaddr_accept_rtadv,
 				    "accept_rtadv",
 				    "Accept router advertisements"),
 /*16*/	[IPV6CTL_DAD_COUNT]	= RMIB_INT(RMIB_RO,
@@ -66,12 +66,12 @@ static struct rmib_node net_inet6_ip6_table[] = {
 				 * Temporary addresses are managed entirely by
 				 * userland.  We only maintain the settings.
 				 */
-/*+0*/	[IPV6CTL_MAXID]		= RMIB_INT(RMIB_RW, 0, "use_tempaddr",
+/*+0*/	[IPV6CTL_OMAXID]		= RMIB_INT(RMIB_RW, 0, "use_tempaddr",
 				    "Use temporary address"),
-/*+1*/	[IPV6CTL_MAXID + 1]	= RMIB_INT(RMIB_RW, 86400, "temppltime",
+/*+1*/	[IPV6CTL_OMAXID + 1]	= RMIB_INT(RMIB_RW, 86400, "temppltime",
 				    "Preferred lifetime of a temporary "
 				    "address"),
-/*+2*/	[IPV6CTL_MAXID + 2]	= RMIB_INT(RMIB_RW, 604800, "tempvltime",
+/*+2*/	[IPV6CTL_OMAXID + 2]	= RMIB_INT(RMIB_RW, 604800, "tempvltime",
 				    "Valid lifetime of a temporary address"),
 };
 
@@ -743,7 +743,7 @@ ipsock_get_info(struct kinfo_pcb * ki, const ip_addr_t * local_ip,
 		}
 	} else {
 		if (!ip_addr_isany(local_ip) || local_port != 0)
-			ki->ki_prstate = IN6P_BOUND;
+			ki->ki_prstate = INP_BOUND;
 		if (type != IPADDR_TYPE_ANY)
 			ki->ki_pflags |= IN6P_IPV6_V6ONLY;
 	}
@@ -758,6 +758,6 @@ ipsock_get_info(struct kinfo_pcb * ki, const ip_addr_t * local_ip,
 		if (type == IPADDR_TYPE_V4)
 			ki->ki_prstate = INP_CONNECTED;
 		else
-			ki->ki_prstate = IN6P_CONNECTED;
+			ki->ki_prstate = INP_CONNECTED;
 	}
 }
