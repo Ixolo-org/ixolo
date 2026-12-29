@@ -32,14 +32,14 @@ avx_enabled(void)
 
 	__asm__ __volatile__("cpuid" : "=a" (eax), "=b" (ebx), "=c" (ecx),
 	    "=d" (edx) : "a" (1), "c" (0));
-	if (!(ecx & (1U << 27)))	/* OSXSAVE: XGETBV is usable */
-		return 0;
+	if ((ecx & ((1U << 27) | (1U << 28))) != ((1U << 27) | (1U << 28)))
+		return 0;		/* OSXSAVE and AVX required */
 	__asm__ __volatile__("xgetbv" : "=a" (lo), "=d" (hi) : "c" (0));
 	return (lo & 0x6) == 0x6;	/* SSE and AVX state enabled */
 }
 
 /* Only this function may use AVX: it runs once XGETBV said AVX is on. */
-__attribute__((target("avx"))) static void
+__attribute__((noinline, target("avx"))) static void
 ymm_run(int n, const unsigned char in[16][32], unsigned char out[16][32])
 {
 	__asm__ __volatile__(

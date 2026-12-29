@@ -316,6 +316,10 @@
 ./usr/tests/minix-posix/test192                         minix-tests
 ./usr/tests/minix-posix/test193                         minix-tests
 ./usr/tests/minix-posix/test194                         minix-tests
+./usr/tests/minix-posix/test195                         minix-tests
+./usr/tests/minix-posix/test197                         minix-tests
+./usr/tests/minix-posix/test199                         minix-tests
+./usr/tests/minix-posix/test200                         minix-tests
 ./usr/tests/minix-posix/test201                         minix-tests
 ./usr/tests/minix-posix/testext2                        minix-tests
 ./usr/tests/minix-posix/testinterp                      minix-tests

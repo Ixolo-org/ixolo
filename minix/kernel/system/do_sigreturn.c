@@ -88,6 +88,7 @@ int do_sigreturn(struct proc * caller, message * m_ptr)
   {
 	memcpy(rp->p_seg.fpu_state, &sc.sc_fpu_state, FPU_XFP_SIZE);
 #if defined(__x86_64__)
+	fpu_legacy_in_use(rp->p_seg.fpu_state);	/* load x87/SSE from it */
 	fpu_sanitize_state(rp->p_seg.fpu_state);	/* MXCSR the user chose */
 #endif
 	rp->p_misc_flags |=  MF_FPU_INITIALIZED; /* Restore math usage flag. */

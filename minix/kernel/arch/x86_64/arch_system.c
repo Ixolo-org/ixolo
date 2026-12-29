@@ -103,6 +103,58 @@ void fpu_sanitize_state(char *state)
 }
 
 /*
+ * The legacy (FXSAVE) area, the 512 bytes a signal frame keeps: x87 state in
+ * bytes 0-23 and the ST registers at 32, MXCSR at 24, the XMM registers at
+ * 160.  With XSAVE, the header's XSTATE_BV says which components the area
+ * really holds; the bytes of a component whose bit is clear are stale, and
+ * XRSTOR resets that component instead of loading it.
+ */
+#define FXSAVE_ST0        32
+#define FXSAVE_ST_SIZE    (8 * 16)
+#define FXSAVE_XMM0       160
+#define FXSAVE_XMM_SIZE   (16 * 16)
+#define X87_INIT_FCW      0x037F
+
+/*
+ * Copying a saved state into a signal frame: put the reset values of the
+ * components the state does not hold into the frame's legacy area, so that
+ * the frame says what the interrupted code really had.
+ */
+void fpu_frame_legacy(const char *state, char *frame)
+{
+    u64_t xstate_bv;
+    u16_t fcw = X87_INIT_FCW;
+
+    if (!use_xsave)
+        return;
+    memcpy(&xstate_bv, state + XSAVE_XSTATE_BV, sizeof(xstate_bv));
+    if (!(xstate_bv & 1ULL)) {
+        /* FCW 0x37F; FSW, the (abridged) tag word, FOP, FIP, FDP 0. */
+        memset(frame, 0, FXSAVE_MXCSR);
+        memcpy(frame + FXSAVE_FCW, &fcw, sizeof(fcw));
+        memset(frame + FXSAVE_ST0, 0, FXSAVE_ST_SIZE);
+    }
+    if (!(xstate_bv & 2ULL))
+        memset(frame + FXSAVE_XMM0, 0, FXSAVE_XMM_SIZE);
+}
+
+/*
+ * After sigreturn copied a frame's legacy area back: XRSTOR must load x87 and
+ * SSE from it.  The header is whatever the handler's state left (often 0, or
+ * only what the handler used), and XRSTOR would reset those components to
+ * their initial values instead: the interrupted code lost its x87 state and,
+ * on SMP, its XMM registers.
+ */
+void fpu_legacy_in_use(char *state)
+{
+    u64_t xstate_bv = 3ULL;	/* x87, SSE; clear handler's upper state */
+
+    if (!use_xsave)
+        return;
+    memcpy(state + XSAVE_XSTATE_BV, &xstate_bv, sizeof(xstate_bv));
+}
+
+/*
  * P2.1 — FSGSBASE.
  * Set once in cpu_enable_features().  When non-zero, RDFSBASE/WRFSBASE/
  * RDGSBASE/WRGSBASE instructions are available (and CR4.FSGSBASE is set).
@@ -155,8 +207,8 @@ void fpu_init(void)
          * We additionally need to set CR4.OSXSAVE to tell the CPU the OS
          * will manage the extended state, then re-read CPUID leaf 0xD to
          * find out the actual save-area size for the currently enabled XCR0
-         * components (XCR0 defaults to 0x3 = x87 + SSE after reset, but we
-         * set it to -1ULL to enable all features the CPU supports).
+         * components (XCR0 is restricted to 0x3 = x87 + SSE until signals
+         * carry extended AVX state).
          */
         eax = 1; ebx = ecx = edx = 0;
         _cpuid(&eax, &ebx, &ecx, &edx);
