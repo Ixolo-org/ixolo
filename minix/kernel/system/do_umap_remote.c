@@ -103,7 +103,7 @@ int do_umap_remote(struct proc * caller, message * m_ptr)
   	return EINVAL;
   }
 
-  if(vm_running && vm_lookup_range(targetpr, lin_addr, NULL, count) != count) {
+  if(vm_running && vm_lookup_range(targetpr, lin_addr, NULL, count, 0) != count) {
 	printf("SYSTEM:do_umap: not contiguous\n");
 	return EFAULT;
   }
