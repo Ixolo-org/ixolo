@@ -1,0 +1,4 @@
+# nbsync report of 75569ba6d67 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+sys/net/if_media.h	1.56	1.72.4.1	conflicts	3; unmarked local change; netbsd-11 (MINIX had added IFM_2500_T as 27; netbsd-11 has it as 29)
+sys/sys/sockio.h	1.40	1.40	local-only	upstream unchanged; netbsd-11, now including SIOC[SG]IFMEDIA 55/56

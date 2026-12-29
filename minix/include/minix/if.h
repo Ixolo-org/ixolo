@@ -36,6 +36,11 @@ struct minix_ifmediareq {
 	int mifm_list[MINIX_IF_MAXMEDIA];
 };
 
+/*
+ * SIOCGIFMEDIA was 54 when this was made; netbsd-11 moved it to 56.  This one
+ * keeps 54: libc sends it for SIOCGIFMEDIA, also the libc in binaries built
+ * before, which lwIP must keep answering.
+ */
 #define MINIX_SIOCGIFMEDIA	_IOWR('i', 54, struct minix_ifmediareq)
 
 /* SIOCIFGCLONERS: retrieve interface "cloners" (virtual types). */

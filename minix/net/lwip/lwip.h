@@ -65,6 +65,8 @@ union sockaddr_any {
 #define ND6_IFF_OACCEPT_RTADV	0x02	/* was ND6_IFF_ACCEPT_RTADV */
 #define ND6_IFF_OOVERRIDE_RTADV	0x10	/* was ND6_IFF_OVERRIDE_RTADV */
 #define IPV6CTL_OACCEPT_RTADV	12	/* was IPV6CTL_ACCEPT_RTADV */
+/* netbsd-11 moved SIOCSIFMEDIA from 53 to 55; binaries built before use 53. */
+#define OSIOCSIFMEDIA	_IOWR('i', 53, struct ifreq)
 /*
  * netbsd-11 dropped IPV6CTL_MAXID (its kernel creates the temporary address
  * nodes dynamically).  We keep them at the numbers they always had.
