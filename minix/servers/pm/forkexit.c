@@ -1302,8 +1302,11 @@ exit_proc(
   clock_t user_time, sys_time;
   message m;
 
-  /* Do not create core files for set uid execution */
-  if (dump_core && rmp->mp_realuid != rmp->mp_effuid)
+  /* Do not create core files for set-id execution, nor for a process that
+   * has changed its ids since (TAINTED covers both): its memory may hold what
+   * the other ids could read. */
+  if (dump_core && (rmp->mp_realuid != rmp->mp_effuid ||
+      (process_of(rmp)->mp_flags & TAINTED)))
 	dump_core = FALSE;
 
   /* System processes are destroyed before informing VFS, meaning that VFS can
