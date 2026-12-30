@@ -81,6 +81,7 @@ struct knote {
   uint32_t kn_fflags;
   int64_t kn_data;
   void *kn_udata;
+  uint64_t kn_ext[4];		/* ext[0..3]: preserved as NetBSD 11 */
   int kn_disabled;
   int kn_triggered;		/* EVFILT_USER */
   struct filp *kn_filp;		/* EVFILT_READ, _WRITE, _VNODE */
@@ -639,6 +640,8 @@ void kq_proc_fork(pid_t ppid, struct fproc *cp)
 				ck->kn_flags = kn->kn_flags;
 				ck->kn_fflags = kn->kn_fflags;
 				ck->kn_udata = kn->kn_udata;
+				memcpy(ck->kn_ext, kn->kn_ext,
+				    sizeof(ck->kn_ext));
 				ck->kn_pending = NOTE_CHILD;
 				ck->kn_data = ppid;
 				kq_procs++;
@@ -855,6 +858,7 @@ static int kq_change(struct kqueue *kq, struct kevent *kev)
   if (action & EV_ADD) {
 	kn->kn_flags = kev->flags & (EV_ONESHOT | EV_CLEAR | EV_DISPATCH);
 	kn->kn_udata = kev->udata;
+	memcpy(kn->kn_ext, kev->ext, sizeof(kn->kn_ext));
 	kn->kn_disabled = FALSE;
 	kn->kn_armed = TRUE;		/* reported if ready now */
 	switch (kn->kn_filter) {
@@ -936,6 +940,8 @@ static int kq_ready(struct knote *kn, clock_t now, fd_set *rdready,
   int64_t data = 0;
   uint32_t flags = 0, fflags = 0;
 
+  memset(kev, 0, sizeof(*kev));
+
   if (kn->kn_disabled)
 	return FALSE;
 
@@ -1016,6 +1022,7 @@ static int kq_ready(struct knote *kn, clock_t now, fd_set *rdready,
   kev->fflags = fflags;
   kev->data = data;
   kev->udata = kn->kn_udata;
+  memcpy(kev->ext, kn->kn_ext, sizeof(kev->ext));
   return TRUE;
 }
 
@@ -1067,20 +1074,74 @@ static int kq_reported(struct kqueue *kq, int i, int64_t count)
   return TRUE;
 }
 
+/*
+ * struct kevent before netbsd-11 (NetBSD's kevent100 compat struct, 40
+ * bytes): no ext[].  Binaries built before carry a libc that sends no
+ * element size in the request (0), and get this layout.
+ */
+struct kevent50 {
+  uintptr_t ident;
+  uint32_t filter;
+  uint32_t flags;
+  uint32_t fflags;
+  int64_t data;
+  void *udata;
+};
+
+static void kev_from_old(struct kevent *kev, const struct kevent50 *okev)
+{
+  memset(kev, 0, sizeof(*kev));
+  kev->ident = okev->ident;
+  kev->filter = okev->filter;
+  kev->flags = okev->flags;
+  kev->fflags = okev->fflags;
+  kev->data = okev->data;
+  kev->udata = okev->udata;
+}
+
+static void kev_to_old(struct kevent50 *okev, const struct kevent *kev)
+{
+  memset(okev, 0, sizeof(*okev));
+  okev->ident = kev->ident;
+  okev->filter = kev->filter;
+  okev->flags = kev->flags;
+  okev->fflags = kev->fflags;
+  okev->data = kev->data;
+  okev->udata = kev->udata;
+}
+
+/* Copy 'n' events to the caller, in its layout. */
+static int kev_copyout(endpoint_t ep, vir_bytes dst, const struct kevent *kev,
+	int n, int old)
+{
+  struct kevent50 obuf[KQ_CHUNK];	/* not static: copies may block */
+  int i;
+
+  if (!old)
+	return sys_datacopy_wrapper(SELF, (vir_bytes) kev, ep, dst,
+	    n * sizeof(kev[0]));
+  assert(n <= KQ_CHUNK);
+  for (i = 0; i < n; i++)
+	kev_to_old(&obuf[i], &kev[i]);
+  return sys_datacopy_wrapper(SELF, (vir_bytes) obuf, ep, dst,
+      n * sizeof(obuf[0]));
+}
+
 /*===========================================================================*
  *				kq_output				     *
  *===========================================================================*/
 int kq_output(struct kqueue *kq, endpoint_t ep, fd_set *rdready,
-	fd_set *wrready, vir_bytes events, int nevents)
+	fd_set *wrready, vir_bytes events, int nevents, int old)
 {
 /* Collect the ready events of a kqueue into the caller's event list, up to
  * 'nevents' of them, with the descriptors that select found ready (if any).
  * Returns their number, or an error.  This function MUST NOT block its
  * calling thread.
  */
-  static struct kevent buf[KQ_CHUNK];
+  struct kevent buf[KQ_CHUNK];
   clock_t now;
   int i, n, done, r;
+  size_t esize = old ? sizeof(struct kevent50) : sizeof(struct kevent);
 
   now = getticks();
   done = n = 0;
@@ -1092,15 +1153,15 @@ int kq_output(struct kqueue *kq, endpoint_t ep, fd_set *rdready,
 	if (kq_reported(kq, i, buf[n].data))
 		i++;
 	if (++n == KQ_CHUNK) {
-		if ((r = sys_datacopy_wrapper(SELF, (vir_bytes) buf, ep,
-		    events + done * sizeof(buf[0]), n * sizeof(buf[0]))) != OK)
+		if ((r = kev_copyout(ep, events + done * esize, buf, n,
+		    old)) != OK)
 			return(r);
 		done += n;
 		n = 0;
 	}
   }
-  if (n > 0 && (r = sys_datacopy_wrapper(SELF, (vir_bytes) buf, ep,
-      events + done * sizeof(buf[0]), n * sizeof(buf[0]))) != OK)
+  if (n > 0 && (r = kev_copyout(ep, events + done * esize, buf, n, old)) !=
+      OK)
 	return(r);
   return(done + n);
 }
@@ -1114,8 +1175,11 @@ int do_kevent(void)
  * system call.
  */
   struct kevent buf[KQ_CHUNK];
+  struct kevent50 obuf[KQ_CHUNK];
   struct timespec ts;
   struct filp *f;
+  size_t esize;
+  int old;
   struct kqueue *kq;
   struct knote *kn;
   fd_set rd, wr;
@@ -1129,6 +1193,15 @@ int do_kevent(void)
   events = job_m_in.m_lc_vfs_kevent.eventlist;
   nevents = job_m_in.m_lc_vfs_kevent.nevents;
   vtimeout = job_m_in.m_lc_vfs_kevent.timeout;
+  /* The caller's struct kevent: netbsd-11's, or (size 0) the one before. */
+  if (job_m_in.m_lc_vfs_kevent.esize == 0) {
+	old = TRUE;
+	esize = sizeof(struct kevent50);
+  } else if (job_m_in.m_lc_vfs_kevent.esize == sizeof(struct kevent)) {
+	old = FALSE;
+	esize = sizeof(struct kevent);
+  } else
+	return(EINVAL);
 
   if ((f = get_filp(fd, VNODE_NONE)) == NULL)
 	return(err_code);
@@ -1160,9 +1233,12 @@ int do_kevent(void)
 	int j;
 
 	n = MIN(nchanges - i, KQ_CHUNK);
-	if ((r = sys_datacopy_wrapper(who_e, changes + i * sizeof(buf[0]),
-	    SELF, (vir_bytes) buf, n * sizeof(buf[0]))) != OK)
+	if ((r = sys_datacopy_wrapper(who_e, changes + i * esize, SELF,
+	    old ? (vir_bytes) obuf : (vir_bytes) buf, n * esize)) != OK)
 		return kq_release(kq, r);
+	if (old)
+		for (j = 0; j < n; j++)
+			kev_from_old(&buf[j], &obuf[j]);
 	for (j = 0; j < n; j++) {
 		if (kq->kq_dead)
 			return kq_release(kq, EBADF);
@@ -1176,9 +1252,8 @@ int do_kevent(void)
 		}
 		buf[j].flags = EV_ERROR;
 		buf[j].data = -r;	/* a user errno: VFS's are negative */
-		if ((r = sys_datacopy_wrapper(SELF, (vir_bytes) &buf[j],
-		    who_e, events + nerrors * sizeof(buf[j]),
-		    sizeof(buf[j]))) != OK)
+		if ((r = kev_copyout(who_e, events + nerrors * esize,
+		    &buf[j], 1, old)) != OK)
 			return kq_release(kq, r);
 		nerrors++;
 	}
@@ -1235,9 +1310,10 @@ int do_kevent(void)
 
   if (nfds == 0 && !block)
 	return kq_release(kq, kq_output(kq, who_e, NULL, NULL, events,
-	    nevents));
+	    nevents, old));
 
   /* From here on, a kqueue closed meanwhile is kq_abort()'s business. */
   kq_release(kq, OK);
-  return select_kevent(kq, &rd, &wr, nfds, block, ticks, events, nevents);
+  return select_kevent(kq, &rd, &wr, nfds, block, ticks, events, nevents,
+      old);
 }

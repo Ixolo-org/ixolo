@@ -445,12 +445,13 @@ void kq_signal(int slot, endpoint_t ep, int signo);
 void kq_proc_note(pid_t pid, uint32_t note, int64_t data);
 void kq_proc_fork(pid_t ppid, struct fproc *cp);
 int kq_output(struct kqueue *kq, endpoint_t ep, fd_set *rdready,
-	fd_set *wrready, vir_bytes events, int nevents);
+	fd_set *wrready, vir_bytes events, int nevents, int old);
 
 /* select.c */
 int do_select(void);
 int select_kevent(struct kqueue *kq, fd_set *readfds, fd_set *writefds,
-	int nfds, int block, clock_t ticks, vir_bytes events, int nevents);
+	int nfds, int block, clock_t ticks, vir_bytes events, int nevents,
+	int old);
 void kq_wake(struct kqueue *kq);
 void select_kq_ready(struct kqueue *kq, int fd, int ops);
 void kq_abort(struct kqueue *kq);
