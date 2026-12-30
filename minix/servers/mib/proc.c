@@ -955,6 +955,19 @@ mib_kern_proc_args(struct mib_call * call, struct mib_node * node __unused,
 	if (mp->mp_flags & (TRACE_ZOMBIE | ZOMBIE))
 		return ESRCH;
 
+	/*
+	 * Anyone may see a process's arguments (ps(1) shows them), but its
+	 * environment is for root and for the process's own user, as long as
+	 * the process has not changed or gained credentials (NetBSD's
+	 * KAUTH_REQ_PROCESS_CANSEE_ENV does the same).
+	 */
+	if ((req == KERN_PROC_ENV || req == KERN_PROC_NENV) &&
+	    !mib_authed(call) &&
+	    ((mp->mp_flags & TAINTED) ||
+	    getnuid(call->call_endpt) != mp->mp_effuid ||
+	    mp->mp_realuid != mp->mp_effuid))
+		return EPERM;
+
 	/* We can return the count field size without copying in any data. */
 	if (oldp == NULL && (req == KERN_PROC_NARGV || req == KERN_PROC_NENV))
 		return sizeof(count);
