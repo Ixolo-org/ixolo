@@ -69,6 +69,15 @@ size_t fpu_get_save_size(void) { return xsave_area_size; }
  */
 #define XCR0_KNOWN      0xE7ULL
 #define XCR0_NO_AVX512  0x07ULL
+/*
+ * What is enabled for now: x87 and SSE only.  A signal frame carries only the
+ * legacy (FXSAVE) area, so a handled signal destroyed the AVX/AVX-512 state
+ * (upper YMM halves, ZMM, opmask registers) of the code it interrupted.
+ * Programs check XGETBV before using AVX and take their SSE paths.  Widen
+ * this to XCR0_KNOWN once the frame carries the full XSAVE area (roadmap
+ * R4.03).
+ */
+#define XCR0_SIGNAL_SAFE 0x03ULL
 
 /* The state a process starts with: x87 and SSE in their reset state (XRSTOR
  * of an XSTATE_BV of 0 puts the rest in theirs), not the previous owner's
@@ -198,8 +207,8 @@ void fpu_init(void)
          * We additionally need to set CR4.OSXSAVE to tell the CPU the OS
          * will manage the extended state, then re-read CPUID leaf 0xD to
          * find out the actual save-area size for the currently enabled XCR0
-         * components (XCR0 defaults to 0x3 = x87 + SSE after reset, but we
-         * set it to -1ULL to enable all features the CPU supports).
+         * components (XCR0 is restricted to 0x3 = x87 + SSE until signals
+         * carry extended AVX state).
          */
         eax = 1; ebx = ecx = edx = 0;
         _cpuid(&eax, &ebx, &ecx, &edx);
@@ -222,7 +231,8 @@ void fpu_init(void)
 
             d0_eax = 0xD; d0_ecx = 0;
             _cpuid(&d0_eax, &d0_ebx, &d0_ecx, &d0_edx);
-            xcr0 = (((u64_t)d0_edx << 32) | d0_eax) & XCR0_KNOWN;
+            xcr0 = (((u64_t)d0_edx << 32) | d0_eax) & XCR0_KNOWN &
+                XCR0_SIGNAL_SAFE;
             /* AVX-512 is all three components or none. */
             if ((xcr0 & 0xE0) != 0xE0)
                 xcr0 &= XCR0_NO_AVX512;
