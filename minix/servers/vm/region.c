@@ -59,7 +59,7 @@ static void map_printregion(struct vir_region *vr)
 
 struct phys_region *physblock_get(struct vir_region *region, vir_bytes offset)
 {
-	int i;
+	vir_bytes i;
 	struct phys_region *foundregion;
 	assert(!(offset % VM_PAGE_SIZE));
 	assert( /* offset >= 0 && */ offset < region->length);
@@ -72,7 +72,7 @@ struct phys_region *physblock_get(struct vir_region *region, vir_bytes offset)
 void physblock_set(struct vir_region *region, vir_bytes offset,
 	struct phys_region *newphysr)
 {
-	int i;
+	vir_bytes i;
 	struct vmproc *proc;
 	assert(!(offset % VM_PAGE_SIZE));
 	assert( /* offset >= 0 && */ offset < region->length);
@@ -487,7 +487,7 @@ static vir_bytes region_find_slot(struct vmproc *vmp,
 	return region_find_slot_range(vmp, minv, maxv, length);
 }
 
-static unsigned int phys_slot(vir_bytes len)
+static vir_bytes phys_slot(vir_bytes len)
 {
 	assert(!(len % VM_PAGE_SIZE));
 	return len / VM_PAGE_SIZE;
@@ -519,7 +519,8 @@ static struct vir_region *region_new(struct vmproc *vmp, vir_bytes startv, vir_b
 	struct vir_region *newregion;
 	struct phys_region **newphysregions;
 	static u32_t id;
-	int slots = phys_slot(length), usermem;
+	vir_bytes slots = phys_slot(length);
+	int usermem;
 
 	if(!(SLABALLOC(newregion))) {
 		printf("vm: region_new: could not allocate\n");
@@ -1152,7 +1153,8 @@ int map_region_extend_upto_v(struct vmproc *vmp, vir_bytes v)
 	vir_bytes offset = v, limit, extralen;
 	struct vir_region *vr, *nextvr;
 	struct phys_region **newpr;
-	int newslots, prevslots, addedslots, r, usermem;
+	vir_bytes newslots, prevslots, addedslots;
+	int r, usermem;
 
 	offset = roundup(offset, VM_PAGE_SIZE);
 
@@ -1235,7 +1237,7 @@ int map_unmap_region(struct vmproc *vmp, struct vir_region *r,
  * memory it used to reference if any.
  */
 	vir_bytes regionstart;
-	int freeslots = phys_slot(len);
+	vir_bytes freeslots = phys_slot(len);
 
 	SANITYCHECK(SCL_FUNCTIONS);
 
@@ -1257,7 +1259,7 @@ int map_unmap_region(struct vmproc *vmp, struct vir_region *r,
 	} else if(offset == 0) {
 		struct phys_region *pr;
 		vir_bytes voffset;
-		int remslots;
+		vir_bytes remslots;
 
 		if(!r->def_memtype->ev_lowshrink) {
 			printf("VM: low-shrinking not implemented for %s\n",
@@ -1326,7 +1328,7 @@ static int split_region(struct vmproc *vmp, struct vir_region *vr,
 {
 	struct vir_region *r1 = NULL, *r2 = NULL;
 	vir_bytes rem_len = vr->length - split_len;
-	int slots1, slots2;
+	vir_bytes slots1, slots2;
 	vir_bytes voffset;
 	int n1 = 0, n2 = 0;
 
@@ -2139,7 +2141,8 @@ int map_compress_anon_pages(int target, int cold_only)
 {
 	static int nextproc = 0;	/* round-robin cursor */
 	int freed = 0, visited = 0;
-	int p, i, pass;
+	int p, pass;
+	vir_bytes i;
 	const int maxvisit = target * 8 + 256;	/* bound the walk */
 
 	if (target <= 0)
@@ -2183,7 +2186,7 @@ int map_compress_anon_pages(int target, int cold_only)
 		region_start_iter_least(&vmp->vm_regions_avl, &r_iter);
 		while ((region = region_get_iter(&r_iter)) != NULL &&
 		    freed < target && visited < maxvisit) {
-			int slots = phys_slot(region->length);
+			vir_bytes slots = phys_slot(region->length);
 
 			region_incr_iter(&r_iter);
 
@@ -2291,7 +2294,8 @@ struct phys_block *
 map_find_compressed_ram_page(void)
 {
 	static int nextproc = 0;
-	int p, i, visited = 0;
+	int p, visited = 0;
+	vir_bytes i;
 	const int maxvisit = 4096;
 
 	for (p = 0; p < VMP_NR; p++) {
@@ -2309,7 +2313,7 @@ map_find_compressed_ram_page(void)
 		region_start_iter_least(&vmp->vm_regions_avl, &r_iter);
 		while ((region = region_get_iter(&r_iter)) != NULL &&
 		    visited < maxvisit) {
-			int slots = phys_slot(region->length);
+			vir_bytes slots = phys_slot(region->length);
 
 			region_incr_iter(&r_iter);
 
