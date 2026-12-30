@@ -79,8 +79,15 @@ int main(void)
 	if (!get_work())
 		continue;
 
+	/*
+	 * Replies from file servers carry a transaction id.  Only services
+	 * (file servers, and VM) send them; from anyone else the same m_type
+	 * is just an unknown call, answered as such below.
+	 */
 	transid = TRNS_GET_ID(m_in.m_type);
-	if (IS_VFS_FS_TRANSID(transid)) {
+	if (IS_VFS_FS_TRANSID(transid) &&
+	    (who_e == VM_PROC_NR ||
+	    (fp != NULL && (fp->fp_flags & FP_SRV_PROC)))) {
 		wp = worker_get((thread_t) transid - VFS_TRANSID);
 		if (wp == NULL || wp->w_fp == NULL) {
 			printf("VFS: spurious message %d from endpoint %d\n",
@@ -190,12 +197,14 @@ static void do_reply(struct worker_thread *wp)
 {
   struct vmnt *vmp = NULL;
 
-  if(who_e != VM_PROC_NR && (vmp = find_vmnt(who_e)) == NULL)
-	panic("Couldn't find vmnt for endpoint %d", who_e);
-
+  /* Check the sender first: a reply from anyone else is dropped. */
   if (wp->w_task != who_e) {
 	printf("VFS: tid %d: expected %d to reply, not %d\n",
 		wp->w_tid, wp->w_task, who_e);
+	return;
+  }
+  if (who_e != VM_PROC_NR && (vmp = find_vmnt(who_e)) == NULL) {
+	printf("VFS: reply from %d, which has no mount\n", who_e);
 	return;
   }
   /* It should be impossible to trigger the following case, but it is here for
