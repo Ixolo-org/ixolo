@@ -2006,7 +2006,23 @@ test94h(void)
 	if (ioctl(ufd, BIOCGSEESENT, &uval) != 0) e(0);
 	if (uval != 0) e(0);
 
-	uval = 2;
+	/*
+	 * netbsd-11: BIOC[GS]SEESENT are BIOC[GS]DIRECTION, whose BPF_D_IN (0)
+	 * and BPF_D_INOUT (1) are the old values; 2 is BPF_D_OUT, and anything
+	 * else is refused.
+	 */
+	uval = BPF_D_OUT;
+	if (ioctl(ufd, BIOCSDIRECTION, &uval) != 0) e(0);
+
+	uval = 0;
+	if (ioctl(ufd, BIOCGDIRECTION, &uval) != 0) e(0);
+	if (uval != BPF_D_OUT) e(0);
+
+	uval = 3;
+	if (ioctl(ufd, BIOCSDIRECTION, &uval) != -1) e(0);
+	if (errno != EINVAL) e(0);
+
+	uval = 1;
 	if (ioctl(ufd, BIOCSSEESENT, &uval) != 0) e(0);
 
 	if (ioctl(ufd, BIOCGSEESENT, &uval) != 0) e(0);
@@ -2348,7 +2364,7 @@ test94j(void)
 		if (bde[slot].bde_state != BPF_IDLE) e(0);
 		if (bde[slot].bde_immediate != 0) e(0);
 		if (bde[slot].bde_hdrcmplt != 0) e(0);
-		if (bde[slot].bde_seesent != 1) e(0);
+		if (bde[slot].bde_direction != BPF_D_INOUT) e(0);
 		if (bde[slot].bde_rcount < count * 3 + 1) e(0);
 		if (bde[slot].bde_dcount != count) e(0);
 		if (bde[slot].bde_ccount != count * 3) e(0);
@@ -2410,7 +2426,7 @@ test94j(void)
 		if (bde[slot].bde_state != BPF_IDLE) e(0);
 		if (bde[slot].bde_immediate != 1) e(0);
 		if (bde[slot].bde_hdrcmplt != 1) e(0);
-		if (bde[slot].bde_seesent != 0) e(0);
+		if (bde[slot].bde_direction != BPF_D_IN) e(0);
 		if (bde[slot].bde_rcount != 0) e(0);
 		if (bde[slot].bde_dcount != 0) e(0);
 		if (bde[slot].bde_ccount != 0) e(0);
@@ -2629,6 +2645,80 @@ test94l(void)
 }
 
 /*
+ * Test BIOCSETWF write filtering and BIOCLOCK configuration locking.
+ */
+static void
+test94m(void)
+{
+	static struct bpf_insn reject_all[] = {
+		{ BPF_RET + BPF_K, 0, 0, 0 },
+	};
+	static struct bpf_insn accept_all[] = {
+		{ BPF_RET + BPF_K, 0, 0, (uint32_t)-1 },
+	};
+	struct bpf_program bf;
+	struct bpf_version bv;
+	struct bpf_stat bs;
+	struct ifreq ifr;
+	struct timeval tv;
+	uint8_t *buf;
+	size_t off;
+	unsigned int uval;
+	int fd, fd2, fd3;
+
+	subtest = 13;
+
+	(void)test94_setup(&fd, &fd2, &fd3, &buf, 0, 0);
+
+	/* Reject all writes via BIOCSETWF. */
+	memset(&bf, 0, sizeof(bf));
+	bf.bf_len = __arraycount(reject_all);
+	bf.bf_insns = reject_all;
+	if (ioctl(fd, BIOCSETWF, &bf) != 0) e(0);
+
+	off = test94_make_pkt(buf, 6, 0 /*v6*/);
+	memcpy(buf + off, "Hello!", 6);
+	if (write(fd, buf, off + 6) != -1 || errno != EPERM) e(0);
+
+	/* Replace with an accept-all write filter. */
+	bf.bf_len = __arraycount(accept_all);
+	bf.bf_insns = accept_all;
+	if (ioctl(fd, BIOCSETWF, &bf) != 0) e(0);
+	if (write(fd, buf, off + 6) != (ssize_t)(off + 6)) e(0);
+
+	/* Lock the descriptor and verify mutating ioctls return EPERM. */
+	if (ioctl(fd, BIOCLOCK) != 0) e(0);
+	if (ioctl(fd, BIOCLOCK) != 0) e(0);
+
+	uval = BPF_MINBUFSIZE;
+	if (ioctl(fd, BIOCSBLEN, &uval) != -1 || errno != EPERM) e(0);
+	if (ioctl(fd, BIOCSETF, &bf) != -1 || errno != EPERM) e(0);
+	if (ioctl(fd, BIOCSETWF, &bf) != -1 || errno != EPERM) e(0);
+	if (ioctl(fd, BIOCPROMISC) != -1 || errno != EPERM) e(0);
+	memset(&ifr, 0, sizeof(ifr));
+	strlcpy(ifr.ifr_name, LOOPBACK_IFNAME, sizeof(ifr.ifr_name));
+	if (ioctl(fd, BIOCSETIF, &ifr) != -1 || errno != EPERM) e(0);
+	uval = 1;
+	if (ioctl(fd, BIOCIMMEDIATE, &uval) != -1 || errno != EPERM) e(0);
+	if (ioctl(fd, BIOCSHDRCMPLT, &uval) != -1 || errno != EPERM) e(0);
+	uval = DLT_RAW;
+	if (ioctl(fd, BIOCSDLT, &uval) != -1 || errno != EPERM) e(0);
+	uval = BPF_D_IN;
+	if (ioctl(fd, BIOCSDIRECTION, &uval) != -1 || errno != EPERM) e(0);
+	memset(&tv, 0, sizeof(tv));
+	if (ioctl(fd, BIOCSRTIMEOUT, &tv) != -1 || errno != EPERM) e(0);
+	uval = 0;
+	if (ioctl(fd, BIOCSFEEDBACK, &uval) != -1 || errno != EPERM) e(0);
+
+	/* Read-only ioctls remain allowed after BIOCLOCK. */
+	if (ioctl(fd, BIOCGBLEN, &uval) != 0) e(0);
+	if (ioctl(fd, BIOCGSTATS, &bs) != 0) e(0);
+	if (ioctl(fd, BIOCVERSION, &bv) != 0) e(0);
+
+	test94_cleanup(fd, fd2, fd3, buf);
+}
+
+/*
  * Test program for LWIP BPF.
  */
 int
@@ -2643,7 +2733,7 @@ main(int argc, char ** argv)
 	if (argc == 2)
 		m = atoi(argv[1]);
 	else
-		m = 0xFFF;
+		m = 0x1FFF;
 
 	for (i = 0; i < ITERATIONS; i++) {
 		if (m & 0x001) test94a();
@@ -2658,6 +2748,7 @@ main(int argc, char ** argv)
 		if (m & 0x200) test94j();
 		if (m & 0x400) test94k();
 		if (m & 0x800) test94l();
+		if (m & 0x1000) test94m();
 	}
 
 	quit();
