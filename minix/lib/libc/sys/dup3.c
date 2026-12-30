@@ -37,3 +37,11 @@ dup3(int from, int to, int flags)
 	m.m_lc_vfs_fcntl.arg_int = to;
 	return _syscall(VFS_PROC_NR, VFS_FCNTL, &m);
 }
+
+/*
+ * <unistd.h> renames dup3 to __dup3100 (netbsd-11).  Keep the plain name too:
+ * configure scripts link against "dup3" without the header.  Same semantics.
+ */
+#ifdef __weak_alias
+__weak_alias(dup3, __dup3100)
+#endif

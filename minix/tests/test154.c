@@ -25,7 +25,7 @@ int max_error = 4;
 #define CHILDREN	8
 #define ROUNDS		300
 #define TIMEOUT		60	/* seconds, for each child */
-#define LIBRARY		"/usr/lib/libc.so.12"
+#define LIBRARY		"/usr/lib/libc.so.13"
 
 static void
 child(int fd)
