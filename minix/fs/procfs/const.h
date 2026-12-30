@@ -29,6 +29,7 @@
 
 /* Various file modes. */
 #define REG_ALL_MODE	(S_IFREG | 0444)	/* world-readable regular */
+#define REG_OWN_MODE	(S_IFREG | 0400)	/* owner-readable regular */
 #define DIR_ALL_MODE	(S_IFDIR | 0555)	/* world-accessible directory */
 #define LNK_ALL_MODE	(S_IFLNK | 0777)	/* symbolic link */
 

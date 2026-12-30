@@ -70,6 +70,12 @@ do_trace(void)
 		 child->mp_effuid != child->mp_realuid ||
 		 child->mp_effgid != child->mp_realgid)) return(EPERM);
 
+	/* A process that was started set-id or has changed its ids may still
+	 * hold what those gave it (a saved set-user-ID of root, open files):
+	 * only root may trace it, as on NetBSD (P_SUGID). */
+	if (mp->mp_effuid != SUPER_USER && (child->mp_flags & TAINTED))
+		return(EPERM);
+
 	/* Only root may trace system servers. */
 	if (mp->mp_effuid != SUPER_USER && (child->mp_flags & PRIV_PROC))
 		return(EPERM);

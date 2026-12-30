@@ -580,6 +580,7 @@ struct cmsghdr {
 #if defined(_NETBSD_SOURCE)
 /*			0x02		   timestamp (struct timeval50) */
 /*			0x04		   credentials (struct sockcred70) */
+#define	SCM_CREDS	0x10		/* credentials (struct sockcred) */
 #define	SCM_TIMESTAMP	0x08		/* timestamp (struct timeval) */
 #define	SCM_CREDS	0x10		/* credentials (struct sockcred) */
 #endif

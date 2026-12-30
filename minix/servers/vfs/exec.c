@@ -672,7 +672,9 @@ vir_bytes *vsp;
 
   if (r != OK) return(r);
 
-  n = vp->v_size;
+  /* What was read, not the file's size: a short read leaves the rest of
+   * buf unset. */
+  n = cum_io;
   if (n > sizeof(buf))
 	n = sizeof(buf);
   if (n < 2) return ENOEXEC;
@@ -737,8 +739,11 @@ static int insert_arg(char stack[ARG_MAX], size_t *stk_bytes, char *arg,
 	/* Offset to argv[0][0] in the stack frame. */
 	int const a0 = (int)(((char **)stack)[1] - *vsp);
 
-	/* Check that argv[0] points within the stack frame. */
-	if ((a0 < 0) || (a0 >= old_bytes)) {
+	/* Check that argv[0] points within the stack frame, behind nargs and
+	 * argv[0] itself, and before ps_strings at the end. */
+	if ((a0 < 2 * PTRSIZE) ||
+	    (old_bytes < sizeof(struct ps_strings)) ||
+	    (a0 >= old_bytes - sizeof(struct ps_strings))) {
 		printf("vfs:: argv[0][] not within stack range!! %i\n", a0);
 		return FALSE;
 	}
@@ -747,10 +752,11 @@ static int insert_arg(char stack[ARG_MAX], size_t *stk_bytes, char *arg,
 		/* Prepending arg adds one pointer, one string and a zero byte. */
 		offset = arg_len + PTRSIZE;
 	} else {
-		/* replacing argv[0] with arg adds the difference in length of
-		 * the two strings. Make sure we don't go beyond the stack size
-		 * when computing the length of the current argv[0]. */
-		offset = arg_len - strnlen(stack + a0, ARG_MAX - a0 - 1);
+		/* Replacing argv[0] puts arg in new space in front of the old
+		 * string, which stays unused.  Growing by less than arg_len, as
+		 * this did when the new string was the shorter one, wrote arg
+		 * in front of the strings, over the pointers. */
+		offset = arg_len;
 	}
 
 	/* As ps_strings follows the strings, ensure the offset is word aligned. */
