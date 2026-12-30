@@ -1,0 +1,115 @@
+# nbsync report of 6218949db36 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+lib/i18n_module/BIG5/Makefile	1.2	1.2	identical	
+lib/i18n_module/DECHanyu/Makefile	1.1	1.1	identical	
+lib/i18n_module/EUC/Makefile	1.1	1.1	identical	
+lib/i18n_module/EUCTW/Makefile	1.1	1.1	identical	
+lib/i18n_module/GBK2K/Makefile	1.1	1.1	identical	
+lib/i18n_module/HZ/Makefile	1.1	1.1	identical	
+lib/i18n_module/ISO2022/Makefile	1.1	1.1	identical	
+lib/i18n_module/JOHAB/Makefile	1.1	1.1	identical	
+lib/i18n_module/MSKanji/Makefile	1.1	1.1	identical	
+lib/i18n_module/Makefile	1.8	1.8	identical	
+lib/i18n_module/Makefile.inc	1.14	1.14	identical	
+lib/i18n_module/UES/Makefile	1.1	1.1	identical	
+lib/i18n_module/UTF1632/Makefile	1.1	1.1	identical	
+lib/i18n_module/UTF7/Makefile	1.4	1.5	clean-pristine	
+lib/i18n_module/UTF8/Makefile	1.1	1.1	identical	
+lib/i18n_module/VIQR/Makefile	1.1	1.1	identical	
+lib/i18n_module/ZW/Makefile	1.1	1.1	identical	
+lib/i18n_module/iconv_none/Makefile	1.1	1.1	identical	
+lib/i18n_module/iconv_std/Makefile	1.1	1.1	identical	
+lib/i18n_module/mapper_646/Makefile	1.1	1.1	identical	
+lib/i18n_module/mapper_none/Makefile	1.1	1.1	identical	
+lib/i18n_module/mapper_parallel/Makefile	1.1	1.1	identical	
+lib/i18n_module/mapper_serial/Makefile	1.1	1.1	identical	
+lib/i18n_module/mapper_std/Makefile	1.1	1.1	identical	
+lib/i18n_module/mapper_zone/Makefile	1.1	1.1	identical	
+lib/i18n_module/shlib_version	1.6	1.6	identical	
+lib/libbz2/Makefile	1.18	1.22	conflicts	1; minix; netbsd-11 plus the MINIX -Og/-g warning block
+lib/libbz2/bz2.expsym			new-upstream	
+lib/libbz2/shlib_version	1.4	1.4	identical	
+lib/libcrypt/Makefile	1.25	1.36	clean-pristine	netbsd-11; argon2 stays off (MKARGON2 unset, external/apache2/argon2 not imported)
+lib/libcrypt/bcrypt.c	1.19	1.22	clean-pristine	
+lib/libcrypt/blowfish.c	1.4	1.4	identical	
+lib/libcrypt/crypt-argon2.c		1.22	new-upstream	not added: argon2 is off
+lib/libcrypt/crypt-sha1.c	1.8	1.11	clean-pristine	
+lib/libcrypt/crypt.3	1.27	1.35	clean-pristine	
+lib/libcrypt/crypt.c	1.34	1.41	clean-pristine	
+lib/libcrypt/crypt.expsym			new-upstream	
+lib/libcrypt/crypt.h	1.4	1.8	clean-pristine	
+lib/libcrypt/hmac.c	1.3	1.5	clean-pristine	
+lib/libcrypt/hmac_sha1.c	1.1	1.1	identical	
+lib/libcrypt/md5crypt.c	1.14	1.16	clean-pristine	
+lib/libcrypt/namespace.h		1.1	new-upstream	added (the Makefile includes it)
+lib/libcrypt/pw_gensalt.3		1.8	new-upstream	added
+lib/libcrypt/pw_gensalt.c	1.7	1.14	clean-pristine	
+lib/libcrypt/shlib_version	1.6	1.6	identical	
+lib/libcrypt/util.c	1.1	1.3	clean-pristine	
+lib/libintl/Makefile	1.6	1.6	identical	
+lib/libintl/gettext.3	1.12	1.12	identical	
+lib/libintl/gettext.c	1.29	1.34	clean-pristine	
+lib/libintl/gettext_dummy.c	1.3	1.3	identical	
+lib/libintl/gettext_iconv.c	1.9	1.9	identical	
+lib/libintl/intl.expsym			new-upstream	
+lib/libintl/libintl.h	1.8	1.8	identical	
+lib/libintl/libintl_local.h	1.12	1.12	identical	
+lib/libintl/pathnames.h	1.1.1.1	1.1.1.1	identical	
+lib/libintl/plural_parser.c	1.2	1.5	clean-pristine	
+lib/libintl/plural_parser.h	1.2	1.2	identical	
+lib/libintl/shlib_version	1.3	1.3	identical	
+lib/libintl/strhash.c	1.3	1.3	identical	
+lib/libintl/sysdep.c	1.2	1.2	identical	
+lib/libintl/textdomain.c	1.14	1.14	identical	
+lib/libpci/Makefile	1.5	1.6	clean-pristine	
+lib/libpci/pci.3	1.10	1.14	clean-pristine	
+lib/libpci/pci.expsym			new-upstream	
+lib/libpci/pci.h	1.6	1.9	clean-pristine	
+lib/libpci/pci_bus.c	1.2	1.2	identical	
+lib/libpci/pci_device.c	1.2	1.2	identical	
+lib/libpci/pci_drvname.c	1.1	1.3	clean-pristine	
+lib/libpci/shlib_version	1.4	1.5	clean-pristine	netbsd-11 (2.2); set lists updated, 2.1 marked obsolete
+lib/libwrap/DISCLAIMER	1.3	1.3	identical	
+lib/libwrap/Makefile	1.10	1.14	clean-pristine	netbsd-11; -lblocklist under !__MINIX (no blocklistd yet)
+lib/libwrap/Makefile.cflags	1.8	1.8	identical	
+lib/libwrap/clean_exit.c	1.5	1.5	identical	
+lib/libwrap/diag.c	1.10	1.18	clean-pristine	
+lib/libwrap/eval.c	1.7	1.7	identical	
+lib/libwrap/expandm.c		1.13	new-upstream	added (diag.c uses it)
+lib/libwrap/expandm.h		1.3	new-upstream	added
+lib/libwrap/fix_options.c	1.11	1.11	identical	
+lib/libwrap/hosts_access.3	1.7	1.7	identical	
+lib/libwrap/hosts_access.5	1.16	1.17	clean-pristine	
+lib/libwrap/hosts_access.c	1.20	1.24	clean-pristine	netbsd-11; the blocklist hook is a no-op under __minix (no blocklistd yet)
+lib/libwrap/hosts_ctl.c	1.5	1.5	identical	
+lib/libwrap/hosts_options.5	1.8	1.9	clean-pristine	
+lib/libwrap/libwrap2netbsd	1.6	1.6	identical	
+lib/libwrap/misc.c	1.10	1.10	identical	
+lib/libwrap/mystdarg.h	1.2	1.2	identical	
+lib/libwrap/options.c	1.16	1.16	identical	
+lib/libwrap/percent_x.c	1.5	1.5	identical	
+lib/libwrap/refuse.c	1.5	1.5	identical	
+lib/libwrap/rfc931.c	1.10	1.12	clean-pristine	
+lib/libwrap/shell_cmd.c	1.7	1.7	identical	
+lib/libwrap/shlib_version	1.6	1.6	identical	
+lib/libwrap/socket.c	1.19	1.19	identical	
+lib/libwrap/tcpd.h	1.14	1.15	clean-pristine	
+lib/libwrap/update.c	1.9	1.9	identical	
+lib/libwrap/wrap.expsym			new-upstream	
+lib/libz/Makefile	1.22	1.28	conflicts	1; unmarked local change; netbsd-11 (same SRCS in a new order)
+lib/libz/shlib_version	1.10	1.10	identical	
+lib/libz/z.expsym			new-upstream	
+lib/libz/zlib.3	1.10	1.11	clean-pristine	
+lib/libz/zlib.pc			no-id	
+lib/lua/Makefile	1.6	1.8	clean-pristine	kept: netbsd-11 adds the bozohttpd module (bozohttpd not imported) and the libm module; both wait
+lib/lua/Makefile.inc	1.1	1.1	identical	
+lib/lua/bozohttpd/Makefile		1.1	new-upstream	not added: bozohttpd not imported
+lib/lua/gpio/Makefile	1.3	1.3	identical	
+lib/lua/gpio/gpio.c	1.9	1.9	identical	
+lib/lua/libm/Makefile		1.2	new-upstream	not added yet, with lib/lua/Makefile
+lib/lua/libm/libm.c		1.2	new-upstream	not added yet, with lib/lua/Makefile
+lib/lua/sqlite/Makefile	1.3	1.3	identical	
+lib/lua/sqlite/sqlite.c	1.7	1.10	clean-pristine	
+lib/lua/syslog/Makefile	1.1	1.1	identical	
+lib/lua/syslog/syslog.c	1.2	1.2	identical	
+sys/dev/pci/pciio.h	1.4	1.5	clean-merged	minix; netbsd-11 (PCI_IOC_DRVNAMEONBUS for libpci 2.2) plus the MINIX map/acl ioctls; the MINIX PCI driver implements neither drvname ioctl, as before

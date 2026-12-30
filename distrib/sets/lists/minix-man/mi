@@ -3294,6 +3294,7 @@
 ./usr/man/man3/pw_copyx.3                               minix-man
 ./usr/man/man3/pw_edit.3                                minix-man
 ./usr/man/man3/pw_error.3                               minix-man
+./usr/man/man3/pw_gensalt.3                             minix-man
 ./usr/man/man3/pw_getconf.3                             minix-man
 ./usr/man/man3/pw_getprefix.3                           minix-man
 ./usr/man/man3/pw_getpwconf.3                           minix-man
