@@ -737,7 +737,7 @@ static void test_scm_credentials(void)
 			len = cmsg->cmsg_len - (socklen_t)
 			    ((char *)CMSG_DATA(cmsg) - (char *)cmsg);
 
-			if (len < sizeof(struct sockcred))
+			if (len < SOCKCREDSIZE(0))
 				test_fail("credentials too small");
 			else if (len > sizeof(cred))
 				test_fail("credentials too large");
