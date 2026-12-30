@@ -239,7 +239,7 @@ void proc_stacktrace(struct proc *proc);
 int vm_lookup(const struct proc *proc, vir_bytes virtual, phys_bytes
 	*result, u64_t *ptent);
 size_t vm_lookup_range(const struct proc *proc,
-       vir_bytes vir_addr, phys_bytes *phys_addr, size_t bytes);
+       vir_bytes vir_addr, phys_bytes *phys_addr, size_t bytes, int write);
 void arch_do_syscall(struct proc *proc);
 int arch_phys_map(int index, phys_bytes *addr, phys_bytes *len, int
 	*flags);
