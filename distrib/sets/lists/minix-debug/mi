@@ -560,7 +560,16 @@
 ./usr/libdata/debug/usr/lib/libblacklist.so.0.0.debug   minix-debug     debug
 ./usr/libdata/debug/usr/lib/libbz2.so.1.1.debug         minix-debug     debug
 ./usr/libdata/debug/usr/lib/libc++.so.1.0.debug         minix-debug     libcxx,debug
-./usr/libdata/debug/usr/lib/libc.so.12.205.debug        minix-debug     debug
+./usr/libdata/debug/usr/lib/libc.so.12.197.debug        minix-debug     debug,obsolete
+./usr/libdata/debug/usr/lib/libc.so.12.198.debug        minix-debug     debug,obsolete
+./usr/libdata/debug/usr/lib/libc.so.12.199.debug        minix-debug     debug,obsolete
+./usr/libdata/debug/usr/lib/libc.so.12.200.debug        minix-debug     debug,obsolete
+./usr/libdata/debug/usr/lib/libc.so.12.201.debug        minix-debug     debug,obsolete
+./usr/libdata/debug/usr/lib/libc.so.12.202.debug        minix-debug     debug,obsolete
+./usr/libdata/debug/usr/lib/libc.so.12.203.debug        minix-debug     debug,obsolete
+./usr/libdata/debug/usr/lib/libc.so.12.204.debug        minix-debug     debug,obsolete
+./usr/libdata/debug/usr/lib/libc.so.12.205.debug        minix-debug     debug,obsolete
+./usr/libdata/debug/usr/lib/libc.so.13.0.debug          minix-debug     debug
 ./usr/libdata/debug/usr/lib/libcrypt.so.1.0.debug       minix-debug     debug
 ./usr/libdata/debug/usr/lib/libcrypto.so.15.0.debug      minix-debug     debug
 ./usr/libdata/debug/usr/lib/libcurses.so.7.0.debug      minix-debug     debug
@@ -1048,6 +1057,10 @@
 ./usr/libdata/debug/usr/tests/minix-posix/blocktest/blocktest.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/minix-posix/ddekit        minix-debug
 ./usr/libdata/debug/usr/tests/minix-posix/ddekit/ddekittest_driver.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/minix-posix/dstest        minix-debug
+./usr/libdata/debug/usr/tests/minix-posix/dstest/dstest.debug minix-debug     debug
+./usr/libdata/debug/usr/tests/minix-posix/kcalltest     minix-debug
+./usr/libdata/debug/usr/tests/minix-posix/kcalltest/kcalltest.debug minix-debug     debug
 ./usr/libdata/debug/usr/tests/minix-posix/mod.debug     minix-debug     debug
 ./usr/libdata/debug/usr/tests/minix-posix/npf           minix-debug
 ./usr/libdata/debug/usr/tests/minix-posix/npf/npfdev_test.debug minix-debug     debug

@@ -91,14 +91,26 @@ int do_vumap(struct proc *caller, message *m_ptr)
 
 	/* Each virtual range is made up of one or more physical ranges. */
 	while (size > 0 && pcount < pmax) {
-		chunk = vm_lookup_range(procp, vir_addr, &phys_addr, size);
+		chunk = vm_lookup_range(procp, vir_addr, &phys_addr, size,
+		    access & CPF_WRITE);
 
 		if (!chunk) {
 			/* Try to get the memory allocated, unless the memory
-			 * is supposed to be there to be read from.
+			 * is supposed to be there to be read from.  A page that
+			 * is there but not writable goes to VM as well, which
+			 * breaks copy-on-write sharing or refuses the call.
 			 */
-			if (access & CPF_READ)
-				return EFAULT;
+			if (access & CPF_READ) {
+				vir_bytes present;
+				if (!(access & CPF_WRITE))
+					return EFAULT;
+				present = vm_lookup_range(procp, vir_addr,
+				    NULL, size, 0);
+				if (!present)
+					return EFAULT;
+				return vm_check_range(caller, procp, vir_addr,
+				    present, 1);
+			}
 
 			/* This call may suspend the current call, or return an
 			 * error for a previous invocation.

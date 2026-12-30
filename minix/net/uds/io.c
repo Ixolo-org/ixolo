@@ -26,7 +26,9 @@
  * - next, if UDS_HAS_CRED is set in the segment header: a sockcred structure;
  *   since this structure is variable-size, the structure is prepended by a
  *   single byte that contains the length of the structure (excluding the byte
- *   itself, thus ranging from sizeof(struct sockcred) to UDS_MAXCREDLEN);
+ *   itself, thus ranging from SOCKCREDSIZE(0) to UDS_MAXCREDLEN), with
+ *   UDS_CRED_OLD or'ed into that byte if the receiver asked with
+ *   LOCAL_OCREDS when the credentials were sent;
  * - next, if UDS_HAS_PATH is set in the segment header:
  * - next, if the data length is non-zero, the actual regular data.
  * If the segment is not the last in the receive buffer, it is followed by the
@@ -74,6 +76,10 @@
 #define UDS_HAS_PATH	0x04	/* segment has source socket path */
 
 #define UDS_MAXCREDLEN	SOCKCREDSIZE(NGROUPS_MAX)
+#define UDS_CRED_OLD	0x80	/* in the length byte: deliver as SCM_OCREDS */
+
+__CTASSERT(UDS_MAXCREDLEN < UDS_CRED_OLD);
+__CTASSERT(offsetof(struct sockcred, sc_uid) == sizeof(pid_t));
 
 #define uds_get_head(uds) 	\
 	((size_t)((uds)->uds_tail + (uds)->uds_len) % UDS_BUF)
@@ -442,7 +448,7 @@ uds_send_test(struct udssock * uds, size_t len, socklen_t ctl_len, size_t min,
 		 * applications that use select(2) and non-blocking sockets to
 		 * end up in a busy-wait loop.
 		 */
-		if (!partial && (conn->uds_flags & UDSF_PASSCRED))
+		if (!partial && (conn->uds_flags & UDSF_ANYCRED))
 			credlen = 1 + UDS_MAXCREDLEN;
 		else
 			credlen = 0;
@@ -593,7 +599,7 @@ uds_send_data(struct udssock * uds, struct udssock * peer,
 	 * Obtain the credentials now.  Doing so allows us to determine how
 	 * much space we actually need for them.
 	 */
-	if (off == 0 && (peer->uds_flags & UDSF_PASSCRED)) {
+	if (off == 0 && (peer->uds_flags & UDSF_ANYCRED)) {
 		memset(&sockcred, 0, sizeof(sockcred));
 
 		if ((r = getsockcred(user_endpt, &sockcred, groups,
@@ -690,20 +696,21 @@ uds_send_data(struct udssock * uds, struct udssock * peer,
 
 	/* Copy in and store the sender's credentials, if desired. */
 	if (credlen > 0) {
-		assert(credlen >= 1 + sizeof(sockcred));
+		assert(credlen >= 1 + SOCKCREDSIZE(0));
 		assert(credlen <= UCHAR_MAX);
 
 		lenbyte = credlen - 1;
+		/* The flags are one-shot on streams: record the format now. */
+		if ((peer->uds_flags & UDSF_ANYCRED) == UDSF_OPASSCRED)
+			lenbyte |= UDS_CRED_OLD;
 		pos = uds_store(peer, pos, &lenbyte, 1);
 
-		if (sockcred.sc_ngroups > 0) {
-			pos = uds_store(peer, pos, &sockcred,
-			    offsetof(struct sockcred, sc_groups));
+		/* SOCKCREDSIZE(0) is the size without any sc_groups entry. */
+		pos = uds_store(peer, pos, &sockcred,
+		    offsetof(struct sockcred, sc_groups));
+		if (sockcred.sc_ngroups > 0)
 			pos = uds_store(peer, pos, groups,
 			    sockcred.sc_ngroups * sizeof(gid_t));
-		} else
-			pos = uds_store(peer, pos, &sockcred,
-			    sizeof(sockcred));
 	}
 
 	/* Store the sender's address if any.  Datagram sockets only. */
@@ -928,7 +935,7 @@ uds_send_advance(struct udssock * uds, struct udssock * peer, size_t datalen,
 	 * setting the LOCAL_CREDS option.  After that, the option is unset.
 	 */
 	if ((segflags & UDS_HAS_CRED) && uds_get_type(uds) != SOCK_DGRAM)
-		peer->uds_flags &= ~UDSF_PASSCRED;
+		peer->uds_flags &= ~UDSF_ANYCRED;
 
 	if (merge) {
 		assert(segflags == 0);
@@ -1242,7 +1249,7 @@ uds_recv_data(struct udssock * uds, const struct sockdriver_data * data,
 		*credpos = pos;
 
 		pos = uds_fetch(uds, pos, &lenbyte, 1);
-		pos = uds_advance(pos, (size_t)lenbyte);
+		pos = uds_advance(pos, (size_t)(lenbyte & ~UDS_CRED_OLD));
 	}
 
 	/*
@@ -1422,7 +1429,8 @@ uds_recv_cred(struct udssock * uds, const struct sockdriver_data * ctl,
 	socklen_t chunklen, chunkspace;
 	unsigned char lenbyte;
 	size_t credlen;
-	int r;
+	pid_t pid;
+	int r, ocreds;
 
 	/*
 	 * Since the sender side already did the hard work of producing the
@@ -1430,7 +1438,21 @@ uds_recv_cred(struct udssock * uds, const struct sockdriver_data * ctl,
 	 * is relatively little work to be done here.
 	 */
 	credpos = uds_fetch(uds, credpos, &lenbyte, 1);
+	ocreds = (lenbyte & UDS_CRED_OLD) != 0;
+	lenbyte &= ~UDS_CRED_OLD;
 	credlen = (size_t)lenbyte;
+	assert(credlen >= SOCKCREDSIZE(0) && credlen <= UDS_MAXCREDLEN);
+
+	/*
+	 * A receiver that asked with LOCAL_OCREDS only gets the old layout:
+	 * no sc_pid, and at least one sc_groups entry (zeroed if unused).
+	 */
+	if (ocreds) {
+		credlen -= sizeof(pid_t);
+		if (credlen < SOCKCREDSIZE(0) - sizeof(pid_t) + sizeof(gid_t))
+			credlen = SOCKCREDSIZE(0) - sizeof(pid_t) +
+			    sizeof(gid_t);
+	}
 
 	chunklen = CMSG_LEN(credlen);
 	chunkspace = CMSG_SPACE(credlen);
@@ -1448,9 +1470,14 @@ uds_recv_cred(struct udssock * uds, const struct sockdriver_data * ctl,
 	cmsg = CMSG_FIRSTHDR(&msghdr);
 	cmsg->cmsg_len = chunklen;
 	cmsg->cmsg_level = SOL_SOCKET;
-	cmsg->cmsg_type = SCM_CREDS;
+	cmsg->cmsg_type = ocreds ? SCM_OCREDS : SCM_CREDS;
 
-	uds_fetch(uds, credpos, CMSG_DATA(cmsg), credlen);
+	if (ocreds) {	/* skip sc_pid; the zeroed tail pads sc_groups */
+		credpos = uds_fetch(uds, credpos, &pid, sizeof(pid));
+		uds_fetch(uds, credpos, CMSG_DATA(cmsg),
+		    (size_t)lenbyte - sizeof(pid));
+	} else
+		uds_fetch(uds, credpos, CMSG_DATA(cmsg), credlen);
 
 	if ((r = sockdriver_copyout(ctl, ctl_off, uds_ctlbuf, chunklen)) != OK)
 		return r;
