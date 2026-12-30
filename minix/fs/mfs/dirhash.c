@@ -91,13 +91,16 @@ static int dh_insert(struct dirhash *dh, const char *name, off_t pos)
  * is exhausted (the caller then drops the whole hash). */
   struct dirhash_ent *ep;
   unsigned int b;
+  int i;
 
   if (dirhash_total + sizeof(*ep) > DIRHASH_MEM_MAX)
 	return(ENOSPC);
   if ((ep = malloc(sizeof(*ep))) == NULL)
 	return(ENOSPC);
 
-  memcpy(ep->dh_name, name, MFS_DIRSIZ);
+  memset(ep->dh_name, 0, MFS_DIRSIZ);
+  for (i = 0; i < MFS_DIRSIZ && name[i] != '\0'; i++)
+	ep->dh_name[i] = name[i];
   ep->dh_pos = pos;
   b = name_hash(name) & (dh->dh_nbuckets - 1);
   ep->dh_next = dh->dh_tab[b];
@@ -178,7 +181,6 @@ int dirhash_lookup(struct inode *rip, const char *name, off_t *pos)
   struct dirhash *dh;
   struct dirhash_ent *ep;
   unsigned int b;
-
   if ((dh = rip->i_dirhash) == NULL) return(FALSE);
 
   b = name_hash(name) & (dh->dh_nbuckets - 1);

@@ -18,8 +18,8 @@ static void pid_map(int slot);
 struct file pid_files[] = {
 	{ "psinfo",	REG_ALL_MODE,	(data_t) pid_psinfo	},
 	{ "cmdline",	REG_ALL_MODE,	(data_t) pid_cmdline	},
-	{ "environ",	REG_ALL_MODE,	(data_t) pid_environ	},
-	{ "map",	REG_ALL_MODE,	(data_t) pid_map	},
+	{ "environ",	REG_OWN_MODE,	(data_t) pid_environ	},
+	{ "map",	REG_OWN_MODE,	(data_t) pid_map	},
 	{ NULL,		0,		(data_t) NULL		}
 };
 

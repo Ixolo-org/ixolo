@@ -171,6 +171,9 @@ int do_info(message *m)
 			get_usage_info_kernel(&vui);
 		else if (vm_isokendpt(m->m_lsys_vm_info.ep, &pr) != OK)
 			return EINVAL;
+		else if (acl_is_user_proc(vmp) &&
+		    vm_lwp_group(&vmproc[pr]) != vmp)
+			return EPERM;	/* users see their own usage only */
 		else get_usage_info(vm_lwp_group(&vmproc[pr]), &vui);
 
 		addr = (vir_bytes) &vui;
@@ -184,6 +187,10 @@ int do_info(message *m)
 		}
 		if (vm_isokendpt(m->m_lsys_vm_info.ep, &pr) != OK)
 			return EINVAL;
+		/* Another process's memory map is for services (procfs,
+		 * state transfer); users may only list their own. */
+		if (acl_is_user_proc(vmp) && vm_lwp_group(&vmproc[pr]) != vmp)
+			return EPERM;
 
 		count = MIN(m->m_lsys_vm_info.count, MAX_VRI_COUNT);
 		next = m->m_lsys_vm_info.next;
