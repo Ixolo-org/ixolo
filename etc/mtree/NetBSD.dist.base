@@ -236,6 +236,8 @@
 ./usr/libdata/debug/usr/tests/minix-posix
 ./usr/libdata/debug/usr/tests/minix-posix/blocktest
 ./usr/libdata/debug/usr/tests/minix-posix/ddekit
+./usr/libdata/debug/usr/tests/minix-posix/dstest
+./usr/libdata/debug/usr/tests/minix-posix/kcalltest
 ./usr/libdata/debug/usr/tests/minix-posix/npf
 ./usr/libdata/debug/usr/tests/minix-posix/npfdeps
 ./usr/libdata/debug/usr/tests/minix-posix/rmibtest
@@ -853,6 +855,8 @@
 ./usr/tests/minix-posix
 ./usr/tests/minix-posix/blocktest
 ./usr/tests/minix-posix/ddekit
+./usr/tests/minix-posix/dstest
+./usr/tests/minix-posix/kcalltest
 ./usr/tests/minix-posix/npf
 ./usr/tests/minix-posix/npfdeps
 ./usr/tests/minix-posix/rmibtest

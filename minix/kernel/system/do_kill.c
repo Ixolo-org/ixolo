@@ -28,7 +28,7 @@ int do_kill(struct proc * caller, message * m_ptr)
   proc_nr_e = (proc_nr_t)m_ptr->m_sigcalls.endpt;
 
   if (!isokendpt(proc_nr_e, &proc_nr)) return(EINVAL);
-  if (sig_nr >= _NSIG) return(EINVAL);
+  if (sig_nr < 1 || sig_nr >= _NSIG) return(EINVAL);
   if (iskerneln(proc_nr)) return(EPERM);
 
   /* Remember what the fault was about, for the signal manager.  A plain
