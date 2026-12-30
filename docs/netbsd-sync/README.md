@@ -125,6 +125,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p2-12 | phase 2 step 12: ucontext flags (audit SYNC-003, option B); `sys/ucontext.h` from netbsd-11 (`_UC_MD_BIT*`), MINIX's `_UC_IGNSIGM`/`_UC_SWAPPED`/`_UC_IGNFPU` on MD bits 18/21/30 (two sat on `_UC_SETSTACK`/`_UC_CLRSTACK`), `__CTASSERT` against overlap; amd64 `mcontext.h` takes netbsd-11's flags (`_UC_XSAVE` new, `_UC_VM` gone) and keeps MINIX's register layout | #662 |
 | p2-12b | phase 2 step 12b: kernel-only headers (PHASE2.md decision 4, class C): 61 `sys/sys` and `sys/netinet` headers that nothing outside `sys/` includes, or whose userland view is unchanged, taken whole from netbsd-11; `disklabel_gpt.h` (MINIX GPT type), `sys/sys/Makefile` and headers new upstream left for later | (PR) |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
+| p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | #639 |
 
 ## Phase 0: the size of the work
 

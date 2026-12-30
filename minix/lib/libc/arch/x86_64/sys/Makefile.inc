@@ -19,6 +19,7 @@ SRCS+=   \
 
 ucontextoffsets.h: ${CF}
 ucontextoffsets.h: ${NETBSDSRCDIR}/sys/sys/ucontext.h
+ucontextoffsets.h: ${NETBSDSRCDIR}/sys/arch/amd64/include/mcontext.h
 ucontextoffsets.h: ${NETBSDSRCDIR}/minix/include/arch/${MACHINE_ARCH}/include/stackframe.h
 ucontextoffsets.h:
 	${_MKTARGET_CREATE}

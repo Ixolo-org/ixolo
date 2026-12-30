@@ -135,6 +135,8 @@ int do_sigsend(struct proc * caller, message * m_ptr)
 	/* save the FPU context before saving it to the sig context */
 	save_fpu(rp);
 	memcpy(&fr.sf_sc.sc_fpu_state, rp->p_seg.fpu_state, FPU_XFP_SIZE);
+	/* Stale bytes of components not in use: put their reset values. */
+	fpu_frame_legacy(rp->p_seg.fpu_state, (char *)&fr.sf_sc.sc_fpu_state);
   }
 #endif
 
@@ -235,6 +237,8 @@ int do_sigsend(struct proc * caller, message * m_ptr)
 
   /* Signal handler should get clean FPU. */
   rp->p_misc_flags &= ~MF_FPU_INITIALIZED;
+  /* If it still owns the registers, it must not keep using them. */
+  release_fpu(rp);
 
   if(!RTS_ISSET(rp, RTS_PROC_STOP)) {
 	printf("system: warning: sigsend a running process\n");

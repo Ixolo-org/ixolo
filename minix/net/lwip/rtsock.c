@@ -45,6 +45,7 @@ static struct rtsock {
 	struct sock rt_sock;		/* socket object, MUST be first */
 	int rt_family;			/* address family filter if not zero */
 	unsigned int rt_flags;		/* routing socket flags (RTF_) */
+	uint64_t rt_msgfilter;		/* RO_MSGFILTER bitmask (0 = all) */
 	struct pbuf *rt_rcvhead;	/* receive buffer, first packet */
 	struct pbuf **rt_rcvtailp;	/* receive buffer, last ptr-ptr */
 	size_t rt_rcvlen;		/* receive buffer, length in bytes */
@@ -331,6 +332,7 @@ rtsock_socket(int type, int protocol, struct sock ** sockp,
 	TAILQ_REMOVE(&rt_freelist, rt, rt_next);
 
 	rt->rt_flags = 0;
+	rt->rt_msgfilter = 0;
 	rt->rt_family = protocol;
 	rt->rt_rcvhead = NULL;
 	rt->rt_rcvtailp = &rt->rt_rcvhead;
@@ -366,7 +368,8 @@ rtsock_enqueue(struct rtsock * rt, struct pbuf * pbuf)
  * if it should not.
  */
 static int
-rtsock_can_send(struct rtsock *rt, struct rtsock *rtsrc, int family)
+rtsock_can_send(struct rtsock *rt, struct rtsock *rtsrc, int family,
+	int notify_err)
 {
 
 	/* Do not send anything on sockets shut down for reading. */
@@ -395,11 +398,32 @@ rtsock_can_send(struct rtsock *rt, struct rtsock *rtsrc, int family)
 	 * not consider the size of the current request, in order to not drop
 	 * larger messages and then enqueue smaller ones.
 	 */
-	if (rt->rt_rcvlen >= rt->rt_rcvbuf)
+	if (rt->rt_rcvlen >= rt->rt_rcvbuf) {
+		if (notify_err && (rt->rt_sock.sock_opt & SO_RERROR))
+			sockevent_set_error(&rt->rt_sock, ENOBUFS);
 		return FALSE;
+	}
 
 	/* All is well: go on and deliver the message. */
 	return TRUE;
+}
+
+/*
+ * Check whether routing socket 'rt' accepts message 'pbuf' under RO_MSGFILTER.
+ * Replies to the socket's own requests bypass the filter.
+ */
+static int
+rtsock_filter_pass(const struct rtsock * rt, const struct rtsock * rtsrc,
+	const struct pbuf * pbuf)
+{
+	unsigned char mtype;
+
+	if (pbuf == NULL || rt == rtsrc || rt->rt_msgfilter == 0)
+		return TRUE;
+	if (pbuf->len < offsetof(struct rt_msghdr, rtm_type) + 1)
+		return TRUE;
+	mtype = ((const struct rt_msghdr *)pbuf->payload)->rtm_type;
+	return (mtype < 64 && (rt->rt_msgfilter & ((uint64_t)1 << mtype)) != 0);
 }
 
 /*
@@ -415,7 +439,7 @@ static int
 rtsock_msg_one(struct rtsock * rt, int family, struct pbuf * pbuf)
 {
 
-	if (rtsock_can_send(rt, rt, family)) {
+	if (rtsock_can_send(rt, rt, family, pbuf != NULL)) {
 		if (pbuf != NULL)
 			rtsock_enqueue(rt, pbuf);
 
@@ -446,7 +470,9 @@ rtsock_msg_match(struct rtsock * rtsrc, int family, struct pbuf * pbuf)
 	rtprev = NULL;
 
 	TAILQ_FOREACH(rt, &rt_activelist, rt_next) {
-		if (!rtsock_can_send(rt, rtsrc, family))
+		if (!rtsock_filter_pass(rt, rtsrc, pbuf))
+			continue;
+		if (!rtsock_can_send(rt, rtsrc, family, pbuf != NULL))
 			continue;
 
 		/*
@@ -701,7 +727,7 @@ rtsock_send(struct sock * sock, const struct sockdriver_data * data,
 	 * to other parties.  By sending failure replies only to the requestor,
 	 * we eliminate the need for security-sensitive request validation.
 	 */
-	if (r != OK && rtsock_can_send(rt, rt, AF_UNSPEC)) {
+	if (r != OK && rtsock_can_send(rt, rt, AF_UNSPEC, TRUE)) {
 		rtm.rtm_errno = -r;
 
 		if ((pbuf = rtsock_alloc(len)) == NULL)
@@ -834,6 +860,24 @@ rtsock_setsockopt(struct sock * sock, int level, int name,
 
 			return OK;
 		}
+	} else if (level == PF_ROUTE && name == RO_MSGFILTER) {
+		unsigned char types[64];
+		uint64_t mask = 0;
+		socklen_t i;
+
+		if (len > sizeof(types))
+			return EINVAL;
+		if (len > 0) {
+			if ((r = sockdriver_copyin(data, 0, types, len)) != OK)
+				return r;
+			for (i = 0; i < len; i++) {
+				if (types[i] >= 64)
+					return EINVAL;
+				mask |= (uint64_t)1 << types[i];
+			}
+		}
+		rt->rt_msgfilter = mask;
+		return OK;
 	}
 
 	return ENOPROTOOPT;

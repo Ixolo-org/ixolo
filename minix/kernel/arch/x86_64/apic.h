@@ -164,6 +164,7 @@ void lapic_set_timer_one_shot(const u32_t value);
 void lapic_set_timer_tsc_deadline(u64_t deadline);
 void lapic_stop_timer(void);
 void lapic_restart_timer(void);
+void lapic_timer_fired(void);
 
 /* P2.2: non-zero when TSC-deadline timer mode is active on this CPU */
 EXTERN int lapic_tsc_deadline_available;

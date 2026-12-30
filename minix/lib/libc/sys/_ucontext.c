@@ -20,6 +20,9 @@ __CTASSERT(((_UC_IGNSIGM | _UC_SWAPPED | _UC_IGNFPU) &
     _UC_CLRSTACK | _UC_TLSBASE | _UC_XSAVE)) == 0);
 
 void ctx_start(void (*)(void), int, ...);
+int getuctx(ucontext_t *);
+int setuctx(const ucontext_t *);
+__dead void resumecontext(ucontext_t *);
 
 /*===========================================================================*
  *				setuctx					     *
