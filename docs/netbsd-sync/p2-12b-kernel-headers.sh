@@ -2,11 +2,13 @@
 # Phase 2, step 12b: kernel-only headers (PHASE2.md decision 4, class C).
 # These sys/sys and sys/netinet headers are NetBSD kernel internals that
 # MINIX installs but doesn't use: nothing outside sys/ includes them, or
-# their userland view (unifdef -U_KERNEL -U_KERNEL_OPT -U_MODULE
+# their userland view (unifdef -U_KERNEL -U_KERNEL_OPT -U_KMEMUSER -U_MODULE
 # -U_STANDALONE -U_RUMPKERNEL, comments stripped) is the same as netbsd-11's.
 # They are taken whole from netbsd-11.  sys/sys/disklabel_gpt.h is left out
-# (its only difference is MINIX's GPT_ENT_TYPE_MINIX_MFS); sys/sys/Makefile
-# and the headers new upstream wait for the step that installs them.
+# (its only difference is MINIX's GPT_ENT_TYPE_MINIX_MFS); sys/sys/sleepq.h
+# is left out because netbsd-11's includes <sys/wchan.h> and <sys/sleeptab.h>,
+# which do not exist in Ixolo yet; sys/sys/Makefile and the headers new
+# upstream wait for the step that installs them.
 # Regenerates p2-12b-kernel-headers.tsv from the tree before the step:
 #   sh docs/netbsd-sync/p2-12b-kernel-headers.sh <commit before the step>
 # (run from the top of the tree; see README.md for the NetBSD clone).
@@ -58,7 +60,6 @@ exec python3 releasetools/nbsync.py report --rev "$BASE" \
 	sys/sys/rnd.h \
 	sys/sys/rndsource.h \
 	sys/sys/scanio.h \
-	sys/sys/sleepq.h \
 	sys/sys/spl.h \
 	sys/sys/syscallargs.h \
 	sys/sys/syscallvar.h \
