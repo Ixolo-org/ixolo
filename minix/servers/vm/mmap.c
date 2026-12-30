@@ -55,6 +55,15 @@ static u32_t prot_vrflags(int prot)
 	return vrflags;
 }
 
+/* MINIX's own MAP_* bits must stay clear of NetBSD's flags and of the
+ * MAP_ALIGNED() field in bits 24-31. */
+#define MINIX_MAP_BITS	(MAP_UNINITIALIZED | MAP_PREALLOC | MAP_CONTIG | \
+	MAP_LOWER16M | MAP_LOWER1M | MAP_THIRDPARTY | MAP_USERMEM)
+__CTASSERT((MINIX_MAP_BITS & MAP_ALIGNMENT_MASK) == 0);
+__CTASSERT((MINIX_MAP_BITS & (MAP_SHARED | MAP_PRIVATE | MAP_FIXED | \
+	MAP_RENAME | MAP_NORESERVE | MAP_INHERIT | MAP_HASSEMAPHORE | \
+	MAP_TRYFIXED | MAP_WIRED | MAP_ANON | MAP_STACK)) == 0);
+
 static struct vir_region *mmap_region(struct vmproc *vmp, vir_bytes addr,
 	u32_t vmm_flags, size_t len, u32_t vrflags,
 	mem_type_t *mt, int execpriv)
@@ -64,7 +73,9 @@ static struct vir_region *mmap_region(struct vmproc *vmp, vir_bytes addr,
 
 	if(vmm_flags & MAP_LOWER16M) vrflags |= VR_LOWER16MB;
 	if(vmm_flags & MAP_LOWER1M)  vrflags |= VR_LOWER1MB;
-	if(vmm_flags & MAP_ALIGNMENT_64KB) vrflags |= VR_PHYS64K;
+	/* MAP_ALIGNED(n) is a field, not a bit: compare it whole. */
+	if((vmm_flags & MAP_ALIGNMENT_MASK) == MAP_ALIGNMENT_64KB)
+		vrflags |= VR_PHYS64K;
 	if(vmm_flags & MAP_PREALLOC) mfflags |= MF_PREALLOC;
 	if(vmm_flags & MAP_UNINITIALIZED) {
 		if(!execpriv) return NULL;
