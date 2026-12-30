@@ -25,6 +25,11 @@ int do_sprofile(void)
 
   int r;
 
+  /* Statistical profiling samples every process's program counter, and
+   * stopping it ends someone else's session: root only. */
+  if (mp->mp_effuid != SUPER_USER)
+	return EPERM;
+
   switch(m_in.m_lc_pm_sprof.action) {
 
   case PROF_START:

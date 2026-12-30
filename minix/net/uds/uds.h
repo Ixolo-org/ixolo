@@ -179,6 +179,15 @@ struct udssock {
 #define UDSF_CONNECTED		0x02	/* connected or disconnected */
 #define UDSF_CONNWAIT		0x04	/* leave connecting until accept */
 #define UDSF_PASSCRED		0x08	/* pass credentials when receiving */
+#define UDSF_OPASSCRED		0x10	/* same, old format (LOCAL_OCREDS) */
+#define UDSF_ANYCRED		(UDSF_PASSCRED | UDSF_OPASSCRED)
+
+/*
+ * netbsd-11 moved SCM_CREDS from 0x04 to 0x10 when struct sockcred gained
+ * sc_pid.  Binaries built before that ask with LOCAL_OCREDS and get the old
+ * layout, without sc_pid, as control message type 0x04.
+ */
+#define SCM_OCREDS		0x04
 
 /* Macros. */
 #define uds_get_type(uds)	sockevent_get_type(&(uds)->uds_sock)

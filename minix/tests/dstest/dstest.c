@@ -129,7 +129,7 @@ devman_add(endpoint_t devman_ep, const char *name)
 
 	gid = cpf_grant_direct(devman_ep, (vir_bytes)&u, size, CPF_READ);
 	if (!GRANT_VALID(gid))
-		return -ENOMEM;
+		return ENOMEM;
 	memset(&m, 0, sizeof(m));
 	m.m_type = DEVMAN_ADD_DEV;
 	m.DEVMAN_GRANT_ID = gid;
@@ -137,11 +137,11 @@ devman_add(endpoint_t devman_ep, const char *name)
 	r = ipc_sendrec(devman_ep, &m);
 	cpf_revoke(gid);
 	if (r != OK)
-		return -r;
+		return r;
 	if (m.m_type != DEVMAN_REPLY)
-		return -EBADMSG;
+		return EBADMSG;
 	if (m.DEVMAN_RESULT != 0)
-		return -(int)m.DEVMAN_RESULT;
+		return (int)m.DEVMAN_RESULT;
 	return (int)m.DEVMAN_DEVICE_ID;
 }
 

@@ -50,5 +50,5 @@ __libc_sigaction_cancel(const struct sigaction *act, struct sigaction *oact)
 }
 
 #if defined(__minix) && defined(__weak_alias)
-__weak_alias(sigaction, __sigaction14)
+__weak_alias(sigaction, __sigaction_siginfo)
 #endif

@@ -41,5 +41,5 @@
 # - redo stdin/stdout/stderr to not require copy relocations
 # - move gethostbyname to a compat library
 # - remove arc4random(3) API
-major=12
-minor=205
+major=13
+minor=0

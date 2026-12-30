@@ -482,6 +482,10 @@ int do_init_ready(message *m_ptr)
   who_p = _ENDPOINT_P(m_ptr->m_source);
   result = m_ptr->m_rs_init.result;
 
+  /* Only a service RS started can be initializing. */
+  if (who_p < 0 || who_p >= NR_PROCS || rproc_ptr[who_p] == NULL ||
+      rproc_ptr[who_p]->r_pub->endpoint != m_ptr->m_source)
+      return EPERM;
   rp = rproc_ptr[who_p];
   rpub = rp->r_pub;
 
@@ -908,6 +912,10 @@ int do_upd_ready(message *m_ptr)
   int i;
 
   who_p = _ENDPOINT_P(m_ptr->m_source);
+  /* Only a service RS started can be preparing for an update. */
+  if (who_p < 0 || who_p >= NR_PROCS || rproc_ptr[who_p] == NULL ||
+      rproc_ptr[who_p]->r_pub->endpoint != m_ptr->m_source)
+      return EPERM;
   rp = rproc_ptr[who_p];
   result = m_ptr->m_rs_update.result;
 
@@ -1193,6 +1201,11 @@ int do_sysctl(message *m_ptr)
 {
 	int request_type = m_ptr->m_rs_req.subtype;
 	int r, allow_retries = 1;
+
+	/* Starting or stopping updates and the status dumps: root only. */
+	if ((r = check_call_permission(m_ptr->m_source, 0, NULL)) != OK)
+		return r;
+
 	switch(request_type) {
 		case RS_SYSCTL_SRV_STATUS:
 			print_services_status();

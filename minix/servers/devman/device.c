@@ -191,7 +191,7 @@ void devman_init_devices()
 
 	root_dev.dev_id =    0;
 	root_dev.major  =   -1;
-	root_dev.owner  =    0;
+	root_dev.owner  = NONE;
 	root_dev.parent = NULL;
 
 	root_dev.inode.inode= 
