@@ -43,7 +43,6 @@ sys/sys/pserialize.h	1.1	1.3	clean-pristine
 sys/sys/rnd.h	1.49	1.50	clean-pristine	
 sys/sys/rndsource.h	1.3	1.10	clean-pristine	
 sys/sys/scanio.h	1.3	1.4	clean-pristine	
-sys/sys/sleepq.h	1.24	1.42	clean-pristine	
 sys/sys/spl.h	1.9	1.11	clean-pristine	
 sys/sys/syscallargs.h	1.269	1.312.2.1	clean-pristine	
 sys/sys/syscallvar.h	1.11	1.12	clean-pristine	
