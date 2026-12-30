@@ -8,6 +8,9 @@
  * Subtest 3: RTM_GET on a routing socket finds the route to 127.0.0.1.
  * Subtest 4: SIOCGIFINFO_IN6 answers on both its netbsd-11 number and the old
  * one (108); SIOCGNBRINFO for an address with no ARP entry fails with ESRCH.
+ * Subtest 5: SIOCGIFMEDIA reaches lwIP (through libc's translation), and
+ * SIOCSIFMEDIA is recognised on its netbsd-11 number (55) and the old one
+ * (53): as a non-root user both are refused with EPERM, not ENOTTY.
  */
 #include <sys/types.h>
 #include <sys/ioctl.h>
@@ -15,6 +18,7 @@
 #include <sys/sysctl.h>
 #include <net/if.h>
 #include <net/if_dl.h>
+#include <net/if_media.h>
 #include <net/route.h>
 #include <netinet/in.h>
 #include <netinet/in_var.h>
@@ -51,6 +55,7 @@ struct in6_ndireq90 {
 	struct nd_ifinfo90 ndi;
 };
 #define OSIOCGIFINFO_IN6_90	_IOWR('i', 108, struct in6_ndireq90)
+#define OSIOCSIFMEDIA		_IOWR('i', 53, struct ifreq)
 
 static void
 test198a(void)
@@ -202,6 +207,42 @@ test198d(void)
 	close(s);
 }
 
+static void
+test198e(void)
+{
+	struct ifmediareq ifm;
+	struct ifreq ifr;
+	int s, r1, e1, r2, e2;
+
+	subtest = 5;
+
+	if ((s = socket(AF_INET, SOCK_DGRAM, 0)) < 0) e(1);
+	/*
+	 * lo0 has no media (ENOTTY), so ask about an interface that does not
+	 * exist: lwIP answers ENXIO only if the request reached it as a known
+	 * media request.
+	 */
+	memset(&ifm, 0, sizeof(ifm));
+	strlcpy(ifm.ifm_name, "t198none0", sizeof(ifm.ifm_name));
+	errno = 0;
+	if (ioctl(s, SIOCGIFMEDIA, &ifm) != -1 || errno != ENXIO) e(2);
+
+	memset(&ifr, 0, sizeof(ifr));
+	strlcpy(ifr.ifr_name, "lo0", sizeof(ifr.ifr_name));
+	errno = 0;
+	r1 = ioctl(s, SIOCSIFMEDIA, &ifr);
+	e1 = errno;
+	errno = 0;
+	r2 = ioctl(s, OSIOCSIFMEDIA, &ifr);
+	e2 = errno;
+	if (geteuid() != 0) {
+		if (r1 != -1 || e1 != EPERM) e(3);
+		if (r2 != -1 || e2 != EPERM) e(4);
+	} else if (r1 != r2 || e1 != e2)
+		e(5);
+	close(s);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -212,6 +253,7 @@ main(int argc, char **argv)
 	test198b();
 	test198c();
 	test198d();
+	test198e();
 
 	quit();
 	return 0;
