@@ -83,6 +83,9 @@
 ./usr/tests/minix-posix/ddekit/ddekittest               minix-tests
 ./usr/tests/minix-posix/ddekit/ddekittest_driver        minix-tests
 ./usr/tests/minix-posix/ddekit/system.conf              minix-tests
+./usr/tests/minix-posix/kcalltest                       minix-tests
+./usr/tests/minix-posix/kcalltest/kcalltest             minix-tests
+./usr/tests/minix-posix/kcalltest/kcalltest.conf        minix-tests
 ./usr/tests/minix-posix/mod                             minix-tests     pic
 ./usr/tests/minix-posix/npf                             minix-tests
 ./usr/tests/minix-posix/npf/npfdev_test                 minix-tests
@@ -324,6 +327,7 @@
 ./usr/tests/minix-posix/testext2                        minix-tests
 ./usr/tests/minix-posix/testinterp                      minix-tests
 ./usr/tests/minix-posix/testisofs                       minix-tests
+./usr/tests/minix-posix/testkcall                       minix-tests
 ./usr/tests/minix-posix/testkyua                        minix-tests
 ./usr/tests/minix-posix/testmfs                         minix-tests
 ./usr/tests/minix-posix/testmfs4                        minix-tests
