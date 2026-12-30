@@ -683,7 +683,7 @@ uds_attach(struct udssock * uds, struct udssock * link)
 	 * bind-time credentials.
 	 */
 	conn->uds_conn = link;
-	conn->uds_flags = uds->uds_flags & (UDSF_PASSCRED | UDSF_CONNWAIT);
+	conn->uds_flags = uds->uds_flags & (UDSF_ANYCRED | UDSF_CONNWAIT);
 	conn->uds_flags |= UDSF_CONNECTED;
 	conn->uds_pathlen = uds->uds_pathlen;
 	memcpy(conn->uds_path, uds->uds_path, (size_t)uds->uds_pathlen);
@@ -996,6 +996,7 @@ uds_setsockopt(struct sock * sock, int level, int name,
 	const struct sockdriver_data * data, socklen_t len)
 {
 	struct udssock *uds = (struct udssock *)sock;
+	unsigned int flag;
 	int r, val;
 
 	dprintf(("UDS: setsockopt(%d,%d,%d)\n", uds_get_id(uds), level, name));
@@ -1032,14 +1033,17 @@ uds_setsockopt(struct sock * sock, int level, int name,
 	case UDSPROTO_UDS:
 		switch (name) {
 		case LOCAL_CREDS:
+		case LOCAL_OCREDS:
 			if ((r = sockdriver_copyin_opt(data, &val, sizeof(val),
 			    len)) != OK)
 				return r;
 
+			flag = (name == LOCAL_CREDS) ? UDSF_PASSCRED :
+			    UDSF_OPASSCRED;
 			if (val)
-				uds->uds_flags |= UDSF_PASSCRED;
+				uds->uds_flags |= flag;
 			else
-				uds->uds_flags &= ~UDSF_PASSCRED;
+				uds->uds_flags &= ~flag;
 
 			/*
 			 * In incredibly rare cases, disabling this flag may
@@ -1111,6 +1115,12 @@ uds_getsockopt(struct sock * sock, int level, int name,
 		switch (name) {
 		case LOCAL_CREDS:
 			val = !!(uds->uds_flags & UDSF_PASSCRED);
+
+			return sockdriver_copyout_opt(data, &val, sizeof(val),
+			    len);
+
+		case LOCAL_OCREDS:
+			val = !!(uds->uds_flags & UDSF_OPASSCRED);
 
 			return sockdriver_copyout_opt(data, &val, sizeof(val),
 			    len);

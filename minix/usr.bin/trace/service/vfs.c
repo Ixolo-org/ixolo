@@ -1930,9 +1930,12 @@ put_struct_sockcred(struct trace_proc * proc, const char * name, int flags,
 {
 	struct sockcred sc;
 
-	if (!put_open_struct(proc, name, flags, addr, &sc, sizeof(sc)))
+	if (!put_open_struct(proc, name, flags, addr, &sc,
+	    offsetof(struct sockcred, sc_groups)))
 		return;
 
+	if (verbose > 0)
+		put_value(proc, "sc_pid", "%d", sc.sc_pid);
 	put_value(proc, "sc_uid", "%u", sc.sc_uid);
 	if (verbose > 0)
 		put_value(proc, "sc_euid", "%u", sc.sc_euid);
@@ -1941,7 +1944,8 @@ put_struct_sockcred(struct trace_proc * proc, const char * name, int flags,
 		put_value(proc, "sc_egid", "%u", sc.sc_egid);
 		if (verbose > 1)
 			put_value(proc, "sc_ngroups", "%d", sc.sc_ngroups);
-		if (left >= sizeof(sc.sc_groups[0]) * (sc.sc_ngroups - 1)) {
+		if (sc.sc_ngroups >= 0 &&
+		    (size_t)sc.sc_ngroups <= left / sizeof(sc.sc_groups[0])) {
 			put_groups(proc, "sc_groups", flags,
 			    addr + offsetof(struct sockcred, sc_groups),
 			    sc.sc_ngroups);
@@ -2089,11 +2093,12 @@ put_cmsg(struct trace_proc * proc, const char * name, vir_bytes addr,
 			    addr + off + chunk, datalen);
 		} else if (cmsg.cmsg_level == SOL_SOCKET &&
 		    cmsg.cmsg_type == SCM_CREDS &&
-		    datalen >= sizeof(struct sockcred) &&
+		    datalen >= SOCKCREDSIZE(0) &&
 		    chunk >= CMSG_LEN(datalen)) {
+			/* 'left': bytes for sc_groups (SOCKCREDSIZE(0) has none) */
 			put_struct_sockcred(proc, "cmsg_data", PF_LOCADDR,
 			    (vir_bytes)&buf[CMSG_LEN(0)],
-			    datalen - sizeof(struct sockcred));
+			    datalen - SOCKCREDSIZE(0));
 		} else if (datalen > 0)
 			put_field(proc, "cmsg_data", "..");
 

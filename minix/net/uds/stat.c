@@ -28,6 +28,8 @@ uds_get_info(struct kinfo_pcb * ki, const struct udssock * uds)
 		ki->ki_pflags |= UNP_CONNWAIT;
 	if (uds->uds_flags & UDSF_PASSCRED)
 		ki->ki_pflags |= UNP_WANTCRED;
+	if (uds->uds_flags & UDSF_OPASSCRED)
+		ki->ki_pflags |= UNP_OWANTCRED;
 	if (type != SOCK_DGRAM && uds->uds_cred.unp_pid != -1) {
 		if (uds_is_listening(uds))
 			ki->ki_pflags |= UNP_EIDSBIND;
