@@ -8,6 +8,9 @@
  *   call would copy them past the kernel's vector and succeed.
  * - SYS_VDEVIO with a port that is not aligned to the access size returns
  *   EINVAL (it used to panic the kernel), and does no I/O at all.
+ * - SYS_KILL with signal 0 or _NSIG returns EINVAL.
+ * - SYS_UMAP_REMOTE with a zero length, or on a kernel task, returns EINVAL
+ *   (both used to fail a kernel assertion).
  */
 #include <minix/drivers.h>
 #include <minix/safecopies.h>
@@ -88,11 +91,34 @@ test_vdevio(void)
 		fail("vinl", r);
 }
 
+static void
+test_args(void)
+{
+	phys_bytes phys;
+	int r;
+
+	if ((r = sys_kill(sef_self(), 0)) != EINVAL)
+		fail("kill, signal 0", r);
+	if ((r = sys_kill(sef_self(), _NSIG)) != EINVAL)
+		fail("kill, signal _NSIG", r);
+
+	if ((r = sys_umap_remote(SELF, SELF, VM_D, (vir_bytes)buf, sizeof(buf),
+	    &phys)) != OK)
+		fail("umap_remote", r);
+	if ((r = sys_umap_remote(SELF, SELF, VM_D, (vir_bytes)buf, 0,
+	    &phys)) != EINVAL)
+		fail("umap_remote, length 0", r);
+	if ((r = sys_umap_remote(SYSTEM, SELF, VM_D, (vir_bytes)buf,
+	    sizeof(buf), &phys)) != EINVAL)
+		fail("umap_remote, kernel task", r);
+}
+
 static int
 sef_cb_init_fresh(int UNUSED(type), sef_init_info_t *UNUSED(info))
 {
 	test_vsafecopy();
 	test_vdevio();
+	test_args();
 
 	return failures ? EINVAL : OK;
 }
