@@ -7,7 +7,6 @@
 # fail with ENAMETOOLONG the way POSIX expects.
 link/01.t
 rename/09.t
-rename/10.t
 rename/12.t
 symlink/01.t
 symlink/02.t
