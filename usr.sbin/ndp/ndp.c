@@ -1,4 +1,4 @@
-/*	$NetBSD: ndp.c,v 1.45 2015/08/03 09:51:40 ozaki-r Exp $	*/
+/*	$NetBSD: ndp.c,v 1.60 2023/08/18 13:07:38 tnn Exp $	*/
 /*	$KAME: ndp.c,v 1.121 2005/07/13 11:30:13 keiichi Exp $	*/
 
 /*
@@ -62,6 +62,27 @@
  */
 
 /*
+ * Copyright (c) 1997
+ *	The Regents of the University of California.  All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that: (1) source code distributions
+ * retain the above copyright notice and this paragraph in its entirety, (2)
+ * distributions including binary code include the above copyright notice and
+ * this paragraph in its entirety in the documentation or other materials
+ * provided with the distribution, and (3) all advertising materials mentioning
+ * features or use of this software display the following acknowledgement:
+ * ``This product includes software developed by the University of California,
+ * Lawrence Berkeley Laboratory and its contributors.'' Neither the name of
+ * the University nor the names of its contributors may be used to endorse
+ * or promote products derived from this software without specific prior
+ * written permission.
+ * THIS SOFTWARE IS PROVIDED ``AS IS'' AND WITHOUT ANY EXPRESS OR IMPLIED
+ * WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.
+ */
+
+/*
  * Based on:
  * "@(#) Copyright (c) 1984, 1993\n\
  *	The Regents of the University of California.  All rights reserved.\n";
@@ -105,7 +126,6 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-#include "gmt2local.h"
 #include "prog_ops.h"
 
 static pid_t pid;
@@ -122,36 +142,22 @@ static char ifix_buf[IFNAMSIZ];		/* if_indextoname() */
 static void getsocket(void);
 static int set(int, char **);
 static void get(char *);
-static int delete(char *);
-static void dump(struct in6_addr *, int);
+static int delete(struct rt_msghdr *, char *);
+static void delete_one(char *);
+static void do_foreach(struct in6_addr *, char *, int);
 static struct in6_nbrinfo *getnbrinfo(struct in6_addr *, unsigned int, int);
 static char *ether_str(struct sockaddr_dl *);
 static int ndp_ether_aton(char *, u_char *);
 __dead static void usage(void);
-static int rtmsg(int);
+static int rtmsg(int, struct rt_msghdr *);
 static void ifinfo(char *, int, char **);
-static void rtrlist(void);
-static void plist(void);
-static void pfx_flush(void);
-static void rtrlist(void);
-static void rtr_flush(void);
-static void harmonize_rtr(void);
-#ifdef SIOCSDEFIFACE_IN6	/* XXX: check SIOCGDEFIFACE_IN6 as well? */
-static void getdefif(void);
-static void setdefif(char *);
-#endif
 static const char *sec2str(time_t);
 static char *ether_str(struct sockaddr_dl *);
 static void ts_print(const struct timeval *);
+static int32_t gmt2local(time_t t);
 
-#ifdef ICMPV6CTL_ND6_DRLIST
-static const char *rtpref_str[] = {
-	"medium",		/* 00 */
-	"high",			/* 01 */
-	"rsv",			/* 10 */
-	"low"			/* 11 */
-};
-#endif
+#define NDP_F_CLEAR	1
+#define NDP_F_DELETE	2
 
 static int mode = 0;
 static char *arg = NULL;
@@ -161,24 +167,11 @@ main(int argc, char **argv)
 {
 	int ch;
 
-	while ((ch = getopt(argc, argv, "acd:f:Ii:nprstA:HPR")) != -1)
+	while ((ch = getopt(argc, argv, "acd:f:i:nstA:")) != -1)
 		switch (ch) {
 		case 'a':
 		case 'c':
-		case 'p':
-		case 'r':
-		case 'H':
-		case 'P':
-		case 'R':
 		case 's':
-		case 'I':
-			if (mode) {
-				usage();
-				/*NOTREACHED*/
-			}
-			mode = ch;
-			arg = NULL;
-			break;
 		case 'd':
 		case 'f':
 		case 'i' :
@@ -223,75 +216,22 @@ main(int argc, char **argv)
 			usage();
 			/*NOTREACHED*/
 		}
-		dump(0, mode == 'c');
+		do_foreach(0, NULL, mode == 'c' ? NDP_F_CLEAR : 0);
 		break;
 	case 'd':
 		if (argc != 0) {
 			usage();
 			/*NOTREACHED*/
 		}
-		(void)delete(arg);
-		break;
-	case 'I':
-#ifdef SIOCSDEFIFACE_IN6	/* XXX: check SIOCGDEFIFACE_IN6 as well? */
-		if (argc > 1) {
-			usage();
-			/*NOTREACHED*/
-		} else if (argc == 1) {
-			if (strcmp(*argv, "delete") == 0 ||
-			    if_nametoindex(*argv))
-				setdefif(*argv);
-			else
-				errx(1, "invalid interface %s", *argv);
-		}
-		getdefif(); /* always call it to print the result */
-		break;
-#else
-		errx(1, "not supported yet");
-		/*NOTREACHED*/
-#endif
-	case 'p':
-		if (argc != 0) {
-			usage();
-			/*NOTREACHED*/
-		}
-		plist();
+		delete_one(arg);
 		break;
 	case 'i':
 		ifinfo(arg, argc, argv);
-		break;
-	case 'r':
-		if (argc != 0) {
-			usage();
-			/*NOTREACHED*/
-		}
-		rtrlist();
 		break;
 	case 's':
 		if (argc < 2 || argc > 4)
 			usage();
 		return(set(argc, argv) ? 1 : 0);
-	case 'H':
-		if (argc != 0) {
-			usage();
-			/*NOTREACHED*/
-		}
-		harmonize_rtr();
-		break;
-	case 'P':
-		if (argc != 0) {
-			usage();
-			/*NOTREACHED*/
-		}
-		pfx_flush();
-		break;
-	case 'R':
-		if (argc != 0) {
-			usage();
-			/*NOTREACHED*/
-		}
-		rtr_flush();
-		break;
 	case 0:
 		if (argc != 1) {
 			usage();
@@ -301,6 +241,15 @@ main(int argc, char **argv)
 		break;
 	}
 	return(0);
+}
+
+static void
+makeaddr(struct sockaddr_in6 *mysin, const void *resp)
+{
+	const struct sockaddr_in6 *res = resp;
+	mysin->sin6_addr = res->sin6_addr;
+	mysin->sin6_scope_id = res->sin6_scope_id;
+	inet6_putscopeid(mysin, INET6_IS_ADDR_LINKLOCAL);
 }
 
 static void
@@ -362,8 +311,8 @@ set(int argc, char **argv)
 		warnx("%s: %s", host, gai_strerror(gai_error));
 		return 1;
 	}
-	mysin->sin6_addr = ((struct sockaddr_in6 *)(void *)res->ai_addr)->sin6_addr;
-	inet6_putscopeid(mysin, INET6_IS_ADDR_LINKLOCAL);
+	makeaddr(mysin, res->ai_addr);
+	freeaddrinfo(res);
 	ea = (u_char *)LLADDR(&sdl_m);
 	if (ndp_ether_aton(eaddr, ea) == 0)
 		sdl_m.sdl_alen = 6;
@@ -378,7 +327,7 @@ set(int argc, char **argv)
 			flags |= RTF_ANNOUNCE;
 		argv++;
 	}
-	if (rtmsg(RTM_GET) < 0) {
+	if (rtmsg(RTM_GET, NULL) < 0) {
 		errx(1, "RTM_GET(%s) failed", host);
 		/* NOTREACHED */
 	}
@@ -386,7 +335,6 @@ set(int argc, char **argv)
 	sdl = (struct sockaddr_dl *)(void *)(RT_ROUNDUP(mysin->sin6_len) + (char *)(void *)mysin);
 	if (IN6_ARE_ADDR_EQUAL(&mysin->sin6_addr, &sin_m.sin6_addr)) {
 		if (sdl->sdl_family == AF_LINK &&
-		    (rtm->rtm_flags & RTF_LLINFO) &&
 		    !(rtm->rtm_flags & RTF_GATEWAY)) {
 			switch (sdl->sdl_type) {
 			case IFT_ETHER: case IFT_FDDI: case IFT_ISO88023:
@@ -408,7 +356,7 @@ overwrite:
 	}
 	sdl_m.sdl_type = sdl->sdl_type;
 	sdl_m.sdl_index = sdl->sdl_index;
-	return (rtmsg(RTM_ADD));
+	return (rtmsg(RTM_ADD, NULL));
 }
 
 /*
@@ -429,9 +377,9 @@ get(char *host)
 		warnx("%s: %s", host, gai_strerror(gai_error));
 		return;
 	}
-	mysin->sin6_addr = ((struct sockaddr_in6 *)(void *)res->ai_addr)->sin6_addr;
-	inet6_putscopeid(mysin, INET6_IS_ADDR_LINKLOCAL);
-	dump(&mysin->sin6_addr, 0);
+	makeaddr(mysin, res->ai_addr);
+	freeaddrinfo(res);
+	do_foreach(&mysin->sin6_addr, host, 0);
 	if (found_entry == 0) {
 		(void)getnameinfo((struct sockaddr *)(void *)mysin,
 		    (socklen_t)mysin->sin6_len,
@@ -441,77 +389,72 @@ get(char *host)
 	}
 }
 
-/*
- * Delete a neighbor cache entry
- */
-static int
-delete(char *host)
+static void
+delete_one(char *host)
 {
 	struct sockaddr_in6 *mysin = &sin_m;
-	register struct rt_msghdr *rtm = &m_rtmsg.m_rtm;
-	struct sockaddr_dl *sdl;
 	struct addrinfo hints, *res;
 	int gai_error;
 
-	getsocket();
 	sin_m = blank_sin;
-
-	bzero(&hints, sizeof(hints));
+	(void)memset(&hints, 0, sizeof(hints));
 	hints.ai_family = AF_INET6;
 	gai_error = getaddrinfo(host, NULL, &hints, &res);
 	if (gai_error) {
 		warnx("%s: %s", host, gai_strerror(gai_error));
-		return 1;
+		return;
 	}
-	mysin->sin6_addr = ((struct sockaddr_in6 *)(void *)res->ai_addr)->sin6_addr;
-	inet6_putscopeid(mysin, INET6_IS_ADDR_LINKLOCAL);
-	if (rtmsg(RTM_GET) < 0)
-		errx(1, "RTM_GET(%s) failed", host);
+	makeaddr(mysin, res->ai_addr);
+	freeaddrinfo(res);
+	do_foreach(&mysin->sin6_addr, host, NDP_F_DELETE);
+}
+
+/*
+ * Delete a neighbor cache entry
+ */
+static int
+delete(struct rt_msghdr *rtm, char *host)
+{
+	char delete_host_buf[NI_MAXHOST];
+	struct sockaddr_in6 *mysin = &sin_m;
+	struct sockaddr_dl *sdl;
+
+	getsocket();
 	mysin = (struct sockaddr_in6 *)(void *)(rtm + 1);
 	sdl = (struct sockaddr_dl *)(void *)(RT_ROUNDUP(mysin->sin6_len) +
 	    (char *)(void *)mysin);
-	if (IN6_ARE_ADDR_EQUAL(&mysin->sin6_addr, &sin_m.sin6_addr)) {
-		if (sdl->sdl_family == AF_LINK &&
-		    (rtm->rtm_flags & RTF_LLINFO) &&
-		    !(rtm->rtm_flags & RTF_GATEWAY)) {
-			goto delete;
-		}
-		/*
-		 * IPv4 arp command retries with sin_other = SIN_PROXY here.
-		 */
-		warnx("delete: cannot delete non-NDP entry");
-		return 1;
-	}
 
-delete:
 	if (sdl->sdl_family != AF_LINK) {
 		(void)printf("cannot locate %s\n", host);
 		return (1);
 	}
-	if (rtmsg(RTM_DELETE) == 0) {
-		struct sockaddr_in6 s6 = *mysin;
+	if (rtmsg(RTM_DELETE, rtm) == 0) {
+		struct sockaddr_in6 s6 = *mysin; /* XXX: for safety */
 
 		s6.sin6_scope_id = 0;
 		inet6_putscopeid(&s6, INET6_IS_ADDR_LINKLOCAL);
 		(void)getnameinfo((struct sockaddr *)(void *)&s6,
-		    (socklen_t)s6.sin6_len, host_buf,
-		    sizeof(host_buf), NULL, 0,
+		    (socklen_t)s6.sin6_len, delete_host_buf,
+		    sizeof(delete_host_buf), NULL, 0,
 		    (nflag ? NI_NUMERICHOST : 0));
-		(void)printf("%s (%s) deleted\n", host, host_buf);
+		(void)printf("%s (%s) deleted\n", host, delete_host_buf);
 	}
 
 	return 0;
 }
 
-#define W_ADDR	36
+#define W_ADDR	(8 * 4 + 7)
 #define W_LL	17
 #define W_IF	6
 
 /*
- * Dump the entire neighbor cache
+ * Iterate on neighbor caches and do
+ * - dump all caches,
+ * - clear all caches (NDP_F_CLEAR) or
+ * - remove matched caches (NDP_F_DELETE)
  */
 static void
-dump(struct in6_addr *addr, int cflag)
+do_foreach(struct in6_addr *addr, char *host, int _flags)
 {
 	int mib[6];
 	size_t needed;
@@ -524,14 +467,16 @@ dump(struct in6_addr *addr, int cflag)
 	int addrwidth;
 	int llwidth;
 	int ifwidth;
-	char flgbuf[8];
+	char flgbuf[8], *fl;
 	const char *ifname;
+	int cflag = _flags == NDP_F_CLEAR;
+	int dflag = _flags == NDP_F_DELETE;
 
 	/* Print header */
 	if (!tflag && !cflag)
-		(void)printf("%-*.*s %-*.*s %*.*s %-9.9s %1s %5s\n",
+		(void)printf("%-*.*s %-*.*s %*.*s %-9.9s %1s %2s\n",
 		    W_ADDR, W_ADDR, "Neighbor", W_LL, W_LL, "Linklayer Address",
-		    W_IF, W_IF, "Netif", "Expire", "S", "Flags");
+		    W_IF, W_IF, "Netif", "Expire", "S", "Fl");
 
 again:;
 	mib[0] = CTL_NET;
@@ -539,14 +484,18 @@ again:;
 	mib[2] = 0;
 	mib[3] = AF_INET6;
 	mib[4] = NET_RT_FLAGS;
-	mib[5] = RTF_LLINFO;
+	mib[5] = RTF_LLDATA;
 	if (prog_sysctl(mib, 6, NULL, &needed, NULL, 0) < 0)
 		err(1, "sysctl(PF_ROUTE estimate)");
 	if (needed > 0) {
 		if ((buf = malloc(needed)) == NULL)
 			err(1, "malloc");
-		if (prog_sysctl(mib, 6, buf, &needed, NULL, 0) < 0)
+		if (prog_sysctl(mib, 6, buf, &needed, NULL, 0) < 0) {
+			free(buf);
+			if (errno == ENOBUFS)
+				goto again;
 			err(1, "sysctl(PF_ROUTE, NET_RT_FLAGS)");
+		}
 		lim = buf + needed;
 	} else
 		buf = lim = NULL;
@@ -583,6 +532,10 @@ again:;
 			found_entry = 1;
 		} else if (IN6_IS_ADDR_MULTICAST(&mysin->sin6_addr))
 			continue;
+		if (dflag) {
+			(void)delete(rtm, host_buf);
+			continue;
+		}
 		if (IN6_IS_ADDR_LINKLOCAL(&mysin->sin6_addr) ||
 		    IN6_IS_ADDR_MC_LINKLOCAL(&mysin->sin6_addr)) {
 			uint16_t scopeid = mysin->sin6_scope_id;
@@ -596,15 +549,13 @@ again:;
 		    host_buf, sizeof(host_buf), NULL, 0,
 		    (nflag ? NI_NUMERICHOST : 0));
 		if (cflag) {
-#ifdef RTF_WASCLONED
-			if (rtm->rtm_flags & RTF_WASCLONED)
-				(void)delete(host_buf);
-#elif defined(RTF_CLONED)
-			if (rtm->rtm_flags & RTF_CLONED)
-				(void)delete(host_buf);
-#else
-			(void)delete(host_buf);
-#endif
+			/* Restore scopeid */
+			if (IN6_IS_ADDR_LINKLOCAL(&mysin->sin6_addr) ||
+			    IN6_IS_ADDR_MC_LINKLOCAL(&mysin->sin6_addr))
+				inet6_putscopeid(mysin, INET6_IS_ADDR_LINKLOCAL|
+				    INET6_IS_ADDR_MC_LINKLOCAL);
+			if ((rtm->rtm_flags & RTF_STATIC) == 0)
+				(void)delete(rtm, host_buf);
 			continue;
 		}
 		(void)gettimeofday(&tim, 0);
@@ -641,28 +592,29 @@ again:;
 				(void)printf(" %-9.9s", "expired");
 
 			switch (nbi->state) {
-			case ND6_LLINFO_NOSTATE:
+			case ND_LLINFO_NOSTATE:
 				 (void)printf(" N");
 				 break;
-#ifdef ND6_LLINFO_WAITDELETE
-			case ND6_LLINFO_WAITDELETE:
+			case ND_LLINFO_WAITDELETE:
 				 (void)printf(" W");
 				 break;
-#endif
-			case ND6_LLINFO_INCOMPLETE:
+			case ND_LLINFO_INCOMPLETE:
 				 (void)printf(" I");
 				 break;
-			case ND6_LLINFO_REACHABLE:
+			case ND_LLINFO_REACHABLE:
 				 (void)printf(" R");
 				 break;
-			case ND6_LLINFO_STALE:
+			case ND_LLINFO_STALE:
 				 (void)printf(" S");
 				 break;
-			case ND6_LLINFO_DELAY:
+			case ND_LLINFO_DELAY:
 				 (void)printf(" D");
 				 break;
-			case ND6_LLINFO_PROBE:
+			case ND_LLINFO_PROBE:
 				 (void)printf(" P");
+				 break;
+			case ND_LLINFO_UNREACHABLE:
+				 (void)printf(" U");
 				 break;
 			default:
 				 (void)printf(" ?");
@@ -679,25 +631,12 @@ again:;
 		/*
 		 * other flags. R: router, P: proxy, W: ??
 		 */
-		if ((rtm->rtm_addrs & RTA_NETMASK) == 0) {
-			(void)snprintf(flgbuf, sizeof(flgbuf), "%s%s",
-			    isrouter ? "R" : "",
-			    (rtm->rtm_flags & RTF_ANNOUNCE) ? "p" : "");
-		} else {
-			mysin = (struct sockaddr_in6 *)(void *)
-			    (sdl->sdl_len + (char *)(void *)sdl);
-#if 0	/* W and P are mystery even for us */
-			(void)snprintf(flgbuf, sizeof(flgbuf), "%s%s%s%s",
-			    isrouter ? "R" : "",
-			    !IN6_IS_ADDR_UNSPECIFIED(&sin->sin6_addr) ? "P" : "",
-			    (sin->sin6_len != sizeof(struct sockaddr_in6)) ? "W" : "",
-			    (rtm->rtm_flags & RTF_ANNOUNCE) ? "p" : "");
-#else
-			(void)snprintf(flgbuf, sizeof(flgbuf), "%s%s",
-			    isrouter ? "R" : "",
-			    (rtm->rtm_flags & RTF_ANNOUNCE) ? "p" : "");
-#endif
-		}
+		fl = flgbuf;
+		if (isrouter)
+			*fl++ = 'R';
+		if (rtm->rtm_flags & RTF_ANNOUNCE)
+			*fl++ = 'p';
+		*fl++ = '\0';
 		(void)printf(" %s", flgbuf);
 
 		if (prbs)
@@ -778,31 +717,32 @@ usage(void)
 
 	(void)fprintf(stderr, "Usage: %s [-nt] hostname\n", pn);
 	(void)fprintf(stderr,
-	    "       %s [-nt] -a | -c | -p | -r | -H | -P | -R\n", pn);
+	    "       %s [-nt] -a | -c\n", pn);
 	(void)fprintf(stderr, "       %s [-nt] -A wait\n", pn);
 	(void)fprintf(stderr, "       %s [-nt] -d hostname\n", pn);
 	(void)fprintf(stderr, "       %s [-nt] -f filename\n", pn);
 	(void)fprintf(stderr, "       %s [-nt] -i interface [flags...]\n", pn);
-#ifdef SIOCSDEFIFACE_IN6
-	(void)fprintf(stderr, "       %s [-nt] -I [interface|delete]\n", pn);
-#endif
 	(void)fprintf(stderr,
 	    "       %s [-nt] -s nodename etheraddr [temp] [proxy]\n", pn);
 	exit(1);
 }
 
 static int
-rtmsg(int cmd)
+rtmsg(int cmd, struct rt_msghdr *_rtm)
 {
 	static int seq;
-	register struct rt_msghdr *rtm = &m_rtmsg.m_rtm;
+	register struct rt_msghdr *rtm = _rtm;
 	register char *cp = m_rtmsg.m_space;
 	register int l;
 
 	errno = 0;
-	if (cmd == RTM_DELETE)
+	if (rtm != NULL) {
+		memcpy(&m_rtmsg, rtm, rtm->rtm_msglen);
+		rtm = &m_rtmsg.m_rtm;
 		goto doit;
+	}
 	(void)memset(&m_rtmsg, 0, sizeof(m_rtmsg));
+	rtm = &m_rtmsg.m_rtm;
 	rtm->rtm_flags = flags;
 	rtm->rtm_version = RTM_VERSION;
 
@@ -816,16 +756,18 @@ rtmsg(int cmd)
 			rtm->rtm_rmx.rmx_expire = expire_time;
 			rtm->rtm_inits = RTV_EXPIRE;
 		}
-		rtm->rtm_flags |= (RTF_HOST | RTF_STATIC);
+		rtm->rtm_flags |= (RTF_HOST | RTF_STATIC | RTF_LLDATA);
 #ifdef notdef	/* we don't support ipv6addr/128 type proxying. */
 		if (rtm->rtm_flags & RTF_ANNOUNCE) {
 			rtm->rtm_flags &= ~RTF_HOST;
 			rtm->rtm_addrs |= RTA_NETMASK;
 		}
 #endif
-		/* FALLTHROUGH */
-	case RTM_GET:
 		rtm->rtm_addrs |= RTA_DST;
+		break;
+	case RTM_GET:
+		rtm->rtm_flags |= RTF_LLDATA;
+		rtm->rtm_addrs |= RTA_DST | RTA_GATEWAY;
 	}
 #define NEXTADDR(w, s) \
 	if (rtm->rtm_addrs & (w)) { \
@@ -872,9 +814,7 @@ ifinfo(char *ifname, int argc, char **argv)
 	struct in6_ndireq nd;
 	int i, s;
 	u_int32_t newflags;
-#ifdef IPV6CTL_USETEMPADDR
-	u_int8_t nullbuf[8];
-#endif
+	bool valset = false, flagset = false;
 
 	if ((s = prog_socket(AF_INET6, SOCK_DGRAM, 0)) < 0)
 		err(1, "socket");
@@ -900,8 +840,9 @@ ifinfo(char *ifname, int argc, char **argv)
 				newflags &= ~(f);\
 			else\
 				newflags |= (f);\
+			flagset = true; \
 		}\
-	} while (/*CONSTCOND*/0)
+	} while (0)
 /*
  * XXX: this macro is not 100% correct, in that it matches "nud" against
  *      "nudbogus".  But we just let it go since this is minor.
@@ -920,8 +861,9 @@ ifinfo(char *ifname, int argc, char **argv)
 			if (errno) \
 				err(1, "syntax error in %s's value", (f)); \
 			v = newval; \
+			valset = true; \
 		} \
-	} while (/*CONSTCOND*/0)
+	} while (0)
 
 #ifdef ND6_IFF_IFDISABLED
 		SETFLAG("disabled", ND6_IFF_IFDISABLED);
@@ -948,56 +890,21 @@ ifinfo(char *ifname, int argc, char **argv)
 
 		ND.flags = newflags;
 #ifdef SIOCSIFINFO_IN6
-		if (prog_ioctl(s, SIOCSIFINFO_IN6, &nd) < 0)
+		if (valset && prog_ioctl(s, SIOCSIFINFO_IN6, &nd) < 0)
 			err(1, "ioctl(SIOCSIFINFO_IN6)");
-#else
-		if (prog_ioctl(s, SIOCSIFINFO_FLAGS, &nd) < 0)
-			err(1, "ioctl(SIOCSIFINFO_FLAGS)");
 #endif
+		if (flagset && prog_ioctl(s, SIOCSIFINFO_FLAGS, &nd) < 0)
+			err(1, "ioctl(SIOCSIFINFO_FLAGS)");
 #undef SETFLAG
 #undef SETVALUE
 	}
 
-	if (!ND.initialized)
-		errx(1, "%s: not initialized yet", ifname);
-
 	if (prog_ioctl(s, SIOCGIFINFO_IN6, &nd) < 0)
 		err(1, "ioctl(SIOCGIFINFO_IN6)");
-	(void)printf("linkmtu=%d", ND.linkmtu);
-	(void)printf(", maxmtu=%d", ND.maxmtu);
-	(void)printf(", curhlim=%d", ND.chlim);
+	(void)printf("curhlim=%d", ND.chlim);
 	(void)printf(", basereachable=%ds%dms",
 	    ND.basereachable / 1000, ND.basereachable % 1000);
-	(void)printf(", reachable=%ds", ND.reachable);
 	(void)printf(", retrans=%ds%dms", ND.retrans / 1000, ND.retrans % 1000);
-#ifdef IPV6CTL_USETEMPADDR
-	(void)memset(nullbuf, 0, sizeof(nullbuf));
-	if (memcmp(nullbuf, ND.randomid, sizeof(nullbuf)) != 0) {
-		int j;
-		u_int8_t *rbuf;
-
-		for (i = 0; i < 3; i++) {
-			switch (i) {
-			case 0:
-				(void)printf("\nRandom seed(0): ");
-				rbuf = ND.randomseed0;
-				break;
-			case 1:
-				(void)printf("\nRandom seed(1): ");
-				rbuf = ND.randomseed1;
-				break;
-			case 2:
-				(void)printf("\nRandom ID:      ");
-				rbuf = ND.randomid;
-				break;
-			default:
-				errx(1, "impossible case for tempaddr display");
-			}
-			for (j = 0; j < 8; j++)
-				(void)printf("%02x", rbuf[j]);
-		}
-	}
-#endif
 	if (ND.flags) {
 		(void)printf("\nFlags: ");
 		if ((ND.flags & ND6_IFF_PERFORMNUD))
@@ -1005,14 +912,6 @@ ifinfo(char *ifname, int argc, char **argv)
 #ifdef ND6_IFF_IFDISABLED
 		if ((ND.flags & ND6_IFF_IFDISABLED))
 			(void)printf("disabled ");
-#endif
-#ifdef ND6_IFF_ACCEPT_RTADV
-		if ((ND.flags & ND6_IFF_ACCEPT_RTADV))
-			(void)printf("accept_rtadv ");
-#endif
-#ifdef ND6_IFF_OVERRIDE_RTADV
-		if ((ND.flags & ND6_IFF_OVERRIDE_RTADV))
-			(void)printf("override_rtadv ");
 #endif
 #ifdef ND6_IFF_AUTO_LINKLOCAL
 		if ((ND.flags & ND6_IFF_AUTO_LINKLOCAL))
@@ -1028,472 +927,6 @@ ifinfo(char *ifname, int argc, char **argv)
 
 	(void)prog_close(s);
 }
-
-static void
-rtrlist(void)
-{
-#ifdef ICMPV6CTL_ND6_DRLIST
-	int mib[] = { CTL_NET, PF_INET6, IPPROTO_ICMPV6, ICMPV6CTL_ND6_DRLIST };
-	char *buf;
-	struct in6_defrouter *p, *ep;
-	size_t l;
-	struct timeval tim;
-
-	if (prog_sysctl(mib, sizeof(mib) / sizeof(mib[0]), NULL, &l, NULL, 0) < 0) {
-		err(1, "sysctl(ICMPV6CTL_ND6_DRLIST)");
-		/*NOTREACHED*/
-	}
-	if (l == 0)
-		return;
-	buf = malloc(l);
-	if (!buf) {
-		err(1, "malloc");
-		/*NOTREACHED*/
-	}
-	if (prog_sysctl(mib, sizeof(mib) / sizeof(mib[0]), buf, &l, NULL, 0) < 0) {
-		err(1, "sysctl(ICMPV6CTL_ND6_DRLIST)");
-		/*NOTREACHED*/
-	}
-
-	ep = (struct in6_defrouter *)(void *)(buf + l);
-	for (p = (struct in6_defrouter *)(void *)buf; p < ep; p++) {
-		int rtpref;
-
-		if (getnameinfo((struct sockaddr *)(void *)&p->rtaddr,
-		    (socklen_t)p->rtaddr.sin6_len, host_buf, sizeof(host_buf),
-		    NULL, 0, (nflag ? NI_NUMERICHOST : 0)) != 0)
-			(void)strlcpy(host_buf, "?", sizeof(host_buf));
-
-		(void)printf("%s if=%s", host_buf,
-		    if_indextoname((unsigned int)p->if_index, ifix_buf));
-		(void)printf(", flags=%s%s",
-		    p->flags & ND_RA_FLAG_MANAGED ? "M" : "",
-		    p->flags & ND_RA_FLAG_OTHER   ? "O" : "");
-		rtpref = ((uint32_t)(p->flags & ND_RA_FLAG_RTPREF_MASK) >> 3) & 0xff;
-		(void)printf(", pref=%s", rtpref_str[rtpref]);
-
-		(void)gettimeofday(&tim, 0);
-		if (p->expire == 0)
-			(void)printf(", expire=Never\n");
-		else
-			(void)printf(", expire=%s\n",
-			    sec2str((time_t)(p->expire - tim.tv_sec)));
-	}
-	free(buf);
-#else
-	struct in6_drlist dr;
-	int s, i;
-	struct timeval time;
-
-	if ((s = prog_socket(AF_INET6, SOCK_DGRAM, 0)) < 0) {
-		err(1, "socket");
-		/* NOTREACHED */
-	}
-	(void)memset(&dr, 0, sizeof(dr));
-	(void)strlcpy(dr.ifname, "lo0", sizeof(dr.ifname)); /* dummy */
-	if (prog_ioctl(s, SIOCGDRLST_IN6, (caddr_t)&dr) < 0) {
-		err(1, "ioctl(SIOCGDRLST_IN6)");
-		/* NOTREACHED */
-	}
-#define DR dr.defrouter[i]
-	for (i = 0 ; DR.if_index && i < DRLSTSIZ ; i++) {
-		struct sockaddr_in6 sin6;
-
-		(void)memset(&sin6, 0, sizeof(sin6));
-		sin6.sin6_family = AF_INET6;
-		sin6.sin6_len = sizeof(sin6);
-		sin6.sin6_addr = DR.rtaddr;
-		(void)getnameinfo((struct sockaddr *)&sin6, sin6.sin6_len,
-		    host_buf, sizeof(host_buf), NULL, 0,
-		    (nflag ? NI_NUMERICHOST : 0));
-
-		(void)printf("%s if=%s", host_buf,
-		    if_indextoname(DR.if_index, ifix_buf));
-		(void)printf(", flags=%s%s",
-		    DR.flags & ND_RA_FLAG_MANAGED ? "M" : "",
-		    DR.flags & ND_RA_FLAG_OTHER   ? "O" : "");
-		gettimeofday(&time, 0);
-		if (DR.expire == 0)
-			(void)printf(", expire=Never\n");
-		else
-			(void)printf(", expire=%s\n",
-			    sec2str(DR.expire - time.tv_sec));
-	}
-#undef DR
-	(void)prog_close(s);
-#endif
-}
-
-static void
-plist(void)
-{
-#ifdef ICMPV6CTL_ND6_PRLIST
-	int mib[] = { CTL_NET, PF_INET6, IPPROTO_ICMPV6, ICMPV6CTL_ND6_PRLIST };
-	char *buf, *p, *ep;
-	struct in6_prefix pfx;
-	size_t l;
-	struct timeval tim;
-	const int niflags = NI_NUMERICHOST;
-	int ninflags = nflag ? NI_NUMERICHOST : 0;
-	char namebuf[NI_MAXHOST];
-
-	if (prog_sysctl(mib, sizeof(mib) / sizeof(mib[0]), NULL, &l, NULL, 0) < 0) {
-		err(1, "sysctl(ICMPV6CTL_ND6_PRLIST)");
-		/*NOTREACHED*/
-	}
-	buf = malloc(l);
-	if (!buf) {
-		err(1, "malloc");
-		/*NOTREACHED*/
-	}
-	if (prog_sysctl(mib, sizeof(mib) / sizeof(mib[0]), buf, &l, NULL, 0) < 0) {
-		err(1, "sysctl(ICMPV6CTL_ND6_PRLIST)");
-		/*NOTREACHED*/
-	}
-
-	ep = buf + l;
-	for (p = buf; p < ep; ) {
-		memcpy(&pfx, p, sizeof(pfx));
-		p += sizeof(pfx);
-
-		if (getnameinfo((struct sockaddr*)&pfx.prefix,
-		    (socklen_t)pfx.prefix.sin6_len, namebuf, sizeof(namebuf),
-		    NULL, 0, niflags) != 0)
-			(void)strlcpy(namebuf, "?", sizeof(namebuf));
-		(void)printf("%s/%d if=%s\n", namebuf, pfx.prefixlen,
-		    if_indextoname((unsigned int)pfx.if_index, ifix_buf));
-
-		(void)gettimeofday(&tim, 0);
-		/*
-		 * meaning of fields, especially flags, is very different
-		 * by origin.  notify the difference to the users.
-		 */
-		(void)printf("flags=%s%s%s%s%s",
-		    pfx.raflags.onlink ? "L" : "",
-		    pfx.raflags.autonomous ? "A" : "",
-		    (pfx.flags & NDPRF_ONLINK) != 0 ? "O" : "",
-		    (pfx.flags & NDPRF_DETACHED) != 0 ? "D" : "",
-#ifdef NDPRF_HOME
-		    (pfx.flags & NDPRF_HOME) != 0 ? "H" : ""
-#else
-		    ""
-#endif
-		    );
-		if (pfx.vltime == ND6_INFINITE_LIFETIME)
-			(void)printf(" vltime=infinity");
-		else
-			(void)printf(" vltime=%lu", (unsigned long)pfx.vltime);
-		if (pfx.pltime == ND6_INFINITE_LIFETIME)
-			(void)printf(", pltime=infinity");
-		else
-			(void)printf(", pltime=%lu", (unsigned long)pfx.pltime);
-		if (pfx.expire == 0)
-			(void)printf(", expire=Never");
-		else if (pfx.expire >= tim.tv_sec)
-			(void)printf(", expire=%s",
-			    sec2str(pfx.expire - tim.tv_sec));
-		else
-			(void)printf(", expired");
-		(void)printf(", ref=%d", pfx.refcnt);
-		(void)printf("\n");
-		/*
-		 * "advertising router" list is meaningful only if the prefix
-		 * information is from RA.
-		 */
-		if (pfx.advrtrs) {
-			int j;
-			struct sockaddr_in6 sin6;
-
-			(void)printf("  advertised by\n");
-			for (j = 0; j < pfx.advrtrs && p <= ep; j++) {
-				struct in6_nbrinfo *nbi;
-
-				memcpy(&sin6, p, sizeof(sin6));
-				p += sizeof(sin6);
-
-				if (getnameinfo((struct sockaddr *)&sin6,
-				    (socklen_t)sin6.sin6_len, namebuf,
-				    sizeof(namebuf), NULL, 0, ninflags) != 0)
-					(void)strlcpy(namebuf, "?", sizeof(namebuf));
-				(void)printf("    %s", namebuf);
-
-				nbi = getnbrinfo(&sin6.sin6_addr,
-				    (unsigned int)pfx.if_index, 0);
-				if (nbi) {
-					switch (nbi->state) {
-					case ND6_LLINFO_REACHABLE:
-					case ND6_LLINFO_STALE:
-					case ND6_LLINFO_DELAY:
-					case ND6_LLINFO_PROBE:
-						(void)printf(" (reachable)\n");
-						break;
-					default:
-						(void)printf(" (unreachable)\n");
-					}
-				} else
-					(void)printf(" (no neighbor state)\n");
-			}
-		} else
-			(void)printf("  No advertising router\n");
-	}
-	free(buf);
-#else
-	struct in6_prlist pr;
-	int s, i;
-	struct timeval time;
-
-	(void)gettimeofday(&time, 0);
-
-	if ((s = prog_socket(AF_INET6, SOCK_DGRAM, 0)) < 0) {
-		err(1, "socket");
-		/* NOTREACHED */
-	}
-	(void)memset(&pr, 0, sizeof(pr));
-	(void)strlcpy(pr.ifname, "lo0", sizeof(pr.ifname)); /* dummy */
-	if (prog_ioctl(s, SIOCGPRLST_IN6, (caddr_t)&pr) < 0) {
-		err(1, "ioctl(SIOCGPRLST_IN6)");
-		/* NOTREACHED */
-	}
-#define PR pr.prefix[i]
-	for (i = 0; PR.if_index && i < PRLSTSIZ ; i++) {
-		struct sockaddr_in6 p6;
-		char namebuf[NI_MAXHOST];
-		int niflags;
-
-#ifdef NDPRF_ONLINK
-		p6 = PR.prefix;
-#else
-		(void)memset(&p6, 0, sizeof(p6));
-		p6.sin6_family = AF_INET6;
-		p6.sin6_len = sizeof(p6);
-		p6.sin6_addr = PR.prefix;
-#endif
-
-		niflags = NI_NUMERICHOST;
-		if (getnameinfo((struct sockaddr *)&p6,
-		    sizeof(p6), namebuf, sizeof(namebuf),
-		    NULL, 0, niflags)) {
-			warnx("getnameinfo failed");
-			continue;
-		}
-		(void)printf("%s/%d if=%s\n", namebuf, PR.prefixlen,
-		    if_indextoname(PR.if_index, ifix_buf));
-
-		(void)gettimeofday(&time, 0);
-		/*
-		 * meaning of fields, especially flags, is very different
-		 * by origin.  notify the difference to the users.
-		 */
-#if 0
-		(void)printf("  %s",
-		    PR.origin == PR_ORIG_RA ? "" : "advertise: ");
-#endif
-#ifdef NDPRF_ONLINK
-		(void)printf("flags=%s%s%s%s%s",
-		    PR.raflags.onlink ? "L" : "",
-		    PR.raflags.autonomous ? "A" : "",
-		    (PR.flags & NDPRF_ONLINK) != 0 ? "O" : "",
-		    (PR.flags & NDPRF_DETACHED) != 0 ? "D" : "",
-#ifdef NDPRF_HOME
-		    (PR.flags & NDPRF_HOME) != 0 ? "H" : ""
-#else
-		    ""
-#endif
-		    );
-#else
-		(void)printf("flags=%s%s",
-		    PR.raflags.onlink ? "L" : "",
-		    PR.raflags.autonomous ? "A" : "");
-#endif
-		if (PR.vltime == ND6_INFINITE_LIFETIME)
-			(void)printf(" vltime=infinity");
-		else
-			(void)printf(" vltime=%lu", PR.vltime);
-		if (PR.pltime == ND6_INFINITE_LIFETIME)
-			(void)printf(", pltime=infinity");
-		else
-			(void)printf(", pltime=%lu", PR.pltime);
-		if (PR.expire == 0)
-			(void)printf(", expire=Never");
-		else if (PR.expire >= time.tv_sec)
-			(void)printf(", expire=%s",
-			    sec2str(PR.expire - time.tv_sec));
-		else
-			(void)printf(", expired");
-#ifdef NDPRF_ONLINK
-		(void)printf(", ref=%d", PR.refcnt);
-#endif
-#if 0
-		switch (PR.origin) {
-		case PR_ORIG_RA:
-			(void)printf(", origin=RA");
-			break;
-		case PR_ORIG_RR:
-			(void)printf(", origin=RR");
-			break;
-		case PR_ORIG_STATIC:
-			(void)printf(", origin=static");
-			break;
-		case PR_ORIG_KERNEL:
-			(void)printf(", origin=kernel");
-			break;
-		default:
-			(void)printf(", origin=?");
-			break;
-		}
-#endif
-		(void)printf("\n");
-		/*
-		 * "advertising router" list is meaningful only if the prefix
-		 * information is from RA.
-		 */
-		if (0 &&	/* prefix origin is almost obsolted */
-		    PR.origin != PR_ORIG_RA)
-			;
-		else if (PR.advrtrs) {
-			int j;
-			(void)printf("  advertised by\n");
-			for (j = 0; j < PR.advrtrs; j++) {
-				struct sockaddr_in6 sin6;
-				struct in6_nbrinfo *nbi;
-
-				bzero(&sin6, sizeof(sin6));
-				sin6.sin6_family = AF_INET6;
-				sin6.sin6_len = sizeof(sin6);
-				sin6.sin6_addr = PR.advrtr[j];
-				sin6.sin6_scope_id = PR.if_index; /* XXX */
-				(void)getnameinfo((struct sockaddr *)&sin6,
-				    sin6.sin6_len, host_buf,
-				    sizeof(host_buf), NULL, 0,
-				    (nflag ? NI_NUMERICHOST : 0));
-				(void)printf("    %s", host_buf);
-
-				nbi = getnbrinfo(&sin6.sin6_addr,
-				    PR.if_index, 0);
-				if (nbi) {
-					switch (nbi->state) {
-					case ND6_LLINFO_REACHABLE:
-					case ND6_LLINFO_STALE:
-					case ND6_LLINFO_DELAY:
-					case ND6_LLINFO_PROBE:
-						 (void)printf(" (reachable)\n");
-						 break;
-					default:
-						 (void)printf(" (unreachable)\n");
-					}
-				} else
-					(void)printf(" (no neighbor state)\n");
-			}
-			if (PR.advrtrs > DRLSTSIZ)
-				(void)printf("    and %d routers\n",
-				    PR.advrtrs - DRLSTSIZ);
-		} else
-			(void)printf("  No advertising router\n");
-	}
-#undef PR
-	(void)prog_close(s);
-#endif
-}
-
-static void
-pfx_flush(void)
-{
-	char dummyif[IFNAMSIZ+8];
-	int s;
-
-	if ((s = prog_socket(AF_INET6, SOCK_DGRAM, 0)) < 0)
-		err(1, "socket");
-	(void)strlcpy(dummyif, "lo0", sizeof(dummyif)); /* dummy */
-	if (prog_ioctl(s, SIOCSPFXFLUSH_IN6, (caddr_t)&dummyif) < 0)
-		err(1, "ioctl(SIOCSPFXFLUSH_IN6)");
-	(void)prog_close(s);
-}
-
-static void
-rtr_flush(void)
-{
-	char dummyif[IFNAMSIZ+8];
-	int s;
-
-	if ((s = prog_socket(AF_INET6, SOCK_DGRAM, 0)) < 0)
-		err(1, "socket");
-	(void)strlcpy(dummyif, "lo0", sizeof(dummyif)); /* dummy */
-	if (prog_ioctl(s, SIOCSRTRFLUSH_IN6, (caddr_t)&dummyif) < 0)
-		err(1, "ioctl(SIOCSRTRFLUSH_IN6)");
-
-	(void)prog_close(s);
-}
-
-static void
-harmonize_rtr(void)
-{
-	char dummyif[IFNAMSIZ+8];
-	int s;
-
-	if ((s = prog_socket(AF_INET6, SOCK_DGRAM, 0)) < 0)
-		err(1, "socket");
-	(void)strlcpy(dummyif, "lo0", sizeof(dummyif)); /* dummy */
-	if (prog_ioctl(s, SIOCSNDFLUSH_IN6, (caddr_t)&dummyif) < 0)
-		err(1, "ioctl(SIOCSNDFLUSH_IN6)");
-
-	(void)prog_close(s);
-}
-
-#ifdef SIOCSDEFIFACE_IN6	/* XXX: check SIOCGDEFIFACE_IN6 as well? */
-static void
-setdefif(char *ifname)
-{
-	struct in6_ndifreq ndifreq;
-	unsigned int ifindex;
-	int s;
-
-	if (strcasecmp(ifname, "delete") == 0)
-		ifindex = 0;
-	else {
-		if ((ifindex = if_nametoindex(ifname)) == 0)
-			err(1, "failed to resolve i/f index for %s", ifname);
-	}
-
-	if ((s = prog_socket(AF_INET6, SOCK_DGRAM, 0)) < 0)
-		err(1, "socket");
-
-	(void)strlcpy(ndifreq.ifname, "lo0", sizeof(ndifreq.ifname)); /* dummy */
-	ndifreq.ifindex = ifindex;
-
-	if (prog_ioctl(s, SIOCSDEFIFACE_IN6, &ndifreq) < 0)
-		err(1, "ioctl(SIOCSDEFIFACE_IN6)");
-
-	(void)prog_close(s);
-}
-
-static void
-getdefif(void)
-{
-	struct in6_ndifreq ndifreq;
-	char ifname[IFNAMSIZ+8];
-	int s;
-
-	if ((s = prog_socket(AF_INET6, SOCK_DGRAM, 0)) < 0)
-		err(1, "socket");
-
-	(void)memset(&ndifreq, 0, sizeof(ndifreq));
-	(void)strlcpy(ndifreq.ifname, "lo0", sizeof(ndifreq.ifname)); /* dummy */
-
-	if (prog_ioctl(s, SIOCGDEFIFACE_IN6, &ndifreq) < 0)
-		err(1, "ioctl(SIOCGDEFIFACE_IN6)");
-
-	if (ndifreq.ifindex == 0)
-		(void)printf("No default interface.\n");
-	else {
-		if ((if_indextoname((unsigned int)ndifreq.ifindex, ifname)) == NULL)
-			err(1, "failed to resolve ifname for index %lu",
-			    ndifreq.ifindex);
-		(void)printf("ND default interface = %s\n", ifname);
-	}
-
-	(void)prog_close(s);
-}
-#endif
 
 static const char *
 sec2str(time_t total)
@@ -1549,4 +982,36 @@ ts_print(const struct timeval *tvp)
 	s = (tvp->tv_sec + thiszone) % 86400;
 	(void)printf("%02d:%02d:%02d.%06u ",
 	    s / 3600, (s % 3600) / 60, s % 60, (u_int32_t)tvp->tv_usec);
+}
+
+/*
+ * Returns the difference between gmt and local time in seconds.
+ * Use gmtime() and localtime() to keep things simple.
+ */
+static int32_t
+gmt2local(time_t t)
+{
+	int dt, dir;
+	struct tm *gmt, *loc;
+	struct tm sgmt;
+
+	if (t == 0)
+		t = time(NULL);
+	gmt = &sgmt;
+	*gmt = *gmtime(&t);
+	loc = localtime(&t);
+	dt = (loc->tm_hour - gmt->tm_hour) * 60 * 60 +
+	    (loc->tm_min - gmt->tm_min) * 60;
+
+	/*
+	 * If the year or julian day is different, we span 00:00 GMT
+	 * and must add or subtract a day. Check the year first to
+	 * avoid problems when the julian day wraps.
+	 */
+	dir = loc->tm_year - gmt->tm_year;
+	if (dir == 0)
+		dir = loc->tm_yday - gmt->tm_yday;
+	dt += dir * 24 * 60 * 60;
+
+	return (dt);
 }

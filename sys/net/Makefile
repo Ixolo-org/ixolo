@@ -4,9 +4,9 @@ INCSDIR= /usr/include/net
 
 INCS=	bpf.h bpfdesc.h bpfjit.h dlt.h ethertypes.h if.h if_arp.h \
 	if_dl.h if_ether.h \
-	if_ieee1394.h if_media.h \
+	if_ieee1394.h if_media.h if_stats.h net_stats.h \
 	if_pflog.h \
-	if_types.h \
+	if_types.h nd.h \
 	pfil.h pfkeyv2.h pfvar.h radix.h \
 	route.h 
 

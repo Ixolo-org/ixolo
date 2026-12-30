@@ -791,9 +791,8 @@ route_process_inet(unsigned int type, const ip_addr_t * dst_addr,
 
 	assert(!(flags & RTF_LLDATA));
 
-	if ((flags & (RTF_DYNAMIC | RTF_MODIFIED | RTF_DONE | RTF_XRESOLVE |
-	    RTF_LLINFO | RTF_CLONED | RTF_SRC | RTF_ANNOUNCE |
-	    RTF_BROADCAST)) != 0)
+	if ((flags & (RTF_DYNAMIC | RTF_MODIFIED | RTF_DONE | RTF_OXRESOLVE |
+	    RTF_OCLONED | RTF_SRC | RTF_ANNOUNCE | RTF_BROADCAST)) != 0)
 		return EINVAL;
 
 	/*
@@ -1008,8 +1007,8 @@ route_process(unsigned int type, const struct sockaddr * dst,
 	 * may have further restrictions; those tests are performed later.
 	 */
 	if ((flags & ~(RTF_UP | RTF_GATEWAY | RTF_HOST | RTF_REJECT |
-	    RTF_CLONING | RTF_LLINFO | RTF_LLDATA | RTF_STATIC |
-	    RTF_BLACKHOLE | RTF_CLONED | RTF_PROTO2 | RTF_PROTO1)) != 0)
+	    RTF_CONNECTED | RTF_LLDATA | RTF_STATIC |
+	    RTF_BLACKHOLE | RTF_OCLONED | RTF_PROTO2 | RTF_PROTO1)) != 0)
 		return EINVAL;
 
 	ifdev = NULL;

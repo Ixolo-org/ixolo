@@ -7,6 +7,8 @@ typedef int lldata_arp_num_t;		/* ARP table entry number */
 typedef int lldata_ndp_num_t;		/* NDP table entry number */
 
 int lldata_arp_enum(lldata_arp_num_t * num);
+int lldata_arp_find(struct ifdev * ifdev, const struct in_addr * addr,
+	lldata_arp_num_t * nump);
 void lldata_arp_get(lldata_arp_num_t num, struct sockaddr_in * addr,
 	struct sockaddr_dlx * gateway, struct ifdev ** ifdevp,
 	unsigned int * flagsp);

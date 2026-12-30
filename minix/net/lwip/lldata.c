@@ -167,6 +167,31 @@ lldata_arp_enum(lldata_arp_num_t * num)
 }
 
 /*
+ * Find the ARP table entry for IPv4 address 'addr' on interface 'ifdev', and
+ * store its number in 'nump'.  Return OK, or ESRCH if there is no such entry.
+ */
+int
+lldata_arp_find(struct ifdev * ifdev, const struct in_addr * addr,
+	lldata_arp_num_t * nump)
+{
+	ip4_addr_t *ip4addr;
+	struct netif *netif;
+	struct eth_addr *ethaddr;
+	lldata_arp_num_t num;
+
+	for (num = 0; num < ARP_TABLE_SIZE; num++) {
+		if (etharp_get_entry(num, &ip4addr, &netif, &ethaddr) &&
+		    netif_get_ifdev(netif) == ifdev &&
+		    ip4_addr_get_u32(ip4addr) == addr->s_addr) {
+			*nump = num;
+			return OK;
+		}
+	}
+
+	return ESRCH;
+}
+
+/*
  * Obtain information about the ARP table entry identified by 'num'.  The IPv4
  * address of the entry is stored in 'addr'.  Its ethernet address is stored in
  * 'gateway'.  The associated interface is stored in 'ifdevp', and the entry's
@@ -209,7 +234,7 @@ lldata_arp_get(lldata_arp_num_t num, struct sockaddr_in * addr,
 	 * TODO: this is not necessarily accurate, but lwIP does not provide us
 	 * with information as to whether this is a static entry or not..
 	 */
-	*flagsp = RTF_HOST | RTF_LLINFO | RTF_LLDATA | RTF_STATIC | RTF_CLONED;
+	*flagsp = RTF_HOST | RTF_LLDATA | RTF_STATIC;
 }
 
 /*
@@ -452,7 +477,7 @@ lldata_ndp_get(lldata_ndp_num_t num, struct sockaddr_in6 * addr,
 	    lladdr, ifdev_get_hwlen(ifdev));
 
 	*ifdevp = ifdev;
-	*flagsp = RTF_HOST | RTF_LLINFO | RTF_LLDATA | RTF_CLONED;
+	*flagsp = RTF_HOST | RTF_LLDATA;
 }
 
 /*
@@ -524,8 +549,8 @@ lldata_process(unsigned int type, const ip_addr_t * dst_addr,
 	 * We basically accept any flags that we can return, but we do not
 	 * actually check most of them anywhere.
 	 */
-	if ((flags & ~(RTF_HOST | RTF_LLINFO | RTF_LLDATA | RTF_STATIC |
-	   RTF_CLONED | RTF_ANNOUNCE)) != 0)
+	if ((flags & ~(RTF_HOST | RTF_LLDATA | RTF_STATIC | RTF_OCLONED |
+	   RTF_ANNOUNCE)) != 0)
 		return EINVAL;
 
 	gw_addr = NULL;

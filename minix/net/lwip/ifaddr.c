@@ -112,7 +112,7 @@
  * IMPORTANT: as of NetBSD 8, RTF_CLONING has been renamed to RTF_CONNECTED.
  */
 #define IFADDR_HOST_RTFLAGS	(RTF_UP | RTF_HOST | RTF_LOCAL)
-#define IFADDR_NET_RTFLAGS	(RTF_UP | RTF_CLONING)
+#define IFADDR_NET_RTFLAGS	(RTF_UP | RTF_CONNECTED)
 
 /* Address-related sysctl(7) settings. */
 int ifaddr_auto_linklocal = 1;	/* different from NetBSD, see its usage */

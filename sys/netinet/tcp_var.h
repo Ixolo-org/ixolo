@@ -1,4 +1,4 @@
-/*	$NetBSD: tcp_var.h,v 1.177 2015/02/14 22:09:53 he Exp $	*/
+/*	$NetBSD: tcp_var.h,v 1.199 2024/12/03 20:02:30 andvar Exp $	*/
 
 /*
  * Copyright (C) 1995, 1996, 1997, and 1998 WIDE Project.
@@ -142,7 +142,7 @@
 #endif
 
 /*
- * Kernel variables for tcp.
+ * TCP kernel structures and variables.
  */
 
 #include <sys/callout.h>
@@ -157,10 +157,36 @@
 #define	TCP_KEYLEN_MAX	80	/* maximum length of TCP-MD5 key */
 /*
  * Only a single SA per host may be specified at this time. An SPI is
- * needed in order for the KEY_ALLOCSA() lookup to work.
+ * needed in order for the KEY_LOOKUP_SA() lookup to work.
  */
 #define	TCP_SIG_SPI	0x1000
 #endif /* TCP_SIGNATURE */
+
+/*
+ * Tcp+ip header, after ip options removed.
+ */
+struct tcpiphdr {
+	struct ipovly ti_i;		/* overlaid ip structure */
+	struct tcphdr ti_t;		/* tcp header */
+};
+#ifdef CTASSERT
+CTASSERT(sizeof(struct tcpiphdr) == 40);
+#endif
+#define	ti_x1		ti_i.ih_x1
+#define	ti_pr		ti_i.ih_pr
+#define	ti_len		ti_i.ih_len
+#define	ti_src		ti_i.ih_src
+#define	ti_dst		ti_i.ih_dst
+#define	ti_sport	ti_t.th_sport
+#define	ti_dport	ti_t.th_dport
+#define	ti_seq		ti_t.th_seq
+#define	ti_ack		ti_t.th_ack
+#define	ti_x2		ti_t.th_x2
+#define	ti_off		ti_t.th_off
+#define	ti_flags	ti_t.th_flags
+#define	ti_win		ti_t.th_win
+#define	ti_sum		ti_t.th_sum
+#define	ti_urp		ti_t.th_urp
 
 /*
  * SACK option block.
@@ -178,6 +204,8 @@ struct sackhole {
 
 	TAILQ_ENTRY(sackhole) sackhole_q;
 };
+
+struct syn_cache;
 
 /*
  * Tcp control block, one per tcp; fields:
@@ -225,7 +253,6 @@ struct tcpcb {
 
 	struct	mbuf *t_template;	/* skeletal packet for transmit */
 	struct	inpcb *t_inpcb;		/* back pointer to internet pcb */
-	struct	in6pcb *t_in6pcb;	/* back pointer to internet pcb */
 	callout_t t_delack_ch;		/* delayed ACK callout */
 /*
  * The following fields are used as in the protocol specification.
@@ -273,7 +300,7 @@ struct tcpcb {
 
 /* congestion control (for slow start, source quench, retransmit after loss) */
 	u_long	snd_cwnd;		/* congestion-controlled window */
-	u_long	snd_ssthresh;		/* snd_cwnd size threshhold for
+	u_long	snd_ssthresh;		/* snd_cwnd size threshold for
 					 * for slow start exponential to
 					 * linear switch
 					 */
@@ -494,68 +521,8 @@ struct tcp_opt_info {
 #define	TOF_SIGNATURE	0x0040		/* signature option present */
 #define	TOF_SIGLEN	0x0080		/* sigature length valid (RFC2385) */
 
-/*
- * Data for the TCP compressed state engine.
- */
-union syn_cache_sa {
-	struct sockaddr sa;
-	struct sockaddr_in sin;
-#if 1 /*def INET6*/
-	struct sockaddr_in6 sin6;
-#endif
-};
-
-struct syn_cache {
-	TAILQ_ENTRY(syn_cache) sc_bucketq;	/* link on bucket list */
-	callout_t sc_timer;			/* rexmt timer */
-	struct route sc_route;
-	long sc_win;				/* advertised window */
-	int sc_bucketidx;			/* our bucket index */
-	u_int32_t sc_hash;
-	u_int32_t sc_timestamp;			/* timestamp from SYN */
-	u_int32_t sc_timebase;			/* our local timebase */
-	union syn_cache_sa sc_src;
-	union syn_cache_sa sc_dst;
-	tcp_seq sc_irs;
-	tcp_seq sc_iss;
-	u_int sc_rxtcur;			/* current rxt timeout */
-	u_int sc_rxttot;			/* total time spend on queues */
-	u_short sc_rxtshift;			/* for computing backoff */
-	u_short sc_flags;
-
-#define	SCF_UNREACH		0x0001		/* we've had an unreach error */
-#define	SCF_TIMESTAMP		0x0002		/* peer will do timestamps */
-#define	SCF_DEAD		0x0004		/* this entry to be released */
-#define SCF_SACK_PERMIT		0x0008		/* peer will do SACK */
-#define SCF_ECN_PERMIT		0x0010		/* peer will do ECN */
-#define SCF_SIGNATURE	0x40			/* send MD5 digests */
-
-	struct mbuf *sc_ipopts;			/* IP options */
-	u_int16_t sc_peermaxseg;
-	u_int16_t sc_ourmaxseg;
-	u_int8_t sc_request_r_scale	: 4,
-		 sc_requested_s_scale	: 4;
-
-	struct tcpcb *sc_tp;			/* tcb for listening socket */
-	LIST_ENTRY(syn_cache) sc_tpq;		/* list of entries by same tp */
-};
-
-struct syn_cache_head {
-	TAILQ_HEAD(, syn_cache) sch_bucket;	/* bucket entries */
-	u_short sch_length;			/* # entries in bucket */
-};
-
 #define	intotcpcb(ip)	((struct tcpcb *)(ip)->inp_ppcb)
-#ifdef INET6
-#define	in6totcpcb(ip)	((struct tcpcb *)(ip)->in6p_ppcb)
-#endif
-#ifndef INET6
 #define	sototcpcb(so)	(intotcpcb(sotoinpcb(so)))
-#else
-#define	sototcpcb(so)	(((so)->so_proto->pr_domain->dom_family == AF_INET) \
-				? intotcpcb(sotoinpcb(so)) \
-				: in6totcpcb(sotoin6pcb(so)))
-#endif
 
 /*
  * See RFC2988 for a discussion of RTO calculation; comments assume
@@ -623,7 +590,7 @@ struct syn_cache_head {
  * Compute the initial window for slow start.
  */
 #define	TCP_INITIAL_WINDOW(iw, segsz) \
-	min((iw) * (segsz), max(2 * (segsz), tcp_init_win_max[(iw)]))
+	uimin((iw) * (segsz), uimax(2 * (segsz), tcp_init_win_max[(iw)]))
 
 /*
  * TCP statistics.
@@ -652,7 +619,7 @@ struct syn_cache_head {
 					   shortage */
 #define	TCP_STAT_PMTUBLACKHOLE	17	/* PMTUD blackhole detected */
 #define	TCP_STAT_SNDTOTAL	18	/* total packets sent */
-#define	TCP_STAT_SNDPACK	19	/* data packlets sent */
+#define	TCP_STAT_SNDPACK	19	/* data packets sent */
 #define	TCP_STAT_SNDBYTE	20	/* data bytes sent */
 #define	TCP_STAT_SNDREXMITPACK	21	/* data packets retransmitted */
 #define	TCP_STAT_SNDREXMITBYTE	22	/* data bytes retransmitted */
@@ -730,7 +697,9 @@ struct syn_cache_head {
 #define	TCPCTL_SACK		10	/* RFC2018 selective acknowledgement */
 #define	TCPCTL_WSCALE		11	/* RFC1323 window scaling */
 #define	TCPCTL_TSTAMP		12	/* RFC1323 timestamps */
+#if 0	/*obsoleted*/
 #define	TCPCTL_COMPAT_42	13	/* 4.2BSD TCP bug work-arounds */
+#endif
 #define	TCPCTL_CWM		14	/* Congestion Window Monitoring */
 #define	TCPCTL_CWM_BURSTSIZE	15	/* burst size allowed by CWM */
 #define	TCPCTL_ACK_ON_PUSH	16	/* ACK immediately on PUSH */
@@ -754,45 +723,6 @@ struct syn_cache_head {
 #define	TCPCTL_DEBX		32	/* # of tcp debug sockets */
 #define	TCPCTL_DROP		33	/* drop tcp connection */
 #define	TCPCTL_MSL		34	/* Max Segment Life */
-#define	TCPCTL_MAXID		35
-
-#define	TCPCTL_NAMES { \
-	{ 0, 0 }, \
-	{ "rfc1323",	CTLTYPE_INT }, \
-	{ "sendspace",	CTLTYPE_INT }, \
-	{ "recvspace",	CTLTYPE_INT }, \
-	{ "mssdflt",	CTLTYPE_INT }, \
-	{ "syn_cache_limit", CTLTYPE_INT }, \
-	{ "syn_bucket_limit", CTLTYPE_INT }, \
-	{ 0, 0 },\
-	{ "init_win", CTLTYPE_INT }, \
-	{ "mss_ifmtu", CTLTYPE_INT }, \
-	{ "sack", CTLTYPE_INT }, \
-	{ "win_scale", CTLTYPE_INT }, \
-	{ "timestamps", CTLTYPE_INT }, \
-	{ "compat_42", CTLTYPE_INT }, \
-	{ "cwm", CTLTYPE_INT }, \
-	{ "cwm_burstsize", CTLTYPE_INT }, \
-	{ "ack_on_push", CTLTYPE_INT }, \
-	{ "keepidle",	CTLTYPE_INT }, \
-	{ "keepintvl",	CTLTYPE_INT }, \
-	{ "keepcnt",	CTLTYPE_INT }, \
-	{ "slowhz",	CTLTYPE_INT }, \
-	{ 0, 0 }, \
-	{ "log_refused",CTLTYPE_INT }, \
-	{ 0, 0 }, \
-	{ "rstppslimit", CTLTYPE_INT }, \
-	{ "delack_ticks", CTLTYPE_INT }, \
-	{ "init_win_local", CTLTYPE_INT }, \
-	{ "ident", CTLTYPE_STRUCT }, \
-	{ "ackdropppslimit", CTLTYPE_INT }, \
-	{ "do_loopback_cksum", CTLTYPE_INT }, \
-	{ "stats", CTLTYPE_STRUCT }, \
-	{ "debug", CTLTYPE_STRUCT }, \
-	{ "debx", CTLTYPE_INT }, \
-	{ "drop", CTLTYPE_STRUCT }, \
-	{ "msl", CTLTYPE_INT }, \
-}
 
 #ifdef _KERNEL
 
@@ -811,12 +741,9 @@ extern	int tcp_init_win;	/* initial window */
 extern	int tcp_init_win_local;	/* initial window for local nets */
 extern	int tcp_init_win_max[11];/* max sizes for values of tcp_init_win_* */
 extern	int tcp_mss_ifmtu;	/* take MSS from interface, not in_maxmtu */
-extern	int tcp_compat_42;	/* work around ancient broken TCP peers */
 extern	int tcp_cwm;		/* enable Congestion Window Monitoring */
 extern	int tcp_cwm_burstsize;	/* burst size allowed by CWM */
 extern	int tcp_ack_on_push;	/* ACK immediately on PUSH */
-extern	int tcp_syn_cache_limit; /* max entries for compressed state engine */
-extern	int tcp_syn_bucket_limit;/* max entries per hash bucket */
 extern	int tcp_log_refused;	/* log refused connections */
 extern	int tcp_do_ecn;		/* TCP ECN enabled/disabled? */
 extern	int tcp_ecn_maxretries;	/* Max ECN setup retries */
@@ -841,10 +768,6 @@ extern int tcp_vtw_entries;
 extern	int tcp_rst_ppslim;
 extern	int tcp_ackdrop_ppslim;
 
-extern	int tcp_syn_cache_size;
-extern	struct syn_cache_head tcp_syn_cache[];
-extern	u_long syn_cache_count;
-
 #ifdef MBUFTRACE
 extern	struct mowner tcp_rx_mowner;
 extern	struct mowner tcp_tx_mowner;
@@ -861,38 +784,6 @@ extern int tcp_autorcvbuf_max;
 extern int tcp_do_autosndbuf;
 extern int tcp_autosndbuf_inc;
 extern int tcp_autosndbuf_max;
-
-
-#define	TCPCTL_VARIABLES { \
-	{ 0 },					\
-	{ 1, 0, &tcp_do_rfc1323 },		\
-	{ 1, 0, &tcp_sendspace },		\
-	{ 1, 0, &tcp_recvspace },		\
-	{ 1, 0, &tcp_mssdflt },			\
-	{ 1, 0, &tcp_syn_cache_limit },		\
-	{ 1, 0, &tcp_syn_bucket_limit },	\
-	{ 0 },					\
-	{ 1, 0, &tcp_init_win },		\
-	{ 1, 0, &tcp_mss_ifmtu },		\
-	{ 1, 0, &tcp_do_sack },			\
-	{ 1, 0, &tcp_do_win_scale },		\
-	{ 1, 0, &tcp_do_timestamps },		\
-	{ 1, 0, &tcp_compat_42 },		\
-	{ 1, 0, &tcp_cwm },			\
-	{ 1, 0, &tcp_cwm_burstsize },		\
-	{ 1, 0, &tcp_ack_on_push },		\
-	{ 1, 0, &tcp_keepidle },		\
-	{ 1, 0, &tcp_keepintvl },		\
-	{ 1, 0, &tcp_keepcnt },			\
-	{ 1, 1, 0, PR_SLOWHZ },			\
-	{ 0 },					\
-	{ 1, 0, &tcp_log_refused },		\
-	{ 0 },					\
-	{ 1, 0, &tcp_rst_ppslim },		\
-	{ 1, 0, &tcp_delack_ticks },		\
-	{ 1, 0, &tcp_init_win_local },		\
-	{ 1, 0, &tcp_ackdrop_ppslim },		\
-}
 
 struct secasvar;
 
@@ -911,7 +802,7 @@ struct tcpcb *
 	 tcp_drop(struct tcpcb *, int);
 #ifdef TCP_SIGNATURE
 int	 tcp_signature_apply(void *, void *, u_int);
-struct secasvar *tcp_signature_getsav(struct mbuf *, struct tcphdr *);
+struct secasvar *tcp_signature_getsav(struct mbuf *);
 int	 tcp_signature(struct mbuf *, struct tcphdr *, int, struct secasvar *,
 	    char *);
 #endif
@@ -923,25 +814,19 @@ void	 tcp_init_common(unsigned);
 #ifdef INET6
 int	 tcp6_input(struct mbuf **, int *, int);
 #endif
-void	 tcp_input(struct mbuf *, ...);
+void	 tcp_input(struct mbuf *, int, int);
 u_int	 tcp_hdrsz(struct tcpcb *);
 u_long	 tcp_mss_to_advertise(const struct ifnet *, int);
 void	 tcp_mss_from_peer(struct tcpcb *, int);
 void	 tcp_tcpcb_template(void);
 struct tcpcb *
-	 tcp_newtcpcb(int, void *);
+	 tcp_newtcpcb(int, struct inpcb *);
 void	 tcp_notify(struct inpcb *, int);
-#ifdef INET6
-void	 tcp6_notify(struct in6pcb *, int);
-#endif
 u_int	 tcp_optlen(struct tcpcb *);
 int	 tcp_output(struct tcpcb *);
 void	 tcp_pulloutofband(struct socket *,
 	    struct tcphdr *, struct mbuf *, int);
-void	 tcp_quench(struct inpcb *, int);
-#ifdef INET6
-void	 tcp6_quench(struct in6pcb *, int);
-#endif
+void	 tcp_quench(struct inpcb *);
 void	 tcp_mtudisc(struct inpcb *, int);
 #ifdef INET6
 void	 tcp6_mtudisc_callback(struct in6_addr *);
@@ -959,8 +844,6 @@ void	 tcp_setpersist(struct tcpcb *);
 int	 tcp_signature_compute(struct mbuf *, struct tcphdr *, int, int,
 	    int, u_char *, u_int);
 #endif
-void	 tcp_slowtimo(void *);
-extern callout_t tcp_slowtimo_ch;
 void	 tcp_fasttimo(void);
 struct mbuf *
 	 tcp_template(struct tcpcb *);
@@ -969,9 +852,8 @@ struct tcpcb *
 	 tcp_usrclosed(struct tcpcb *);
 void	 tcp_usrreq_init(void);
 void	 tcp_xmit_timer(struct tcpcb *, uint32_t);
-tcp_seq	 tcp_new_iss(struct tcpcb *, tcp_seq);
-tcp_seq  tcp_new_iss1(void *, void *, u_int16_t, u_int16_t, size_t,
-	    tcp_seq);
+tcp_seq	 tcp_new_iss(struct tcpcb *);
+tcp_seq  tcp_new_iss1(void *, void *, u_int16_t, u_int16_t, size_t);
 
 void	 tcp_sack_init(void);
 void	 tcp_new_dsack(struct tcpcb *, tcp_seq, u_int32_t);
@@ -987,26 +869,11 @@ int	 tcp_sack_numblks(const struct tcpcb *);
 void	 tcp_statinc(u_int);
 void	 tcp_statadd(u_int, uint64_t);
 
-int	 syn_cache_add(struct sockaddr *, struct sockaddr *,
-		struct tcphdr *, unsigned int, struct socket *,
-		struct mbuf *, u_char *, int, struct tcp_opt_info *);
-void	 syn_cache_unreach(const struct sockaddr *, const struct sockaddr *,
-	   struct tcphdr *);
-struct socket *syn_cache_get(struct sockaddr *, struct sockaddr *,
-		struct tcphdr *, unsigned int, unsigned int,
-		struct socket *so, struct mbuf *);
-void	 syn_cache_init(void);
-void	 syn_cache_insert(struct syn_cache *, struct tcpcb *);
-struct syn_cache *syn_cache_lookup(const struct sockaddr *, const struct sockaddr *,
-		struct syn_cache_head **);
-void	 syn_cache_reset(struct sockaddr *, struct sockaddr *,
-		struct tcphdr *);
-int	 syn_cache_respond(struct syn_cache *, struct mbuf *);
-void	 syn_cache_timer(void *);
-void	 syn_cache_cleanup(struct tcpcb *);
-
 int	 tcp_input_checksum(int, struct mbuf *, const struct tcphdr *, int, int,
     int);
+
+int	tcp_dooptions(struct tcpcb *, const u_char *, int,
+	    struct tcphdr *, struct mbuf *, int, struct tcp_opt_info *);
 #endif
 
 #endif /* !_NETINET_TCP_VAR_H_ */

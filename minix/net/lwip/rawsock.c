@@ -25,7 +25,11 @@
 #include <net/route.h>
 #include <netinet/icmp6.h>
 #include <netinet/ip.h>
-#include <netinet/in_pcb.h>
+/*
+ * <netinet/in_pcb.h> now includes <netinet/ip6.h>, whose struct ip6_hdr
+ * clashes with lwIP's; we only need this one flag from it.
+ */
+#define	INP_HDRINCL		0x0008	/* user supplies entire IP header */
 
 /* The number of RAW sockets.  Inherited from the lwIP configuration. */
 #define NR_RAWSOCK	MEMP_NUM_RAW_PCB

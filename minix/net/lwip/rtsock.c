@@ -45,6 +45,7 @@ static struct rtsock {
 	struct sock rt_sock;		/* socket object, MUST be first */
 	int rt_family;			/* address family filter if not zero */
 	unsigned int rt_flags;		/* routing socket flags (RTF_) */
+	uint64_t rt_msgfilter;		/* RO_MSGFILTER bitmask (0 = all) */
 	struct pbuf *rt_rcvhead;	/* receive buffer, first packet */
 	struct pbuf **rt_rcvtailp;	/* receive buffer, last ptr-ptr */
 	size_t rt_rcvlen;		/* receive buffer, length in bytes */
@@ -331,6 +332,7 @@ rtsock_socket(int type, int protocol, struct sock ** sockp,
 	TAILQ_REMOVE(&rt_freelist, rt, rt_next);
 
 	rt->rt_flags = 0;
+	rt->rt_msgfilter = 0;
 	rt->rt_family = protocol;
 	rt->rt_rcvhead = NULL;
 	rt->rt_rcvtailp = &rt->rt_rcvhead;
@@ -366,7 +368,8 @@ rtsock_enqueue(struct rtsock * rt, struct pbuf * pbuf)
  * if it should not.
  */
 static int
-rtsock_can_send(struct rtsock *rt, struct rtsock *rtsrc, int family)
+rtsock_can_send(struct rtsock *rt, struct rtsock *rtsrc, int family,
+	int notify_err)
 {
 
 	/* Do not send anything on sockets shut down for reading. */
@@ -395,11 +398,32 @@ rtsock_can_send(struct rtsock *rt, struct rtsock *rtsrc, int family)
 	 * not consider the size of the current request, in order to not drop
 	 * larger messages and then enqueue smaller ones.
 	 */
-	if (rt->rt_rcvlen >= rt->rt_rcvbuf)
+	if (rt->rt_rcvlen >= rt->rt_rcvbuf) {
+		if (notify_err && (rt->rt_sock.sock_opt & SO_RERROR))
+			sockevent_set_error(&rt->rt_sock, ENOBUFS);
 		return FALSE;
+	}
 
 	/* All is well: go on and deliver the message. */
 	return TRUE;
+}
+
+/*
+ * Check whether routing socket 'rt' accepts message 'pbuf' under RO_MSGFILTER.
+ * Replies to the socket's own requests bypass the filter.
+ */
+static int
+rtsock_filter_pass(const struct rtsock * rt, const struct rtsock * rtsrc,
+	const struct pbuf * pbuf)
+{
+	unsigned char mtype;
+
+	if (pbuf == NULL || rt == rtsrc || rt->rt_msgfilter == 0)
+		return TRUE;
+	if (pbuf->len < offsetof(struct rt_msghdr, rtm_type) + 1)
+		return TRUE;
+	mtype = ((const struct rt_msghdr *)pbuf->payload)->rtm_type;
+	return (mtype < 64 && (rt->rt_msgfilter & ((uint64_t)1 << mtype)) != 0);
 }
 
 /*
@@ -415,7 +439,7 @@ static int
 rtsock_msg_one(struct rtsock * rt, int family, struct pbuf * pbuf)
 {
 
-	if (rtsock_can_send(rt, rt, family)) {
+	if (rtsock_can_send(rt, rt, family, pbuf != NULL)) {
 		if (pbuf != NULL)
 			rtsock_enqueue(rt, pbuf);
 
@@ -446,7 +470,9 @@ rtsock_msg_match(struct rtsock * rtsrc, int family, struct pbuf * pbuf)
 	rtprev = NULL;
 
 	TAILQ_FOREACH(rt, &rt_activelist, rt_next) {
-		if (!rtsock_can_send(rt, rtsrc, family))
+		if (!rtsock_filter_pass(rt, rtsrc, pbuf))
+			continue;
+		if (!rtsock_can_send(rt, rtsrc, family, pbuf != NULL))
 			continue;
 
 		/*
@@ -701,7 +727,7 @@ rtsock_send(struct sock * sock, const struct sockdriver_data * data,
 	 * to other parties.  By sending failure replies only to the requestor,
 	 * we eliminate the need for security-sensitive request validation.
 	 */
-	if (r != OK && rtsock_can_send(rt, rt, AF_UNSPEC)) {
+	if (r != OK && rtsock_can_send(rt, rt, AF_UNSPEC, TRUE)) {
 		rtm.rtm_errno = -r;
 
 		if ((pbuf = rtsock_alloc(len)) == NULL)
@@ -834,6 +860,24 @@ rtsock_setsockopt(struct sock * sock, int level, int name,
 
 			return OK;
 		}
+	} else if (level == PF_ROUTE && name == RO_MSGFILTER) {
+		unsigned char types[64];
+		uint64_t mask = 0;
+		socklen_t i;
+
+		if (len > sizeof(types))
+			return EINVAL;
+		if (len > 0) {
+			if ((r = sockdriver_copyin(data, 0, types, len)) != OK)
+				return r;
+			for (i = 0; i < len; i++) {
+				if (types[i] >= 64)
+					return EINVAL;
+				mask |= (uint64_t)1 << types[i];
+			}
+		}
+		rt->rt_msgfilter = mask;
+		return OK;
 	}
 
 	return ENOPROTOOPT;
@@ -1119,6 +1163,7 @@ rtsock_msg_addr_v4(struct ifdev * ifdev, unsigned int type,
 		return;
 
 	rtsock_rta_init_ifam(&rta, &ifam, ifdev, type, &name);
+	ifam.ifam_addrflags = ifaddr_v4_get_flags(ifdev, num);
 
 	rtsock_rta_add_v4(&rta, ifdev, num, sin);
 
@@ -1169,6 +1214,7 @@ rtsock_msg_addr_v6(struct ifdev * ifdev, unsigned int type,
 		return;
 
 	rtsock_rta_init_ifam(&rta, &ifam, ifdev, type, &name);
+	ifam.ifam_addrflags = ifaddr_v6_get_flags(ifdev, num);
 
 	rtsock_rta_add_v6(&rta, ifdev, num, sin6);
 
@@ -1622,10 +1668,68 @@ rtsock_info_lltable(struct rmib_oldp * oldp, int family)
 }
 
 /*
+ * netbsd-11 renumbered RTM_NEWADDR and reordered struct ifa_msghdr, adding
+ * ifam_pid and ifam_addrflags.  NET_RT_OIFLIST (the old NET_RT_IFLIST number)
+ * still returns the layout before that, with the old message type
+ * RTM_ONEWADDR, for programs built before; this is NetBSD's ifa_msghdr70.
+ */
+struct ifa_msghdr70 {
+	u_short	ifam_msglen __aligned(sizeof(uint64_t));	/* 24 bytes */
+	u_char	ifam_version;	/* future binary compatibility */
+	u_char	ifam_type;	/* message type */
+	int	ifam_addrs;	/* like rtm_addrs */
+	int	ifam_flags;	/* value of ifa_flags */
+	int	ifam_metric;	/* value of ifa_metric */
+	u_short	ifam_index;	/* index for associated ifp */
+};
+__CTASSERT(sizeof(struct ifa_msghdr70) == 24);	/* the ABI it replaces */
+
+/*
+ * The address message header for an interface list, in either layout.  Its
+ * fields point into 'hdr'; 'addrflags' is NULL for the old layout.
+ */
+struct rtsock_ifam {
+	union {
+		struct ifa_msghdr ifam;
+		struct ifa_msghdr70 ifam70;
+	} hdr;
+	size_t len;
+	u_short *msglen;
+	int *addrs;
+	int *addrflags;
+};
+
+static void
+rtsock_ifam_init(struct rtsock_ifam * ifh, struct ifdev * ifdev, int old)
+{
+
+	memset(ifh, 0, sizeof(*ifh));
+	if (old) {
+		ifh->hdr.ifam70.ifam_version = RTM_VERSION;
+		ifh->hdr.ifam70.ifam_type = RTM_ONEWADDR;
+		ifh->hdr.ifam70.ifam_index = ifdev_get_index(ifdev);
+		ifh->hdr.ifam70.ifam_metric = ifdev_get_metric(ifdev);
+		ifh->len = sizeof(ifh->hdr.ifam70);
+		ifh->msglen = &ifh->hdr.ifam70.ifam_msglen;
+		ifh->addrs = &ifh->hdr.ifam70.ifam_addrs;
+		ifh->addrflags = NULL;
+	} else {
+		ifh->hdr.ifam.ifam_version = RTM_VERSION;
+		ifh->hdr.ifam.ifam_type = RTM_NEWADDR;
+		ifh->hdr.ifam.ifam_index = ifdev_get_index(ifdev);
+		ifh->hdr.ifam.ifam_metric = ifdev_get_metric(ifdev);
+		ifh->len = sizeof(ifh->hdr.ifam);
+		ifh->msglen = &ifh->hdr.ifam.ifam_msglen;
+		ifh->addrs = &ifh->hdr.ifam.ifam_addrs;
+		ifh->addrflags = &ifh->hdr.ifam.ifam_addrflags;
+	}
+}
+
+/*
  * Obtain link-layer address information for one specific interface.
  */
 static ssize_t
-rtsock_info_if_dl(struct ifdev * ifdev, struct ifa_msghdr * ifam,
+rtsock_info_if_dl(struct ifdev * ifdev, struct rtsock_ifam * ifh,
 	struct rmib_oldp * oldp, ssize_t off)
 {
 	struct rtsock_rta rta;
@@ -1637,7 +1741,7 @@ rtsock_info_if_dl(struct ifdev * ifdev, struct ifa_msghdr * ifam,
 
 	for (num = 0; ifaddr_dl_enum(ifdev, &num); num++) {
 		if (oldp == NULL) {
-			len += sizeof(*ifam) + RT_ROUNDUP(sizeof(sdlx));
+			len += ifh->len + RT_ROUNDUP(sizeof(sdlx));
 
 			continue;
 		}
@@ -1646,8 +1750,8 @@ rtsock_info_if_dl(struct ifdev * ifdev, struct ifa_msghdr * ifam,
 
 		rtsock_rta_add_dl(&rta, ifdev, num, &sdlx);
 
-		if ((r = rtsock_rta_finalize(ifam, sizeof(*ifam),
-		    &ifam->ifam_msglen, &ifam->ifam_addrs, &rta, NULL /*pbuf*/,
+		if ((r = rtsock_rta_finalize(&ifh->hdr, ifh->len,
+		    ifh->msglen, ifh->addrs, &rta, NULL /*pbuf*/,
 		    oldp, off + len)) < 0)
 			return r;
 		len += r;
@@ -1660,7 +1764,7 @@ rtsock_info_if_dl(struct ifdev * ifdev, struct ifa_msghdr * ifam,
  * Obtain IPv4 address information for one specific interface.
  */
 static ssize_t
-rtsock_info_if_v4(struct ifdev * ifdev, struct ifa_msghdr * ifam,
+rtsock_info_if_v4(struct ifdev * ifdev, struct rtsock_ifam * ifh,
 	struct rmib_oldp * oldp, ssize_t off)
 {
 	struct sockaddr_in sin[4];
@@ -1679,7 +1783,7 @@ rtsock_info_if_v4(struct ifdev * ifdev, struct ifa_msghdr * ifam,
 	for (num = 0; ifaddr_v4_enum(ifdev, &num); num++) {
 		/* Size (over)estimation shortcut. */
 		if (oldp == NULL) {
-			len += sizeof(*ifam) + RT_ROUNDUP(sizeof(sin[0])) * 3;
+			len += ifh->len + RT_ROUNDUP(sizeof(sin[0])) * 3;
 
 			continue;
 		}
@@ -1687,9 +1791,11 @@ rtsock_info_if_v4(struct ifdev * ifdev, struct ifa_msghdr * ifam,
 		rtsock_rta_init(&rta);
 
 		rtsock_rta_add_v4(&rta, ifdev, num, sin);
+		if (ifh->addrflags != NULL)
+			*ifh->addrflags = ifaddr_v4_get_flags(ifdev, num);
 
-		if ((r = rtsock_rta_finalize(ifam, sizeof(*ifam),
-		    &ifam->ifam_msglen, &ifam->ifam_addrs, &rta, NULL /*pbuf*/,
+		if ((r = rtsock_rta_finalize(&ifh->hdr, ifh->len,
+		    ifh->msglen, ifh->addrs, &rta, NULL /*pbuf*/,
 		    oldp, off + len)) < 0)
 			return r;
 		len += r;
@@ -1702,7 +1808,7 @@ rtsock_info_if_v4(struct ifdev * ifdev, struct ifa_msghdr * ifam,
  * Obtain IPv6 address information for one specific interface.
  */
 static ssize_t
-rtsock_info_if_v6(struct ifdev * ifdev, struct ifa_msghdr * ifam,
+rtsock_info_if_v6(struct ifdev * ifdev, struct rtsock_ifam * ifh,
 	struct rmib_oldp * oldp, ssize_t off)
 {
 	struct sockaddr_in6 sin6[3];
@@ -1716,7 +1822,7 @@ rtsock_info_if_v6(struct ifdev * ifdev, struct ifa_msghdr * ifam,
 	for (num = 0; ifaddr_v6_enum(ifdev, &num); num++) {
 		/* Size (over)estimation shortcut. */
 		if (oldp == NULL) {
-			len += sizeof(*ifam) + RT_ROUNDUP(sizeof(sin6[0])) * 3;
+			len += ifh->len + RT_ROUNDUP(sizeof(sin6[0])) * 3;
 
 			continue;
 		}
@@ -1724,9 +1830,11 @@ rtsock_info_if_v6(struct ifdev * ifdev, struct ifa_msghdr * ifam,
 		rtsock_rta_init(&rta);
 
 		rtsock_rta_add_v6(&rta, ifdev, num, sin6);
+		if (ifh->addrflags != NULL)
+			*ifh->addrflags = ifaddr_v6_get_flags(ifdev, num);
 
-		if ((r = rtsock_rta_finalize(ifam, sizeof(*ifam),
-		    &ifam->ifam_msglen, &ifam->ifam_addrs, &rta, NULL /*pbuf*/,
+		if ((r = rtsock_rta_finalize(&ifh->hdr, ifh->len,
+		    ifh->msglen, ifh->addrs, &rta, NULL /*pbuf*/,
 		    oldp, off + len)) < 0)
 			return r;
 		len += r;
@@ -1740,12 +1848,12 @@ rtsock_info_if_v6(struct ifdev * ifdev, struct ifa_msghdr * ifam,
  */
 static ssize_t
 rtsock_info_if(struct ifdev * ifdev, struct rmib_oldp * oldp, ssize_t off,
-	int family)
+	int family, int old)
 {
 	struct rtsock_rta rta;
 	struct sockaddr_dlx sdlx;
 	struct if_msghdr ifm;
-	struct ifa_msghdr ifam;
+	struct rtsock_ifam ifh;
 	unsigned int ifflags;
 	ssize_t r, len, sdlxsize;
 
@@ -1783,33 +1891,26 @@ rtsock_info_if(struct ifdev * ifdev, struct rmib_oldp * oldp, ssize_t off,
 		return r;
 	len += r;
 
-	/* Generate a header for all addresses once. */
-	if (oldp != NULL) {
-		memset(&ifam, 0, sizeof(ifam));
-		ifam.ifam_version = RTM_VERSION;
-		ifam.ifam_type = RTM_NEWADDR;
-		ifam.ifam_flags = 0;
-		ifam.ifam_index = ifdev_get_index(ifdev);
-		ifam.ifam_metric = ifdev_get_metric(ifdev);
-	}
+	/* Generate a header for all addresses once (the size is needed too). */
+	rtsock_ifam_init(&ifh, ifdev, old);
 
 	/* If requested and applicable, add any datalink addresses. */
 	if (family == AF_UNSPEC || family == AF_LINK) {
-		if ((r = rtsock_info_if_dl(ifdev, &ifam, oldp, off + len)) < 0)
+		if ((r = rtsock_info_if_dl(ifdev, &ifh, oldp, off + len)) < 0)
 			return r;
 		len += r;
 	}
 
 	/* If requested and applicable, add any IPv4 addresses. */
 	if (family == AF_UNSPEC || family == AF_INET) {
-		if ((r = rtsock_info_if_v4(ifdev, &ifam, oldp, off + len)) < 0)
+		if ((r = rtsock_info_if_v4(ifdev, &ifh, oldp, off + len)) < 0)
 			return r;
 		len += r;
 	}
 
 	/* If requested and applicable, add any IPv6 addresses. */
 	if (family == AF_UNSPEC || family == AF_INET6) {
-		if ((r = rtsock_info_if_v6(ifdev, &ifam, oldp, off + len)) < 0)
+		if ((r = rtsock_info_if_v6(ifdev, &ifh, oldp, off + len)) < 0)
 			return r;
 		len += r;
 	}
@@ -1821,7 +1922,8 @@ rtsock_info_if(struct ifdev * ifdev, struct rmib_oldp * oldp, ssize_t off,
  * Obtain interface information.
  */
 static ssize_t
-rtsock_info_iflist(struct rmib_oldp * oldp, int family, uint32_t ifindex)
+rtsock_info_iflist(struct rmib_oldp * oldp, int family, uint32_t ifindex,
+	int old)
 {
 	struct ifdev *ifdev;
 	ssize_t r, off;
@@ -1832,7 +1934,7 @@ rtsock_info_iflist(struct rmib_oldp * oldp, int family, uint32_t ifindex)
 	 */
 	if (ifindex != 0) {
 		if ((ifdev = ifdev_get_by_index(ifindex)) != NULL)
-			return rtsock_info_if(ifdev, oldp, 0, family);
+			return rtsock_info_if(ifdev, oldp, 0, family, old);
 		else
 			return 0;
 	}
@@ -1847,7 +1949,7 @@ rtsock_info_iflist(struct rmib_oldp * oldp, int family, uint32_t ifindex)
 		if (oldp != NULL && !rmib_inrange(oldp, off))
 			oldp = NULL;
 
-		if ((r = rtsock_info_if(ifdev, oldp, off, family)) < 0)
+		if ((r = rtsock_info_if(ifdev, oldp, off, family, old)) < 0)
 			return r;
 
 		off += r;
@@ -1904,7 +2006,11 @@ rtsock_info(struct rmib_call * call, struct rmib_node * node __unused,
 		return rtsock_info_rtable(oldp, family, filter);
 
 	case NET_RT_IFLIST:
-		return rtsock_info_iflist(oldp, family, filter);
+		return rtsock_info_iflist(oldp, family, filter, 0 /*old*/);
+
+	case NET_RT_OIFLIST:
+		/* The layout before netbsd-11 (and NetBSD 8): see above. */
+		return rtsock_info_iflist(oldp, family, filter, 1 /*old*/);
 
 	default:
 		return EINVAL;

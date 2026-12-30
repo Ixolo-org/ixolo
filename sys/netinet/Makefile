@@ -3,7 +3,7 @@
 INCSDIR= /usr/include/netinet
 
 INCS=	icmp6.h icmp_var.h if_ether.h if_inarp.h igmp.h \
-	igmp_var.h in.h in_pcb.h in_pcb_hdr.h \
+	igmp_var.h in.h in_pcb.h \
 	in_systm.h \
 	in_var.h ip.h ip_carp.h ip6.h \
 	ip_icmp.h ip_mroute.h ip_var.h pim_var.h \

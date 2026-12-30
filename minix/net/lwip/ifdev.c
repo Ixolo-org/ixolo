@@ -598,8 +598,8 @@ ifdev_set_nd6flags(struct ifdev * ifdev, uint32_t nd6flags)
 {
 
 	/* For now, refuse setting any flags that are not even known. */
-	if ((nd6flags & ~(ND6_IFF_PERFORMNUD | ND6_IFF_ACCEPT_RTADV |
-	    ND6_IFF_IFDISABLED | ND6_IFF_OVERRIDE_RTADV |
+	if ((nd6flags & ~(ND6_IFF_PERFORMNUD | ND6_IFF_OACCEPT_RTADV |
+	    ND6_IFF_IFDISABLED | ND6_IFF_OOVERRIDE_RTADV |
 	    ND6_IFF_AUTO_LINKLOCAL)) != 0)
 		return EINVAL;
 
@@ -609,13 +609,14 @@ ifdev_set_nd6flags(struct ifdev * ifdev, uint32_t nd6flags)
 	 *
 	 * - ND6_IFF_PERFORMNUD: set by default as lwIP always implements NUD;
 	 *   changes are disregarded but possible, for dhcpcd(8).
-	 * - ND6_IFF_ACCEPT_RTADV: disregarded but settable, for dhcpcd(8); in
+	 * - ND6_IFF_OACCEPT_RTADV: disregarded but settable, for dhcpcd(8)
+	 *   built before netbsd-11 dropped the flag; in
 	 *   our case, lwIP always processes router advertisements but never
 	 *   autoconfigures addresses, so this flag has no meaning for us.
 	 * - ND6_IFF_IFDISABLED: not supported; can only be cleared; we could
 	 *   probably do detection of link-local address collision and set this
 	 *   flag (and disable the interface if set) when that happens; TODO.
-	 * - ND6_IFF_OVERRIDE_RTADV: same as _ACCEPT_ above.
+	 * - ND6_IFF_OOVERRIDE_RTADV: same as _ACCEPT_ above.
 	 * - ND6_IFF_AUTO_LINKLOCAL: supported, but not initialized based on
 	 *   the corresponding sysctl(7) flag for reasons mentioned in ifaddr.
 	 */

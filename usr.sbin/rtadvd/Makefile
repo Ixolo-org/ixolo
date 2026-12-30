@@ -1,4 +1,4 @@
-# $NetBSD: Makefile,v 1.26 2021/02/03 06:50:07 roy Exp $
+# $NetBSD: Makefile,v 1.27 2023/06/03 09:09:23 lukem Exp $
 
 WARNS?=	4
 
@@ -7,13 +7,15 @@ WARNS?=	4
 USE_FORT?=	yes	# network server
 
 RUMPPRG=	rtadvd
-SRCS=		rtadvd.c advcap.c if.c config.c timer.c dump.c rrenum.c
+SRCS=		rtadvd.c advcap.c if.c config.c timer.c dump.c
 MAN=		rtadvd.8 rtadvd.conf.5
 
 CPPFLAGS+=	-DINET6
 LDADD+=		-lutil
 DPADD+=		${LIBUTIL}
 
+# __minix: no lib/libwrap; expandm.[ch] are netbsd-11's copies, kept here.
+SRCS+=		expandm.c
 
 
 .if ${MKSHARE} != "no"
@@ -27,7 +29,7 @@ LDADD.rump+=	-lrumpres
 DPADD.rump+=	${LIBRUMPRES}
 .endif
 
-COPTS.if.c+=		${GCC_NO_STRINGOP_TRUNCATION}
-COPTS.config.c+=	${GCC_NO_STRINGOP_TRUNCATION}
+COPTS.if.c+=		${CC_WNO_STRINGOP_TRUNCATION}
+COPTS.config.c+=	${CC_WNO_STRINGOP_TRUNCATION}
 
 .include <bsd.prog.mk>

@@ -5,6 +5,8 @@
 #include "lldata.h"
 
 #include <net/if_media.h>
+#include <net/nd.h>
+#include <netinet/in_var.h>
 #include <minix/if.h>
 
 #define LOOPBACK_IFNAME		"lo0"	/* name of the loopback interface */
@@ -566,6 +568,44 @@ ifconf_ioctl_v4_ifalias(unsigned long request,
 /*
  * Process an IOCTL request for AF_INET.
  */
+/*
+ * Process an IOCTL request for AF_INET with an "in_nbrinfo" structure: ARP
+ * information for arp(8).  lwIP only exposes complete entries, which we
+ * report as static elsewhere, so each is reachable and permanent here.
+ */
+static int
+ifconf_ioctl_v4_nbrinfo(unsigned long request,
+	const struct sockdriver_data * data)
+{
+	struct ifdev *ifdev;
+	struct in_nbrinfo nbri;
+	lldata_arp_num_t num;
+	int r;
+
+	if ((r = sockdriver_copyin(data, 0, &nbri, sizeof(nbri))) != OK)
+		return r;
+
+	nbri.ifname[sizeof(nbri.ifname) - 1] = '\0';
+
+	if ((ifdev = ifdev_find_by_name(nbri.ifname)) == NULL)
+		return ENXIO;
+
+	switch (request) {
+	case SIOCGNBRINFO:
+		if ((r = lldata_arp_find(ifdev, &nbri.addr, &num)) != OK)
+			return r;
+
+		nbri.asked = 0;
+		nbri.state = ND_LLINFO_REACHABLE;
+		nbri.expire = 0;
+
+		return sockdriver_copyout(data, 0, &nbri, sizeof(nbri));
+
+	default:
+		return ENOTTY;
+	}
+}
+
 static int
 ifconf_ioctl_v4(unsigned long request, const struct sockdriver_data * data,
 	endpoint_t user_endpt)
@@ -595,6 +635,9 @@ ifconf_ioctl_v4(unsigned long request, const struct sockdriver_data * data,
 		/* FALLTHROUGH */
 	case SIOCGIFALIAS:
 		return ifconf_ioctl_v4_ifalias(request, data);
+
+	case SIOCGNBRINFO:
+		return ifconf_ioctl_v4_nbrinfo(request, data);
 
 	default:
 		return ENOTTY;
@@ -689,6 +732,34 @@ ifconf_ioctl_v6_ifalias(unsigned long request,
 }
 
 /*
+ * The "in6_ndireq" layout before netbsd-11 (NetBSD's in6_ndireq90), with its
+ * ioctl numbers, still answered for binaries built before.
+ */
+struct nd_ifinfo90 {
+	uint32_t linkmtu;		/* LinkMTU */
+	uint32_t maxmtu;		/* Upper bound of LinkMTU */
+	uint32_t basereachable;		/* BaseReachableTime */
+	uint32_t reachable;		/* Reachable Time */
+	uint32_t retrans;		/* Retrans Timer */
+	uint32_t flags;			/* Flags */
+	int recalctm;			/* BaseReacable re-calculation timer */
+	uint8_t chlim;			/* CurHopLimit */
+	uint8_t initialized;		/* Flag to see the entry is initialized */
+	uint8_t randomseed0[8];		/* upper 64 bits of MD5 digest */
+	uint8_t randomseed1[8];		/* lower 64 bits (usually the EUI64 IFID) */
+	uint8_t randomid[8];		/* current random ID */
+};
+
+struct in6_ndireq90 {
+	char ifname[IFNAMSIZ];
+	struct nd_ifinfo90 ndi;
+};
+
+#define OSIOCSIFINFO_FLAGS_90	_IOWR('i', 87, struct in6_ndireq90)
+#define OSIOCGIFINFO_IN6_90	_IOWR('i', 108, struct in6_ndireq90)
+#define OSIOCSIFINFO_IN6_90	_IOWR('i', 109, struct in6_ndireq90)
+
+/*
  * Process an IOCTL request for AF_INET6 with an "in6_ndireq" structure.
  */
 static int
@@ -711,18 +782,55 @@ ifconf_ioctl_v6_ndireq(unsigned long request,
 	case SIOCGIFINFO_IN6:
 		memset(&ndi.ndi, 0, sizeof(ndi.ndi));
 
-		ndi.ndi.linkmtu = ifdev_get_mtu(ifdev);
 		ndi.ndi.flags = ifdev_get_nd6flags(ifdev);
-		ndi.ndi.initialized = 1;
 		/* TODO: all the other fields.. */
 
 		return sockdriver_copyout(data, 0, &ndi, sizeof(ndi));
 
 	case SIOCSIFINFO_IN6:
-		/* TODO: all the other fields.. */
+		/* TODO: all the other fields (chlim/basereachable/retrans).
+		 * NetBSD 11 no longer sets ndi.flags via SIOCSIFINFO_IN6. */
+		return OK;
 
-		/* FALLTHROUGH */
 	case SIOCSIFINFO_FLAGS:
+		return ifdev_set_nd6flags(ifdev, ndi.ndi.flags);
+
+	default:
+		return ENOTTY;
+	}
+}
+
+/*
+ * The same, for the layout and numbers before netbsd-11.
+ */
+static int
+ifconf_ioctl_v6_ndireq90(unsigned long request,
+	const struct sockdriver_data * data)
+{
+	struct ifdev *ifdev;
+	struct in6_ndireq90 ndi;
+	int r;
+
+	if ((r = sockdriver_copyin(data, 0, &ndi, sizeof(ndi))) != OK)
+		return r;
+
+	ndi.ifname[sizeof(ndi.ifname) - 1] = '\0';
+
+	if ((ifdev = ifdev_find_by_name(ndi.ifname)) == NULL)
+		return ENXIO;
+
+	switch (request) {
+	case OSIOCGIFINFO_IN6_90:
+		memset(&ndi.ndi, 0, sizeof(ndi.ndi));
+
+		ndi.ndi.linkmtu = ifdev_get_mtu(ifdev);
+		ndi.ndi.flags = ifdev_get_nd6flags(ifdev);
+		ndi.ndi.initialized = 1;
+
+		return sockdriver_copyout(data, 0, &ndi, sizeof(ndi));
+
+	case OSIOCSIFINFO_IN6_90:
+	case OSIOCSIFINFO_FLAGS_90:
 		return ifdev_set_nd6flags(ifdev, ndi.ndi.flags);
 
 	default:
@@ -810,6 +918,15 @@ ifconf_ioctl_v6(unsigned long request, const struct sockdriver_data * data,
 		/* FALLTHROUGH */
 	case SIOCGIFINFO_IN6:
 		return ifconf_ioctl_v6_ndireq(request, data);
+
+	case OSIOCSIFINFO_IN6_90:
+	case OSIOCSIFINFO_FLAGS_90:
+		if (!util_is_root(user_endpt))
+			return EPERM;
+
+		/* FALLTHROUGH */
+	case OSIOCGIFINFO_IN6_90:
+		return ifconf_ioctl_v6_ndireq90(request, data);
 
 	case SIOCGNBRINFO_IN6:
 		return ifconf_ioctl_v6_nbrinfo(request, data);

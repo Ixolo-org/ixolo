@@ -3214,7 +3214,10 @@
 ./usr/include/net/if_ieee1394.h                         minix-comp
 ./usr/include/net/if_media.h                            minix-comp
 ./usr/include/net/if_pflog.h                            minix-comp
+./usr/include/net/if_stats.h                            minix-comp
 ./usr/include/net/if_types.h                            minix-comp
+./usr/include/net/nd.h                                  minix-comp
+./usr/include/net/net_stats.h                           minix-comp
 ./usr/include/net/netlib.h                              minix-comp
 ./usr/include/net/pfil.h                                minix-comp
 ./usr/include/net/pfkeyv2.h                             minix-comp
@@ -3242,7 +3245,7 @@
 ./usr/include/netinet/igmp_var.h                        minix-comp
 ./usr/include/netinet/in.h                              minix-comp
 ./usr/include/netinet/in_pcb.h                          minix-comp
-./usr/include/netinet/in_pcb_hdr.h                      minix-comp
+./usr/include/netinet/in_pcb_hdr.h                      minix-comp      obsolete
 ./usr/include/netinet/in_systm.h                        minix-comp
 ./usr/include/netinet/in_var.h                          minix-comp
 ./usr/include/netinet/ip.h                              minix-comp
@@ -3607,6 +3610,7 @@
 ./usr/include/sys/gmon.h                                minix-comp
 ./usr/include/sys/gpio.h                                minix-comp
 ./usr/include/sys/hash.h                                minix-comp
+./usr/include/sys/hook.h                                minix-comp
 ./usr/include/sys/idtype.h                              minix-comp
 ./usr/include/sys/ieee754.h                             minix-comp
 ./usr/include/sys/intr.h                                minix-comp
@@ -3668,6 +3672,7 @@
 ./usr/include/sys/proc.h                                minix-comp
 ./usr/include/sys/procfs.h                              minix-comp
 ./usr/include/sys/protosw.h                             minix-comp
+./usr/include/sys/psref.h                               minix-comp
 ./usr/include/sys/pset.h                                minix-comp
 ./usr/include/sys/ptrace.h                              minix-comp
 ./usr/include/sys/ptree.h                               minix-comp

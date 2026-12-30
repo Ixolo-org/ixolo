@@ -1,0 +1,100 @@
+# nbsync report of 32ca2585020 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+include/ifaddrs.h	1.5	1.8	clean-pristine	
+lib/libc/net/getifaddrs.c	1.15	1.16	clean-pristine	
+sbin/route/Makefile	1.32	1.33	clean-pristine	
+sbin/route/extern.h	1.15	1.15	identical	
+sbin/route/keywords.c	1.11	1.11	local-only	upstream unchanged
+sbin/route/keywords.h	1.14	1.14	local-only	upstream unchanged
+sbin/route/keywords.sh	1.11	1.11	identical	
+sbin/route/prog_ops.h	1.5	1.5	identical	
+sbin/route/route.8	1.65	1.65	identical	
+sbin/route/route.c	1.151	1.169	clean-merged	minix
+sbin/route/route_hostops.c	1.3	1.3	identical	
+sbin/route/route_rumpops.c	1.4	1.4	identical	
+sbin/route/rtutil.c	1.6	1.11	clean-merged	minix
+sbin/route/rtutil.h	1.4	1.4	identical	
+sbin/route/show.c	1.51	1.51	local-only	upstream unchanged
+sys/net/if.h	1.193	1.308.2.1	clean-merged	minix
+sys/net/if_dl.h	1.26	1.31	clean-pristine	
+sys/net/if_stats.h		1.6	new-upstream	
+sys/net/nd.h		1.3	new-upstream	
+sys/net/net_stats.h		1.6	new-upstream	
+sys/net/route.h	1.96	1.134	clean-pristine	
+sys/netinet/icmp6.h	1.47	1.61	clean-pristine	
+sys/netinet/in_pcb.h	1.59	1.76	clean-pristine	
+sys/netinet/in_pcb_hdr.h	1.11		removed-upstream	removed in 57c0c31675c 2022-10-28
+sys/netinet/tcp_debug.h	1.17	1.21	clean-merged	unmarked local change
+sys/netinet/tcp_fsm.h	1.15	1.16	clean-pristine	
+sys/netinet/tcp_timer.h	1.28	1.30.34.1	clean-pristine	
+sys/netinet/tcp_var.h	1.177	1.199	clean-pristine	
+sys/netinet/tcp_vtw.h	1.6	1.11	clean-pristine	
+sys/netinet/tcpip.h	1.11	1.12	clean-pristine	
+sys/netinet6/in6.h	1.85	1.101	clean-pristine	
+sys/netinet6/in6_pcb.h	1.46	1.54	clean-pristine	
+sys/netinet6/in6_var.h	1.74	1.108	conflicts	1; unmarked local change
+sys/netinet6/nd6.h	1.66	1.91	clean-pristine	
+sys/sys/hook.h		1.1	new-upstream	
+sys/sys/psref.h		1.4	new-upstream	
+sys/sys/socket.h	1.117	1.134	conflicts	2; unmarked local change
+sys/sys/sockio.h	1.33	1.40	clean-pristine	netbsd-11 except SIOC[SG]IFMEDIA, still 53/54 until step 10
+usr.bin/netstat/Makefile	1.43	1.49	conflicts	2; minix; netbsd-11; no compat/exec.mk on MINIX
+usr.bin/netstat/atalk.c	1.21	1.21	identical	
+usr.bin/netstat/bpf.c	1.17	1.18	clean-merged	unmarked local change
+usr.bin/netstat/fast_ipsec.c	1.24	1.24	identical	
+usr.bin/netstat/if.c	1.82	1.109	conflicts	2; minix
+usr.bin/netstat/inet.c	1.106	1.119	clean-merged	minix
+usr.bin/netstat/inet6.c	1.68	1.84	clean-merged	minix
+usr.bin/netstat/main.c	1.95	1.105	conflicts	1; minix
+usr.bin/netstat/mbuf.c	1.35.2.1	1.36	no-base	rev 1.35.2.1 not found
+usr.bin/netstat/mroute.c	1.27	1.27	identical	
+usr.bin/netstat/mroute6.c	1.16	1.16	identical	
+usr.bin/netstat/netstat.1	1.75.2.1	1.76	no-base	rev 1.75.2.1 not found
+usr.bin/netstat/netstat.h	1.53	1.54	conflicts	1; unmarked local change
+usr.bin/netstat/netstat_hostops.c	1.4	1.4	identical	
+usr.bin/netstat/netstat_rumpops.c	1.4	1.4	identical	
+usr.bin/netstat/pfkey.c	1.5	1.5	identical	
+usr.bin/netstat/pfsync.c	1.5	1.5	identical	
+usr.bin/netstat/prog_ops.h	1.5		removed-upstream	removed in 1eceef8f98c 2020-04-03
+usr.bin/netstat/route.c	1.88	1.88	identical	
+usr.bin/netstat/unix.c	1.37	1.37	local-only	upstream unchanged
+usr.bin/netstat/vtw.c	1.13	1.13	local-only	upstream unchanged
+usr.bin/netstat/vtw.h			no-id	
+usr.sbin/arp/Makefile	1.13	1.13	identical	
+usr.sbin/arp/arp.4	1.15	1.15	identical	
+usr.sbin/arp/arp.8	1.27	1.27	identical	
+usr.sbin/arp/arp.c	1.53	1.68	clean-merged	minix
+usr.sbin/arp/arp_hostops.c	1.3	1.3	identical	
+usr.sbin/arp/arp_rumpops.c	1.3	1.3	identical	
+usr.sbin/arp/prog_ops.h	1.3	1.3	identical	
+usr.sbin/ndp/Makefile	1.13	1.14	conflicts	1; minix
+usr.sbin/ndp/gmt2local.c	1.5		not-in-netbsd	never at this path
+usr.sbin/ndp/gmt2local.h			no-id	
+usr.sbin/ndp/ndp.8	1.33	1.33	identical	
+usr.sbin/ndp/ndp.c	1.45	1.60	conflicts	2; minix; netbsd-11; keeps the __minix RTF_LLDATA on every request (lwIP routes on it)
+usr.sbin/ndp/ndp_hostops.c	1.1	1.1	identical	
+usr.sbin/ndp/ndp_rumpops.c	1.1	1.1	identical	
+usr.sbin/ndp/prog_ops.h	1.1	1.1	identical	
+usr.sbin/rtadvd/Makefile	1.26	1.27	clean-merged	unmarked local change; netbsd-11; expandm.[ch] vendored (no lib/libwrap)
+usr.sbin/rtadvd/advcap.c	1.19	1.19	local-only	upstream unchanged
+usr.sbin/rtadvd/advcap.h	1.7	1.7	identical	
+usr.sbin/rtadvd/config.c	1.47	1.47	local-only	upstream unchanged; netbsd-11 with the Ixolo fixes (encode_domain, add_prefix, COMPAT_MAGIC)
+usr.sbin/rtadvd/config.h	1.12	1.12	local-only	upstream unchanged
+usr.sbin/rtadvd/dump.c	1.18	1.18	identical	
+usr.sbin/rtadvd/dump.h	1.3	1.3	identical	
+usr.sbin/rtadvd/if.c	1.29	1.29	local-only	upstream unchanged
+usr.sbin/rtadvd/if.h	1.13	1.13	identical	
+usr.sbin/rtadvd/logit.h			no-id	
+usr.sbin/rtadvd/pathnames.h	1.3	1.3	identical	
+usr.sbin/rtadvd/prog_ops.h	1.1	?	no-base	rev 1.1 not found
+usr.sbin/rtadvd/rrenum.c	1.18		removed-upstream	removed in 7c26411eac1 2020-04-21
+usr.sbin/rtadvd/rrenum.h	1.5		removed-upstream	removed in 7c26411eac1 2020-04-21
+usr.sbin/rtadvd/rtadvd.8	1.29	1.29	identical	
+usr.sbin/rtadvd/rtadvd.c	1.50	1.83	conflicts	4; minix; netbsd-11; __minix: util.h for pidfile_lock, add_prefix() failure check
+usr.sbin/rtadvd/rtadvd.conf	1.4	1.4	identical	
+usr.sbin/rtadvd/rtadvd.conf.5	1.20	1.20	identical	
+usr.sbin/rtadvd/rtadvd.h	1.21	1.21	local-only	upstream unchanged
+usr.sbin/rtadvd/rtadvd_hostops.c	1.1	?	no-base	rev 1.1 not found
+usr.sbin/rtadvd/rtadvd_rumpops.c	1.1	?	no-base	rev 1.1 not found
+usr.sbin/rtadvd/timer.c	1.20	1.20	identical	
+usr.sbin/rtadvd/timer.h	1.10	1.10	identical	

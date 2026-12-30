@@ -101,25 +101,16 @@ net_ioctl_name(unsigned long req)
 	NAME(SIOCGIFPSRCADDR_IN6);	/* TODO: print argument */
 	NAME(SIOCGIFPDSTADDR_IN6);	/* TODO: print argument */
 	NAME(SIOCGIFAFLAG_IN6);		/* TODO: print argument */
-	NAME(SIOCGDRLST_IN6);		/* TODO: print argument */
-	NAME(SIOCSNDFLUSH_IN6);		/* TODO: print argument */
 	NAME(SIOCGNBRINFO_IN6);		/* TODO: print argument */
-	NAME(SIOCSRTRFLUSH_IN6);	/* TODO: print argument */
 	NAME(SIOCGIFSTAT_IN6);		/* TODO: print argument */
 	NAME(SIOCGIFSTAT_ICMP6);	/* TODO: print argument */
-	NAME(SIOCSDEFIFACE_IN6);	/* TODO: print argument */
-	NAME(SIOCGDEFIFACE_IN6);	/* TODO: print argument */
 	NAME(SIOCSIFINFO_FLAGS);	/* TODO: print argument */
-	NAME(SIOCSIFPREFIX_IN6);	/* TODO: print argument */
-	NAME(SIOCGIFPREFIX_IN6);	/* TODO: print argument */
-	NAME(SIOCDIFPREFIX_IN6);	/* TODO: print argument */
-	NAME(SIOCAIFPREFIX_IN6);	/* TODO: print argument */
-	NAME(SIOCCIFPREFIX_IN6);	/* TODO: print argument */
 	NAME(SIOCGIFALIFETIME_IN6);	/* TODO: print argument */
 	NAME(SIOCAIFADDR_IN6);		/* TODO: print argument */
 	NAME(SIOCGIFINFO_IN6);		/* TODO: print argument */
 	NAME(SIOCSIFINFO_IN6);		/* TODO: print argument */
 	NAME(SIOCSIFPHYADDR_IN6);	/* TODO: print argument */
+	/* netbsd-11 removed the router/prefix list and flush ioctls. */
 	NAME(SIOCAADDRCTL_POLICY);	/* TODO: print argument */
 	NAME(SIOCDADDRCTL_POLICY);	/* TODO: print argument */
 	/* net80211/ieee80211_ioctl.h */

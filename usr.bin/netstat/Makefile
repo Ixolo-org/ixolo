@@ -1,9 +1,14 @@
-#	$NetBSD: Makefile,v 1.43 2015/06/06 13:48:37 joerg Exp $
+#	$NetBSD: Makefile,v 1.49 2023/06/03 09:09:17 lukem Exp $
 #	from: @(#)Makefile	8.1 (Berkeley) 6/12/93
 
 .include <bsd.own.mk>
 
 USE_FORT?= yes	# setgid
+
+ROUTE=${NETBSDSRCDIR}/sbin/route
+PF=${NETBSDSRCDIR}/sys/dist/pf
+
+.PATH: ${ROUTE} 
 
 RUMPPRG=netstat
 #SRCS=	atalk.c bpf.c fast_ipsec.c if.c inet.c inet6.c
@@ -21,26 +26,32 @@ CPPFLAGS+= -DIPSEC -I${.CURDIR}
 .else # defined(__MINIX)
 CPPFLAGS+= -I${.CURDIR}
 .endif # defined(__MINIX)
-CPPFLAGS+= -I${NETBSDSRCDIR}/sys/dist/pf
-CPPFLAGS+= -I${NETBSDSRCDIR}/sbin/route
+CPPFLAGS+= -I${PF}
+CPPFLAGS+= -I${ROUTE}
 
+.if (${MKRUMP} != "no")
 .PATH:  ${.CURDIR}/../../lib/libc/gen
-.PATH:  ${.CURDIR}/../../lib/libc/net
-.PATH:  ${.CURDIR}/../../sbin/route
-CPPFLAGS+= -DRUMP_ACTION
 RUMPSRCS+= sysctlbyname.c sysctlgetmibinfo.c sysctlnametomib.c
-RUMPSRCS+= if_indextoname.c getifaddrs.c getnameinfo.c
+LDADD.rump+=	-lrumpres
+DPADD.add+=	${LIBRUMPRES}
+CPPFLAGS+=      -DRUMP_ACTION
+
+SANITIZER_RENAME_CLASSES+=	rump
+SANITIZER_RENAME_FILES.rump+=	${PROG}_rumpops.c ${RUMPSRCS}
+SANITIZER_RENAME_SYMBOL.rump+=	sysctlbyname sysctlgetmibinfo sysctlnametomib
+.endif
+
 
 .if (${USE_INET6} != "no")
 CPPFLAGS+= -DINET6
 .endif
 
-.if defined(__MINIX)
-# FIXME: compilation on ARM fails on a format string warning because of a
-# mismatch between the PRIxPTR format and the uintptr_t type, which should not
-# be possible.  This is a bug in the ARM port, but I have no idea how to solve
-# that.  For now, simply do not fail the build on this error.  --dcvmoole
-CPPFLAGS+= -Wno-error=format
-.endif # defined(__MINIX)
+.if !defined(__MINIX)	# MINIX has no compat/ build
+.include "../../compat/exec.mk"
+.endif
+
+COPTS.atalk.c+=		${CC_WNO_FORMAT_TRUNCATION}
+COPTS.inet6.c+=		${CC_WNO_STRINGOP_TRUNCATION}
+COPTS.rtutil.c+=	${CC_WNO_FORMAT_TRUNCATION}
 
 .include <bsd.prog.mk>

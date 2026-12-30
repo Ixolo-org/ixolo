@@ -1,4 +1,4 @@
-/*	$NetBSD: main.c,v 1.95 2014/11/12 03:34:59 christos Exp $	*/
+/*	$NetBSD: main.c,v 1.105 2023/08/18 13:18:17 martin Exp $	*/
 
 /*
  * Copyright (c) 1983, 1988, 1993
@@ -39,7 +39,7 @@ __COPYRIGHT("@(#) Copyright (c) 1983, 1988, 1993\
 #if 0
 static char sccsid[] = "from: @(#)main.c	8.4 (Berkeley) 3/1/94";
 #else
-__RCSID("$NetBSD: main.c,v 1.95 2014/11/12 03:34:59 christos Exp $");
+__RCSID("$NetBSD: main.c,v 1.105 2023/08/18 13:18:17 martin Exp $");
 #endif
 #endif /* not lint */
 
@@ -67,37 +67,37 @@ __RCSID("$NetBSD: main.c,v 1.95 2014/11/12 03:34:59 christos Exp $");
 #include "rtutil.h"
 #include "prog_ops.h"
 
-int	Aflag;		/* show addresses of protocol control block */
-int	aflag;		/* show all sockets (including servers) */
-int	Bflag;		/* show Berkeley Packet Filter information */
-int	bflag;		/* show i/f byte stats */
-int	dflag;		/* show i/f dropped packets */
+int	Aflag;
+int	aflag;
+int	Bflag;
+int	bflag;
+int	dflag;
 #ifndef SMALL
-int	gflag;		/* show group (multicast) routing or stats */
+int	gflag;
 #endif
-int	hflag;		/* humanize byte counts */
-int	iflag;		/* show interfaces */
-int	Lflag;		/* don't show LLINFO entries */
-int	lflag;		/* show routing table with use and ref */
-int	mflag;		/* show memory stats */
-int	numeric_addr;	/* show addresses numerically */
-int	numeric_port;	/* show ports numerically */
-int	nflag;		/* same as above, for show.c compat */
-int	Pflag;		/* dump a PCB */
-int	pflag;		/* show given protocol */
-int	qflag;		/* show softintrq */
-int	rflag;		/* show routing tables (or routing stats) */
-int	sflag;		/* show protocol statistics */
-int	tagflag;	/* show route tags */
-int	tflag;		/* show i/f watchdog timers */
-int	Vflag;	       /* show Vestigial TIME_WAIT (VTW) information */
-int	vflag;	/* verbose route information or don't truncate names */
+int	hflag;
+int	iflag;
+int	Lflag;
+int	lflag;
+int	mflag;
+int	numeric_addr;
+int	numeric_port;
+int	nflag;
+int	Pflag;
+int	pflag;
+int	qflag;
+int	rflag;
+int	sflag;
+int	tagflag;
+int	tflag;
+int	Vflag;
+int	vflag;
 
-char	*interface;   /* desired i/f for stats, or NULL for all i/fs */
+char	*interface;
 
-int	af;		/* address family */
-int	use_sysctl;	/* use sysctl instead of kmem */
-int	force_sysctl; /* force use of sysctl (or exit) - for testing */
+int	af;
+int	use_sysctl;
+int	force_sysctl;
 
 struct nlist nl[] = {
 #define	N_MBSTAT	0
@@ -178,35 +178,21 @@ struct nlist nl[] = {
 	{ "_rip6stat", 0, 0, 0, 0 },	/* not available via kvm */
 #define	N_ARPINTRQ	38
 	{ "_arpintrq", 0, 0, 0, 0 },
-#define	N_IPINTRQ	39
-	{ "_ipintrq", 0, 0, 0, 0 },
-#define	N_IP6INTRQ	40
-	{ "_ip6intrq", 0, 0, 0, 0 },
-#define	N_ATINTRQ1	41
+#define	N_ATINTRQ1	39
 	{ "_atintrq1", 0, 0, 0, 0 },
-#define	N_ATINTRQ2	42
+#define	N_ATINTRQ2	40
 	{ "_atintrq2", 0, 0, 0, 0 },
-#define	N_NSINTRQ	43
-	{ "_nsintrq", 0, 0, 0, 0 },
-#define	N_LLCINTRQ	44
-	{ "_llcintrq", 0, 0, 0, 0 },
-#define	N_HDINTRQ	45
-	{ "_hdintrq", 0, 0, 0, 0 },
-#define	N_NATMINTRQ	46
-	{ "_natmintrq", 0, 0, 0, 0 },
-#define	N_PPPOEDISCINQ	47
+#define	N_PPPOEDISCINQ	41
 	{ "_ppoediscinq", 0, 0, 0, 0 },
-#define	N_PPPOEINQ	48
+#define	N_PPPOEINQ	42
 	{ "_ppoeinq", 0, 0, 0, 0 },
-#define	N_PKINTRQ	49
-	{ "_pkintrq", 0, 0, 0, 0 },
-#define	N_HARDCLOCK_TICKS 50
+#define	N_HARDCLOCK_TICKS 43
 	{ "_hardclock_ticks", 0, 0, 0, 0 },
-#define N_PIMSTAT	51
+#define N_PIMSTAT	44
 	{ "_pimstat", 0, 0, 0, 0 },
-#define N_CARPSTAT	52
+#define N_CARPSTAT	45
 	{ "_carpstats", 0, 0, 0, 0 },	/* not available via kvm */
-#define N_PFSYNCSTAT	53
+#define N_PFSYNCSTAT	46
 	{ "_pfsyncstats", 0, 0, 0, 0},  /* not available via kvm */
 	{ "", 0, 0, 0, 0 },
 };
@@ -216,13 +202,13 @@ struct protox {
 	u_char	pr_sindex;		/* index into nlist of stat block */
 	u_char	pr_wanted;		/* 1 if wanted, 0 otherwise */
 	void	(*pr_cblocks)		/* control blocks printing routine */
-			__P((u_long, const char *));
+			(u_long, const char *);
 	void	(*pr_stats)		/* statistics printing routine */
-			__P((u_long, const char *));
-	void	(*pr_istats)
-			__P((const char *));	/* per/if statistics printing routine */
+			(u_long, const char *);
+	void	(*pr_istats)	       /* per/if statistics printing routine */
+			(const char *);
 	void	(*pr_dump)		/* PCB state dump routine */
-			__P((u_long, const char *, u_long));
+			(u_long, const char *, u_long);
 	const char *pr_name;		/* well-known name */
 } protox[] = {
 	{ N_TCBTABLE,	N_TCPSTAT,	1,	protopr,
@@ -244,7 +230,7 @@ struct protox {
 	{ -1,		N_PIMSTAT,	1,	0,
 	  pim_stats,	NULL,		0,	"pim" },
 	{ -1,		N_PFSYNCSTAT,  1,  0,
-	  pfsync_stats,  NULL,		0,  "pfsync" },	
+	  pfsync_stats,  NULL,		0,  "pfsync" },
 	{ -1,		-1,		0,	0,
 	  0,		NULL,		0,	0 }
 };
@@ -320,25 +306,18 @@ const struct softintrq {
 	int siq_index;
 } softintrq[] = {
 	{ "arpintrq", N_ARPINTRQ },
-	{ "ipintrq", N_IPINTRQ },
-	{ "ip6intrq", N_IP6INTRQ },
 	{ "atintrq1", N_ATINTRQ1 },
 	{ "atintrq2", N_ATINTRQ2 },
-	{ "llcintrq", N_LLCINTRQ },
-	{ "hdintrq", N_HDINTRQ },
-	{ "natmintrq", N_NATMINTRQ },
 	{ "ppoediscinq", N_PPPOEDISCINQ },
 	{ "ppoeinq", N_PPPOEINQ },
-	{ "pkintrq", N_PKINTRQ },
 	{ NULL, -1 },
 };
 
-int main __P((int, char *[]));
-static void printproto __P((struct protox *, const char *));
-static void print_softintrq __P((void));
+static void printproto(struct protox *, const char *);
+static void print_softintrq(void);
 __dead static void usage(void);
-static struct protox *name2protox __P((const char *));
-static struct protox *knownname __P((const char *));
+static struct protox *name2protox(const char *);
+static struct protox *knownname(const char *);
 static void prepare(const char *, const char *, struct protox *tp);
 static kvm_t *prepare_kvmd(const char *, const char *, char *);
 
@@ -374,6 +353,7 @@ void
 prepare(const char *nf, const char *mf, struct protox *tp)
 {
 	char buf[_POSIX2_LINE_MAX];
+
 	/*
 	 * Try to figure out if we can use sysctl or not.
 	 */
@@ -390,7 +370,6 @@ prepare(const char *nf, const char *mf, struct protox *tp)
 		 */
 		use_sysctl = 0;
 	} else if (qflag ||
-		   iflag ||
 #ifndef SMALL
 		   gflag ||
 #endif
@@ -405,7 +384,7 @@ prepare(const char *nf, const char *mf, struct protox *tp)
 
 	if (force_sysctl && !use_sysctl) {
 		/* Let the user know what's about to happen. */
-		warnx("forcing sysctl usage even though it might not be "\
+		warnx("forcing sysctl usage even though it might not be "
 		    "supported");
 		use_sysctl = 1;
 	}
@@ -511,13 +490,13 @@ main(int argc, char *argv[])
 			errno = 0;
 			pcbaddr = strtoul(optarg, &cp, 16);
 			if (*cp != '\0' || errno == ERANGE)
-				errx(1, "invalid PCB address %s",
-				    optarg);
+				errx(1, "invalid PCB address %s", optarg);
 			Pflag = 1;
 			break;
 		case 'p':
 			if ((tp = name2protox(optarg)) == NULL)
-				errx(1, "%s: unknown or uninstrumented protocol",
+				errx(1,
+				    "%s: unknown or uninstrumented protocol",
 				    optarg);
 			pflag = 1;
 			break;
@@ -585,7 +564,7 @@ main(int argc, char *argv[])
 #ifndef SMALL
 	if (Bflag) {
 		if (sflag)
-			bpf_stats();
+			nsbpf_stats();
 		else
 			nsbpf_dump(interface);
 		exit(0);
@@ -612,7 +591,8 @@ main(int argc, char *argv[])
 	}
 	if (pflag) {
 		if (iflag && tp->pr_istats)
-			intpr(interval, nl[N_IFNET_LIST].n_value, tp->pr_istats);
+			intpr(interval, nl[N_IFNET_LIST].n_value,
+			    tp->pr_istats);
 		else if (tp->pr_stats)
 			(*tp->pr_stats)(nl[tp->pr_sindex].n_value,
 				tp->pr_name);
@@ -671,7 +651,8 @@ main(int argc, char *argv[])
 		}
 		if (rflag) {
 			if (sflag)
-				rt_stats(use_sysctl ? 0 : nl[N_RTSTAT].n_value);
+				rt_stats(use_sysctl ? 0 :
+				    nl[N_RTSTAT].n_value);
 			else {
 				if (use_sysctl)
 					p_rttables(af,
@@ -760,14 +741,14 @@ main(int argc, char *argv[])
 static void
 printproto(struct protox *tp, const char *name)
 {
-	void (*pr) __P((u_long, const char *));
+	void (*pr)(u_long, const char *);
 	u_long off;
 
 	if (sflag) {
 		if (iflag) {
 			if (tp->pr_istats)
 				intpr(interval, nl[N_IFNET_LIST].n_value,
-				      tp->pr_istats);
+				    tp->pr_istats);
 			return;
 		}
 		else {
@@ -778,9 +759,8 @@ printproto(struct protox *tp, const char *name)
 		pr = tp->pr_cblocks;
 		off = nl[tp->pr_index].n_value;
 	}
-	if (pr != NULL && ((off || af != AF_UNSPEC) || use_sysctl)) {
+	if (pr != NULL && ((off || af != AF_UNSPEC) || use_sysctl))
 		(*pr)(off, name);
-	}
 }
 
 /*
@@ -802,7 +782,7 @@ print_softintrq(void)
 		printf("%s:\n", siq->siq_name);
 		printf("\tqueue length: %d\n", ifq->ifq_len);
 		printf("\tmaximum queue length: %d\n", ifq->ifq_maxlen);
-		printf("\tpackets dropped: %d\n", ifq->ifq_drops);
+		printf("\tpackets dropped: %" PRIu64 "\n", ifq->ifq_drops);
 	}
 }
 
@@ -815,9 +795,9 @@ kread(u_long addr, char *buf, int size)
 
 	if (kvm_read(kvmd, addr, buf, size) != size) {
 		warnx("%s", kvm_geterr(kvmd));
-		return (-1);
+		return -1;
 	}
-	return (0);
+	return 0;
 }
 
 const char *
@@ -841,7 +821,7 @@ get_hardticks(void)
 
 	kread(nl[N_HARDCLOCK_TICKS].n_value, (char *)&hardticks,
 	    sizeof(hardticks));
-	return (hardticks);
+	return hardticks;
 }
 
 /*
@@ -855,8 +835,8 @@ knownname(const char *name)
 	for (tpp = protoprotox; *tpp; tpp++)
 		for (tp = *tpp; tp->pr_name; tp++)
 			if (strcmp(tp->pr_name, name) == 0)
-				return (tp);
-	return (NULL);
+				return tp;
+	return NULL;
 }
 
 /*
@@ -874,7 +854,7 @@ name2protox(const char *name)
 	 * fails, check if name is an alias for an Internet protocol.
 	 */
 	if ((tp = knownname(name)) != NULL)
-		return (tp);
+		return tp;
 
 	setprotoent(1);			/* make protocol lookup cheaper */
 	while ((p = getprotoent()) != NULL) {
@@ -882,11 +862,11 @@ name2protox(const char *name)
 		for (alias = p->p_aliases; *alias; alias++)
 			if (strcmp(name, *alias) == 0) {
 				endprotoent();
-				return (knownname(p->p_name));
+				return knownname(p->p_name);
 			}
 	}
 	endprotoent();
-	return (NULL);
+	return NULL;
 }
 
 static void
@@ -897,7 +877,7 @@ usage(void)
 	(void)fprintf(stderr,
 "usage: %s [-Aan] [-f address_family[,family ...]] [-M core] [-N system]\n", progname);
 	(void)fprintf(stderr,
-"       %s [-bdgiLmnqrsSv] [-f address_family[,family ...]] [-M core] [-N system]\n", 
+"       %s [-bdgiLmnqrsSv] [-f address_family[,family ...]] [-M core] [-N system]\n",
 	progname);
 	(void)fprintf(stderr,
 "       %s [-dn] [-I interface] [-M core] [-N system] [-w wait]\n", progname);
