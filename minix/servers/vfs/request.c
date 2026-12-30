@@ -69,6 +69,9 @@ static int req_breadwrite_actual(endpoint_t fs_e, endpoint_t user_e, dev_t dev, 
 
   if (r != OK) return(r);
 
+  if (m.m_fs_vfs_breadwrite.nbytes > num_of_bytes)
+	return(EIO);	/* more than asked for */
+
   /* Fill in response structure */
   *new_pos = m.m_fs_vfs_breadwrite.seek_pos;
   *cum_iop = m.m_fs_vfs_breadwrite.nbytes;
@@ -377,8 +380,13 @@ static int req_getdents_actual(
   if (cpf_revoke(grant_id) == GRANT_FAULTED) return(ERESTART);
 
   if (r == OK) {
-	*new_pos = m.m_fs_vfs_getdents.seek_pos;
-	r = m.m_fs_vfs_getdents.nbytes;
+	if (m.m_fs_vfs_getdents.nbytes > size ||
+	    m.m_fs_vfs_getdents.nbytes > INT_MAX) {
+		r = EIO;	/* more than asked for */
+	} else {
+		*new_pos = m.m_fs_vfs_getdents.seek_pos;
+		r = (int) m.m_fs_vfs_getdents.nbytes;
+	}
   }
 
   return(r);
@@ -504,7 +512,7 @@ int req_lookup(
   m.m_type			= REQ_LOOKUP;
   m.m_vfs_fs_lookup.grant_path	= grant_id;
   m.m_vfs_fs_lookup.path_len 	= len;
-  m.m_vfs_fs_lookup.path_size 	= PATH_MAX + 1;
+  m.m_vfs_fs_lookup.path_size 	= PATH_MAX;	/* the grant's size */
   m.m_vfs_fs_lookup.dir_ino 	= dir_ino;
   m.m_vfs_fs_lookup.root_ino 	= root_ino;
 
@@ -541,8 +549,15 @@ int req_lookup(
   cpf_revoke(grant_id);
   if(rfp->fp_ngroups > 0) cpf_revoke(grant_id2);
 
-  /* Fill in response according to the return value */
+  /* Fill in response according to the return value.  The file server may
+   * have rewritten the path (for a symlink); keep it terminated, and accept
+   * no offset past its end. */
   res->fs_e = m.m_source;
+  resolve->l_path[PATH_MAX - 1] = '\0';
+  if ((r == EENTERMOUNT || r == ELEAVEMOUNT || r == ESYMLINK) &&
+      (m.m_fs_vfs_lookup.offset < 0 ||
+      (size_t) m.m_fs_vfs_lookup.offset > strlen(resolve->l_path)))
+	return(EIO);
 
   switch (r) {
   case OK:
@@ -798,7 +813,13 @@ static int req_rdlink_actual(endpoint_t fs_e, ino_t inode_nr,
 
   if (cpf_revoke(grant_id) == GRANT_FAULTED) return(ERESTART);
 
-  if (r == OK) r = m.m_fs_vfs_rdlink.nbytes;
+  if (r == OK) {
+	if (m.m_fs_vfs_rdlink.nbytes > len ||
+	    m.m_fs_vfs_rdlink.nbytes > INT_MAX)
+		r = EIO;	/* more than asked for */
+	else
+		r = (int) m.m_fs_vfs_rdlink.nbytes;
+  }
 
   return(r);
 }
@@ -921,6 +942,8 @@ static int req_readwrite_actual(endpoint_t fs_e, ino_t inode_nr, off_t pos,
 
   if (r == OK) {
 	/* Fill in response structure */
+	if (m.m_fs_vfs_readwrite.nbytes > num_of_bytes)
+		return EIO;	/* more than asked for */
 	*new_posp = m.m_fs_vfs_readwrite.seek_pos;
 	*cum_iop = m.m_fs_vfs_readwrite.nbytes;
   }

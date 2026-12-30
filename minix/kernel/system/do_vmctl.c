@@ -31,7 +31,9 @@ int do_vmctl(struct proc * caller, message * m_ptr)
 
   switch(m_ptr->SVMCTL_PARAM) {
 	case VMCTL_CLEAR_PAGEFAULT:
-		assert(RTS_ISSET(p,RTS_PAGEFAULT));
+		/* Not an assert: a confused VM must not take the kernel down. */
+		if (!RTS_ISSET(p, RTS_PAGEFAULT))
+			return EINVAL;
 		/* The fault did not give up the CPU: back to the head of the
 		 * queue, not behind what became runnable meanwhile (as
 		 * RTS_UNSET() would put it).

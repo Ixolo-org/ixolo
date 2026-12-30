@@ -322,7 +322,7 @@ phys_bytes umap_virtual(
 		return 0;
 	}
 
-	if (bytes > 0 && vm_lookup_range(rp, vir_addr, NULL, bytes) != bytes) {
+	if (bytes > 0 && vm_lookup_range(rp, vir_addr, NULL, bytes, 0) != bytes) {
 		printf("umap_virtual: %s: %lu at 0x%lx not contiguous\n",
 		       rp->p_name, bytes, vir_addr);
 		return 0;
@@ -336,16 +336,23 @@ phys_bytes umap_virtual(
  *                              vm_lookup_range                              *
  *===========================================================================*/
 size_t vm_lookup_range(const struct proc *proc, vir_bytes vir_addr,
-	phys_bytes *phys_addr, size_t bytes)
+	phys_bytes *phys_addr, size_t bytes, int write)
 {
+/* With 'write', a page the process may not write (read-only, or
+ * copy-on-write and still shared after fork()) ends the range, as an
+ * unmapped one does: the caller hands it to VM, which breaks the sharing.
+ */
 	phys_bytes phys, next_phys;
 	size_t len;
+	u64_t pte;
 
 	assert(proc);
 	assert(bytes > 0);
 	assert(HASPT(proc));
 
-	if (vm_lookup(proc, vir_addr, &phys, NULL) != OK)
+	if (vm_lookup(proc, vir_addr, &phys, &pte) != OK)
+		return 0;
+	if (write && !(pte & AMD64_VM_WRITE))
 		return 0;
 
 	if (phys_addr != NULL)
@@ -356,7 +363,9 @@ size_t vm_lookup_range(const struct proc *proc, vir_bytes vir_addr,
 	next_phys  = phys + len;
 
 	while (len < bytes) {
-		if (vm_lookup(proc, vir_addr, &phys, NULL) != OK)
+		if (vm_lookup(proc, vir_addr, &phys, &pte) != OK)
+			break;
+		if (write && !(pte & AMD64_VM_WRITE))
 			break;
 		if (next_phys != phys)
 			break;
@@ -417,7 +426,7 @@ int vm_memset(struct proc *caller, endpoint_t who, phys_bytes ph, int c,
 	while (left > 0) {
 		new_cr3 = 0;
 		chunk   = left;
-		ptr     = createpde(whoptr, cur_ph, &chunk, 0, &new_cr3);
+		ptr     = createpde(whoptr, cur_ph, &chunk, 1, &new_cr3);
 
 		if (new_cr3)
 			reload_cr3();

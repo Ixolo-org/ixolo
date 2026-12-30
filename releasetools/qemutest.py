@@ -66,8 +66,8 @@ QUICK_TESTS = ("1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 "
                "124 125 126 127 128 129 130 131 132 133 134 135 136 137 "
                "138 139 140 141 142 143 144 145 146 147 148 149 150 151 "
                "152 153 154 155 156 157 158 159 160 161 162 163 164 165 "
-               "166 167 168 169 170 171 172 173 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 192 193 195 198 202 sh1 interp mfs mfs4 ext2 isofs npfdeps "
-               "npf")
+               "166 167 168 169 170 171 172 173 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 192 193 195 196 197 198 199 200 201 202 204 205 206 207 208 209 sh1 interp mfs mfs4 ext2 isofs npfdeps "
+               "npf kcall ds")
 
 # Where the tests live on the image and how much ramdisk they get (KB).
 TESTS_DIR = "/usr/tests/minix-posix"
@@ -279,15 +279,21 @@ class Guest:
         b = open(out, "rb").read()
         return int.from_bytes(b[0:4], "little"), b[8:]
 
+    def kmessages_delta(self, addr, before):
+        """Return raw bytes the kernel message ring gained since `before`."""
+        after = self.kmessages(addr)
+        if after is None:
+            return b""
+        i, j, buf = before[0], after[0], after[1]
+        return buf[i:j] if j >= i else buf[i:] + buf[:j]
+
     def fail_dump(self, addr, before, path):
         """Write to `path` what the kernel message ring gained since
         `before` (an earlier kmessages()): what servers such as VM printed
         while a test failed, which never reaches the serial line."""
-        after = self.kmessages(addr)
-        if after is None:
+        text = self.kmessages_delta(addr, before)
+        if not text:
             return
-        i, j, buf = before[0], after[0], after[1]
-        text = buf[i:j] if j >= i else buf[i:] + buf[:j]
         with open(path, "w") as f:
             f.write(text.decode("latin1"))
 
@@ -404,6 +410,64 @@ class Guest:
 
 def kvm_usable():
     return os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+
+# Lines that mean the kernel or a system service crashed while a test ran.
+# A kernel panic, or a core service dying, is "panic"; a server's panic(),
+# a failed assert() or a service that RS had to restart is "crash".  Either
+# replaces the test's own verdict, so that a test which "only" hangs or
+# fails because the system went down is reported as what it was.
+CRASH_PATTERNS_COMMON = (
+    ("panic", re.compile(rb"kernel panic: [^\r\n]*")),
+    ("panic", re.compile(rb"core system service died: [^\r\n]*")),
+    ("crash", re.compile(rb"[\w.-]+\(-?\d+\): panic: [^\r\n]*")),
+)
+CRASH_PATTERN_ASSERT = ("crash", re.compile(rb'assertion "[^"]*" failed[^\r\n]*'))
+CRASH_PATTERN_RESTART = ("crash", re.compile(rb"RS: [^\r\n]* completed restart"))
+
+
+def crash_in(serial_data, kmsg_data=b"", test_name=None):
+    """Return (kind, lines) for crash messages in serial/kmsg output, the
+    worst kind first, or (None, []) if there are none.
+
+    `assertion "..." failed` is checked only in `kmsg_data` so userland test
+    assert() failures printed on the serial console are not misclassified as
+    service crashes.  `RS: ... completed restart` is ignored for testrelpol,
+    which intentionally crashes and restarts services."""
+    kind, lines = None, []
+    all_data = serial_data + kmsg_data
+    patterns = list(CRASH_PATTERNS_COMMON)
+    if test_name != "testrelpol":
+        patterns.append(CRASH_PATTERN_RESTART)
+    for k, rx in patterns:
+        for m in rx.finditer(all_data):
+            lines.append(m.group(0).decode("utf-8", "replace").strip())
+            if kind is None or (k == "panic" and kind != "panic"):
+                kind = k
+    if kmsg_data:
+        k, rx = CRASH_PATTERN_ASSERT
+        for m in rx.finditer(kmsg_data):
+            lines.append(m.group(0).decode("utf-8", "replace").strip())
+            if kind is None:
+                kind = k
+    return kind, lines
+
+
+def record_crash(t, verdict, crash, crash_data, log_dir):
+    if crash[0] is None:
+        return verdict
+    verdict = crash[0]
+    excerpt = os.path.join(log_dir, "%s-%s.txt"
+                           % (verdict, t.replace("/", "_")))
+    with open(excerpt, "w") as f:
+        f.write("\n".join(crash[1]) + "\n\n"
+                "--- what the test printed, and the kernel's "
+                "messages if they were dumped ---\n")
+        f.write(crash_data.decode("utf-8", "replace"))
+    for line in crash[1][:5]:
+        print("qemutest: test %s: %s" % (t, line), flush=True)
+    print("qemutest: test %s: details in %s" % (t, excerpt), flush=True)
+    return verdict
 
 
 def tap_verdict(name, out):
@@ -681,15 +745,25 @@ def main():
         for n, t in enumerate(tests, 1):
             t0 = time.time()
             out = ""
+            ser_start = len(ser.buf)	# where this test's transcript starts
+            crash = (None, [])
+            crash_data = b""
             kbefore = (guest.kmessages(kmess_addr)
                        if kmess_addr is not None else None)
             try:
                 r, out = ser.run(cmd_for(t),
                                  xfail.get(t, (None,))[0] or test_timeout)
                 verdict = verdict_for(t, out)
+                kdelta = (guest.kmessages_delta(kmess_addr, kbefore)
+                          if kbefore is not None else b"")
                 if verdict == "fail" and kbefore is not None:
                     guest.fail_dump(kmess_addr, kbefore, os.path.join(
                         args.log_dir, "fail-%s.txt" % t.replace("/", "_")))
+                ser_data = bytes(ser.buf[ser_start:])
+                crash_data = ser_data + kdelta
+                crash = crash_in(ser_data, kdelta, test_name=t)
+                verdict = record_crash(t, verdict, crash, crash_data,
+                                       args.log_dir)
             except Timeout:
                 # A hung test is thrown away together with its guest: ^C
                 # only reaches the foreground job, and what a storage or VM
@@ -698,6 +772,9 @@ def main():
                 # console itself had died; either way the run continues on
                 # a fresh, freshly staged guest.
                 verdict = "hang"
+                kdelta = (guest.kmessages_delta(kmess_addr, kbefore)
+                          if kbefore is not None else b"")
+                dump = None
                 if kmess_addr is not None:
                     dump = os.path.join(args.log_dir, "hang-%s-%d.txt"
                                         % (t.replace("/", "_"), reboots + 1))
@@ -708,6 +785,16 @@ def main():
                     ser.interrupt()
                 except Timeout:
                     verdict = "wedge"
+                # Look for a panic before the guest goes: on the serial line,
+                # and in the kernel message ring (delta since kbefore plus dump).
+                ser_data = bytes(ser.buf[ser_start:])
+                kmsg_data = kdelta
+                if dump is not None and os.path.exists(dump):
+                    kmsg_data += open(dump, "rb").read()
+                crash_data = ser_data + kmsg_data
+                crash = crash_in(ser_data, kmsg_data, test_name=t)
+                verdict = record_crash(t, verdict, crash, crash_data,
+                                       args.log_dir)
                 reboots += 1
                 guest.stop()
                 if reboots > args.max_reboots:
@@ -716,8 +803,10 @@ def main():
                     results[t] = verdict
                     break
                 print("qemutest: test %s %s; rebooting (%d/%d)"
-                      % (t, "took the guest down" if verdict == "wedge"
-                         else "hung", reboots, args.max_reboots), flush=True)
+                      % (t, verdict if verdict in ("panic", "crash")
+                         else ("took the guest down" if verdict == "wedge"
+                               else "hung"), reboots, args.max_reboots),
+                      flush=True)
                 guest = fresh_guest(args, log)
                 if guest is None:
                     results[t] = verdict

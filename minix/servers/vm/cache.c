@@ -7,6 +7,7 @@
  */
 
 #include <assert.h>
+#include <stdint.h>
 #include <string.h>
 
 #include <minix/hash.h>
@@ -246,6 +247,7 @@ int addcache(dev_t dev, u64_t dev_off, ino_t ino, u64_t ino_off, int flags,
         hb->ino_offset = ino_off;
 	hb->flags = flags & (VMSF_ONCE | VMSF_PINNED);
         hb->page = pb;
+        assert(hb->page->refcount < UINT32_MAX);
         hb->page->refcount++;   /* block also referenced by cache now */
 	hb->page->flags |= PBF_INCACHE;
 
@@ -284,6 +286,7 @@ void rmcache(struct cached_page *cp)
 
 	if(pb->refcount == 0) {
 		assert(pb->phys != MAP_NONE);
+		assert(pb->firstregion == NULL);	/* no mapping left */
 		free_mem(ABS2CLICK(pb->phys), 1);
 		SLABFREE(pb);
 	}
