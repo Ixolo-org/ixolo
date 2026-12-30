@@ -23,6 +23,10 @@ int do_schedctl(struct proc * caller, message * m_ptr)
 	if (!isokendpt(m_ptr->m_lsys_krn_schedctl.endpoint, &proc_nr))
 		return EINVAL;
 
+	/* Kernel tasks are scheduled by the kernel alone. */
+	if (iskerneln(proc_nr))
+		return EPERM;
+
 	p = proc_addr(proc_nr);
 
 	if ((flags & SCHEDCTL_FLAG_KERNEL) == SCHEDCTL_FLAG_KERNEL) {

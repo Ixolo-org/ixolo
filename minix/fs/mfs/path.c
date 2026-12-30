@@ -151,8 +151,8 @@ int flag;			 /* LOOK_UP, ENTER, DELETE or IS_EMPTY */
 					MARKDIRTY(bp);
 					ldir_ptr->i_update |= CTIME | MTIME;
 					IN_MARKDIRTY(ldir_ptr);
-					if (hpos < ldir_ptr->i_last_dpos)
-						ldir_ptr->i_last_dpos = hpos;
+					if (bpos < ldir_ptr->i_last_dpos)
+						ldir_ptr->i_last_dpos = bpos;
 					dirhash_remove(ldir_ptr, string);
 				}
 				put_block(bp);
@@ -173,7 +173,8 @@ int flag;			 /* LOOK_UP, ENTER, DELETE or IS_EMPTY */
 
   pos = 0;
   if (flag == ENTER && ldir_ptr->i_last_dpos < ldir_ptr->i_size) {
-	pos = ldir_ptr->i_last_dpos;
+	pos = ldir_ptr->i_last_dpos -
+		(ldir_ptr->i_last_dpos % ldir_ptr->i_sp->s_block_size);
 	new_slots = (unsigned) (pos/DIR_ENTRY_SIZE);
   }
 

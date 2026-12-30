@@ -282,6 +282,7 @@ share_creds(struct mproc *rmp)
 	t->mp_svgid = rmp->mp_svgid;
 	t->mp_ngroups = rmp->mp_ngroups;
 	memcpy(t->mp_sgroups, rmp->mp_sgroups, sizeof(t->mp_sgroups));
+	t->mp_flags |= (rmp->mp_flags & TAINTED);
   }
 }
 
@@ -302,8 +303,15 @@ do_set(void)
   uid_t uid;
   gid_t gid;
   gid_t groups[NGROUPS_MAX];
+  uid_t old_uid[3];
+  gid_t old_gid[3];
 
   memset(&m, 0, sizeof(m));
+
+  old_uid[0] = rmp->mp_realuid; old_uid[1] = rmp->mp_effuid;
+  old_uid[2] = rmp->mp_svuid;
+  old_gid[0] = rmp->mp_realgid; old_gid[1] = rmp->mp_effgid;
+  old_gid[2] = rmp->mp_svgid;
 
   switch(call_nr) {
 	case PM_SETUID:
@@ -422,6 +430,7 @@ do_set(void)
 			rmp->mp_sgroups[i] = 0;
 		}
 		rmp->mp_ngroups = ngroups;
+		rmp->mp_flags |= TAINTED;	/* as NetBSD's P_SUGID */
 
 		m.m_type = VFS_PM_SETGROUPS;
 		m.VFS_PM_ENDPT = rmp->mp_endpoint;
@@ -452,6 +461,14 @@ do_set(void)
 	default:
 		return(EINVAL);
   }
+
+  /* A process whose ids changed is tainted, as one started set-id is: it
+   * may hold what its old ids gave it, so issetugid() says so, it is not
+   * traced by an unprivileged user, and it does not dump core. */
+  if (old_uid[0] != rmp->mp_realuid || old_uid[1] != rmp->mp_effuid ||
+      old_uid[2] != rmp->mp_svuid || old_gid[0] != rmp->mp_realgid ||
+      old_gid[1] != rmp->mp_effgid || old_gid[2] != rmp->mp_svgid)
+	rmp->mp_flags |= TAINTED;
 
   /* Every thread of the process has the new ids. */
   if (m.m_type != VFS_PM_SETSID)

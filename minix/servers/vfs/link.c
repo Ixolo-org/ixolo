@@ -346,7 +346,7 @@ static int rename_path(char name1[PATH_MAX], struct vnode *start1,
 	stickycheck.l_vmnt_lock = VMNT_READ;
 	stickycheck.l_vnode_lock = VNODE_READ;
 	vp = advance(old_dirp, &stickycheck, fp);
-	assert(vmp2 == NULL);
+	if (vmp2 != NULL) unlock_vmnt(vmp2);
 	if (vp != NULL) {
 		if (vp->v_uid != fp->fp_effuid &&
 		    old_dirp->v_uid != fp->fp_effuid &&
@@ -393,6 +393,28 @@ static int rename_path(char name1[PATH_MAX], struct vnode *start1,
   /* Parent dirs must be writable, searchable and on a writable device */
   if ((r1 = forbidden(fp, old_dirp, W_BIT|X_BIT)) != OK ||
       (r1 = forbidden(fp, new_dirp, W_BIT|X_BIT)) != OK) r = r1;
+
+  /* Replacing a file in a sticky directory is removing it: only the owner of
+   * that file, the owner of the directory or a privileged user may. */
+  if (r == OK && (new_dirp->v_mode & S_ISVTX) == S_ISVTX &&
+      fp->fp_effuid != SU_UID && new_dirp->v_uid != fp->fp_effuid &&
+      strcmp(name2, ".") != 0 && strcmp(name2, "..") != 0) {
+	char target[PATH_MAX];
+
+	strlcpy(target, name2, sizeof(target));
+	lookup_init(&stickycheck, target, PATH_RET_SYMLINK, &vmp2, &vp);
+	stickycheck.l_vmnt_lock = VMNT_READ;
+	stickycheck.l_vnode_lock = VNODE_READ;
+	vp = advance(new_dirp, &stickycheck, fp);
+	if (vmp2 != NULL) unlock_vmnt(vmp2);
+	if (vp != NULL) {
+		if (vp->v_uid != fp->fp_effuid)
+			r = EPERM;
+		if (vp != new_dirp && vp != old_dirp) unlock_vnode(vp);
+		put_vnode(vp);
+	} else if (err_code != ENOENT)
+		r = err_code;
+  }
 
   if (r == OK) {
 	/* For kqueue: the file renamed, and the one it may replace. */

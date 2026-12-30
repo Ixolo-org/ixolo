@@ -76,12 +76,11 @@ static int ds_publish_raw(const char *ds_name, void *vaddr, size_t length,
 	return r;
 }
 
-int ds_publish_str(const char *ds_name, char *value, int flags)
+int ds_publish_str(const char *ds_name, const char *value, int flags)
 {
-	size_t length;
-	length = strlen(value) + 1;
-	value[length - 1] = '\0';
-	return ds_publish_raw(ds_name, value, length, flags | DSF_TYPE_STR);
+	/* The terminator is published with the string. */
+	return ds_publish_raw(ds_name, __UNCONST(value), strlen(value) + 1,
+	    flags | DSF_TYPE_STR);
 }
 
 int ds_publish_mem(const char *ds_name, void *vaddr, size_t length, int flags)
