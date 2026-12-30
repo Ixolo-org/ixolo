@@ -22,6 +22,7 @@ SUBDIR+=		pjdfstest
 SUBDIR+=		blocktest
 SUBDIR+=		ddekit
 SUBDIR+=		rmibtest
+SUBDIR+=		dstest
 SUBDIR+=		kcalltest
 SUBDIR+=		npfdeps
 SUBDIR+=		npf
@@ -207,7 +208,7 @@ PROGS+=	tcpbench t10a t11a t11b t40a t40b t40c t40d t40e t40f t40g t60a t60b \
 
 SCRIPTS+= run check-install testinterp.sh testsh1.sh testsh2.sh testmfs.sh \
 	  testisofs.sh testvnd.sh testkyua.sh testrelpol.sh testrmib.sh \
-	  testnpfdeps.sh testnpf.sh testmfs4.sh testext2.sh testkcall.sh
+	  testnpfdeps.sh testnpf.sh testmfs4.sh testext2.sh testkcall.sh testds.sh
 
 
 .if ${MKPIC} == "yes"

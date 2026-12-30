@@ -1257,6 +1257,7 @@
 ./usr/libdata/debug/usr/tests/minix-posix               minix-base
 ./usr/libdata/debug/usr/tests/minix-posix/blocktest     minix-base
 ./usr/libdata/debug/usr/tests/minix-posix/ddekit        minix-base
+./usr/libdata/debug/usr/tests/minix-posix/dstest        minix-base
 ./usr/libdata/debug/usr/tests/minix-posix/kcalltest     minix-base
 ./usr/libdata/debug/usr/tests/minix-posix/rmibtest      minix-base
 ./usr/libexec                                           minix-base
