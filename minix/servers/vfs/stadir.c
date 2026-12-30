@@ -244,11 +244,58 @@ int update_statvfs(struct vmnt *vmp, struct statvfs *buf)
   return OK;
 }
 
+/*
+ * struct statvfs before netbsd-11 (NetBSD's statvfs90): 32-bit f_spare and no
+ * f_mntfromlabel.  Binaries built before carry a libc that sends no size in
+ * the request (0), and get this layout.
+ */
+struct statvfs90 {
+	unsigned long	f_flag;
+	unsigned long	f_bsize;
+	unsigned long	f_frsize;
+	unsigned long	f_iosize;
+	fsblkcnt_t	f_blocks;
+	fsblkcnt_t	f_bfree;
+	fsblkcnt_t	f_bavail;
+	fsblkcnt_t	f_bresvd;
+	fsfilcnt_t	f_files;
+	fsfilcnt_t	f_ffree;
+	fsfilcnt_t	f_favail;
+	fsfilcnt_t	f_fresvd;
+	uint64_t	f_syncreads;
+	uint64_t	f_syncwrites;
+	uint64_t	f_asyncreads;
+	uint64_t	f_asyncwrites;
+	fsid_t		f_fsidx;
+	unsigned long	f_fsid;
+	unsigned long	f_namemax;
+	uid_t		f_owner;
+	uint32_t	f_spare[4];
+	char		f_fstypename[_VFS_NAMELEN];
+	char		f_mntonname[_VFS_MNAMELEN];
+	char		f_mntfromname[_VFS_MNAMELEN];
+};
+
+#define ST_ONOTRUNC	0x00200000UL	/* ST_NOTRUNC in the old layout */
+
+/*
+ * The size of the structure the caller uses: the request's size field, or the
+ * old layout if it is 0.  Return 0 for a size we do not know.
+ */
+static size_t statvfs_size(size_t size)
+{
+  if (size == 0)
+	return sizeof(struct statvfs90);
+  if (size == sizeof(struct statvfs))
+	return size;
+  return 0;
+}
+
 /*===========================================================================*
  *				fill_statvfs				     *
  *===========================================================================*/
 static int fill_statvfs(struct vmnt *vmp, endpoint_t endpt, vir_bytes buf_addr,
-	int flags)
+	int flags, size_t size)
 {
 /* Fill a statvfs structure in a userspace process.  First let the target file
  * server fill in most fields, or use the cached copy if ST_NOWAIT is given.
@@ -257,14 +304,14 @@ static int fill_statvfs(struct vmnt *vmp, endpoint_t endpt, vir_bytes buf_addr,
  */
   struct statvfs buf;
 
+  memset(&buf, 0, sizeof(buf));
+
   if (!(flags & ST_NOWAIT)) {
 	/* Get fresh statistics from the file system. */
 	if (update_statvfs(vmp, &buf) != OK)
 		return EIO;
   } else {
 	/* Use the cached statistics. */
-	memset(&buf, 0, sizeof(buf));
-
 	buf.f_flag = vmp->m_stats.f_flag;
 	buf.f_bsize = vmp->m_stats.f_bsize;
 	buf.f_frsize = vmp->m_stats.f_frsize;
@@ -300,6 +347,41 @@ static int fill_statvfs(struct vmnt *vmp, endpoint_t endpt, vir_bytes buf_addr,
   strlcpy(buf.f_mntonname, vmp->m_mount_path, sizeof(buf.f_mntonname));
   strlcpy(buf.f_mntfromname, vmp->m_mount_dev, sizeof(buf.f_mntfromname));
 
+  if (size == sizeof(struct statvfs90)) {
+	struct statvfs90 obuf;
+
+	memset(&obuf, 0, sizeof(obuf));
+	obuf.f_flag = buf.f_flag;
+	if (obuf.f_flag & ST_NOTRUNC)
+		obuf.f_flag = (obuf.f_flag & ~ST_NOTRUNC) | ST_ONOTRUNC;
+	obuf.f_bsize = buf.f_bsize;
+	obuf.f_frsize = buf.f_frsize;
+	obuf.f_iosize = buf.f_iosize;
+	obuf.f_blocks = buf.f_blocks;
+	obuf.f_bfree = buf.f_bfree;
+	obuf.f_bavail = buf.f_bavail;
+	obuf.f_bresvd = buf.f_bresvd;
+	obuf.f_files = buf.f_files;
+	obuf.f_ffree = buf.f_ffree;
+	obuf.f_favail = buf.f_favail;
+	obuf.f_fresvd = buf.f_fresvd;
+	obuf.f_syncreads = buf.f_syncreads;
+	obuf.f_syncwrites = buf.f_syncwrites;
+	obuf.f_asyncreads = buf.f_asyncreads;
+	obuf.f_asyncwrites = buf.f_asyncwrites;
+	obuf.f_fsidx = buf.f_fsidx;
+	obuf.f_fsid = buf.f_fsid;
+	obuf.f_namemax = buf.f_namemax;
+	obuf.f_owner = buf.f_owner;
+	memcpy(obuf.f_fstypename, buf.f_fstypename, sizeof(obuf.f_fstypename));
+	memcpy(obuf.f_mntonname, buf.f_mntonname, sizeof(obuf.f_mntonname));
+	memcpy(obuf.f_mntfromname, buf.f_mntfromname,
+	    sizeof(obuf.f_mntfromname));
+
+	return sys_datacopy_wrapper(SELF, (vir_bytes) &obuf,
+		endpt, buf_addr, sizeof(obuf));
+  }
+
   return sys_datacopy_wrapper(SELF, (vir_bytes) &buf,
 	endpt, buf_addr, sizeof(buf));
 }
@@ -316,12 +398,14 @@ int do_statvfs(void)
   char fullpath[PATH_MAX];
   struct lookup resolve;
   vir_bytes vname1, statbuf;
-  size_t vname1_length;
+  size_t vname1_length, size;
 
   vname1 = job_m_in.m_lc_vfs_statvfs1.name;
   vname1_length = job_m_in.m_lc_vfs_statvfs1.len;
   statbuf = job_m_in.m_lc_vfs_statvfs1.buf;
   flags = job_m_in.m_lc_vfs_statvfs1.flags;
+  if ((size = statvfs_size(job_m_in.m_lc_vfs_statvfs1.size)) == 0)
+	return EINVAL;
 
   lookup_init(&resolve, fullpath, PATH_NOFLAGS, &vmp, &vp);
   resolve.l_vmnt_lock = VMNT_READ;
@@ -329,7 +413,7 @@ int do_statvfs(void)
 
   if (fetch_name(vname1, vname1_length, fullpath) != OK) return(err_code);
   if ((vp = eat_path(&resolve, fp)) == NULL) return(err_code);
-  r = fill_statvfs(vp->v_vmnt, who_e, statbuf, flags);
+  r = fill_statvfs(vp->v_vmnt, who_e, statbuf, flags, size);
 
   unlock_vnode(vp);
   unlock_vmnt(vmp);
@@ -347,14 +431,17 @@ int do_fstatvfs(void)
   register struct filp *rfilp;
   int r, rfd, flags;
   vir_bytes statbuf;
+  size_t size;
 
   rfd = job_m_in.m_lc_vfs_statvfs1.fd;
   statbuf = job_m_in.m_lc_vfs_statvfs1.buf;
   flags = job_m_in.m_lc_vfs_statvfs1.flags;
+  if ((size = statvfs_size(job_m_in.m_lc_vfs_statvfs1.size)) == 0)
+	return EINVAL;
 
   /* Is the file descriptor valid? */
   if ((rfilp = get_filp(rfd, VNODE_READ)) == NULL) return(err_code);
-  r = fill_statvfs(rfilp->filp_vno->v_vmnt, who_e, statbuf, flags);
+  r = fill_statvfs(rfilp->filp_vno->v_vmnt, who_e, statbuf, flags, size);
 
   unlock_filp(rfilp);
 
@@ -369,12 +456,14 @@ int do_getvfsstat(void)
 /* Perform the getvfsstat(buf, bufsize, flags) system call. */
   struct vmnt *vmp;
   vir_bytes buf;
-  size_t bufsize;
+  size_t bufsize, size;
   int r, flags, count, do_lock;
 
   buf = job_m_in.m_lc_vfs_getvfsstat.buf;
   bufsize = job_m_in.m_lc_vfs_getvfsstat.len;
   flags = job_m_in.m_lc_vfs_getvfsstat.flags;
+  if ((size = statvfs_size(job_m_in.m_lc_vfs_getvfsstat.size)) == 0)
+	return EINVAL;
 
   count = 0;
 
@@ -389,7 +478,7 @@ int do_getvfsstat(void)
 
 	for (vmp = &vmnt[0]; vmp < &vmnt[NR_MNTS]; vmp++) {
 		/* If there is no more space, return the count so far. */
-		if (bufsize < sizeof(struct statvfs))
+		if (bufsize < size)
 			break;
 
 		/* Lock the file system before checking any fields. */
@@ -402,7 +491,8 @@ int do_getvfsstat(void)
 		 * ST_NOWAIT was not given.
 		 */
 		if (vmp->m_dev != NO_DEV && (vmp->m_flags & VMNT_CANSTAT)) {
-			if ((r = fill_statvfs(vmp, who_e, buf, flags)) != OK) {
+			if ((r = fill_statvfs(vmp, who_e, buf, flags,
+			    size)) != OK) {
 				if (do_lock)
 					unlock_vmnt(vmp);
 
@@ -410,8 +500,8 @@ int do_getvfsstat(void)
 			}
 
 			count++;
-			buf += sizeof(struct statvfs);
-			bufsize -= sizeof(struct statvfs);
+			buf += size;
+			bufsize -= size;
 		}
 
 		if (do_lock)
