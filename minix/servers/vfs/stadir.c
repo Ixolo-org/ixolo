@@ -304,14 +304,14 @@ static int fill_statvfs(struct vmnt *vmp, endpoint_t endpt, vir_bytes buf_addr,
  */
   struct statvfs buf;
 
+  memset(&buf, 0, sizeof(buf));
+
   if (!(flags & ST_NOWAIT)) {
 	/* Get fresh statistics from the file system. */
 	if (update_statvfs(vmp, &buf) != OK)
 		return EIO;
   } else {
 	/* Use the cached statistics. */
-	memset(&buf, 0, sizeof(buf));
-
 	buf.f_flag = vmp->m_stats.f_flag;
 	buf.f_bsize = vmp->m_stats.f_bsize;
 	buf.f_frsize = vmp->m_stats.f_frsize;

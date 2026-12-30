@@ -39,6 +39,9 @@ void put_buf(struct trace_proc *proc, const char *name, int flags,
 void put_flags(struct trace_proc *proc, const char *name,
 	const struct flags *fp, unsigned int num, const char *fmt,
 	unsigned int value);
+void put_flags_ul(struct trace_proc *proc, const char *name,
+	const struct flags *fp, unsigned int num, const char *fmt,
+	unsigned long value);
 void put_tail(struct trace_proc * proc, unsigned int count,
 	unsigned int printed);
 

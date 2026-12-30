@@ -133,7 +133,9 @@
 		/* mass removal */
 #define	DIOCRMWEDGES	_IOR('d', 134, int)	/* remove all wedges */
 
+#ifndef __minix	/* __minix: struct disk_sectoralign not in <sys/disk.h> yet */
 		/* sector alignment */
 #define	DIOCGSECTORALIGN _IOR('d', 135, struct disk_sectoralign)
+#endif
 
 #endif /* _SYS_DKIO_H_ */

@@ -68,6 +68,7 @@ USE(newphysr,
 	newphysr->parent = parent;
 	newphysr->next_ph_list = newpb->firstregion;
 	newpb->firstregion = newphysr;);
+	assert(newpb->refcount < UINT32_MAX);
 	newpb->refcount++;
 }
 

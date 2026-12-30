@@ -1268,7 +1268,7 @@ put_struct_statvfs(struct trace_proc * proc, const char * name, int flags,
 	if (!put_open_struct(proc, name, flags, addr, &buf, sizeof(buf)))
 		return;
 
-	put_flags(proc, "f_flag", st_flags, COUNT(st_flags), "0x%x",
+	put_flags_ul(proc, "f_flag", st_flags, COUNT(st_flags), "0x%lx",
 	    buf.f_flag);
 	put_value(proc, "f_bsize", "%lu", buf.f_bsize);
 	if (verbose > 0 || buf.f_bsize != buf.f_frsize)
@@ -1930,7 +1930,8 @@ put_struct_sockcred(struct trace_proc * proc, const char * name, int flags,
 {
 	struct sockcred sc;
 
-	if (!put_open_struct(proc, name, flags, addr, &sc, sizeof(sc)))
+	if (!put_open_struct(proc, name, flags, addr, &sc,
+	    offsetof(struct sockcred, sc_groups)))
 		return;
 
 	if (verbose > 0)
@@ -1944,7 +1945,7 @@ put_struct_sockcred(struct trace_proc * proc, const char * name, int flags,
 		if (verbose > 1)
 			put_value(proc, "sc_ngroups", "%d", sc.sc_ngroups);
 		if (sc.sc_ngroups >= 0 &&
-		    left >= sizeof(sc.sc_groups[0]) * sc.sc_ngroups) {
+		    (size_t)sc.sc_ngroups <= left / sizeof(sc.sc_groups[0])) {
 			put_groups(proc, "sc_groups", flags,
 			    addr + offsetof(struct sockcred, sc_groups),
 			    sc.sc_ngroups);
