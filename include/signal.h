@@ -66,10 +66,8 @@ int signalnumber(const char *);
 #if defined(_POSIX_C_SOURCE) || defined(_XOPEN_SOURCE) || \
     defined(_NETBSD_SOURCE)
 int	kill(pid_t, int);
-#ifndef __minix	/* __minix: libc uses __sigaction14 until libc.so.13 */
 int	__sigaction_siginfo(int, const struct sigaction * __restrict,
 	    struct sigaction * __restrict);
-#endif
 
 #if (_POSIX_C_SOURCE - 0L) >= 199506L || (_XOPEN_SOURCE - 0) >= 500 || \
     defined(_NETBSD_SOURCE)
@@ -94,7 +92,7 @@ int	__libc_thr_sigsetmask(int, const sigset_t * __restrict,
 
 #ifndef __LIBC12_SOURCE__
 int	sigaction(int, const struct sigaction * __restrict,
-    struct sigaction * __restrict) __RENAME(__sigaction14);
+	    struct sigaction * __restrict) __RENAME(__sigaction_siginfo);
 #if defined(__minix) && !defined(_SYSTEM)
 int	sigaddset(sigset_t *, int) __RENAME(__sigaddset14);
 int	sigdelset(sigset_t *, int) __RENAME(__sigdelset14);

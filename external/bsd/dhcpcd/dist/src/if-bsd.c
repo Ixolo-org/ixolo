@@ -1152,7 +1152,9 @@ if_address6(unsigned char cmd, const struct ipv6_addr *ia)
 	 * Fixed in OpenBSD-5.9
 	 */
 
-#if !((defined(__NetBSD_Version__) && __NetBSD_Version__ >= 799003600) || \
+/* __minix: keep the pre-8.0 path (lwIP is not the NetBSD stack) */
+#if !((defined(__NetBSD_Version__) && __NetBSD_Version__ >= 799003600 && \
+       !defined(__minix)) || \
       (defined(__OpenBSD__) && OpenBSD >= 201605))
 	if (cmd == RTM_NEWADDR && !(ia->flags & IPV6_AF_ADDED)) {
 		ifa.ifra_lifetime.ia6t_vltime = ND6_INFINITE_LIFETIME;
@@ -1449,7 +1451,9 @@ if_ifa(struct dhcpcd_ctx *ctx, const struct ifa_msghdr *ifam)
 		} else {
 			if (ifam->ifam_type == RTM_DELADDR)
 				break;
-#if defined(__NetBSD_Version__) && __NetBSD_Version__ < 800000000
+/* __minix: keep the pre-8.0 path (lwIP is not the NetBSD stack) */
+#if (defined(__NetBSD_Version__) && __NetBSD_Version__ < 800000000) || \
+    defined(__minix)
 			bcast = ifra.ifra_broadaddr.sin_addr;
 #endif
 		}

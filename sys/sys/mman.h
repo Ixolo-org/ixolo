@@ -138,7 +138,7 @@ typedef	__off_t		off_t;		/* file offset */
  * Meaningless (and ignored) for a user process, whose memory is user memory
  * anyway.
  */
-#define MAP_USERMEM		0x1000000
+#define MAP_USERMEM		0x020000	/* below MAP_ALIGNMENT_SHIFT */
 #endif /* defined(__minix) */
 
 #ifdef _NETBSD_SOURCE

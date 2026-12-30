@@ -105,7 +105,7 @@ kqueue work: ask before touching them.
    prototypes, set-list entries and man pages (`minix-man/mi`), or leave them
    out and note why.
 4. New symbols: bump libc's minor in `lib/libc/shlib_version` and every set
-   list that names `libc.so.12.N` (`grep -rn 'libc.so.12\.' distrib/sets`).
+   list that names `libc.so.13.N` (`grep -rn 'libc.so.13\.' distrib/sets`).
 5. Write `docs/netbsd-sync/NN-name.sh` (copy `04-libc-gen.sh`) with the
    `--hold` and `--note` decisions; run it to generate `NN-name.tsv` against
    the commit before the batch. Add the row to `README.md`'s table.
@@ -145,7 +145,7 @@ kqueue work: ask before touching them.
 - One objdir per worktree. Reusing an objdir for another worktree gives
   stale binaries (make compares mtimes): build fresh, or rewrite every path
   in the objdir's text files (`grep -rlIZ OLD . | xargs -0 sed -i s#OLD#NEW#g`)
-  and accept the risk. A destdir holding a newer `libc.so.12.N` than the
+  and accept the risk. A destdir holding a newer `libc.so.13.N` than the
   tree makes `checkver` fail: delete it first.
 
 ## Testing
