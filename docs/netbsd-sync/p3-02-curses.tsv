@@ -1,0 +1,344 @@
+# nbsync report of 3fb031cae19 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+lib/libcurses/EXAMPLES/Makefile			no-id	
+lib/libcurses/EXAMPLES/ex1.c	1.5	1.5	identical	
+lib/libcurses/EXAMPLES/view.c			no-id	
+lib/libcurses/Makefile	1.71	1.96.6.1	conflicts	1; minix; netbsd-11 (PSD.doc is no longer a SUBDIR; fileio.h is generated)
+lib/libcurses/PSD.doc/Makefile	1.14	1.15	clean-pristine	
+lib/libcurses/PSD.doc/Master	1.5	1.5	identical	
+lib/libcurses/PSD.doc/appen.A	1.7	1.8	clean-pristine	
+lib/libcurses/PSD.doc/appen.B	1.5	1.5	identical	
+lib/libcurses/PSD.doc/appen.C	1.7	1.8	clean-pristine	
+lib/libcurses/PSD.doc/c_macros	1.5	1.5	identical	
+lib/libcurses/PSD.doc/doc.I	1.5	1.5	identical	
+lib/libcurses/PSD.doc/doc.II	1.5	1.5	identical	
+lib/libcurses/PSD.doc/doc.III	1.5	1.6	clean-pristine	
+lib/libcurses/PSD.doc/doc.IV	1.5	1.5	identical	
+lib/libcurses/PSD.doc/ex1.c	1.6	1.6	identical	
+lib/libcurses/PSD.doc/ex2.c	1.7	1.8	conflicts	1; unmarked local change; netbsd-11 (documentation, not built)
+lib/libcurses/PSD.doc/fns.doc			no-id	
+lib/libcurses/PSD.doc/intro.0	1.6	1.6	identical	
+lib/libcurses/PSD.doc/intro.1	1.7	1.7	identical	
+lib/libcurses/PSD.doc/intro.2	1.8	1.8	identical	
+lib/libcurses/PSD.doc/intro.3	1.9	1.9	identical	
+lib/libcurses/PSD.doc/intro.4	1.5	1.5	identical	
+lib/libcurses/PSD.doc/intro.5	1.8	1.10	clean-pristine	
+lib/libcurses/PSD.doc/intro.6	1.6	1.6	identical	
+lib/libcurses/PSD.doc/life.c	1.6	1.6	identical	
+lib/libcurses/PSD.doc/macros	1.8	1.8	identical	
+lib/libcurses/PSD.doc/twinkle1.c	1.6	1.7	clean-pristine	
+lib/libcurses/PSD.doc/twinkle2.c	1.6	1.6	identical	
+lib/libcurses/PSD.doc/win_st.c	1.5	1.5	identical	
+lib/libcurses/acs.c	1.20	1.22	clean-pristine	
+lib/libcurses/add_wch.c	1.4	1.10.2.1	clean-pristine	
+lib/libcurses/add_wchstr.c	1.4	1.15	clean-pristine	
+lib/libcurses/addbytes.c	1.42	1.70.2.2	clean-pristine	
+lib/libcurses/addch.c	1.17	1.23	clean-pristine	
+lib/libcurses/addchnstr.c	1.6	1.10	clean-pristine	
+lib/libcurses/addnstr.c	1.14	1.21	clean-pristine	
+lib/libcurses/addwstr.c	1.2	1.9	clean-pristine	
+lib/libcurses/attributes.c	1.21	1.36.2.1	clean-pristine	
+lib/libcurses/background.c	1.15	1.34	clean-pristine	
+lib/libcurses/bell.c	1.8	1.10	clean-pristine	
+lib/libcurses/border.c	1.15	1.26	clean-pristine	
+lib/libcurses/box.c	1.14	1.15	clean-pristine	
+lib/libcurses/cchar.c	1.5	1.12	clean-pristine	
+lib/libcurses/chgat.c	1.5	1.10	clean-pristine	
+lib/libcurses/clear.c	1.13	1.14	clean-pristine	
+lib/libcurses/clearok.c	1.5	1.6	clean-pristine	
+lib/libcurses/clrtobot.c	1.22	1.32	clean-pristine	
+lib/libcurses/clrtoeol.c	1.26	1.36	clean-pristine	
+lib/libcurses/color.c	1.38	1.48.2.1	clean-pristine	
+lib/libcurses/copywin.c	1.15	1.22	clean-merged	minix
+lib/libcurses/cr_put.c	1.31	1.40	clean-pristine	
+lib/libcurses/ctrace.c	1.20	1.24	clean-pristine	
+lib/libcurses/cur_hash.c	1.12	1.14.6.1	clean-pristine	
+lib/libcurses/curs_set.c	1.10	1.12	clean-pristine	
+lib/libcurses/curses.3	1.63	1.74	clean-pristine	
+lib/libcurses/curses.c	1.25	1.31	clean-pristine	
+lib/libcurses/curses.expsym			new-upstream	
+lib/libcurses/curses.h	1.107	1.133	clean-pristine	
+lib/libcurses/curses_addch.3	1.8	1.11	clean-pristine	
+lib/libcurses/curses_addchstr.3	1.3	1.4	clean-pristine	
+lib/libcurses/curses_addstr.3	1.4	1.8	clean-pristine	
+lib/libcurses/curses_attributes.3	1.8	1.12	clean-pristine	
+lib/libcurses/curses_background.3	1.6	1.8	clean-pristine	
+lib/libcurses/curses_border.3	1.4	1.5	clean-pristine	
+lib/libcurses/curses_cchar.3		1.3	new-upstream	
+lib/libcurses/curses_chgat.3	1.5	1.5	identical	
+lib/libcurses/curses_clear.3	1.3	1.5	clean-pristine	
+lib/libcurses/curses_color.3	1.12	1.14	clean-pristine	
+lib/libcurses/curses_cursor.3	1.7	1.9	clean-pristine	
+lib/libcurses/curses_default_colors.3	1.6	1.6	identical	
+lib/libcurses/curses_delch.3	1.3	1.5	clean-pristine	
+lib/libcurses/curses_deleteln.3	1.4	1.5	clean-pristine	
+lib/libcurses/curses_echochar.3	1.3	1.4	clean-pristine	
+lib/libcurses/curses_fileio.3	1.4	1.4	identical	
+lib/libcurses/curses_inch.3	1.12	1.15	clean-pristine	
+lib/libcurses/curses_input.3	1.22	1.33	clean-pristine	
+lib/libcurses/curses_insch.3		1.3	new-upstream	
+lib/libcurses/curses_insdelln.3	1.3	1.4	clean-pristine	
+lib/libcurses/curses_insertch.3	1.4		removed-upstream	removed in d3d2808f7b2 2018-10-25; removed upstream (curses_insch.3); set-list line marked obsolete
+lib/libcurses/curses_insertln.3	1.4	1.5	clean-pristine	
+lib/libcurses/curses_keyname.3	1.5	1.5	identical	
+lib/libcurses/curses_line.3	1.6	1.7	clean-pristine	
+lib/libcurses/curses_mouse.3		1.2	new-upstream	
+lib/libcurses/curses_pad.3	1.4	1.6	clean-pristine	
+lib/libcurses/curses_print.3	1.7	1.8	clean-pristine	
+lib/libcurses/curses_private.h	1.50	1.82.2.1	clean-pristine	
+lib/libcurses/curses_refresh.3	1.10	1.14	clean-pristine	
+lib/libcurses/curses_scanw.3	1.5	1.6	clean-pristine	
+lib/libcurses/curses_screen.3	1.15	1.30	clean-pristine	
+lib/libcurses/curses_scroll.3	1.4	1.7	clean-pristine	
+lib/libcurses/curses_slk.3		1.3	new-upstream	
+lib/libcurses/curses_standout.3	1.6	1.11	clean-pristine	
+lib/libcurses/curses_termcap.3	1.6	1.7	clean-pristine	
+lib/libcurses/curses_touch.3	1.8	1.10	clean-pristine	
+lib/libcurses/curses_tty.3	1.8	1.15	clean-pristine	
+lib/libcurses/curses_underscore.3	1.5	1.7	clean-pristine	
+lib/libcurses/curses_version.3		1.1	new-upstream	
+lib/libcurses/curses_window.3	1.16	1.18	clean-pristine	
+lib/libcurses/delch.c	1.22	1.31	clean-pristine	
+lib/libcurses/deleteln.c	1.14	1.15	clean-pristine	
+lib/libcurses/delwin.c	1.18	1.22	clean-pristine	
+lib/libcurses/echo_wchar.c	1.2	1.3	clean-pristine	
+lib/libcurses/echochar.c	1.2	1.2	identical	
+lib/libcurses/erase.c	1.25	1.38	clean-pristine	
+lib/libcurses/fileio.c	1.4	1.10	clean-pristine	
+lib/libcurses/fileio.h			no-id	removed: generated from shlib_version now
+lib/libcurses/flushok.c	1.5	1.7	clean-pristine	
+lib/libcurses/fullname.c	1.11	1.12	clean-pristine	
+lib/libcurses/genfileioh.awk	1.2	1.2	identical	
+lib/libcurses/get_wch.c	1.10	1.28	clean-pristine	
+lib/libcurses/get_wstr.c	1.3	1.12	clean-pristine	
+lib/libcurses/getch.c	1.59	1.79	clean-pristine	
+lib/libcurses/getstr.c	1.23	1.30	clean-pristine	
+lib/libcurses/getyx.c	1.5	1.8	clean-pristine	
+lib/libcurses/id_subwins.c	1.14	1.14	identical	
+lib/libcurses/idcok.c	1.1	1.3	clean-pristine	
+lib/libcurses/idlok.c	1.11	1.13	clean-pristine	
+lib/libcurses/immedok.c		1.3	new-upstream	
+lib/libcurses/in_wch.c	1.3	1.9	clean-pristine	
+lib/libcurses/in_wchstr.c	1.3	1.11	clean-pristine	
+lib/libcurses/inch.c	1.10	1.15	clean-pristine	
+lib/libcurses/inchstr.c	1.6	1.12	clean-pristine	
+lib/libcurses/initscr.c	1.29	1.36	clean-pristine	
+lib/libcurses/ins_wch.c	1.6	1.21	clean-pristine	
+lib/libcurses/ins_wstr.c	1.7	1.25	clean-pristine	
+lib/libcurses/insch.c	1.22	1.29	clean-pristine	
+lib/libcurses/insdelln.c	1.16	1.24.2.1	clean-pristine	
+lib/libcurses/insertln.c	1.13	1.14	clean-pristine	
+lib/libcurses/insstr.c	1.3	1.12	clean-pristine	
+lib/libcurses/instr.c	1.4	1.9	clean-pristine	
+lib/libcurses/inwstr.c	1.3	1.11	clean-pristine	
+lib/libcurses/keymap.h	1.4	1.5	clean-pristine	
+lib/libcurses/keyname.c	1.6	1.8	clean-pristine	
+lib/libcurses/keypad.c	1.12	1.16	clean-pristine	
+lib/libcurses/leaveok.c	1.5	1.8	clean-pristine	
+lib/libcurses/line.c	1.6	1.19	clean-pristine	
+lib/libcurses/meta.c	1.8	1.11	clean-pristine	
+lib/libcurses/mouse.c		1.2	new-upstream	
+lib/libcurses/move.c	1.17	1.26	clean-pristine	
+lib/libcurses/mvwin.c	1.19	1.25	clean-pristine	
+lib/libcurses/newwin.c	1.47	1.68	clean-pristine	
+lib/libcurses/nodelay.c	1.6	1.8	clean-pristine	
+lib/libcurses/notimeout.c	1.6	1.8	clean-pristine	
+lib/libcurses/overlay.c	1.17	1.18	clean-pristine	
+lib/libcurses/overwrite.c	1.18	1.19	clean-pristine	
+lib/libcurses/pause.c	1.9	1.11	clean-pristine	
+lib/libcurses/printw.c	1.22	1.31	clean-pristine	
+lib/libcurses/putchar.c	1.21	1.24	clean-pristine	
+lib/libcurses/refresh.c	1.79	1.129.2.4	clean-pristine	
+lib/libcurses/resize.c	1.20	1.37	clean-pristine	
+lib/libcurses/ripoffline.c		1.7	new-upstream	
+lib/libcurses/scanw.c	1.21	1.24	clean-pristine	
+lib/libcurses/screen.c	1.23	1.40	clean-pristine	
+lib/libcurses/scroll.c	1.22	1.29	clean-pristine	
+lib/libcurses/scrollok.c	1.5	1.7	clean-pristine	
+lib/libcurses/setterm.c	1.52	1.72	clean-pristine	
+lib/libcurses/shlib_version	1.40	1.48	clean-pristine	
+lib/libcurses/slk.c		1.21	new-upstream	
+lib/libcurses/standout.c	1.16	1.20	clean-pristine	
+lib/libcurses/syncok.c		1.3	new-upstream	
+lib/libcurses/timeout.c	1.8	1.10	clean-pristine	
+lib/libcurses/toucholap.c	1.15	1.19	clean-pristine	
+lib/libcurses/touchwin.c	1.27	1.35.2.1	clean-pristine	
+lib/libcurses/tscroll.c	1.13	1.15	conflicts	1; unmarked local change; netbsd-11, keeping the DEBUG-only strlen() hoist (sign-compare)
+lib/libcurses/tstp.c	1.40	1.45	clean-pristine	
+lib/libcurses/tty.c	1.43	1.51	clean-pristine	
+lib/libcurses/unctrl.c	1.11	1.11	identical	
+lib/libcurses/unctrl.h	1.5	1.5	identical	
+lib/libcurses/underscore.c	1.11	1.14	clean-pristine	
+lib/libcurses/version.c		1.4	new-upstream	
+lib/libedit/ChangeLog			new-upstream	
+lib/libedit/Makefile	1.53	1.70	clean-pristine	
+lib/libedit/TEST/Makefile	1.5	1.8	clean-pristine	
+lib/libedit/TEST/fuzz1.c			new-upstream	
+lib/libedit/TEST/rl1.c	1.1	1.2	clean-pristine	
+lib/libedit/TEST/tc1.c	1.6	1.7	clean-pristine	
+lib/libedit/TEST/test_filecompletion.c		1.5	new-upstream	
+lib/libedit/TEST/wtc1.c			no-id	
+lib/libedit/chared.c	1.40	1.64	clean-pristine	
+lib/libedit/chared.h	1.22	1.30	clean-pristine	
+lib/libedit/chartype.c	1.12	1.37	clean-pristine	
+lib/libedit/chartype.h	1.15	1.37	conflicts	1; minix; netbsd-11 inside the existing __minix guard
+lib/libedit/common.c	1.29	1.50	clean-pristine	
+lib/libedit/config.h			no-id	
+lib/libedit/edit.expsym			new-upstream	
+lib/libedit/editline.3	1.84	1.102	clean-pristine	
+lib/libedit/editline.7		1.6	new-upstream	
+lib/libedit/editrc.5	1.29	1.34	clean-pristine	
+lib/libedit/el.c	1.73	1.102	clean-pristine	
+lib/libedit/el.h	1.25	1.48	clean-pristine	
+lib/libedit/eln.c	1.19	1.38	clean-pristine	
+lib/libedit/emacs.c	1.25	1.38	clean-pristine	
+lib/libedit/filecomplete.c	1.34	1.73	clean-pristine	
+lib/libedit/filecomplete.h	1.9	1.15	clean-pristine	
+lib/libedit/hist.c	1.20	1.34	clean-pristine	
+lib/libedit/hist.h	1.14	1.23	clean-pristine	
+lib/libedit/histedit.h	1.53	1.62	clean-pristine	
+lib/libedit/history.c	1.47	1.64	clean-pristine	
+lib/libedit/historyn.c			new-upstream	
+lib/libedit/keymacro.c	1.7	1.25	clean-pristine	
+lib/libedit/keymacro.h	1.2	1.6	clean-pristine	
+lib/libedit/libedit.pc			new-upstream	
+lib/libedit/literal.c		1.6	new-upstream	
+lib/libedit/literal.h		1.2	new-upstream	
+lib/libedit/makelist	1.18	1.29	clean-pristine	
+lib/libedit/map.c	1.35	1.56	clean-pristine	
+lib/libedit/map.h	1.10	1.13	clean-pristine	
+lib/libedit/parse.c	1.27	1.42	clean-pristine	
+lib/libedit/parse.h	1.7	1.9	clean-pristine	
+lib/libedit/prompt.c	1.20	1.27	clean-pristine	
+lib/libedit/prompt.h	1.10	1.15	clean-pristine	
+lib/libedit/read.c	1.71	1.109	clean-pristine	
+lib/libedit/read.h	1.7	1.13	clean-pristine	
+lib/libedit/readline.c	1.117	1.183	clean-pristine	
+lib/libedit/readline/Makefile	1.7	1.8	clean-pristine	
+lib/libedit/readline/readline.h	1.37	1.55	clean-pristine	
+lib/libedit/refresh.c	1.37	1.60	clean-pristine	
+lib/libedit/refresh.h	1.6	1.11	clean-pristine	
+lib/libedit/search.c	1.30	1.52	clean-pristine	
+lib/libedit/search.h	1.9	1.14	clean-pristine	
+lib/libedit/shlib_version	1.19	1.19	identical	
+lib/libedit/sig.c	1.17	1.29	clean-pristine	
+lib/libedit/sig.h	1.8	1.11	clean-pristine	
+lib/libedit/sys.h	1.17	1.29	clean-pristine	
+lib/libedit/terminal.c	1.14	1.46	clean-pristine	
+lib/libedit/terminal.h	1.4	1.9	clean-pristine	
+lib/libedit/tokenizer.c	1.21	1.29	clean-pristine	
+lib/libedit/tokenizern.c			new-upstream	
+lib/libedit/tty.c	1.47	1.70	clean-pristine	
+lib/libedit/tty.h	1.15	1.24	clean-pristine	
+lib/libedit/vi.c	1.45	1.64	clean-pristine	
+lib/libform/Makefile	1.10	1.11	clean-pristine	
+lib/libform/driver.c	1.18	1.18	identical	
+lib/libform/field.c	1.29	1.32	clean-pristine	
+lib/libform/field_types.c	1.7	1.7	identical	
+lib/libform/form.c	1.15	1.17	clean-pristine	
+lib/libform/form.expsym			new-upstream	
+lib/libform/form.h	1.23	1.23	identical	
+lib/libform/form_cursor.3	1.9	1.9	identical	
+lib/libform/form_data.3	1.9	1.10	clean-pristine	
+lib/libform/form_driver.3	1.11	1.11	identical	
+lib/libform/form_field.3	1.12	1.12	identical	
+lib/libform/form_field_attributes.3	1.10	1.10	identical	
+lib/libform/form_field_buffer.3	1.13	1.13	identical	
+lib/libform/form_field_info.3	1.9	1.9	identical	
+lib/libform/form_field_just.3	1.11	1.11	identical	
+lib/libform/form_field_new.3	1.11	1.11	identical	
+lib/libform/form_field_opts.3	1.11	1.11	identical	
+lib/libform/form_field_userptr.3	1.9	1.9	identical	
+lib/libform/form_field_validation.3	1.10	1.10	identical	
+lib/libform/form_fieldtype.3	1.11	1.11	identical	
+lib/libform/form_hook.3	1.10	1.10	identical	
+lib/libform/form_new.3	1.9	1.9	identical	
+lib/libform/form_new_page.3	1.11	1.11	identical	
+lib/libform/form_opts.3	1.10	1.10	identical	
+lib/libform/form_page.3	1.10	1.10	identical	
+lib/libform/form_post.3	1.10	1.10	identical	
+lib/libform/form_userptr.3	1.9	1.9	identical	
+lib/libform/form_win.3	1.10	1.10	identical	
+lib/libform/forms.3	1.16	1.17	clean-pristine	
+lib/libform/gdbinit			no-id	
+lib/libform/internals.c	1.37	1.43	clean-pristine	
+lib/libform/internals.h	1.10	1.11	clean-pristine	
+lib/libform/post.c	1.9	1.10	clean-pristine	
+lib/libform/shlib_version	1.17	1.19	clean-pristine	
+lib/libform/std_header.c	1.3	1.3	identical	
+lib/libform/type_alnum.c	1.10	1.12	clean-pristine	
+lib/libform/type_alpha.c	1.11	1.13	clean-pristine	
+lib/libform/type_enum.c	1.11	1.13	clean-pristine	
+lib/libform/type_integer.c	1.8	1.9	clean-pristine	
+lib/libform/type_ipv4.c	1.10	1.11	clean-pristine	
+lib/libform/type_ipv6.c	1.10	1.10	identical	
+lib/libform/type_numeric.c	1.8	1.10	clean-pristine	
+lib/libform/type_regex.c	1.7	1.8	clean-pristine	
+lib/libmenu/Makefile	1.9	1.9	identical	
+lib/libmenu/attributes.c	1.7	1.7	identical	
+lib/libmenu/driver.c	1.9	1.9	identical	
+lib/libmenu/eti.h	1.8	1.8	identical	
+lib/libmenu/internals.c	1.17	1.17	identical	
+lib/libmenu/internals.h	1.8	1.8	identical	
+lib/libmenu/item.c	1.12	1.12	local-only	upstream unchanged
+lib/libmenu/menu.c	1.18	1.18	identical	
+lib/libmenu/menu.expsym			new-upstream	
+lib/libmenu/menu.h	1.13	1.13	identical	
+lib/libmenu/menu_attributes.3	1.10	1.11	clean-pristine	
+lib/libmenu/menu_cursor.3	1.9	1.10	clean-pristine	
+lib/libmenu/menu_driver.3	1.8	1.9	clean-pristine	
+lib/libmenu/menu_format.3	1.9	1.10	clean-pristine	
+lib/libmenu/menu_hook.3	1.8	1.9	clean-pristine	
+lib/libmenu/menu_item_current.3	1.9	1.10	clean-pristine	
+lib/libmenu/menu_item_name.3	1.9	1.10	clean-pristine	
+lib/libmenu/menu_item_new.3	1.8	1.9	clean-pristine	
+lib/libmenu/menu_item_opts.3	1.8	1.9	clean-pristine	
+lib/libmenu/menu_item_userptr.3	1.7	1.8	clean-pristine	
+lib/libmenu/menu_item_value.3	1.11	1.12	clean-pristine	
+lib/libmenu/menu_item_visible.3	1.7	1.8	clean-pristine	
+lib/libmenu/menu_items.3	1.10	1.11	clean-pristine	
+lib/libmenu/menu_mark.3	1.9	1.10	clean-pristine	
+lib/libmenu/menu_new.3	1.10	1.11	clean-pristine	
+lib/libmenu/menu_opts.3	1.8	1.12	clean-pristine	
+lib/libmenu/menu_pattern.3	1.8	1.9	clean-pristine	
+lib/libmenu/menu_post.3	1.10	1.11	clean-pristine	
+lib/libmenu/menu_userptr.3	1.8	1.9	clean-pristine	
+lib/libmenu/menu_win.3	1.10	1.11	clean-pristine	
+lib/libmenu/menus.3	1.15	1.16	clean-pristine	
+lib/libmenu/post.c	1.12	1.12	identical	
+lib/libmenu/shlib_version	1.11	1.13	clean-pristine	
+lib/libmenu/userptr.c	1.9	1.9	identical	
+lib/libterminfo/Makefile	1.22	1.24	clean-pristine	
+lib/libterminfo/Makefile.hash	1.7	1.7	identical	
+lib/libterminfo/compile.c	1.9	1.26	clean-pristine	
+lib/libterminfo/curterm.c	1.10	1.14	clean-pristine	
+lib/libterminfo/genhash	1.8	1.9	clean-pristine	
+lib/libterminfo/genman	1.5	1.6	clean-pristine	
+lib/libterminfo/genterms	1.4	1.4	local-only	upstream unchanged
+lib/libterminfo/genthash	1.5	1.5	identical	
+lib/libterminfo/setupterm.c	1.4	1.9	clean-pristine	
+lib/libterminfo/shlib_version	1.1	1.2	clean-pristine	
+lib/libterminfo/term.c	1.17	1.34	conflicts	1; minix; netbsd-11, keeping the MINIX database path /usr/share/terminfo/terminfo
+lib/libterminfo/term.h	1.16	1.26	clean-pristine	
+lib/libterminfo/term_private.h	1.11	1.19	clean-merged	unmarked local change; netbsd-11 (it defines TERMINFO_VDELIM now; the local copy goes)
+lib/libterminfo/termcap.3	1.8	1.9	clean-pristine	
+lib/libterminfo/termcap.c	1.17	1.25	clean-pristine	
+lib/libterminfo/termcap.h	1.2	1.2	identical	
+lib/libterminfo/termcap_map.c	1.3	1.3	identical	
+lib/libterminfo/terminfo.3	1.12	1.14	clean-pristine	
+lib/libterminfo/terminfo.5.in	1.20	1.24	clean-pristine	
+lib/libterminfo/terminfo.expsym			new-upstream	
+lib/libterminfo/ti.c	1.3	1.3	identical	
+lib/libterminfo/tparm.c	1.15	1.19	clean-pristine	
+lib/libterminfo/tputs.c	1.3	1.6	clean-pristine	
+tools/tic/Makefile	1.6	1.6	identical	
+usr.bin/infocmp/Makefile	1.3	1.3	identical	
+usr.bin/infocmp/infocmp.1	1.7	1.7	identical	
+usr.bin/infocmp/infocmp.c	1.17	1.17	identical	
+usr.bin/tic/Makefile	1.2	1.2	identical	
+usr.bin/tic/tic.1	1.13	1.13	identical	
+usr.bin/tic/tic.c	1.24	1.42	conflicts	14; minix; netbsd-11 with the MINIX size_t cast in one printf
+usr.bin/tput/Makefile	1.11	1.11	identical	
+usr.bin/tput/clear.sh	1.2	1.2	identical	
+usr.bin/tput/tput.1	1.16	1.16	identical	
+usr.bin/tput/tput.c	1.26	1.26	identical	
