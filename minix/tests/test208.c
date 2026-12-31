@@ -177,9 +177,17 @@ test_core_hardening(void)
 			rl.rlim_cur = rl.rlim_max = RLIM_INFINITY;
 			if (setrlimit(RLIMIT_CORE, &rl) != 0) _exit(10);
 			if (chdir(DIR) != 0) _exit(11);
-			if (read(pfd[0], &ch, 1) != 1) _exit(12);
+			/* This test runs set-uid, so this process is tainted
+			 * and would never dump core.  Become uid 0 for real
+			 * and exec a shell (exec clears the taint); it waits
+			 * for the go byte on stdin and then kills itself with
+			 * SIGQUIT.  The pid stays the same across the exec.
+			 */
+			if (setuid(0) != 0) _exit(14);
+			if (dup2(pfd[0], 0) < 0) _exit(15);
 			close(pfd[0]);
-			raise(SIGQUIT);
+			execl("/bin/sh", "sh", "-c", "read x; kill -QUIT $$",
+			    (char *)NULL);
 			_exit(13);
 		}
 		close(pfd[0]);
