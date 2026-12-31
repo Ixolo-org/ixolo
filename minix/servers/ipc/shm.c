@@ -156,8 +156,13 @@ do_shmat(message * m)
 	if (!check_perm(&shm->shmid_ds.shm_perm, m->m_source, mask))
 		return EACCES;
 
-	ret = vm_remap(m->m_source, sef_self(), (void *)addr,
-	    (void *)shm->page, shm->shmid_ds.shm_segsz);
+	/* A SHM_RDONLY attachment must not be writable. */
+	if (flag & SHM_RDONLY)
+		ret = vm_remap_ro(m->m_source, sef_self(), (void *)addr,
+		    (void *)shm->page, shm->shmid_ds.shm_segsz);
+	else
+		ret = vm_remap(m->m_source, sef_self(), (void *)addr,
+		    (void *)shm->page, shm->shmid_ds.shm_segsz);
 	if (ret == MAP_FAILED)
 		return ENOMEM;
 
