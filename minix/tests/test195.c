@@ -110,6 +110,21 @@ test195b(void)
 		if (getparam("active_threads", strlen("active_threads"), val,
 		    sizeof(val)) != 0) _exit(5);
 		if (atoi(val) < 1) _exit(6);
+		val[0] = 'Z';
+		errno = 0;
+		if (getparam("active_threads", strlen("active_threads"), val,
+		    0) != -1 || errno != E2BIG || val[0] != 'Z') _exit(7);
+		{
+			struct sysgetenv sge;
+
+			memset(&sge, 0, sizeof(sge));
+			sge.key = (char *)"active_threads";
+			sge.keylen = strlen(sge.key);
+			sge.val = NULL;
+			sge.vallen = 0;
+			if (svrctl(VFSGETPARAM, &sge) != 0 || sge.vallen < 1)
+				_exit(8);
+		}
 		_exit(0);
 	}
 	if (waitpid(pid, &status, 0) != pid) e(2);

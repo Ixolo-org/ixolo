@@ -29,7 +29,7 @@
 .\"
 .\"	@(#)statfs.2	8.5 (Berkeley) 5/24/95
 .\"
-.Dd June 23, 2008
+.Dd December 31, 2026
 .Dt STATVFS 5
 .Os
 .Sh NAME
@@ -49,36 +49,74 @@ structure is defined as follows:
 .Bd -literal
 
 struct statvfs {
-	unsigned long	f_bsize;  /* system block size */
-	unsigned long	f_frsize; /* system fragment size */
+	unsigned long	f_flag;		/* copy of mount exported flags */
+	unsigned long	f_bsize;	/* file system block size */
+	unsigned long	f_frsize;	/* fundamental file system block size */
+	unsigned long	f_iosize;	/* optimal file system block size */
 
-	fsblkcnt_t	f_blocks; /* number of blocks in file system */
-	fsblkcnt_t	f_bfree;  /* free blocks avail in file system */
-	fsblkcnt_t	f_bavail; /* free blocks avail to non-root */
+	/* The following are in units of f_frsize */
+	fsblkcnt_t	f_blocks;	/* number of blocks in file system */
+	fsblkcnt_t	f_bfree;	/* free blocks avail in file system */
+	fsblkcnt_t	f_bavail;	/* free blocks avail to non-root */
+	fsblkcnt_t	f_bresvd;	/* blocks reserved for root */
 
-	fsfilcnt_t	f_files;  /* total file nodes in file system */
-	fsfilcnt_t	f_ffree;  /* free file nodes in file system */
-	fsfilcnt_t	f_favail; /* free file nodes avail to non-root */
+	fsfilcnt_t	f_files;	/* total file nodes in file system */
+	fsfilcnt_t	f_ffree;	/* free file nodes in file system */
+	fsfilcnt_t	f_favail;	/* free file nodes avail to non-root */
+	fsfilcnt_t	f_fresvd;	/* file nodes reserved for root */
 
-	unsigned long	f_fsid;   /* File system ID */
+	uint64_t	f_syncreads;	/* count of sync reads since mount */
+	uint64_t	f_syncwrites;	/* count of sync writes since mount */
 
-	unsigned long	f_flag;	  /* flags */
+	uint64_t	f_asyncreads;	/* count of async reads since mount */
+	uint64_t	f_asyncwrites;	/* count of async writes since mount */
 
-	unsigned long	f_namemax;/* maximum filename length */
+	fsid_t		f_fsidx;	/* NetBSD compatible fsid */
+	unsigned long	f_fsid;		/* POSIX compatible fsid */
+	unsigned long	f_namemax;	/* maximum filename length */
+	uid_t		f_owner;	/* user that mounted the file system */
+
+	uint64_t	f_spare[4];	/* spare space */
+
+	char	f_fstypename[_VFS_NAMELEN];	/* fs type name */
+	char	f_mntonname[_VFS_MNAMELEN];	/* directory on which mounted */
+	char	f_mntfromname[_VFS_MNAMELEN];	/* mounted file system */
+	char	f_mntfromlabel[_VFS_MNAMELEN];	/* disk label name if avail */
 };
 .Ed
 .Pp
 The
 .Fa f_flag
-argument can have the following bits set:
+argument can have the following bits set (along with the other
+.Dv ST_*
+aliases for
+.Dv MNT_*
+flags defined in
+.Aq Pa sys/statvfs.h ) :
 .Bl -tag -width ST_SYNCHRONOUS
 .It Dv ST_RDONLY
 The filesystem is mounted read-only;
-Even the super-user may not write on it.
+even the super-user may not write on it.
+.It Dv ST_SYNCHRONOUS
+All I/O to the file system is done synchronously.
+.It Dv ST_NOEXEC
+Files may not be executed from this file system.
 .It Dv ST_NOSUID
 Setuid and setgid bits on files are not honored when they are executed.
+.It Dv ST_NODEV
+Special files may not be interpreted on this file system.
+.It Dv ST_ASYNC
+All I/O to the file system is done asynchronously.
+.It Dv ST_NOATIME
+File access times are not updated.
+.It Dv ST_LOCAL
+The file system resides locally.
+.It Dv ST_ROOTFS
+The file system is the root file system.
 .It Dv ST_NOTRUNC
-File names longer than NAME_MAX are not truncated.
+File names longer than
+.Dv NAME_MAX
+are not truncated.
 .El
 .Sh SEE ALSO
 .Xr statvfs 2

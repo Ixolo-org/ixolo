@@ -1,11 +1,13 @@
 /* Test 209 - what one user can learn about another user's processes.
  *
  * Subtest 1: /proc/<pid>/environ and /proc/<pid>/map of another user's
- *	process cannot be read; one's own can, and so can root.
+ *	process or one's own tainted process cannot be read; one's own
+ *	untainted process can, and so can root.
  * Subtest 2: kern.proc_args: another user's arguments can be read, its
  *	environment cannot; that of one's own untainted process can.
  * Subtest 3: VM_INFO: a user process may list its own memory regions and
- *	usage, not those of another process.
+ *	usage, not those of another process; a forged VFS transaction ID sent
+ *	to VM returns ENOSYS without panicking VM.
  *
  * Needs root (it switches users).
  */
@@ -111,11 +113,15 @@ try_vminfo(endpoint_t ep, int what)
 static int
 other_user(void)
 {
+	message m;
+
 	if (try_read(victim, "environ") == 0) return 1;
 	if (try_read(victim, "map") == 0) return 2;
 	if (try_read(victim, "psinfo") != 0) return 3;
-	if (try_read(getpid(), "environ") != 0) return 4;
-	if (try_read(getpid(), "map") != 0) return 5;
+	if (try_read(mine, "environ") != 0) return 4;
+	if (try_read(mine, "map") != 0) return 5;
+	if (try_read(getpid(), "environ") != EACCES) return 14;
+	if (try_read(getpid(), "map") != EACCES) return 15;
 
 	if (try_args(victim, KERN_PROC_ARGV) != 0) return 6;
 	if (try_args(victim, KERN_PROC_ENV) != EPERM) return 7;
@@ -128,6 +134,12 @@ other_user(void)
 	if (try_vminfo(PM_PROC_NR, VMIW_REGION) != EPERM) return 11;
 	if (try_vminfo(VFS_PROC_NR, VMIW_USAGE) != EPERM) return 12;
 	if (try_vminfo(VM_PROC_NR, VMIW_STATS) != 0) return 13;
+
+	/* Forged VFS transaction ID from a non-VFS caller must not panic VM. */
+	memset(&m, 0, sizeof(m));
+	if (_syscall(VM_PROC_NR, VFS_TRANSACTION_BASE, &m) != -1 ||
+	    errno != ENOSYS) return 16;
+	if (try_vminfo(SELF, VMIW_REGION) != 0) return 17;
 	return 0;
 }
 
@@ -166,9 +178,11 @@ main(int argc, char **argv)
 	if (try_args(victim, KERN_PROC_ENV) != 0) e(4);
 
 	r = as_user(UID_B, other_user);
-	if (r >= 1 && r <= 5) { subtest = 1; e(10 + r); }
+	if ((r >= 1 && r <= 5) || r == 14 || r == 15) { subtest = 1; e(10 + r); }
 	else if (r >= 6 && r <= 9) { subtest = 2; e(10 + r); }
-	else if (r >= 10 && r <= 13) { subtest = 3; e(10 + r); }
+	else if ((r >= 10 && r <= 13) || r == 16 || r == 17) {
+		subtest = 3; e(10 + r);
+	}
 	else if (r != 0) e(30);
 
 	kill(victim, SIGKILL);
