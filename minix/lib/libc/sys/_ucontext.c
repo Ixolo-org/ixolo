@@ -11,7 +11,18 @@
 #include <stdint.h>
 #include <stdio.h>
 
+/* MINIX's own uc_flags (see <sys/ucontext.h>) must not share a bit with
+ * each other or with netbsd-11's. */
+__CTASSERT((_UC_IGNSIGM & _UC_SWAPPED) == 0);
+__CTASSERT(((_UC_IGNSIGM | _UC_SWAPPED) & _UC_IGNFPU) == 0);
+__CTASSERT(((_UC_IGNSIGM | _UC_SWAPPED | _UC_IGNFPU) &
+    (_UC_SIGMASK | _UC_STACK | _UC_CPU | _UC_FPU | _UC_SETSTACK |
+    _UC_CLRSTACK | _UC_TLSBASE | _UC_XSAVE)) == 0);
+
 void ctx_start(void (*)(void), int, ...);
+int getuctx(ucontext_t *);
+int setuctx(const ucontext_t *);
+__dead void resumecontext(ucontext_t *);
 
 /*===========================================================================*
  *				setuctx					     *
