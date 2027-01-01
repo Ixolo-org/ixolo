@@ -1516,6 +1516,12 @@ int map_protect_range(struct vmproc *vmp, vir_bytes start, vir_bytes length,
 		if((prot & PROT_WRITE) && (vr->flags & (VR_SHARED|VR_DIRECT)) &&
 		    !(vr->flags & (VR_WRITABLE|VR_WASWRITABLE)))
 			return EACCES;
+		/* Shared memory (VM_REMAP) and direct physical mappings are
+		 * data: never executable, even via mprotect(). */
+		if((prot & PROT_EXEC) &&
+		    (vr->def_memtype == &mem_type_shared ||
+		    (vr->flags & VR_DIRECT)))
+			return EACCES;
 	}
 	if(map_count_full(vmp, splits))
 		return ENOMEM;
