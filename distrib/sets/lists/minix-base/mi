@@ -1087,7 +1087,8 @@
 ./usr/lib/libm.so                                       minix-base
 ./usr/lib/libm.so.0                                     minix-base
 ./usr/lib/libm.so.0.10                                  minix-base      obsolete
-./usr/lib/libm.so.0.11                                  minix-base
+./usr/lib/libm.so.0.11                                  minix-base      obsolete
+./usr/lib/libm.so.0.14                                  minix-base
 ./usr/lib/libmagic.so                                   minix-base
 ./usr/lib/libmagic.so.5.0                               minix-base      obsolete
 ./usr/lib/libmagic.so.8                                 minix-base
