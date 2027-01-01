@@ -1,4 +1,4 @@
-/*	$NetBSD: ksyms.h,v 1.33 2015/09/06 06:01:02 dholland Exp $	*/
+/*	$NetBSD: ksyms.h,v 1.42 2021/09/11 10:09:55 riastradh Exp $	*/
 
 /*
  * Copyright (c) 2001, 2003 Anders Magnusson (ragge@ludd.luth.se).
@@ -30,10 +30,18 @@
 #ifndef _SYS_KSYMS_H_
 #define _SYS_KSYMS_H_
 
-#ifdef _KSYMS_PRIVATE
+#if !defined(ELFSIZE) && !defined(_RUMPKERNEL)
+#define ELFSIZE KERN_ELFSIZE
+#endif
 #include <sys/exec_elf.h>
+
+#ifdef _KSYMS_PRIVATE
 #include <sys/ioccom.h>
 #include <sys/queue.h>
+
+#ifdef _KERNEL
+#include <sys/pslist.h>
+#endif
 
 struct ksyms_symtab {
 	TAILQ_ENTRY(ksyms_symtab) sd_queue; /* All active tables */
@@ -51,6 +59,10 @@ struct ksyms_symtab {
 	int sd_ctfsize;		/* Size in bytes of CTF contents */
 	uint32_t *sd_nmap;	/* Name map for sorted symbols */
 	int sd_nmapsize;	/* Total span of map */
+
+#ifdef _KERNEL
+	struct pslist_entry sd_pslist;
+#endif
 };
 
 /*
@@ -122,6 +134,8 @@ struct ksyms_gvalue {
 #define KSYMS_PROC	0100	/* Procedures only */
 #define KSYMS_ANY	0200	/* Also local symbols (DDB use only) */
 
+#if defined(_KERNEL)
+
 typedef int (*ksyms_callback_t)(const char *, int, void *,
 	uint32_t, int, void *);
 
@@ -131,7 +145,8 @@ typedef int (*ksyms_callback_t)(const char *, int, void *,
 
 int ksyms_getname(const char **, const char **, vaddr_t, int);
 int ksyms_getval(const char *, const char *, unsigned long *, int);
-int ksyms_getval_unlocked(const char *, const char *, unsigned long *, int);
+int ksyms_getval_unlocked(const char *, const char *, Elf_Sym **,
+    unsigned long *, int);
 struct ksyms_symtab *ksyms_get_mod(const char *);
 int ksyms_mod_foreach(const char *mod, ksyms_callback_t, void *);
 int ksyms_addsymtab(const char *, void *, vsize_t, char *, vsize_t);
@@ -139,9 +154,11 @@ int ksyms_delsymtab(const char *);
 void ksyms_init(void);
 void ksyms_addsyms_elf(int, void *, void *);
 void ksyms_addsyms_explicit(void *, void *, size_t, void *, size_t);
+bool ksyms_available(void);
 int ksyms_sift(char *, char *, int);
 void ksyms_modload(const char *, void *, vsize_t, char *, vsize_t);
 void ksyms_modunload(const char *);
 
 #endif /* _KERNEL */
+#endif /* _KERNEL || _KMEMUSER */
 #endif /* _SYS_KSYMS_H_ */

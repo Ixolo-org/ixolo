@@ -1,4 +1,4 @@
-/*	$NetBSD: file.h,v 1.79 2015/05/30 20:09:47 joerg Exp $	*/
+/*	$NetBSD: file.h,v 1.93 2023/07/10 02:31:55 christos Exp $	*/
 
 /*-
  * Copyright (c) 2009 The NetBSD Foundation, Inc.
@@ -63,23 +63,27 @@
 #ifndef _SYS_FILE_H_
 #define	_SYS_FILE_H_
 
+#include <sys/types.h>
+
 #include <sys/fcntl.h>
 #include <sys/unistd.h>
 
-#ifdef _KERNEL
+#if defined(_KERNEL) || defined(_KMEMUSER)
 #include <sys/queue.h>
 #include <sys/mutex.h>
 #include <sys/condvar.h>
 
-struct proc;
-struct lwp;
-struct uio;
+struct flock;
 struct iovec;
-struct stat;
 struct knote;
+struct lwp;
+struct proc;
+struct stat;
+struct uio;
 struct uvm_object;
 
 struct fileops {
+	const char *fo_name;
 	int	(*fo_read)	(struct file *, off_t *, struct uio *,
 				    kauth_cred_t, int);
 	int	(*fo_write)	(struct file *, off_t *, struct uio *,
@@ -93,7 +97,13 @@ struct fileops {
 	void	(*fo_restart)	(struct file *);
 	int	(*fo_mmap)	(struct file *, off_t *, size_t, int, int *,
 				 int *, struct uvm_object **, int *);
-	void	(*fo_spare2)	(void);
+	int	(*fo_seek)	(struct file *, off_t, int, off_t *, int);
+	int	(*fo_advlock)	(struct file *, void *, int, struct flock *,
+				 int);
+	int	(*fo_fpathconf)	(struct file *, int, register_t *);
+	int	(*fo_posix_fadvise)
+				(struct file *, off_t, off_t, int);
+	int	(*fo_truncate)	(struct file *, off_t);
 };
 
 union file_data {
@@ -101,22 +111,30 @@ union file_data {
 	struct socket *fd_so;		// DTYPE_SOCKET
 	struct pipe *fd_pipe;		// DTYPE_PIPE
 	struct kqueue *fd_kq;		// DTYPE_KQUEUE
+	struct eventfd *fd_eventfd;	// DTYPE_EVENTFD
+	struct timerfd *fd_timerfd;	// DTYPE_TIMERFD
 	void *fd_data;			// DTYPE_MISC
-	struct rnd_ctx *fd_rndctx;	// DTYPE_MISC (rnd)
+	struct audio_file *fd_audioctx;	// DTYPE_MISC (audio)
+	struct pad_softc *fd_pad;	// DTYPE_MISC (pad)
 	int fd_devunit;			// DTYPE_MISC (tap)
 	struct bpf_d *fd_bpf;		// DTYPE_MISC (bpf)
 	struct fcrypt *fd_fcrypt;	// DTYPE_CRYPTO is not used
 	struct mqueue *fd_mq;		// DTYPE_MQUEUE
 	struct ksem *fd_ks;		// DTYPE_SEM
 	struct iscsifd *fd_iscsi;	// DTYPE_MISC (iscsi)
+	struct memfd *fd_memfd;		// DTYPE_MEMFD
 };
 
 /*
  * Kernel file descriptor.  One entry for each open kernel vnode and
  * socket.
  *
- * This structure is exported via the KERN_FILE and KERN_FILE2 sysctl
- * calls.  Only add members to the end, do not delete them.
+ * This structure is exported via the KERN_FILE sysctl.
+ * Only add members to the end, do not delete them.
+ *
+ * Note: new code should not use KERN_FILE; use KERN_FILE2 instead,
+ * which exports struct kinfo_file instead; struct kinfo_file is
+ * declared in sys/sysctl.h and is meant to be ABI-stable.
  */
 struct file {
 	off_t		f_offset;	/* first, is 64-bit */
@@ -142,13 +160,18 @@ struct file {
 #define f_data		f_undata.fd_data
 #define f_mqueue	f_undata.fd_mq
 #define f_ksem		f_undata.fd_ks
+#define f_eventfd	f_undata.fd_eventfd
+#define f_timerfd	f_undata.fd_timerfd
+#define f_memfd		f_undata.fd_memfd
 
 #define f_rndctx	f_undata.fd_rndctx
+#define f_audioctx	f_undata.fd_audioctx
+#define f_pad		f_undata.fd_pad
 #define f_devunit	f_undata.fd_devunit
 #define f_bpf		f_undata.fd_bpf
 #define f_fcrypt	f_undata.fd_fcrypt
 #define f_iscsi		f_undata.fd_iscsi
-#endif
+#endif /* _KERNEL || _KMEMUSER */
 
 /*
  * Descriptor types.
@@ -162,10 +185,13 @@ struct file {
 #define	DTYPE_CRYPTO	6		/* crypto */
 #define	DTYPE_MQUEUE	7		/* message queue */
 #define	DTYPE_SEM	8		/* semaphore */
+#define	DTYPE_EVENTFD	9		/* eventfd */
+#define	DTYPE_TIMERFD	10		/* timerfd */
+#define	DTYPE_MEMFD	11		/* memfd */
 
 #define DTYPE_NAMES	\
     "0", "file", "socket", "pipe", "kqueue", "misc", "crypto", "mqueue", \
-    "semaphore"
+    "semaphore", "eventfd", "timerfd", "memfd"
 
 #ifdef _KERNEL
 
