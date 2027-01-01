@@ -72,17 +72,15 @@ process_spawnattr(const posix_spawnattr_t * sa)
 	}
 
 	/* Set scheduler policy */
-	/* XXX: We don't have scheduler policy for now */
-#if 0
 	if (sa->sa_flags & POSIX_SPAWN_SETSCHEDULER) {
+		/* It returns the previous policy, which need not be 0. */
 		if (sched_setscheduler(0, sa->sa_schedpolicy,
-		    &sa->sa_schedparam) != 0)
+		    &sa->sa_schedparam) == -1)
 			return errno;
 	} else if (sa->sa_flags & POSIX_SPAWN_SETSCHEDPARAM) {
 		if (sched_setparam(0, &sa->sa_schedparam) != 0)
 			return errno;
 	}
-#endif
 
 	/* Reset user ID's */
 	if (sa->sa_flags & POSIX_SPAWN_RESETIDS) {
