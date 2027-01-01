@@ -21,6 +21,8 @@
 #include <net/gen/udp_io.h>
 
 int _sys_accept(int, struct sockaddr *__restrict, socklen_t *__restrict);
+int _sys_accept4(int, struct sockaddr *__restrict, socklen_t *__restrict,
+	int);
 int __close_nocancel(int);
 
 static int _tcp_accept(int sock, struct sockaddr *__restrict address,
@@ -170,7 +172,7 @@ static int _uds_accept(int sock, struct sockaddr *__restrict address,
  * accept(2), but with SOCK_CLOEXEC, SOCK_NONBLOCK and SOCK_NOSIGPIPE set on
  * the new socket as asked.  Only sockets of the socket drivers support it.
  */
-int accept4(int sock, struct sockaddr *__restrict address,
+int _sys_accept4(int sock, struct sockaddr *__restrict address,
 	socklen_t *__restrict address_len, int flags)
 {
 
@@ -228,4 +230,5 @@ int paccept(int sock, struct sockaddr *__restrict address,
 #ifdef __weak_alias
 /* libpthread's cancellation points (pthread_cancelstub.c) override these. */
 __weak_alias(accept, _sys_accept)
+__weak_alias(accept4, _sys_accept4)
 #endif
