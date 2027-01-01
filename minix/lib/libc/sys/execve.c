@@ -23,10 +23,11 @@ int execve(const char *path, char * const *argv, char * const *envp)
 	struct ps_strings *psp;
 	vir_bytes vsp = 0;	/* (virtual) Stack pointer in new address space. */
 
-	/* The path is measured here, before PM sees it: a null one would
-	 * fault in libc instead of failing with EFAULT as on NetBSD.
+	/* Path and argv are measured here, before PM sees them: a null
+	 * pointer would fault in libc instead of failing with EFAULT as on
+	 * NetBSD.
 	 */
-	if (path == NULL) {
+	if (path == NULL || argv == NULL) {
 		errno = EFAULT;
 		return -1;
 	}
