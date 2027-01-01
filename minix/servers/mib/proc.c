@@ -1224,6 +1224,8 @@ mib_minix_proc_list(struct mib_call * call __unused,
 		mplp->mpl_flags = MPLF_IN_USE;
 		if (mp->mp_flags & (TRACE_ZOMBIE | ZOMBIE))
 			mplp->mpl_flags |= MPLF_ZOMBIE;
+		if ((mp->mp_flags & TAINTED) || mp->mp_realuid != mp->mp_effuid)
+			mplp->mpl_flags |= MPLF_TAINTED;
 		mplp->mpl_pid = mp->mp_pid;
 		mplp->mpl_uid = mp->mp_effuid;
 		mplp->mpl_gid = mp->mp_effgid;

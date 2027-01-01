@@ -67,6 +67,7 @@ struct minix_proc_list {
 };
 #define MPLF_IN_USE	0x01		/* process slot is in use */
 #define MPLF_ZOMBIE	0x02		/* process is a zombie */
+#define MPLF_TAINTED	0x04		/* process changed ids or is setid */
 
 /* Structure used for PROC_DATA.  Not part of the ABI.  Used by ProcFS only. */
 struct minix_proc_data {
