@@ -1,4 +1,4 @@
-/*	$NetBSD: pthread_md.h,v 1.12.54.1 2023/08/01 16:21:07 martin Exp $	*/
+/*	$NetBSD: pthread_md.h,v 1.13 2023/05/25 14:30:03 riastradh Exp $	*/
 
 /*-
  * Copyright (c) 2001, 2007, 2008 The NetBSD Foundation, Inc.

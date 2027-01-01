@@ -1,4 +1,4 @@
-/*	$NetBSD: res_state.c,v 1.7.2.1 2024/12/15 15:02:17 martin Exp $	*/
+/*	$NetBSD: res_state.c,v 1.8 2024/12/15 11:34:14 riastradh Exp $	*/
 
 /*-
  * Copyright (c) 2004 The NetBSD Foundation, Inc.
@@ -31,7 +31,7 @@
 
 #include <sys/cdefs.h>
 #if defined(LIBC_SCCS) && !defined(lint)
-__RCSID("$NetBSD: res_state.c,v 1.7.2.1 2024/12/15 15:02:17 martin Exp $");
+__RCSID("$NetBSD: res_state.c,v 1.8 2024/12/15 11:34:14 riastradh Exp $");
 #endif
 
 /* Need to use libc-private names for atomic operations. */
