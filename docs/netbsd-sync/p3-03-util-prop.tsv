@@ -1,0 +1,151 @@
+# nbsync report of HEAD~1 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+common/include/prop/Makefile	1.3	1.3	identical	
+common/include/prop/plistref.h	1.2	1.2	identical	
+common/include/prop/prop_array.h	1.13	1.17	clean-pristine	
+common/include/prop/prop_bool.h	1.4	1.5	clean-pristine	
+common/include/prop/prop_data.h	1.3	1.4	clean-pristine	
+common/include/prop/prop_dictionary.h	1.14	1.17	clean-pristine	
+common/include/prop/prop_ingest.h	1.3	1.3	identical	
+common/include/prop/prop_number.h	1.6	1.7	clean-pristine	
+common/include/prop/prop_object.h	1.8	1.9	clean-pristine	
+common/include/prop/prop_string.h	1.3	1.4	clean-pristine	
+common/include/prop/proplib.h	1.7	1.7	local-only	upstream unchanged; netbsd-11; the MINIX compatibility macros for the new proplib names are gone, libprop has the real functions
+common/lib/libprop/Makefile.inc	1.9	1.13	clean-pristine	
+common/lib/libprop/prop_array.3	1.13	1.16	clean-pristine	
+common/lib/libprop/prop_array.c	1.21	1.27	clean-pristine	
+common/lib/libprop/prop_array_util.3	1.7	1.13	clean-pristine	
+common/lib/libprop/prop_array_util.c	1.4	1.10	clean-pristine	
+common/lib/libprop/prop_bool.3	1.6	1.8	clean-pristine	
+common/lib/libprop/prop_bool.c	1.17	1.24	clean-pristine	
+common/lib/libprop/prop_copyin_ioctl.9	1.9	1.16	clean-pristine	
+common/lib/libprop/prop_data.3	1.7	1.9	clean-pristine	
+common/lib/libprop/prop_data.c	1.14	1.23	clean-pristine	
+common/lib/libprop/prop_dictionary.3	1.18	1.22	clean-pristine	
+common/lib/libprop/prop_dictionary.c	1.39	1.51	conflicts	4; minix; netbsd-11 (fixes the unused-variable and locking issues MINIX patched)
+common/lib/libprop/prop_dictionary_util.3	1.8	1.10	clean-pristine	
+common/lib/libprop/prop_dictionary_util.c	1.5	1.10	clean-pristine	
+common/lib/libprop/prop_extern.c		1.2	new-upstream	
+common/lib/libprop/prop_ingest.3	1.6	1.8	clean-pristine	
+common/lib/libprop/prop_ingest.c	1.5	1.6	clean-pristine	
+common/lib/libprop/prop_intern.c		1.2	new-upstream	
+common/lib/libprop/prop_kern.c	1.19	1.30	clean-pristine	
+common/lib/libprop/prop_number.3	1.10	1.12	clean-pristine	
+common/lib/libprop/prop_number.c	1.27	1.39	clean-pristine	
+common/lib/libprop/prop_object.3	1.8	1.11	clean-pristine	
+common/lib/libprop/prop_object.c	1.30	1.42	conflicts	1; minix; netbsd-11 (the MINIX file-mapping workaround went with the code it patched)
+common/lib/libprop/prop_object_impl.h	1.32	1.41	conflicts	1; minix; netbsd-11; MINIX keeps the single-threaded (tool) locking and __unused
+common/lib/libprop/prop_rb.c	1.10		removed-upstream	removed in 3734b1ef5e8 2016-06-28; removed (gone upstream)
+common/lib/libprop/prop_rb_impl.h	1.9		removed-upstream	removed in 3734b1ef5e8 2016-06-28; removed (gone upstream)
+common/lib/libprop/prop_send_ioctl.3	1.9	1.11	clean-pristine	
+common/lib/libprop/prop_send_syscall.3	1.5	1.6	clean-pristine	
+common/lib/libprop/prop_stack.c	1.2	1.3	clean-pristine	
+common/lib/libprop/prop_stack.h	1.2	1.2	identical	
+common/lib/libprop/prop_string.3	1.8	1.11	clean-pristine	
+common/lib/libprop/prop_string.c	1.12	1.24	clean-pristine	
+common/lib/libprop/proplib.3	1.8	1.10	clean-pristine	
+include/util.h	1.70.2.1	1.70.2.1	local-only	upstream unchanged; netbsd-11: the strpct_r/strspct_r/strpct_round and STRPCT_* declarations are no longer hidden, libutil has them now
+lib/libexecinfo/Makefile	1.8	1.11	clean-pristine	
+lib/libexecinfo/backtrace.3	1.5	1.11	clean-pristine	
+lib/libexecinfo/backtrace.c	1.6	1.9	clean-pristine	
+lib/libexecinfo/builtin.c	1.1	1.1	identical	
+lib/libexecinfo/execinfo.common.expsym			new-upstream	
+lib/libexecinfo/execinfo.h	1.2	1.5	clean-pristine	
+lib/libexecinfo/execinfo.hppa.expsym			new-upstream	
+lib/libexecinfo/shlib_version	1.1	1.2	clean-pristine	
+lib/libexecinfo/symbol.h		1.1	new-upstream	added (backtrace.c includes it)
+lib/libexecinfo/symbol_hppa.c		1.1	new-upstream	not added: hppa only
+lib/libexecinfo/symtab.c	1.3	1.10	clean-pristine	
+lib/libexecinfo/symtab.h	1.1	1.1	identical	
+lib/libexecinfo/unwind.c	1.2	1.5	clean-pristine	
+lib/libexecinfo/unwind.h	1.3		removed-upstream	removed in 7c20c2147da 2020-01-22; removed (gone upstream; <unwind.h> comes from the compiler)
+lib/libexecinfo/unwind_arm_ehabi_stub.c			no-id	
+lib/libprop/Makefile	1.20	1.23	clean-merged	minix
+lib/libprop/prop.expsym			new-upstream	
+lib/libprop/shlib_version	1.10	1.12	clean-pristine	netbsd-11 (1.3); set lists updated, 1.1 marked obsolete
+lib/librmt/Makefile	1.9	1.9	local-only	upstream unchanged
+lib/librmt/README	1.2	1.2	identical	
+lib/librmt/pathnames.h	1.2	1.2	identical	
+lib/librmt/rmtlib.c	1.26	1.29	clean-pristine	
+lib/librmt/rmtops.3	1.14	1.17	clean-pristine	
+lib/libutil/Makefile	1.78	1.87	clean-merged	minix
+lib/libutil/compat/Makefile.inc	1.2	1.2	identical	
+lib/libutil/compat/compat_gepwconf.c	1.2	1.2	identical	
+lib/libutil/compat/compat_login.c	1.2	1.2	identical	
+lib/libutil/compat/compat_login_cap.c	1.2	1.2	identical	
+lib/libutil/compat/compat_loginx.c	1.3	1.3	identical	
+lib/libutil/compat/compat_logoutx.c	1.2	1.2	identical	
+lib/libutil/compat/compat_parsedate.c	1.2	1.2	identical	
+lib/libutil/compat/compat_passwd.c	1.2	1.2	identical	
+lib/libutil/compat/login_cap.h	1.2	1.2	identical	
+lib/libutil/compat/util.h	1.3	1.3	identical	
+lib/libutil/disklabel_dkcksum.3	1.8	1.8	identical	
+lib/libutil/disklabel_dkcksum.c	1.4	1.4	identical	
+lib/libutil/disklabel_scan.3	1.6	1.6	identical	
+lib/libutil/disklabel_scan.c	1.3	1.3	identical	
+lib/libutil/efun.3	1.14	1.14	identical	
+lib/libutil/efun.c	1.10	1.12	clean-pristine	
+lib/libutil/getbootfile.3	1.9	1.9	identical	
+lib/libutil/getbootfile.c	1.5	1.6	clean-pristine	
+lib/libutil/getbyteorder.3	1.4	1.4	identical	
+lib/libutil/getbyteorder.c	1.1	1.1	identical	
+lib/libutil/getdiskrawname.3	1.2	1.4	clean-pristine	
+lib/libutil/getdiskrawname.c	1.5	1.6	clean-pristine	
+lib/libutil/getfsspecname.3	1.5	1.7	clean-merged	minix
+lib/libutil/getfsspecname.c	1.5	1.8	conflicts	1; minix; netbsd-11 (ROOT. via kern.root_device, which the MIB server has) plus the MINIX UUID= lookup
+lib/libutil/getfstypename.3	1.3	1.4	clean-pristine	
+lib/libutil/getlabelsector.3	1.8	1.8	identical	
+lib/libutil/getlabelsector.c	1.5	1.5	identical	
+lib/libutil/getmaxpartitions.3	1.10	1.10	identical	
+lib/libutil/getmaxpartitions.c	1.6	1.6	identical	
+lib/libutil/getmntopts.3	1.12	1.15	clean-pristine	
+lib/libutil/getmntopts.c	1.4	1.4	identical	
+lib/libutil/getrawpartition.3	1.11	1.12	clean-pristine	
+lib/libutil/getrawpartition.c	1.7	1.7	identical	
+lib/libutil/if_media.c	1.2	1.2	identical	
+lib/libutil/kinfo_getvmmap.3	1.1	1.1	identical	
+lib/libutil/kinfo_getvmmap.c	1.3	1.4	clean-pristine	
+lib/libutil/login.3	1.6	1.6	identical	
+lib/libutil/login.c	1.16	1.16	identical	
+lib/libutil/login_cap.3	1.21	1.24	clean-pristine	
+lib/libutil/login_cap.c	1.32	1.33	clean-merged	minix
+lib/libutil/login_tty.c	1.13	1.13	identical	
+lib/libutil/loginx.3	1.3	1.3	identical	
+lib/libutil/loginx.c	1.2	1.2	identical	
+lib/libutil/logout.c	1.16	1.16	identical	
+lib/libutil/logoutx.c	1.2	1.2	identical	
+lib/libutil/logwtmp.c	1.14	1.14	identical	
+lib/libutil/logwtmpx.c	1.2	1.2	identical	
+lib/libutil/opendisk.3	1.11	1.17	clean-pristine	
+lib/libutil/opendisk.c	1.13	1.14	conflicts	3; minix; netbsd-11; under __minix no raw partition, no r prefix and no partition-letter names, as before
+lib/libutil/openpty.3	1.17	1.17	identical	
+lib/libutil/parsedate.3	1.15	1.27	clean-pristine	
+lib/libutil/parsedate.y	1.20	1.40	clean-pristine	
+lib/libutil/passwd.c	1.52	1.53	clean-pristine	
+lib/libutil/pidfile.3	1.13	1.16	clean-pristine	
+lib/libutil/pidfile.c	1.16	1.16	identical	
+lib/libutil/pidlock.3	1.12	1.13	clean-pristine	
+lib/libutil/pidlock.c	1.16	1.17	clean-pristine	
+lib/libutil/proc_compare.3	1.2	1.2	identical	
+lib/libutil/pty.c	1.31	1.32	clean-merged	minix
+lib/libutil/pw_getconf.3	1.12	1.12	identical	
+lib/libutil/pw_init.3	1.15	1.17	clean-pristine	
+lib/libutil/pw_lock.3	1.14	1.14	identical	
+lib/libutil/raise_default_signal.3	1.3	1.3	identical	
+lib/libutil/raise_default_signal.c	1.3	1.3	identical	
+lib/libutil/secure_path.3	1.10	1.10	identical	
+lib/libutil/secure_path.c	1.2	1.2	identical	
+lib/libutil/shlib_version	1.53	1.54.30.1	clean-pristine	netbsd-11 (7.25); set lists updated, 7.23 marked obsolete
+lib/libutil/snprintb.3	1.16	1.39.4.1	clean-pristine	
+lib/libutil/sockaddr_snprintf.3	1.8	1.9	clean-pristine	
+lib/libutil/sockaddr_snprintf.c	1.11	1.14	clean-pristine	
+lib/libutil/stat_flags.3	1.8	1.9	clean-pristine	
+lib/libutil/stat_flags.c	1.2	1.3.6.1	clean-pristine	
+lib/libutil/strpct.3	1.6	1.7.2.1	clean-pristine	
+lib/libutil/strpct.c	1.3	1.6.2.1	clean-pristine	
+lib/libutil/ttyaction.3	1.15	1.16	clean-pristine	
+lib/libutil/ttyaction.c	1.19	1.19	identical	
+lib/libutil/ttymsg.3	1.13	1.13	identical	
+lib/libutil/ttymsg.c	1.23	1.23	identical	
+lib/libutil/util.3	1.24	1.27	clean-pristine	
+lib/libutil/util.expsym			new-upstream	
