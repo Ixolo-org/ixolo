@@ -989,7 +989,7 @@
 ./usr/lib/libexpat.so                                   minix-base
 ./usr/lib/libexpat.so.2                                 minix-base
 ./usr/lib/libexpat.so.2.1                               minix-base      obsolete
-./usr/lib/libexpat.so.2.3                               minix-base		obsolete
+./usr/lib/libexpat.so.2.3                               minix-base      obsolete
 ./usr/lib/libexpat.so.2.4                               minix-base
 ./usr/lib/libfetch.so                                   minix-base
 ./usr/lib/libfetch.so.3                                 minix-base      obsolete
@@ -1135,7 +1135,8 @@
 ./usr/lib/libpixman-1.so.1.0                             minix-base
 ./usr/lib/libprop.so                                    minix-base
 ./usr/lib/libprop.so.1                                  minix-base
-./usr/lib/libprop.so.1.1                                minix-base
+./usr/lib/libprop.so.1.1                                minix-base      obsolete
+./usr/lib/libprop.so.1.3                                minix-base
 ./usr/lib/libpthread.so                                 minix-base
 ./usr/lib/libpthread.so.1                               minix-base
 ./usr/lib/libpthread.so.1.4                             minix-base
@@ -1193,7 +1194,8 @@
 ./usr/lib/libutil.so                                    minix-base
 ./usr/lib/libutil.so.7                                  minix-base
 ./usr/lib/libutil.so.7.21                               minix-base      obsolete
-./usr/lib/libutil.so.7.23                               minix-base
+./usr/lib/libutil.so.7.23                               minix-base      obsolete
+./usr/lib/libutil.so.7.25                               minix-base
 ./usr/lib/libwayland-client.so                           minix-base
 ./usr/lib/libwayland-client.so.0                         minix-base
 ./usr/lib/libwayland-client.so.0.1                       minix-base

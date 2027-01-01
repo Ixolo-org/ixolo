@@ -1,4 +1,4 @@
-/*	$NetBSD: stat_flags.c,v 1.2 2007/01/16 17:34:02 cbiere Exp $	*/
+/*	$NetBSD: stat_flags.c,v 1.3.6.1 2026/10/23 16:28:27 martin Exp $	*/
 
 /*-
  * Copyright (c) 1993
@@ -40,7 +40,7 @@
 #if 0
 static char sccsid[] = "@(#)stat_flags.c	8.2 (Berkeley) 7/28/94";
 #else
-__RCSID("$NetBSD: stat_flags.c,v 1.2 2007/01/16 17:34:02 cbiere Exp $");
+__RCSID("$NetBSD: stat_flags.c,v 1.3.6.1 2026/10/23 16:28:27 martin Exp $");
 #endif
 #endif /* not lint */
 
@@ -58,7 +58,7 @@ __RCSID("$NetBSD: stat_flags.c,v 1.2 2007/01/16 17:34:02 cbiere Exp $");
 		(void)strlcat(string, prefix, sizeof(string));		\
 	(void)strlcat(string, s, sizeof(string));			\
 	prefix = ",";							\
-} while (/* CONSTCOND */ 0)
+} while (0)
 
 /*
  * flags_to_string --
@@ -168,6 +168,9 @@ string_to_flags(char **stringp, u_long *setp, u_long *clrp)
 			TEST(p, "schg", SF_IMMUTABLE);
 			TEST(p, "schange", SF_IMMUTABLE);
 			TEST(p, "simmutable", SF_IMMUTABLE);
+#ifdef SF_SNAPSHOT
+			TEST(p, "snap", SF_SNAPSHOT);
+#endif
 			return (1);
 		case 'u':
 			TEST(p, "uappnd", UF_APPEND);
