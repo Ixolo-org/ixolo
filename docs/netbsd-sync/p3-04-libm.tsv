@@ -1,0 +1,663 @@
+# nbsync report of c60dec29c59502af71fe824102fa8841aa2567e0 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+include/math.h	1.72	1.72	local-only	upstream unchanged; netbsd-11: the declarations hidden under __minix are in libm now
+include/tgmath.h			no-id	
+lib/libm/Makefile	1.170	1.242	clean-pristine	
+lib/libm/arch/i387/Makefile	1.11	1.11	identical	
+lib/libm/arch/i387/abi.h	1.8	1.8	identical	
+lib/libm/arch/i387/e_acos.S	1.9	1.9	identical	
+lib/libm/arch/i387/e_asin.S	1.7	1.7	identical	
+lib/libm/arch/i387/e_atan2.S	1.6	1.6	identical	
+lib/libm/arch/i387/e_atan2f.S	1.3	1.3	identical	
+lib/libm/arch/i387/e_exp.S	1.14	1.14	identical	
+lib/libm/arch/i387/e_expf.S	1.6	1.6	identical	
+lib/libm/arch/i387/e_fmod.S	1.7	1.7	identical	
+lib/libm/arch/i387/e_log.S	1.6	1.6	identical	
+lib/libm/arch/i387/e_log10.S	1.6	1.6	identical	
+lib/libm/arch/i387/e_log10f.S	1.3	1.3	identical	
+lib/libm/arch/i387/e_log2.S	1.1	1.1	identical	
+lib/libm/arch/i387/e_log2f.S	1.1	1.1	identical	
+lib/libm/arch/i387/e_logf.S	1.4	1.4	identical	
+lib/libm/arch/i387/e_remainder.S	1.7	1.7	identical	
+lib/libm/arch/i387/e_remainderf.S	1.5	1.5	identical	
+lib/libm/arch/i387/e_scalb.S	1.7	1.7	identical	
+lib/libm/arch/i387/e_scalbf.S	1.3	1.3	identical	
+lib/libm/arch/i387/e_sqrt.S	1.6	1.6	identical	
+lib/libm/arch/i387/e_sqrtf.S	1.4	1.4	identical	
+lib/libm/arch/i387/empty.S			no-id	
+lib/libm/arch/i387/fenv.c	1.6	1.10	clean-merged	minix
+lib/libm/arch/i387/lrint.S	1.2	1.2	identical	
+lib/libm/arch/i387/m387.expsym			new-upstream	
+lib/libm/arch/i387/s_atan.S	1.6	1.8	clean-pristine	
+lib/libm/arch/i387/s_atanf.S	1.5	1.7	clean-pristine	
+lib/libm/arch/i387/s_ceil.S	1.8	1.9	clean-pristine	
+lib/libm/arch/i387/s_ceilf.S	1.9	1.10	clean-pristine	
+lib/libm/arch/i387/s_copysign.S	1.7	1.7	identical	
+lib/libm/arch/i387/s_copysignf.S	1.7	1.7	identical	
+lib/libm/arch/i387/s_cos.S	1.8		removed-upstream	removed in ccf37adbc66 2019-04-26
+lib/libm/arch/i387/s_cosf.S	1.6		removed-upstream	removed in ccf37adbc66 2019-04-26
+lib/libm/arch/i387/s_finite.S	1.7	1.8	clean-pristine	
+lib/libm/arch/i387/s_finitef.S	1.6	1.7	clean-pristine	
+lib/libm/arch/i387/s_floor.S	1.9	1.10	clean-pristine	
+lib/libm/arch/i387/s_floorf.S	1.8	1.9	clean-pristine	
+lib/libm/arch/i387/s_ilogb.S	1.7		removed-upstream	removed in ccf37adbc66 2019-04-26
+lib/libm/arch/i387/s_ilogbf.S	1.6		removed-upstream	removed in ccf37adbc66 2019-04-26
+lib/libm/arch/i387/s_ilogbl.S	1.1	1.1	identical	
+lib/libm/arch/i387/s_log1p.S	1.13	1.14	clean-pristine	
+lib/libm/arch/i387/s_log1pf.S	1.10	1.11	clean-pristine	
+lib/libm/arch/i387/s_logb.S	1.6	1.6	identical	
+lib/libm/arch/i387/s_logbf.S	1.5	1.5	identical	
+lib/libm/arch/i387/s_logbl.S	1.1	1.1	identical	
+lib/libm/arch/i387/s_modf.S	1.1		removed-upstream	removed in ccf37adbc66 2019-04-26
+lib/libm/arch/i387/s_rint.S	1.6	1.6	identical	
+lib/libm/arch/i387/s_rintf.S	1.5	1.5	identical	
+lib/libm/arch/i387/s_rintl.S		1.1	new-upstream	
+lib/libm/arch/i387/s_scalbn.S	1.14	1.14	identical	
+lib/libm/arch/i387/s_scalbnf.S	1.14	1.14	identical	
+lib/libm/arch/i387/s_scalbnl.S	1.5	1.5	identical	
+lib/libm/arch/i387/s_significand.S	1.6	1.6	identical	
+lib/libm/arch/i387/s_significandf.S	1.5	1.5	identical	
+lib/libm/arch/i387/s_sin.S	1.7		removed-upstream	removed in ccf37adbc66 2019-04-26
+lib/libm/arch/i387/s_sinf.S	1.5		removed-upstream	removed in ccf37adbc66 2019-04-26
+lib/libm/arch/i387/s_tan.S	1.7		removed-upstream	removed in ccf37adbc66 2019-04-26
+lib/libm/arch/i387/s_tanf.S	1.5		removed-upstream	removed in ccf37adbc66 2019-04-26
+lib/libm/arch/i387/shlib_version	1.2	1.2	identical	
+lib/libm/arch/x86_64/fenv.c	1.6	1.11	clean-merged	unmarked local change; netbsd-11; the MINIX fenv_t initializer went with the MINIX fenv.h
+lib/libm/compat/compat_cabs.c	1.2	1.3	clean-pristine	
+lib/libm/compat/compat_cabsf.c	1.2	1.3	clean-pristine	
+lib/libm/compiler_rt/Makefile.inc	1.9	1.12	conflicts	1; minix; netbsd-11 plus the MINIX block that builds the C versions, not the assembly ones (not PIC ready)
+lib/libm/complex/Makefile.inc	1.8	1.10	clean-pristine	
+lib/libm/complex/cabs.3	1.3	1.4	clean-pristine	
+lib/libm/complex/cabs.c	1.1	1.1	identical	
+lib/libm/complex/cabsf.c	1.1	1.1	identical	
+lib/libm/complex/cabsl.c	1.1	1.1	identical	
+lib/libm/complex/cacos.3	1.3	1.3	identical	
+lib/libm/complex/cacos.c	1.1	1.1	identical	
+lib/libm/complex/cacosf.c	1.1	1.1	identical	
+lib/libm/complex/cacosh.3	1.4	1.4	identical	
+lib/libm/complex/cacosh.c	1.2	1.2	identical	
+lib/libm/complex/cacoshf.c	1.2	1.2	identical	
+lib/libm/complex/cacoshl.c	1.1	1.1	identical	
+lib/libm/complex/cacosl.c	1.1	1.1	identical	
+lib/libm/complex/carg.3	1.3	1.3	identical	
+lib/libm/complex/carg.c	1.1	1.1	identical	
+lib/libm/complex/cargf.c	1.1	1.1	identical	
+lib/libm/complex/cargl.c	1.1	1.1	identical	
+lib/libm/complex/casin.3	1.3	1.3	identical	
+lib/libm/complex/casin.c	1.1	1.1	identical	
+lib/libm/complex/casinf.c	1.1	1.1	identical	
+lib/libm/complex/casinh.3	1.3	1.3	identical	
+lib/libm/complex/casinh.c	1.1	1.1	identical	
+lib/libm/complex/casinhf.c	1.1	1.1	identical	
+lib/libm/complex/casinhl.c	1.1	1.1	identical	
+lib/libm/complex/casinl.c	1.1	1.1	identical	
+lib/libm/complex/catan.3	1.3	1.3	identical	
+lib/libm/complex/catan.c	1.2	1.2	identical	
+lib/libm/complex/catanf.c	1.2	1.2	identical	
+lib/libm/complex/catanh.3	1.3	1.3	identical	
+lib/libm/complex/catanh.c	1.1	1.1	identical	
+lib/libm/complex/catanhf.c	1.1	1.1	identical	
+lib/libm/complex/catanhl.c	1.3	1.3	identical	
+lib/libm/complex/catanl.c	1.1	1.1	identical	
+lib/libm/complex/catrig.c		1.3	new-upstream	
+lib/libm/complex/catrigf.c		1.2	new-upstream	
+lib/libm/complex/catrigl.c		1.3	new-upstream	
+lib/libm/complex/ccos.3	1.3	1.3	identical	
+lib/libm/complex/ccos.c	1.1	1.1	identical	
+lib/libm/complex/ccosf.c	1.1	1.1	identical	
+lib/libm/complex/ccosh.3	1.3	1.3	identical	
+lib/libm/complex/ccosh.c	1.1	1.1	identical	
+lib/libm/complex/ccoshf.c	1.1	1.1	identical	
+lib/libm/complex/ccoshl.c	1.1	1.1	identical	
+lib/libm/complex/ccosl.c	1.1	1.1	identical	
+lib/libm/complex/cephes_subr.c	1.1	1.1	identical	
+lib/libm/complex/cephes_subr.h	1.1	1.1	identical	
+lib/libm/complex/cephes_subrf.c	1.1	1.1	identical	
+lib/libm/complex/cephes_subrf.h	1.1	1.1	identical	
+lib/libm/complex/cephes_subrl.c	1.2	1.2	identical	
+lib/libm/complex/cephes_subrl.h	1.1	1.1	identical	
+lib/libm/complex/cexp.3	1.3	1.3	identical	
+lib/libm/complex/cexp.c	1.1	1.1	identical	
+lib/libm/complex/cexpf.c	1.1	1.1	identical	
+lib/libm/complex/cexpl.c	1.1	1.1	identical	
+lib/libm/complex/cimag.3	1.4	1.4	identical	
+lib/libm/complex/cimag.c	1.2	1.2	identical	
+lib/libm/complex/cimagf.c	1.2	1.2	identical	
+lib/libm/complex/cimagl.c	1.3	1.3	identical	
+lib/libm/complex/clog.3	1.3	1.3	identical	
+lib/libm/complex/clog.c	1.1	1.1	identical	
+lib/libm/complex/clogf.c	1.1	1.1	identical	
+lib/libm/complex/clogl.c	1.1	1.1	identical	
+lib/libm/complex/conj.3	1.4	1.4	identical	
+lib/libm/complex/conj.c	1.2	1.2	identical	
+lib/libm/complex/conjf.c	1.2	1.2	identical	
+lib/libm/complex/conjl.c	1.4	1.4	identical	
+lib/libm/complex/cpow.3	1.3	1.3	identical	
+lib/libm/complex/cpow.c	1.1	1.1	identical	
+lib/libm/complex/cpowf.c	1.1	1.1	identical	
+lib/libm/complex/cpowl.c	1.1	1.1	identical	
+lib/libm/complex/cproj.3	1.4	1.5	clean-pristine	
+lib/libm/complex/cproj.c	1.5	1.5	identical	
+lib/libm/complex/cprojf.c	1.5	1.5	identical	
+lib/libm/complex/cprojl.c	1.7	1.7	identical	
+lib/libm/complex/creal.3	1.4	1.5	clean-pristine	
+lib/libm/complex/creal.c	1.2	1.2	identical	
+lib/libm/complex/crealf.c	1.2	1.2	identical	
+lib/libm/complex/creall.c	1.3	1.3	identical	
+lib/libm/complex/csin.3	1.3	1.3	identical	
+lib/libm/complex/csin.c	1.1	1.1	identical	
+lib/libm/complex/csinf.c	1.1	1.1	identical	
+lib/libm/complex/csinh.3	1.3	1.3	identical	
+lib/libm/complex/csinh.c	1.1	1.1	identical	
+lib/libm/complex/csinhf.c	1.1	1.1	identical	
+lib/libm/complex/csinhl.c	1.1	1.1	identical	
+lib/libm/complex/csinl.c	1.1	1.1	identical	
+lib/libm/complex/csqrt.3	1.3	1.3	identical	
+lib/libm/complex/csqrt.c	1.1	1.4	clean-pristine	
+lib/libm/complex/csqrtf.c	1.1	1.4	clean-pristine	
+lib/libm/complex/csqrtl.c	1.2	1.2	identical	
+lib/libm/complex/ctan.3	1.3	1.3	identical	
+lib/libm/complex/ctan.c	1.2	1.2	identical	
+lib/libm/complex/ctanf.c	1.2	1.2	identical	
+lib/libm/complex/ctanh.3	1.3	1.3	identical	
+lib/libm/complex/ctanh.c	1.1	1.1	identical	
+lib/libm/complex/ctanhf.c	1.1	1.1	identical	
+lib/libm/complex/ctanhl.c	1.1	1.1	identical	
+lib/libm/complex/ctanl.c	1.1	1.1	identical	
+lib/libm/convertFreeBSD			new-upstream	
+lib/libm/gen/Makefile.inc	1.1	1.1	identical	
+lib/libm/gen/nan.3	1.4	1.5	clean-pristine	
+lib/libm/gen/nan.c	1.2	1.3	clean-pristine	
+lib/libm/gen/nanf.c	1.2	1.2	identical	
+lib/libm/gen/nanl.c	1.2	1.2	identical	
+lib/libm/ld128/b_expl.c			new-upstream	
+lib/libm/ld128/b_logl.c			new-upstream	
+lib/libm/ld128/b_tgammal.c			new-upstream	
+lib/libm/ld128/e_lgammal_r.c			new-upstream	
+lib/libm/ld128/e_powl.c			new-upstream	
+lib/libm/ld128/e_rem_pio2l.h			new-upstream	
+lib/libm/ld128/invtrig.c			new-upstream	
+lib/libm/ld128/invtrig.h			new-upstream	
+lib/libm/ld128/k_cosl.c			new-upstream	
+lib/libm/ld128/k_cospil.h			new-upstream	
+lib/libm/ld128/k_expl.h			new-upstream	
+lib/libm/ld128/k_sinl.c			new-upstream	
+lib/libm/ld128/k_sinpil.h			new-upstream	
+lib/libm/ld128/k_tanl.c			new-upstream	
+lib/libm/ld128/s_cexpl.c			new-upstream	
+lib/libm/ld128/s_cospil.c			new-upstream	
+lib/libm/ld128/s_erfl.c			new-upstream	
+lib/libm/ld128/s_exp2l.c			new-upstream	
+lib/libm/ld128/s_expl.c			new-upstream	
+lib/libm/ld128/s_logl.c			new-upstream	
+lib/libm/ld128/s_nanl.c			new-upstream	
+lib/libm/ld128/s_sinpil.c			new-upstream	
+lib/libm/ld128/s_tanpil.c			new-upstream	
+lib/libm/ld80/b_expl.c			new-upstream	
+lib/libm/ld80/b_logl.c			new-upstream	
+lib/libm/ld80/b_tgammal.c			new-upstream	
+lib/libm/ld80/e_lgammal_r.c			new-upstream	
+lib/libm/ld80/e_powl.c			new-upstream	
+lib/libm/ld80/e_rem_pio2l.h			new-upstream	
+lib/libm/ld80/invtrig.c			new-upstream	
+lib/libm/ld80/invtrig.h			new-upstream	
+lib/libm/ld80/k_cosl.c			new-upstream	
+lib/libm/ld80/k_cospil.h			new-upstream	
+lib/libm/ld80/k_expl.h			new-upstream	
+lib/libm/ld80/k_sinl.c			new-upstream	
+lib/libm/ld80/k_sinpil.h			new-upstream	
+lib/libm/ld80/k_tanl.c			new-upstream	
+lib/libm/ld80/s_cexpl.c			new-upstream	
+lib/libm/ld80/s_cospil.c			new-upstream	
+lib/libm/ld80/s_erfl.c			new-upstream	
+lib/libm/ld80/s_exp2l.c			new-upstream	
+lib/libm/ld80/s_expl.c			new-upstream	
+lib/libm/ld80/s_logl.c			new-upstream	
+lib/libm/ld80/s_nanl.c			new-upstream	
+lib/libm/ld80/s_sinpil.c			new-upstream	
+lib/libm/ld80/s_tanpil.c			new-upstream	
+lib/libm/m.aarch64.expsym			new-upstream	
+lib/libm/m.alpha.expsym			new-upstream	
+lib/libm/m.arm.expsym			new-upstream	
+lib/libm/m.armhf.expsym			new-upstream	
+lib/libm/m.common.expsym			new-upstream	
+lib/libm/m.fenv.expsym			new-upstream	
+lib/libm/m.hppa.expsym			new-upstream	
+lib/libm/m.i386.expsym			new-upstream	
+lib/libm/m.ia64.expsym			new-upstream	
+lib/libm/m.ieee754.expsym			new-upstream	
+lib/libm/m.m68k.expsym			new-upstream	
+lib/libm/m.mips.expsym			new-upstream	
+lib/libm/m.mips64.expsym			new-upstream	
+lib/libm/m.mipshf.expsym			new-upstream	
+lib/libm/m.powerpc.expsym			new-upstream	
+lib/libm/m.powerpc64.expsym			new-upstream	
+lib/libm/m.riscv.expsym			new-upstream	
+lib/libm/m.sh3.expsym			new-upstream	
+lib/libm/m.sparc.expsym			new-upstream	
+lib/libm/m.sparc64.expsym			new-upstream	
+lib/libm/m.vax.expsym			new-upstream	
+lib/libm/m.x86_64.expsym			new-upstream	
+lib/libm/man/acos.3	1.17	1.19	clean-pristine	
+lib/libm/man/acosh.3	1.17	1.18	clean-pristine	
+lib/libm/man/asin.3	1.17	1.18	clean-pristine	
+lib/libm/man/asinh.3	1.17	1.17	identical	
+lib/libm/man/atan.3	1.17	1.17	identical	
+lib/libm/man/atan2.3	1.18	1.19	clean-pristine	
+lib/libm/man/atanh.3	1.17	1.18	clean-pristine	
+lib/libm/man/ceil.3	1.20	1.21	clean-pristine	
+lib/libm/man/copysign.3	1.1	1.4	clean-pristine	
+lib/libm/man/cos.3	1.15	1.17	clean-pristine	
+lib/libm/man/cosh.3	1.15	1.17	clean-pristine	
+lib/libm/man/erf.3	1.13	1.14	clean-pristine	
+lib/libm/man/exp.3	1.29	1.33	clean-pristine	
+lib/libm/man/fabs.3	1.15	1.17	clean-pristine	
+lib/libm/man/fdim.3			no-id	
+lib/libm/man/feclearexcept.3	1.2	1.2	identical	
+lib/libm/man/feenableexcept.3	1.1	1.1	identical	
+lib/libm/man/fegetenv.3	1.2	1.2	identical	
+lib/libm/man/fegetround.3	1.1	1.1	identical	
+lib/libm/man/fenv.3	1.2	1.3	clean-pristine	
+lib/libm/man/finite.3	1.2	1.2	identical	
+lib/libm/man/fma.3		1.3	new-upstream	
+lib/libm/man/fmax.3			no-id	
+lib/libm/man/fmod.3	1.12	1.12	identical	
+lib/libm/man/frexp.3	1.4	1.4	identical	
+lib/libm/man/hypot.3	1.17	1.19	clean-pristine	
+lib/libm/man/ieee_test.3	1.12	1.14	clean-pristine	
+lib/libm/man/ilogb.3	1.3	1.4	clean-pristine	
+lib/libm/man/isinff.3	1.6	1.6	identical	
+lib/libm/man/j0.3	1.16	1.16	identical	
+lib/libm/man/ldexp.3	1.4	1.5	clean-pristine	
+lib/libm/man/lgamma.3	1.22	1.24	clean-pristine	
+lib/libm/man/log.3	1.3	1.8	clean-pristine	
+lib/libm/man/lrint.3	1.1	1.2	clean-pristine	
+lib/libm/man/math.3	1.26	1.29	clean-pristine	
+lib/libm/man/modf.3	1.1	1.3	clean-pristine	
+lib/libm/man/nextafter.3	1.5	1.8	clean-pristine	
+lib/libm/man/pow.3	1.1	1.4	clean-pristine	
+lib/libm/man/remainder.3	1.2	1.3	clean-pristine	
+lib/libm/man/rint.3	1.15	1.16	clean-pristine	
+lib/libm/man/round.3	1.7	1.7	identical	
+lib/libm/man/scalbn.3	1.2	1.2	identical	
+lib/libm/man/sin.3	1.14	1.16	clean-pristine	
+lib/libm/man/sincos.3		1.2	new-upstream	
+lib/libm/man/sinh.3	1.14	1.15	clean-pristine	
+lib/libm/man/sqrt.3	1.14	1.15	clean-pristine	
+lib/libm/man/tan.3	1.13	1.14	clean-pristine	
+lib/libm/man/tanh.3	1.15	1.16	clean-pristine	
+lib/libm/man/trunc.3	1.7	1.7	identical	
+lib/libm/noieee_src/mathimpl.h	1.10	1.11	clean-pristine	
+lib/libm/noieee_src/n_acosh.c	1.6	1.6	identical	
+lib/libm/noieee_src/n_asincos.c	1.8	1.11	clean-pristine	
+lib/libm/noieee_src/n_asinh.c	1.7	1.7	identical	
+lib/libm/noieee_src/n_atan.c	1.6	1.8	clean-pristine	
+lib/libm/noieee_src/n_atan2.c	1.7	1.7	identical	
+lib/libm/noieee_src/n_atanh.c	1.7	1.7	identical	
+lib/libm/noieee_src/n_atanhf.c		1.1	new-upstream	
+lib/libm/noieee_src/n_cabs.c	1.5	1.5	identical	
+lib/libm/noieee_src/n_cbrt.c	1.6	1.7	clean-pristine	
+lib/libm/noieee_src/n_cosh.c	1.9	1.9	identical	
+lib/libm/noieee_src/n_erf.c	1.9	1.9	identical	
+lib/libm/noieee_src/n_exp.c	1.9	1.9	identical	
+lib/libm/noieee_src/n_exp2.c	1.3	1.4	clean-pristine	
+lib/libm/noieee_src/n_exp2f.c	1.2	1.2	identical	
+lib/libm/noieee_src/n_exp__E.c	1.7	1.7	identical	
+lib/libm/noieee_src/n_expm1.c	1.8	1.8	identical	
+lib/libm/noieee_src/n_floor.c	1.8	1.9	clean-pristine	
+lib/libm/noieee_src/n_fmax.c	1.2	1.2	identical	
+lib/libm/noieee_src/n_fmaxf.c	1.1	1.1	identical	
+lib/libm/noieee_src/n_fmin.c	1.1	1.1	identical	
+lib/libm/noieee_src/n_fminf.c	1.1	1.1	identical	
+lib/libm/noieee_src/n_fmod.c	1.7	1.11	clean-pristine	
+lib/libm/noieee_src/n_frexpf.c		1.1	new-upstream	
+lib/libm/noieee_src/n_frexpl.c		1.1	new-upstream	
+lib/libm/noieee_src/n_gamma.c	1.9	1.9	identical	
+lib/libm/noieee_src/n_ilogb.c		1.2	new-upstream	
+lib/libm/noieee_src/n_j0.c	1.7	1.7	identical	
+lib/libm/noieee_src/n_j1.c	1.7	1.7	identical	
+lib/libm/noieee_src/n_jn.c	1.7	1.8	clean-pristine	
+lib/libm/noieee_src/n_lgamma.c	1.6	1.8	clean-pristine	
+lib/libm/noieee_src/n_log.c	1.8	1.9	clean-pristine	
+lib/libm/noieee_src/n_log10.c	1.7	1.8	clean-pristine	
+lib/libm/noieee_src/n_log1p.c	1.8	1.9	clean-pristine	
+lib/libm/noieee_src/n_log2.c	1.1	1.2	clean-pristine	
+lib/libm/noieee_src/n_log__L.c	1.6	1.6	identical	
+lib/libm/noieee_src/n_lround.c	1.1	1.1	identical	
+lib/libm/noieee_src/n_lroundf.c	1.1	1.1	identical	
+lib/libm/noieee_src/n_pow.c	1.11	1.12	clean-pristine	
+lib/libm/noieee_src/n_round.c	1.2	1.2	identical	
+lib/libm/noieee_src/n_roundf.c	1.1	1.1	identical	
+lib/libm/noieee_src/n_sincos.c	1.7	1.11	clean-pristine	
+lib/libm/noieee_src/n_sincos1.c		1.2	new-upstream	
+lib/libm/noieee_src/n_sinh.c	1.8	1.8	identical	
+lib/libm/noieee_src/n_support.c	1.5	1.5	identical	
+lib/libm/noieee_src/n_tan.c	1.5	1.5	identical	
+lib/libm/noieee_src/n_tanh.c	1.7	1.8	clean-pristine	
+lib/libm/noieee_src/trig.h	1.6	1.6	identical	
+lib/libm/shlib_version	1.14	1.19	clean-pristine	netbsd-11 (0.14, minor bump); set lists updated, 0.11 marked obsolete
+lib/libm/softfloat/feclearexcept.c		1.1	new-upstream	
+lib/libm/softfloat/fedisableexcept.c		1.1	new-upstream	
+lib/libm/softfloat/feenableexcept.c		1.1	new-upstream	
+lib/libm/softfloat/fegetenv.c		1.1	new-upstream	
+lib/libm/softfloat/fegetexcept.c		1.1	new-upstream	
+lib/libm/softfloat/fegetexceptflag.c		1.1	new-upstream	
+lib/libm/softfloat/fegetround.c		1.1	new-upstream	
+lib/libm/softfloat/feholdexcept.c		1.1	new-upstream	
+lib/libm/softfloat/feraiseexcept.c		1.1	new-upstream	
+lib/libm/softfloat/fesetenv.c		1.1	new-upstream	
+lib/libm/softfloat/fesetexceptflag.c		1.1	new-upstream	
+lib/libm/softfloat/fesetround.c		1.1	new-upstream	
+lib/libm/softfloat/fetestexcept.c		1.1	new-upstream	
+lib/libm/softfloat/feupdateenv.c		1.1	new-upstream	
+lib/libm/src/b_exp.c	1.1	1.1	identical	
+lib/libm/src/b_log.c	1.1	1.1	identical	
+lib/libm/src/b_tgamma.c	1.1	1.1	identical	
+lib/libm/src/b_tgammal.c		1.3	new-upstream	
+lib/libm/src/e_acos.c	1.12	1.12	identical	
+lib/libm/src/e_acosf.c	1.8	1.8	identical	
+lib/libm/src/e_acosh.c	1.12	1.12	identical	
+lib/libm/src/e_acoshf.c	1.8	1.8	identical	
+lib/libm/src/e_acoshl.c			new-upstream	
+lib/libm/src/e_acosl.c		1.5	new-upstream	
+lib/libm/src/e_asin.c	1.12	1.13	clean-pristine	
+lib/libm/src/e_asinf.c	1.8	1.9	clean-pristine	
+lib/libm/src/e_asinl.c		1.5	new-upstream	
+lib/libm/src/e_atan2.c	1.12	1.13	clean-pristine	
+lib/libm/src/e_atan2f.c	1.7	1.7	identical	
+lib/libm/src/e_atan2l.c		1.2	new-upstream	
+lib/libm/src/e_atanh.c	1.11	1.11	identical	
+lib/libm/src/e_atanhf.c	1.7	1.7	identical	
+lib/libm/src/e_atanhl.c			new-upstream	
+lib/libm/src/e_cosh.c	1.11	1.11	identical	
+lib/libm/src/e_coshf.c	1.9	1.9	identical	
+lib/libm/src/e_coshl.c			new-upstream	
+lib/libm/src/e_exp.c	1.11	1.11	identical	
+lib/libm/src/e_expf.c	1.9	1.9	identical	
+lib/libm/src/e_fmod.c	1.12	1.12	identical	
+lib/libm/src/e_fmodf.c	1.7	1.7	identical	
+lib/libm/src/e_fmodl.c	1.2	1.3	clean-pristine	
+lib/libm/src/e_hypot.c	1.13	1.13	identical	
+lib/libm/src/e_hypotf.c	1.9	1.10	clean-pristine	
+lib/libm/src/e_hypotl.c			new-upstream	
+lib/libm/src/e_j0.c	1.12	1.13	clean-pristine	
+lib/libm/src/e_j0f.c	1.10	1.11	clean-pristine	
+lib/libm/src/e_j1.c	1.12	1.13	clean-pristine	
+lib/libm/src/e_j1f.c	1.11	1.12	clean-pristine	
+lib/libm/src/e_jn.c	1.14	1.14	identical	
+lib/libm/src/e_jnf.c	1.11	1.11	identical	
+lib/libm/src/e_lgamma_r.c	1.10	1.11	clean-pristine	
+lib/libm/src/e_lgammaf_r.c	1.6	1.6	identical	
+lib/libm/src/e_lgammal.c			new-upstream	
+lib/libm/src/e_lgammal_r.c		1.2	new-upstream	
+lib/libm/src/e_log.c	1.12	1.12	identical	
+lib/libm/src/e_log10.c	1.12	1.12	identical	
+lib/libm/src/e_log10f.c	1.8	1.8	identical	
+lib/libm/src/e_log2.c	1.1	1.1	identical	
+lib/libm/src/e_log2f.c	1.1	1.1	identical	
+lib/libm/src/e_logf.c	1.8	1.8	identical	
+lib/libm/src/e_pow.c	1.16	1.17	clean-pristine	
+lib/libm/src/e_powf.c	1.15	1.16	clean-pristine	
+lib/libm/src/e_powl.c		1.1	new-upstream	
+lib/libm/src/e_rem_pio2.c	1.11	1.12	clean-pristine	
+lib/libm/src/e_rem_pio2f.c	1.9	1.9	identical	
+lib/libm/src/e_rem_pio2f.h			new-upstream	
+lib/libm/src/e_rem_pio2l.h			new-upstream	
+lib/libm/src/e_remainder.c	1.11	1.11	identical	
+lib/libm/src/e_remainderf.c	1.7	1.7	identical	
+lib/libm/src/e_remainderl.c			new-upstream	
+lib/libm/src/e_scalb.c	1.10	1.10	identical	
+lib/libm/src/e_scalbf.c	1.7	1.7	identical	
+lib/libm/src/e_sinh.c	1.11	1.11	identical	
+lib/libm/src/e_sinhf.c	1.7	1.7	identical	
+lib/libm/src/e_sinhl.c			new-upstream	
+lib/libm/src/e_sqrt.c	1.13	1.13	identical	
+lib/libm/src/e_sqrtf.c	1.7	1.7	identical	
+lib/libm/src/e_sqrtl.c	1.4	1.6	clean-pristine	
+lib/libm/src/invtrig.c		1.1	new-upstream	
+lib/libm/src/k_cos.c	1.11	1.11	identical	
+lib/libm/src/k_cosdf.c			new-upstream	
+lib/libm/src/k_cosf.c	1.7	1.7	identical	
+lib/libm/src/k_cospi.h			new-upstream	
+lib/libm/src/k_rem_pio2.c	1.12	1.15	clean-pristine	
+lib/libm/src/k_rem_pio2f.c	1.8	1.10	clean-pristine	
+lib/libm/src/k_sin.c	1.11	1.11	identical	
+lib/libm/src/k_sincos.h		1.2	new-upstream	
+lib/libm/src/k_sincosf.h		1.1	new-upstream	
+lib/libm/src/k_sincosl.h		1.2	new-upstream	
+lib/libm/src/k_sindf.c			new-upstream	
+lib/libm/src/k_sinf.c	1.7	1.7	identical	
+lib/libm/src/k_sinpi.h			new-upstream	
+lib/libm/src/k_standard.c	1.20	1.23	clean-pristine	
+lib/libm/src/k_tan.c	1.12	1.12	identical	
+lib/libm/src/k_tandf.c			new-upstream	
+lib/libm/src/k_tanf.c	1.7	1.7	identical	
+lib/libm/src/ldbl_dummy.c	1.2		removed-upstream	removed in 0d5705029fe 2024-05-08
+lib/libm/src/llrint.c	1.2		removed-upstream	removed in 2088f2b64e1 2017-05-06
+lib/libm/src/llrintf.c	1.2		removed-upstream	removed in 2088f2b64e1 2017-05-06
+lib/libm/src/llround.c	1.2		removed-upstream	removed in 2088f2b64e1 2017-05-06
+lib/libm/src/llroundf.c	1.2		removed-upstream	removed in 2088f2b64e1 2017-05-06
+lib/libm/src/lrint.c	1.5		removed-upstream	removed in 2088f2b64e1 2017-05-06
+lib/libm/src/lrintf.c	1.6		removed-upstream	removed in 2088f2b64e1 2017-05-06
+lib/libm/src/lround.c	1.3		removed-upstream	removed in 2088f2b64e1 2017-05-06
+lib/libm/src/lroundf.c	1.3		removed-upstream	removed in 2088f2b64e1 2017-05-06
+lib/libm/src/math_private.h	1.22	1.34	clean-pristine	
+lib/libm/src/namespace.h	1.13	1.24	clean-pristine	
+lib/libm/src/s_asinh.c	1.12	1.12	identical	
+lib/libm/src/s_asinhf.c	1.8	1.8	identical	
+lib/libm/src/s_asinhl.c			new-upstream	
+lib/libm/src/s_atan.c	1.11	1.13	clean-pristine	
+lib/libm/src/s_atanf.c	1.7	1.9	clean-pristine	
+lib/libm/src/s_atanl.c		1.8	new-upstream	
+lib/libm/src/s_cargl.c			new-upstream	
+lib/libm/src/s_cbrt.c	1.13	1.13	identical	
+lib/libm/src/s_cbrtf.c	1.7	1.7	identical	
+lib/libm/src/s_cbrtl.c	1.1	1.4	clean-pristine	
+lib/libm/src/s_ceil.c	1.14	1.14	identical	
+lib/libm/src/s_ceilf.c	1.8	1.8	identical	
+lib/libm/src/s_ceill.c	1.1	1.1	identical	
+lib/libm/src/s_clogl.c			new-upstream	
+lib/libm/src/s_copysign.c	1.13	1.13	identical	
+lib/libm/src/s_copysignf.c	1.7	1.7	identical	
+lib/libm/src/s_copysignl.c	1.5	1.6	clean-pristine	
+lib/libm/src/s_cos.c	1.11	1.12	clean-pristine	
+lib/libm/src/s_cosf.c	1.9	1.10	clean-pristine	
+lib/libm/src/s_cosl.c		1.3	new-upstream	
+lib/libm/src/s_cospi.c			new-upstream	
+lib/libm/src/s_cospif.c			new-upstream	
+lib/libm/src/s_cospil.c		1.3	new-upstream	
+lib/libm/src/s_erf.c	1.11	1.11	identical	
+lib/libm/src/s_erff.c	1.7	1.7	identical	
+lib/libm/src/s_erfl.c		1.3	new-upstream	
+lib/libm/src/s_exp2.c	1.5	1.5	identical	
+lib/libm/src/s_exp2f.c	1.2	1.2	identical	
+lib/libm/src/s_exp2l.c		1.3	new-upstream	
+lib/libm/src/s_expl.c		1.2	new-upstream	
+lib/libm/src/s_expm1.c	1.12	1.13	clean-pristine	
+lib/libm/src/s_expm1f.c	1.10	1.11	clean-pristine	
+lib/libm/src/s_fabs.c	1.11	1.11	identical	
+lib/libm/src/s_fabsf.c	1.7	1.7	identical	
+lib/libm/src/s_fabsl.c	1.3	1.8	clean-pristine	
+lib/libm/src/s_fdim.c			no-id	
+lib/libm/src/s_finite.c	1.12	1.13	clean-pristine	
+lib/libm/src/s_finitef.c	1.8	1.9	clean-pristine	
+lib/libm/src/s_floor.c	1.14	1.14	identical	
+lib/libm/src/s_floorf.c	1.8	1.8	identical	
+lib/libm/src/s_floorl.c	1.1	1.1	identical	
+lib/libm/src/s_fma.c	1.6	1.7	clean-pristine	
+lib/libm/src/s_fmaf.c	1.2	1.3	clean-pristine	
+lib/libm/src/s_fmal.c	1.3	1.4	clean-pristine	
+lib/libm/src/s_fmax.c	1.3	1.3	identical	
+lib/libm/src/s_fmaxf.c	1.2	1.2	identical	
+lib/libm/src/s_fmaxl.c	1.4	1.4	identical	
+lib/libm/src/s_fmin.c	1.2	1.2	identical	
+lib/libm/src/s_fminf.c	1.2	1.3	clean-pristine	
+lib/libm/src/s_fminl.c	1.4	1.4	identical	
+lib/libm/src/s_frexp.c	1.13	1.14	clean-pristine	
+lib/libm/src/s_frexpf.c	1.10	1.10	identical	
+lib/libm/src/s_frexpl.c	1.3	1.3	identical	
+lib/libm/src/s_ilogb.c	1.14	1.16	clean-pristine	
+lib/libm/src/s_ilogbf.c	1.8	1.10	clean-pristine	
+lib/libm/src/s_ilogbl.c	1.2	1.4	clean-pristine	
+lib/libm/src/s_infinity.c	1.5	1.5	identical	
+lib/libm/src/s_isinf.c	1.6	1.6	identical	
+lib/libm/src/s_isinff.c	1.6	1.6	identical	
+lib/libm/src/s_isnan.c	1.11	1.11	identical	
+lib/libm/src/s_isnanf.c	1.7	1.7	identical	
+lib/libm/src/s_lib_version.c	1.8	1.8	identical	
+lib/libm/src/s_llrint.c		1.1	new-upstream	
+lib/libm/src/s_llrintf.c		1.1	new-upstream	
+lib/libm/src/s_llrintl.c		1.4	new-upstream	
+lib/libm/src/s_llround.c		1.1	new-upstream	
+lib/libm/src/s_llroundf.c		1.1	new-upstream	
+lib/libm/src/s_llroundl.c		1.1	new-upstream	
+lib/libm/src/s_log1p.c	1.12	1.13	clean-pristine	
+lib/libm/src/s_log1pf.c	1.8	1.9	clean-pristine	
+lib/libm/src/s_logb.c	1.12	1.12	identical	
+lib/libm/src/s_logbf.c	1.7	1.7	identical	
+lib/libm/src/s_logbl.c	1.1	1.1	identical	
+lib/libm/src/s_logl.c		1.5	new-upstream	
+lib/libm/src/s_lrint.c		1.1	new-upstream	
+lib/libm/src/s_lrintf.c		1.1	new-upstream	
+lib/libm/src/s_lrintl.c		1.4	new-upstream	
+lib/libm/src/s_lround.c		1.1	new-upstream	
+lib/libm/src/s_lroundf.c		1.1	new-upstream	
+lib/libm/src/s_lroundl.c		1.1	new-upstream	
+lib/libm/src/s_matherr.c	1.9	1.9	identical	
+lib/libm/src/s_modf.c	1.15	1.15	identical	
+lib/libm/src/s_modff.c	1.9	1.9	identical	
+lib/libm/src/s_modfl.c	1.1	1.2	clean-pristine	
+lib/libm/src/s_nan.c	1.2	1.2	identical	
+lib/libm/src/s_nearbyint.c	1.3	1.6	clean-pristine	
+lib/libm/src/s_nextafter.c	1.14	1.17	clean-pristine	
+lib/libm/src/s_nextafterf.c	1.8	1.8	identical	
+lib/libm/src/s_nextafterl.c	1.5	1.6	clean-pristine	
+lib/libm/src/s_nexttoward.c	1.2	1.3	clean-pristine	
+lib/libm/src/s_nexttowardf.c	1.3	1.5	clean-pristine	
+lib/libm/src/s_remquo.c			no-id	
+lib/libm/src/s_remquof.c			no-id	
+lib/libm/src/s_remquol.c			new-upstream	
+lib/libm/src/s_rint.c	1.12	1.13	clean-pristine	
+lib/libm/src/s_rintf.c	1.9	1.9	identical	
+lib/libm/src/s_rintl.c	1.5	1.7	clean-pristine	
+lib/libm/src/s_round.c	1.3	1.3	identical	
+lib/libm/src/s_roundf.c	1.2	1.2	identical	
+lib/libm/src/s_roundl.c	1.1	1.1	identical	
+lib/libm/src/s_scalbn.c	1.18	1.19	clean-pristine	
+lib/libm/src/s_scalbnf.c	1.12	1.12	identical	
+lib/libm/src/s_scalbnl.c	1.9	1.9	identical	
+lib/libm/src/s_signgam.c	1.4	1.4	identical	
+lib/libm/src/s_significand.c	1.9	1.9	identical	
+lib/libm/src/s_significandf.c	1.6	1.6	identical	
+lib/libm/src/s_sin.c	1.11	1.12	clean-pristine	
+lib/libm/src/s_sincos.c		1.5	new-upstream	
+lib/libm/src/s_sincosf.c		1.1	new-upstream	
+lib/libm/src/s_sincosl.c		1.4	new-upstream	
+lib/libm/src/s_sinf.c	1.8	1.9	clean-pristine	
+lib/libm/src/s_sinl.c		1.3	new-upstream	
+lib/libm/src/s_sinpi.c			new-upstream	
+lib/libm/src/s_sinpif.c			new-upstream	
+lib/libm/src/s_sinpil.c		1.3	new-upstream	
+lib/libm/src/s_tan.c	1.10	1.11	clean-pristine	
+lib/libm/src/s_tanf.c	1.7	1.8	clean-pristine	
+lib/libm/src/s_tanh.c	1.10	1.10	identical	
+lib/libm/src/s_tanhf.c	1.7	1.7	identical	
+lib/libm/src/s_tanhl.c			new-upstream	
+lib/libm/src/s_tanl.c		1.3	new-upstream	
+lib/libm/src/s_tanpi.c			new-upstream	
+lib/libm/src/s_tanpif.c			new-upstream	
+lib/libm/src/s_tanpil.c		1.3	new-upstream	
+lib/libm/src/s_tgammaf.c	1.1	1.1	identical	
+lib/libm/src/s_trunc.c	1.4	1.4	identical	
+lib/libm/src/s_truncf.c	1.4	1.4	identical	
+lib/libm/src/s_truncl.c	1.4	1.4	identical	
+lib/libm/src/w_acos.c	1.9	1.11	clean-pristine	
+lib/libm/src/w_acosf.c	1.6	1.8	clean-pristine	
+lib/libm/src/w_acosh.c	1.9	1.9	identical	
+lib/libm/src/w_acoshf.c	1.6	1.6	identical	
+lib/libm/src/w_asin.c	1.10	1.12	clean-pristine	
+lib/libm/src/w_asinf.c	1.7	1.9	clean-pristine	
+lib/libm/src/w_atan2.c	1.10	1.10	identical	
+lib/libm/src/w_atan2f.c	1.7	1.7	identical	
+lib/libm/src/w_atanh.c	1.9	1.9	identical	
+lib/libm/src/w_atanhf.c	1.6	1.6	identical	
+lib/libm/src/w_cosh.c	1.10	1.10	identical	
+lib/libm/src/w_coshf.c	1.7	1.7	identical	
+lib/libm/src/w_drem.c	1.4	1.4	identical	
+lib/libm/src/w_dremf.c	1.4	1.4	identical	
+lib/libm/src/w_exp.c	1.10	1.10	identical	
+lib/libm/src/w_expf.c	1.7	1.7	identical	
+lib/libm/src/w_fmod.c	1.10	1.10	identical	
+lib/libm/src/w_fmodf.c	1.6	1.6	identical	
+lib/libm/src/w_fmodl.c	1.4	1.4	identical	
+lib/libm/src/w_gamma.c	1.11	1.11	identical	
+lib/libm/src/w_gamma_r.c	1.11	1.11	identical	
+lib/libm/src/w_gammaf.c	1.8	1.8	identical	
+lib/libm/src/w_gammaf_r.c	1.8	1.8	identical	
+lib/libm/src/w_hypot.c	1.10	1.10	identical	
+lib/libm/src/w_hypotf.c	1.7	1.7	identical	
+lib/libm/src/w_j0.c	1.9	1.9	identical	
+lib/libm/src/w_j0f.c	1.6	1.6	identical	
+lib/libm/src/w_j1.c	1.9	1.9	identical	
+lib/libm/src/w_j1f.c	1.6	1.6	identical	
+lib/libm/src/w_jn.c	1.9	1.9	identical	
+lib/libm/src/w_jnf.c	1.6	1.6	identical	
+lib/libm/src/w_lgamma.c	1.10	1.10	identical	
+lib/libm/src/w_lgamma_r.c	1.10	1.10	identical	
+lib/libm/src/w_lgammaf.c	1.7	1.7	identical	
+lib/libm/src/w_lgammaf_r.c	1.7	1.7	identical	
+lib/libm/src/w_log.c	1.10	1.11	clean-pristine	
+lib/libm/src/w_log10.c	1.9	1.10	clean-pristine	
+lib/libm/src/w_log10f.c	1.6	1.7	clean-pristine	
+lib/libm/src/w_log2.c	1.1	1.2	clean-pristine	
+lib/libm/src/w_log2f.c	1.1	1.2	clean-pristine	
+lib/libm/src/w_logf.c	1.7	1.7	identical	
+lib/libm/src/w_pow.c	1.7	1.7	identical	
+lib/libm/src/w_powf.c	1.6	1.6	identical	
+lib/libm/src/w_remainder.c	1.9	1.9	identical	
+lib/libm/src/w_remainderf.c	1.6	1.6	identical	
+lib/libm/src/w_scalb.c	1.9	1.9	identical	
+lib/libm/src/w_scalbf.c	1.6	1.6	identical	
+lib/libm/src/w_sinh.c	1.10	1.10	identical	
+lib/libm/src/w_sinhf.c	1.7	1.7	identical	
+lib/libm/src/w_sqrt.c	1.10	1.10	identical	
+lib/libm/src/w_sqrtf.c	1.6	1.6	identical	
+lib/libm/src/w_sqrtl.c	1.2	1.2	identical	
+sys/arch/amd64/include/fenv.h	1.2	1.3	conflicts	2; unmarked local change; netbsd-11; the MINIX copy was the i386 header (16-bit x87 fields with padding, same layout) and counted FE_DENORMAL in FE_ALL_EXCEPT
+sys/arch/x86/include/ieee.h	1.11	1.13	clean-pristine	
+tests/lib/libm/Makefile	1.32	1.51	conflicts	2; minix; netbsd-11
+tests/lib/libm/t_acos.c	1.10	1.11	clean-pristine	
+tests/lib/libm/t_asin.c	1.3	1.5	clean-pristine	
+tests/lib/libm/t_atan.c	1.15	1.15	identical	
+tests/lib/libm/t_bit.c		1.2	new-upstream	
+tests/lib/libm/t_cabsl.cxx			new-upstream	
+tests/lib/libm/t_casinh.c		1.2	new-upstream	
+tests/lib/libm/t_cbrt.c	1.3	1.6	clean-pristine	
+tests/lib/libm/t_ceil.c	1.10	1.10	identical	
+tests/lib/libm/t_cos.c	1.4	1.12	clean-pristine	
+tests/lib/libm/t_cosh.c	1.6	1.7	clean-pristine	
+tests/lib/libm/t_erf.c	1.2	1.2	identical	
+tests/lib/libm/t_errhandling.c		1.3	new-upstream	
+tests/lib/libm/t_exp.c	1.8	1.9	clean-pristine	
+tests/lib/libm/t_fe_round.c		1.21	new-upstream	
+tests/lib/libm/t_fenv.c	1.2	1.18	clean-pristine	
+tests/lib/libm/t_fmod.c	1.3	1.4	clean-pristine	
+tests/lib/libm/t_hypot.c		1.9	new-upstream	
+tests/lib/libm/t_ilogb.c		1.11	new-upstream	
+tests/lib/libm/t_infinity.c	1.6	1.7	clean-pristine	
+tests/lib/libm/t_ldexp.c	1.14	1.17	clean-pristine	
+tests/lib/libm/t_libm.h	1.6	1.7	clean-pristine	
+tests/lib/libm/t_log.c	1.13	1.19	clean-pristine	
+tests/lib/libm/t_modf.c	1.1	1.6	clean-pristine	
+tests/lib/libm/t_next.c		1.8	new-upstream	
+tests/lib/libm/t_pow.c	1.4	1.6	clean-pristine	
+tests/lib/libm/t_precision.c	1.2	1.4	clean-pristine	
+tests/lib/libm/t_remquo.c		1.2	new-upstream	
+tests/lib/libm/t_round.c	1.4	1.10	clean-pristine	
+tests/lib/libm/t_scalbn.c	1.11	1.18	clean-pristine	
+tests/lib/libm/t_sin.c	1.4	1.8	clean-pristine	
+tests/lib/libm/t_sincos.c		1.2	new-upstream	
+tests/lib/libm/t_sinh.c	1.6	1.7	clean-pristine	
+tests/lib/libm/t_sqrt.c	1.7	1.8	clean-pristine	
+tests/lib/libm/t_tan.c	1.5	1.8	clean-pristine	
+tests/lib/libm/t_tanh.c	1.7	1.7	identical	
