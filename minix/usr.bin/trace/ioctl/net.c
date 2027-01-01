@@ -21,6 +21,10 @@
 #include <netinet6/in6_var.h>
 #include <netinet6/nd6.h>
 #include <net80211/ieee80211_ioctl.h>
+#include <minix/if.h>
+
+/* netbsd-11 moved SIOCSIFMEDIA from 53 to 55; binaries built before use 53. */
+#define OSIOCSIFMEDIA	_IOWR('i', 53, struct ifreq)
 
 const char *
 net_ioctl_name(unsigned long req)
@@ -62,7 +66,9 @@ net_ioctl_name(unsigned long req)
 	NAME(SIOCADDMULTI);		/* TODO: print argument */
 	NAME(SIOCDELMULTI);		/* TODO: print argument */
 	NAME(SIOCSIFMEDIA);		/* TODO: print argument */
+	NAME(OSIOCSIFMEDIA);		/* TODO: print argument */
 	NAME(SIOCGIFMEDIA);		/* TODO: print argument */
+	NAME(MINIX_SIOCGIFMEDIA);	/* TODO: print argument */
 	NAME(SIOCSIFGENERIC);		/* TODO: print argument */
 	NAME(SIOCGIFGENERIC);		/* TODO: print argument */
 	NAME(SIOCSIFPHYADDR);		/* TODO: print argument */
@@ -78,6 +84,7 @@ net_ioctl_name(unsigned long req)
 	NAME(SIOCIFCREATE);		/* TODO: print argument */
 	NAME(SIOCIFDESTROY);		/* TODO: print argument */
 	NAME(SIOCIFGCLONERS);		/* TODO: print argument */
+	NAME(MINIX_SIOCIFGCLONERS);	/* TODO: print argument */
 	NAME(SIOCGIFDLT);		/* TODO: print argument */
 	NAME(SIOCGIFCAP);		/* TODO: print argument */
 	NAME(SIOCSIFCAP);		/* TODO: print argument */
