@@ -4,6 +4,12 @@ NOMAN=		# defined
 
 .include <bsd.own.mk>
 
+.if defined(__MINIX)
+# No tests/lib/libpthread/Makefile.inc chains to tests/Makefile.inc, which
+# links MINIX tests dynamically; dlopen needs a dynamic program.
+LDSTATIC=	-dynamic
+.endif
+
 TESTSDIR=	${TESTSBASE}/lib/libpthread/dlopen
 CPPFLAGS+=	-DTESTDIR=\"${TESTSDIR:Q}/\"
 RPATH=-Wl,-rpath=${TESTDIR}
