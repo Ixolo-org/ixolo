@@ -37,6 +37,7 @@
 ./usr/include/amd64/limits.h			comp-c-include
 ./usr/include/amd64/linux32_machdep.h		comp-c-include
 ./usr/include/amd64/lock.h			comp-c-include
+./usr/include/amd64/lwp_private.h		comp-c-include
 ./usr/include/amd64/math.h			comp-c-include
 ./usr/include/amd64/mcontext.h			comp-c-include
 ./usr/include/amd64/mtrr.h			comp-c-include
@@ -394,6 +395,7 @@
 ./usr/include/x86/intr.h			comp-c-include
 ./usr/include/x86/intrdefs.h			comp-c-include
 ./usr/include/x86/lock.h			comp-c-include
+./usr/include/x86/lwp_private.h			comp-c-include
 ./usr/include/x86/math.h			comp-c-include
 ./usr/include/x86/mtrr.h			comp-c-include
 ./usr/include/x86/mutex.h			comp-c-include

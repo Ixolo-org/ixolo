@@ -1,4 +1,4 @@
-#	$NetBSD: Makefile,v 1.96.8.1 2024/09/20 11:05:44 martin Exp $
+#	$NetBSD: Makefile,v 1.100.2.1 2025/11/29 16:08:01 martin Exp $
 #
 
 NOSANITIZER=	# defined
@@ -17,7 +17,7 @@ ARCHSUBDIR=	${PTHREAD_MACHINE_ARCH}
 ARCHSUBDIR=	${PTHREAD_MACHINE_CPU}
 .elif exists(${.CURDIR}/arch/${MACHINE_ARCH})
 ARCHSUBDIR=	${MACHINE_ARCH}
-.elif exists(${.CURDIR}/arch/${MACHINE_CPU}) 
+.elif exists(${.CURDIR}/arch/${MACHINE_CPU})
 ARCHSUBDIR=	${MACHINE_CPU}
 .else
 .BEGIN:
@@ -31,6 +31,23 @@ INCSDIR=/usr/include
 
 ARCHDIR=	${.CURDIR}/arch/${ARCHSUBDIR}
 .PATH:	${ARCHDIR}
+
+EXPSYM_SRCS+=	pthread_mi.expsym
+.  if ${MACHINE_ARCH} == "alpha" || ${MACHINE_ARCH} == "hppa"
+# PTHREAD__ASM_RASOPS
+EXPSYM_SRCS+=	pthread_md.expsym
+.  else
+# !PTHREAD__ASM_RASOPS
+# XXX These really shouldn't be exported.
+EXPSYM_SRCS+=	pthread_ras.expsym
+.  endif
+
+LIB_EXPSYM=	pthread.expsym
+pthread.expsym: ${EXPSYM_SRCS}
+	${_MKTARGET_CREATE}
+	LC_ALL=C sort -m ${.ALLSRC} >${.TARGET}.tmp && \
+	${MV} ${.TARGET}.tmp ${.TARGET}
+CLEANFILES+=	pthread.expsym pthread.expsym.tmp
 
 CPPFLAGS+=	-I${ARCHDIR} -I${.CURDIR} -I${.OBJDIR} -D_LIBC -D_REENTRANT
 CPPFLAGS+=	-I${.CURDIR}/../libc/include
@@ -56,12 +73,28 @@ CPPFLAGS+=	-D__HAVE_TLS_VARIANT_II
 # set by the rumprun software stacks (see https://github.com/rumpkernel/rumprun )
 PTHREAD_MAKELWP?=	pthread_makelwp_netbsd.c
 
+# Prevent unloading libpthread.
+#
+# libpthread provides strong definitions of some symbols defined weakly
+# by libc, such as pthread_mutex_lock (actually __libc_mutex_lock under
+# the hood), which are used in libraries that take locks for
+# thread-safety -- this way, in non-threaded applications,
+# pthread_mutex_lock is a cheap noop libc stub, while in threaded
+# applications, it's a real libpthread operation.  If libpthread is
+# dlopened, the symbol might be lazily resolved _after_ it is dlopened
+# to point at libpthread; then it cannot be safely unloaded, because
+# there's no way to roll back symbol resolution.
+#
+# PR lib/59784: dlopening and dlclosing libpthread is broken
+#
+LDADD+=		-Wl,-z,nodelete
+
 #
 # NOTE: When you create a new file for libpthread, make sure that pthread.c
 # gets a reference to a symbol in that file.  Otherwise, Unix's stupid static
 # library semantics will end up discarding potentially important objects.
 #
-SRCS=	pthread.c 
+SRCS=	pthread.c
 SRCS+=	pthread_attr.c
 SRCS+=	pthread_barrier.c
 # used by rumprun-posix to work around symbol collisions
@@ -70,7 +103,7 @@ SRCS+=	pthread_cancelstub.c
 .endif
 SRCS+=	pthread_cond.c
 SRCS+=	pthread_getcpuclockid.c
-SRCS+=	pthread_lock.c 
+SRCS+=	pthread_lock.c
 SRCS+=	${PTHREAD_MAKELWP}
 SRCS+=	pthread_misc.c
 SRCS+=	pthread_mutex.c
@@ -125,6 +158,8 @@ pthread_specific.po: pthread_specific.o
 
 COPTS.pthread.c += -Wno-stack-protector -Wno-format-nonliteral
 COPTS.pthread_attr.c += -Wno-format-nonliteral
+
+LINTFLAGS+=	-Ac11		# for _Atomic
 
 MAN+=	affinity.3 pthread.3 \
 	pthread_attr.3 \
@@ -213,7 +248,7 @@ MLINKS+=	pthread_mutex.3 pthread_mutex_trylock.3
 MLINKS+=	pthread_mutex.3 pthread_mutex_unlock.3
 MLINKS+=	pthread_mutex.3 pthread_mutex_timedlock.3
 MLINKS+=	pthread_mutex.3	pthread_mutex_getprioceiling.3
-MLINKS+=	pthread_mutex.3	pthread_mutex_setprioceiling.3 
+MLINKS+=	pthread_mutex.3	pthread_mutex_setprioceiling.3
 
 MLINKS+=	pthread_mutexattr.3 pthread_mutexattr_init.3
 MLINKS+=	pthread_mutexattr.3 pthread_mutexattr_destroy.3
@@ -224,7 +259,7 @@ MLINKS+=	pthread_mutexattr.3 pthread_mutexattr_gettype.3
 MLINKS+=	pthread_mutexattr.3 pthread_mutexattr_getprotocol.3
 MLINKS+=	pthread_mutexattr.3 pthread_mutexattr_setprotocol.3
 MLINKS+=	pthread_mutexattr.3 pthread_mutexattr_getprioceiling.3
-MLINKS+=	pthread_mutexattr.3 pthread_mutexattr_setprioceiling.3	
+MLINKS+=	pthread_mutexattr.3 pthread_mutexattr_setprioceiling.3
 
 MLINKS+=	pthread_rwlock.3 pthread_rwlock_init.3
 MLINKS+=	pthread_rwlock.3 pthread_rwlock_destroy.3

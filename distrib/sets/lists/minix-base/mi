@@ -1140,7 +1140,8 @@
 ./usr/lib/libprop.so.1.3                                minix-base
 ./usr/lib/libpthread.so                                 minix-base
 ./usr/lib/libpthread.so.1                               minix-base
-./usr/lib/libpthread.so.1.4                             minix-base
+./usr/lib/libpthread.so.1.4                             minix-base      obsolete
+./usr/lib/libpthread.so.1.6                             minix-base
 ./usr/lib/libpuffs.so                                   minix-base
 ./usr/lib/libpuffs.so.2                                 minix-base
 ./usr/lib/libpuffs.so.2.0                               minix-base
