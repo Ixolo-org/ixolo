@@ -75,6 +75,12 @@ EXPSYM_SRC_MD=	m.${LIBC_MACHINE_CPU}.expsym
 LIB_EXPSYM=	m.expsym
 
 COPTS+=	${${ACTIVE_CC} == "gcc":? -frounding-math :}
+.if defined(__MINIX)
+# MINIX builds libm with clang, which without this moves the rint() call
+# in nearbyint() past fesetenv(), so nearbyint() raises FE_INEXACT
+# (t_fe_round:fe_nearbyint_rint).
+COPTS+=	${${ACTIVE_CC} == "clang":? -frounding-math :}
+.endif
 
 .if (${LIBC_MACHINE_CPU} == "aarch64")
 .PATH: ${.CURDIR}/arch/aarch64
