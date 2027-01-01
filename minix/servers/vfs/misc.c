@@ -1402,24 +1402,31 @@ int do_svrctl(void)
 				r = OK;
 			} else if (!strcmp(search_key, "active_threads")) {
 				int active = NR_WTHREADS - worker_available();
-				snprintf(small_buf, sizeof(small_buf) - 1,
-					 "%d", active);
-				sysgetenv.vallen = strlen(small_buf);
+				size_t len;
+
+				snprintf(small_buf, sizeof(small_buf), "%d",
+				    active);
+				len = strlen(small_buf);
+				if (sysgetenv.val != 0 &&
+				    len > sysgetenv.vallen)
+					return(E2BIG);
+				sysgetenv.vallen = len;
 				r = OK;
 			}
 
 			if (r == OK) {
-				if ((s = sys_datacopy_wrapper(SELF,
-				    (vir_bytes) &sysgetenv, who_e, ptr,
-				    sizeof(sysgetenv))) != OK)
-					return(s);
-				if (sysgetenv.val != 0) {
+				if (sysgetenv.val != 0 &&
+				    sysgetenv.vallen > 0) {
 					if ((s = sys_datacopy_wrapper(SELF,
 					    (vir_bytes) small_buf, who_e,
 					    (vir_bytes) sysgetenv.val,
 					    sysgetenv.vallen)) != OK)
 						return(s);
 				}
+				if ((s = sys_datacopy_wrapper(SELF,
+				    (vir_bytes) &sysgetenv, who_e, ptr,
+				    sizeof(sysgetenv))) != OK)
+					return(s);
 			}
 		}
 
@@ -1452,9 +1459,10 @@ int pm_dumpcore(int csig, vir_bytes exe_name, vir_bytes regs_ptr)
 
   /* open core file */
   snprintf(core_path, PATH_MAX, "%s.%d", CORE_NAME, fp->fp_pid);
-  /* Never through a symlink someone left under that name. */
+  /* Atomically create a fresh regular file: refuse pre-existing symlinks,
+   * hard links, devices, or FIFOs without truncating or blocking. */
   r = core_fd = common_open(core_path,
-	O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, CORE_MODE,
+	O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK, CORE_MODE,
 	FALSE /*for_exec*/, NULL);
   if (r < 0) goto core_exit;
 

@@ -1274,7 +1274,7 @@ typedef struct {
 	vir_bytes eventlist;		/* struct kevent * */
 	vir_bytes timeout;		/* const struct timespec *, or 0 */
 
-	uint8_t padding[32];		/* 56 bytes on i386 */
+	uint8_t padding[28];		/* 56 bytes on i386, 72 on amd64 */
 } mess_lc_vfs_kevent;
 _ASSERT_MSG_SIZE(mess_lc_vfs_kevent);
 

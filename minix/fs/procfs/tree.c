@@ -26,20 +26,42 @@ pid_from_slot(int slot)
 }
 
 /*
+ * Return the owner UID and GID to expose for the given process slot's inodes.
+ * Tainted processes (those that changed ids or are setid) are owned by root
+ * so their 0400 files (environ, map) cannot be read by unprivileged users,
+ * matching kern.proc_args.
+ */
+static void
+slot_owner(int slot, uid_t *uidp, gid_t *gidp)
+{
+
+	if (slot < NR_TASKS ||
+	    (proc_list[slot - NR_TASKS].mpl_flags & MPLF_TAINTED)) {
+		*uidp = SUPER_USER;
+		*gidp = SUPER_USER;
+	} else {
+		*uidp = proc_list[slot - NR_TASKS].mpl_uid;
+		*gidp = proc_list[slot - NR_TASKS].mpl_gid;
+	}
+}
+
+/*
  * Check if the owner user and group ID of the inode are still in sync with
- * the current effective user and group ID of the given process.
+ * the current owner we expose for the given process.
  */
 static int
 check_owner(struct inode * node, int slot)
 {
 	struct inode_stat stat;
+	uid_t uid;
+	gid_t gid;
 
 	if (slot < NR_TASKS) return TRUE;
 
 	get_inode_stat(node, &stat);
+	slot_owner(slot, &uid, &gid);
 
-	return (stat.uid == proc_list[slot - NR_TASKS].mpl_uid &&
-	    stat.gid == proc_list[slot - NR_TASKS].mpl_gid);
+	return (stat.uid == uid && stat.gid == gid);
 }
 
 /*
@@ -55,13 +77,7 @@ make_stat(struct inode_stat * stat, int slot, int index)
 	else
 		stat->mode = pid_files[index].mode;
 
-	if (slot < NR_TASKS) {
-		stat->uid = SUPER_USER;
-		stat->gid = SUPER_USER;
-	} else {
-		stat->uid = proc_list[slot - NR_TASKS].mpl_uid;
-		stat->gid = proc_list[slot - NR_TASKS].mpl_gid;
-	}
+	slot_owner(slot, &stat->uid, &stat->gid);
 
 	stat->size = 0;
 	stat->dev = NO_DEV;

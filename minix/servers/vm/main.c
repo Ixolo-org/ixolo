@@ -167,10 +167,10 @@ int main(void)
 	c = CALLNUMBER(type);
 	result = ENOSYS; /* Out of range or restricted calls return this. */
 
-	transid = TRNS_GET_ID(msg.m_type);
-
-	if((msg.m_source == VFS_PROC_NR) && IS_VFS_FS_TRANSID(transid)) {
+	if (msg.m_source == VFS_PROC_NR &&
+	    IS_VFS_FS_TRANSID(TRNS_GET_ID(msg.m_type))) {
 		/* If it's a request from VFS, it might have a transaction id. */
+		transid = TRNS_GET_ID(msg.m_type);
 		msg.m_type = TRNS_DEL_ID(msg.m_type);
 
 		/* Calls that use the transid */
@@ -220,15 +220,22 @@ int main(void)
 	/* Send reply message, unless the return code is SUSPEND,
 	 * which is a pseudo-result suppressing the reply message.
 	 */
-	if(result != SUSPEND) {
-		msg.m_type = result;
-
-		assert(!IS_VFS_FS_TRANSID(transid));
-
-		if((r=ipc_send(who_e, &msg)) != OK) {
-			printf("VM: couldn't send %d to %d (err %d)\n",
-				msg.m_type, who_e, r);
-			panic("ipc_send() error");
+	if (result != SUSPEND) {
+		if (IS_VFS_FS_TRANSID(transid)) {
+			assert(who_e == VFS_PROC_NR);
+			msg.m_type = TRNS_ADD_ID(result, transid);
+			if ((r = asynsend3(who_e, &msg, AMF_NOREPLY)) != OK) {
+				printf("VM: couldn't asynsend %d to %d (err %d)\n",
+					msg.m_type, who_e, r);
+				panic("asynsend3() error");
+			}
+		} else {
+			msg.m_type = result;
+			if ((r = ipc_send(who_e, &msg)) != OK) {
+				printf("VM: couldn't send %d to %d (err %d)\n",
+					msg.m_type, who_e, r);
+				panic("ipc_send() error");
+			}
 		}
 	}
   }
