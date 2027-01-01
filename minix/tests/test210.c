@@ -8,8 +8,10 @@
  */
 #include <sys/types.h>
 #include <sys/ipc.h>
+#include <sys/mman.h>
 #include <sys/shm.h>
 #include <sys/wait.h>
+#include <errno.h>
 #include <signal.h>
 #include <string.h>
 #include <unistd.h>
@@ -27,6 +29,14 @@ test_noexec(int id)
 	memset(p, 0, 4096);
 	p[0] = 0xc3;				/* ret */
 	if (p[0] != 0xc3) e(2);			/* reads and writes work */
+
+	errno = 0;
+	if (mprotect(p, 4096, PROT_READ | PROT_EXEC) != -1 || errno != EACCES)
+		e(7);
+	errno = 0;
+	if (mprotect(p, 4096, PROT_READ | PROT_WRITE | PROT_EXEC) != -1 ||
+	    errno != EACCES)
+		e(8);
 
 	if ((pid = fork()) < 0) e(3);
 	if (pid == 0) {
@@ -49,6 +59,15 @@ test_readonly(int id)
 
 	if ((p = shmat(id, NULL, SHM_RDONLY)) == (void *)-1) e(10);
 	if (p[0] != 0xc3) e(11);		/* sees the earlier write */
+
+	errno = 0;
+	if (mprotect((void *)p, 4096, PROT_READ | PROT_WRITE) != -1 ||
+	    errno != EACCES)
+		e(16);
+	errno = 0;
+	if (mprotect((void *)p, 4096, PROT_READ | PROT_EXEC) != -1 ||
+	    errno != EACCES)
+		e(17);
 
 	if ((pid = fork()) < 0) e(12);
 	if (pid == 0) {
