@@ -14,15 +14,16 @@ be handled in one of three ways: a compat symbol (the old name stays and the
 new one is added), keeping MINIX's value, or rebuilding a group of servers
 and tools together.
 
-Four groups do change what servers exchange with programs:
+Five groups do change what servers exchange with programs:
 
 - statvfs
 - the routing socket
 - interface media
 - UNIX-domain credentials
+- kqueue's `struct kevent` (decision 5, added 2026-12-29)
 
 The README rule says the kernel and server ABI "does not change as a side
-effect of a sync". These four would change it on purpose, in their own PRs,
+effect of a sync". These five change it on purpose, in their own PRs,
 with the server changes included. That needs your yes or no for each.
 
 | directory | additive (A) | source fix-ups (A′) | ABI-relevant (B) | kernel-only (C) | conflicts |
@@ -40,7 +41,24 @@ with the server changes included. That needs your yes or no for each.
 - **C** covers NetBSD kernel internals that MINIX installs but doesn't use.
   These can be replaced with upstream's files, gated only on the build
   passing.
-- `sys/sys/event.h` belongs to the kqueue work and isn't part of this plan.
+- `sys/sys/event.h` was first left to the kqueue work; decision 5 brought
+  it into this plan as step 11b.
+
+## Since the decision
+
+- Decision 1 was changed in session: libc goes to **libc.so.13** and takes
+  netbsd-11's symbols as they are, without compat aliases (step 5, #641).
+- `ucontext.h` flag bits (decision 2) were decided on 2026-12-29: netbsd-11's
+  `ucontext.h`, with MINIX's `_UC_SWAPPED` on bit 21 and `_UC_IGNFPU` on
+  bit 30, `_UC_IGNSIGM` on bit 18 (step 12, #662).
+- **Decision 5, kqueue:** netbsd-11's 72-byte `struct kevent` (`ext[4]`),
+  exported only as `__kevent100`; VFS serves the new layout and the old
+  40-byte one for old static binaries (step 11b, #655).
+- Steps as merged or opened: 6 errno #638, 7 small changes #639, 8
+  UNIX-domain credentials #642, 9 routing socket #650 (9b bpf #652),
+  10 interface media #653, 11 statvfs #654, 11b kevent #655,
+  12 ucontext #662, 12b kernel-only headers #669, 13 small `sys` headers
+  #670. The README table has one row per step.
 
 ## Decisions needed
 
