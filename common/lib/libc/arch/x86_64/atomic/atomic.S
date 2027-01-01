@@ -1,4 +1,4 @@
-/*	$NetBSD: atomic.S,v 1.17 2014/05/22 15:23:11 uebayasi Exp $	*/
+/*	$NetBSD: atomic.S,v 1.31.2.1 2025/10/19 10:29:22 martin Exp $	*/
 
 /*-
  * Copyright (c) 2007 The NetBSD Foundation, Inc.
@@ -15,7 +15,7 @@
  * 2. Redistributions in binary form must reproduce the above copyright
  *    notice, this list of conditions and the following disclaimer in the
  *    documentation and/or other materials provided with the distribution.
- *      
+ *
  * THIS SOFTWARE IS PROVIDED BY THE NETBSD FOUNDATION, INC. AND CONTRIBUTORS
  * ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
  * TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
@@ -39,11 +39,10 @@
 #endif
 
 #ifdef _HARDKERNEL
-#define	LOCK(n)		.Lpatch ## n:	lock
-#define	ENDLABEL(a)	_ALIGN_TEXT; LABEL(a)
+#include <machine/frameasm.h>
+#define	LOCK		HOTPATCH(HP_NAME_NOLOCK, 1); lock
 #else
-#define	LOCK(n)		lock
-#define	ENDLABEL(a)	/* nothing */
+#define	LOCK		lock
 #endif
 
 	.text
@@ -51,21 +50,21 @@
 /* 32-bit */
 
 ENTRY(_atomic_add_32)
-	LOCK(1)
+	LOCK
 	addl	%esi, (%rdi)
 	ret
 END(_atomic_add_32)
 
 ENTRY(_atomic_add_32_nv)
 	movl	%esi, %eax
-	LOCK(2)
+	LOCK
 	xaddl	%eax, (%rdi)
 	addl	%esi, %eax
 	ret
 END(_atomic_add_32_nv)
 
 ENTRY(_atomic_and_32)
-	LOCK(3)
+	LOCK
 	andl	%esi, (%rdi)
 	ret
 END(_atomic_and_32)
@@ -75,7 +74,7 @@ ENTRY(_atomic_and_32_nv)
 1:
 	movl	%eax, %ecx
 	andl	%esi, %ecx
-	LOCK(4)
+	LOCK
 	cmpxchgl %ecx, (%rdi)
 	jnz	1b
 	movl	%ecx, %eax
@@ -83,35 +82,35 @@ ENTRY(_atomic_and_32_nv)
 END(_atomic_and_32_nv)
 
 ENTRY(_atomic_dec_32)
-	LOCK(5)
+	LOCK
 	decl	(%rdi)
 	ret
 END(_atomic_dec_32)
 
 ENTRY(_atomic_dec_32_nv)
 	movl	$-1, %eax
-	LOCK(6)
+	LOCK
 	xaddl	%eax, (%rdi)
 	decl	%eax
 	ret
 END(_atomic_dec_32_nv)
 
 ENTRY(_atomic_inc_32)
-	LOCK(7)
+	LOCK
 	incl	(%rdi)
 	ret
 END(_atomic_inc_32)
 
 ENTRY(_atomic_inc_32_nv)
 	movl	$1, %eax
-	LOCK(8)
+	LOCK
 	xaddl	%eax, (%rdi)
 	incl	%eax
 	ret
 END(_atomic_inc_32_nv)
 
 ENTRY(_atomic_or_32)
-	LOCK(9)
+	LOCK
 	orl	%esi, (%rdi)
 	ret
 END(_atomic_or_32)
@@ -121,7 +120,7 @@ ENTRY(_atomic_or_32_nv)
 1:
 	movl	%eax, %ecx
 	orl	%esi, %ecx
-	LOCK(10)
+	LOCK
 	cmpxchgl %ecx, (%rdi)
 	jnz	1b
 	movl	%ecx, %eax
@@ -136,7 +135,7 @@ END(_atomic_swap_32)
 
 ENTRY(_atomic_cas_32)
 	movl	%esi, %eax
-	LOCK(12)
+	LOCK
 	cmpxchgl %edx, (%rdi)
 	/* %eax now contains the old value */
 	ret
@@ -152,21 +151,21 @@ END(_atomic_cas_32_ni)
 /* 64-bit */
 
 ENTRY(_atomic_add_64)
-	LOCK(13)
+	LOCK
 	addq	%rsi, (%rdi)
 	ret
 END(_atomic_add_64)
 
 ENTRY(_atomic_add_64_nv)
 	movq	%rsi, %rax
-	LOCK(14)
+	LOCK
 	xaddq	%rax, (%rdi)
 	addq	%rsi, %rax
 	ret
 END(_atomic_add_64_nv)
 
 ENTRY(_atomic_and_64)
-	LOCK(15)
+	LOCK
 	andq	%rsi, (%rdi)
 	ret
 END(_atomic_and_64)
@@ -176,7 +175,7 @@ ENTRY(_atomic_and_64_nv)
 1:
 	movq	%rax, %rcx
 	andq	%rsi, %rcx
-	LOCK(16)
+	LOCK
 	cmpxchgq %rcx, (%rdi)
 	jnz	1b
 	movq	%rcx, %rax
@@ -184,35 +183,35 @@ ENTRY(_atomic_and_64_nv)
 END(_atomic_and_64_nv)
 
 ENTRY(_atomic_dec_64)
-	LOCK(17)
+	LOCK
 	decq	(%rdi)
 	ret
 END(_atomic_dec_64)
 
 ENTRY(_atomic_dec_64_nv)
 	movq	$-1, %rax
-	LOCK(18)
+	LOCK
 	xaddq	%rax, (%rdi)
 	decq	%rax
 	ret
 END(_atomic_dec_64_nv)
 
 ENTRY(_atomic_inc_64)
-	LOCK(19)
+	LOCK
 	incq	(%rdi)
 	ret
 END(_atomic_inc_64)
 
 ENTRY(_atomic_inc_64_nv)
 	movq	$1, %rax
-	LOCK(20)
+	LOCK
 	xaddq	%rax, (%rdi)
 	incq	%rax
 	ret
 END(_atomic_inc_64_nv)
 
 ENTRY(_atomic_or_64)
-	LOCK(21)
+	LOCK
 	orq	%rsi, (%rdi)
 	ret
 END(_atomic_or_64)
@@ -222,7 +221,7 @@ ENTRY(_atomic_or_64_nv)
 1:
 	movq	%rax, %rcx
 	orq	%rsi, %rcx
-	LOCK(22)
+	LOCK
 	cmpxchgq %rcx, (%rdi)
 	jnz	1b
 	movq	%rcx, %rax
@@ -237,7 +236,7 @@ END(_atomic_swap_64)
 
 ENTRY(_atomic_cas_64)
 	movq	%rsi, %rax
-	LOCK(24)
+	LOCK
 	cmpxchgq %rdx, (%rdi)
 	/* %eax now contains the old value */
 	ret
@@ -252,49 +251,49 @@ END(_atomic_cas_64_ni)
 
 /* memory barriers */
 
-ENTRY(_membar_consumer)
-	LOCK(25)
-	addq	$0, -8(%rsp)
+ENTRY(_membar_acquire)
+	/*
+	 * Every load from normal memory is a load-acquire on x86, so
+	 * there is never any need for explicit barriers to order
+	 * load-before-anything.
+	 */
 	ret
-END(_membar_consumer)
-ENDLABEL(membar_consumer_end)
+END(_membar_acquire)
 
-ENTRY(_membar_producer)
-	/* A store is enough */
-	movq	$0, -8(%rsp)
+ENTRY(_membar_release)
+	/*
+	 * Every store to normal memory is a store-release on x86, so
+	 * there is never any need for explicit barriers to order
+	 * anything-before-store.
+	 */
 	ret
-END(_membar_producer)
-ENDLABEL(membar_producer_end)
+END(_membar_release)
 
 ENTRY(_membar_sync)
-	LOCK(26)
+	/*
+	 * MFENCE, or a serializing instruction like a locked ADDQ,
+	 * is necessary to order store-before-load.  Every other
+	 * ordering -- load-before-anything, anything-before-store --
+	 * is already guaranteed without explicit barriers.
+	 *
+	 * Empirically it turns out locked ADDQ is cheaper than MFENCE,
+	 * so we use that, with an offset below the return address on
+	 * the stack to avoid a false dependency with RET.  (It might
+	 * even be better to use a much lower offset, say -128, to
+	 * avoid false dependencies for subsequent callees of the
+	 * caller.)
+	 *
+	 * https://pvk.ca/Blog/2014/10/19/performance-optimisation-~-writing-an-essay/
+	 * https://shipilev.net/blog/2014/on-the-fence-with-dependencies/
+	 * https://www.agner.org/optimize/instruction_tables.pdf
+	 *
+	 * Sync with paravirt_membar_sync in
+	 * sys/arch/amd64/amd64/cpufunc.S.
+	 */
+	LOCK
 	addq	$0, -8(%rsp)
 	ret
 END(_membar_sync)
-ENDLABEL(membar_sync_end)
-
-#ifdef _HARDKERNEL
-ENTRY(sse2_lfence)
-	lfence
-	ret
-END(sse2_lfence)
-ENDLABEL(sse2_lfence_end)
-
-ENTRY(sse2_mfence)
-	mfence
-	ret
-END(sse2_mfence)
-ENDLABEL(sse2_mfence_end)
-
-atomic_lockpatch:
-	.globl	atomic_lockpatch
-	.quad	.Lpatch1, .Lpatch2, .Lpatch3, .Lpatch4, .Lpatch5
-	.quad	.Lpatch6, .Lpatch7, .Lpatch8, .Lpatch9, .Lpatch10
-	.quad	.Lpatch12, .Lpatch13, .Lpatch14, .Lpatch15
-	.quad	.Lpatch16, .Lpatch17, .Lpatch18, .Lpatch19, .Lpatch20
-	.quad	.Lpatch21, .Lpatch22, .Lpatch24, .Lpatch25
-	.quad	.Lpatch26, 0
-#endif	/* _HARDKERNEL */
 
 ALIAS(atomic_add_32,_atomic_add_32)
 ALIAS(atomic_add_64,_atomic_add_64)
@@ -345,6 +344,7 @@ ALIAS(atomic_inc_ulong_nv,_atomic_inc_64_nv)
 ALIAS(atomic_inc_ptr_nv,_atomic_inc_64_nv)
 
 ALIAS(atomic_or_32,_atomic_or_32)
+ALIAS(atomic_or_64,_atomic_or_64)
 ALIAS(atomic_or_uint,_atomic_or_32)
 ALIAS(atomic_or_ulong,_atomic_or_64)
 ALIAS(atomic_or_ptr,_atomic_or_64)
@@ -373,10 +373,14 @@ ALIAS(atomic_cas_uint_ni,_atomic_cas_32_ni)
 ALIAS(atomic_cas_ulong_ni,_atomic_cas_64_ni)
 ALIAS(atomic_cas_ptr_ni,_atomic_cas_64_ni)
 
-ALIAS(membar_consumer,_membar_consumer)
-ALIAS(membar_producer,_membar_producer)
-ALIAS(membar_enter,_membar_consumer)
-ALIAS(membar_exit,_membar_producer)
+ALIAS(membar_acquire,_membar_acquire)
+ALIAS(membar_release,_membar_release)
+ALIAS(membar_sync,_membar_sync)
+
+ALIAS(membar_consumer,_membar_acquire)
+ALIAS(membar_producer,_membar_release)
+ALIAS(membar_enter,_membar_sync)
+ALIAS(membar_exit,_membar_release)
 ALIAS(membar_sync,_membar_sync)
 
 STRONG_ALIAS(_atomic_add_int,_atomic_add_32)
@@ -431,5 +435,7 @@ STRONG_ALIAS(_atomic_cas_uint_ni,_atomic_cas_32_ni)
 STRONG_ALIAS(_atomic_cas_ulong_ni,_atomic_cas_64_ni)
 STRONG_ALIAS(_atomic_cas_ptr_ni,_atomic_cas_64_ni)
 
-STRONG_ALIAS(_membar_enter,_membar_consumer)
-STRONG_ALIAS(_membar_exit,_membar_producer)
+STRONG_ALIAS(_membar_consumer,_membar_acquire)
+STRONG_ALIAS(_membar_producer,_membar_release)
+STRONG_ALIAS(_membar_enter,_membar_sync)
+STRONG_ALIAS(_membar_exit,_membar_release)

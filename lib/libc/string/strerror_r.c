@@ -50,12 +50,6 @@ __RCSID("$NetBSD: strerror_r.c,v 1.6 2024/06/08 21:35:18 joerg Exp $");
 
 #include "extern.h"
 
-#if defined(__minix) && !defined(membar_release)
-/* MINIX's <sys/atomic.h> predates membar_release; membar_exit is the
- * same release barrier under its older name. */
-#define	membar_release()	membar_exit()
-#endif
-
 #define	UPREFIX	"Unknown error: %d"
 
 __weak_alias(strerror_r, _strerror_r)
