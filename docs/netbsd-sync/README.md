@@ -128,6 +128,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p3-01 | phase 3 batch 1: small libraries outside libc (libcrypt, libintl, libpci 2.2, libwrap without blocklist, i18n_module, lua modules, libz, libbz2); libform/libmenu wait for libcurses | #672 |
 | p3-02 | phase 3 batch 2: libterminfo 2, libcurses 9, libedit, libform 8, libmenu 8 (netbsd-11 majors, decided 2026-12-31) and tic | #674 |
 | p3-03 | phase 3 batch 3: libutil 7.25, libprop 1.3 (with common/lib/libprop and its headers), libexecinfo, librmt; `util.h` identical to netbsd-11; libkvm waits for phase 2 headers, libtelnet for the userland phase | #679 |
+| p3-04 | phase 3 batch 4: libm 0.14 with <math.h>, <tgmath.h>, amd64 <machine/fenv.h>, x86 <machine/ieee.h>, and tests/lib/libm | #680 |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
 | p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | #639 |
 

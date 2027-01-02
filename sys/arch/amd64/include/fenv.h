@@ -1,4 +1,4 @@
-/*	$NetBSD: fenv.h,v 1.2 2014/02/12 23:04:43 dsl Exp $	*/
+/*	$NetBSD: fenv.h,v 1.3 2014/02/12 23:04:43 dsl Exp $	*/
 /*-
  * Copyright (c) 2004-2005 David Schultz <das (at) FreeBSD.ORG>
  * All rights reserved.
@@ -25,15 +25,15 @@
  * SUCH DAMAGE.
  */
 
-#ifndef	_X86_FENV_H_
-#define	_X86_FENV_H_
+#ifndef _AMD64_FENV_H_
+#define _AMD64_FENV_H_
 
 #ifndef _KERNEL
 #include <sys/stdint.h>
 #endif
 
 /* Default x87 control word. */
-#define __INITIAL_NPXCW__       0x037f  
+#define __INITIAL_NPXCW__       0x037f
 /* Modern NetBSD uses the default control word.. */
 #define __NetBSD_NPXCW__        __INITIAL_NPXCW__
 /* NetBSD before 6.99.26 forced IEEE double precision. */
@@ -59,10 +59,10 @@
 
 /*
  * The following symbol is simply the bitwise-inclusive OR of all floating-point
- * exception constants defined above.
+ * exception constants defined above
  */
-#define FE_ALL_EXCEPT	(FE_DIVBYZERO | FE_DENORMAL | FE_INEXACT | \
-			 FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW)
+#define FE_ALL_EXCEPT   \
+  (FE_DIVBYZERO | FE_INEXACT | FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW)
 
 /*
  * Each symbol representing the rounding direction, expands to an integer
@@ -76,45 +76,30 @@
 #define	FE_TOWARDZERO	0xC00	/* 110000000000 */
 
 /*
- * As compared to the x87 control word, the SSE unit's control has the rounding
- * control bits offset by 3 and the exception mask bits offset by 7
+ * As compared to the x87 control word, the SSE unit's control word
+ * has the rounding control bits offset by 3 and the exception mask
+ * bits offset by 7.
  */
-#define	__X87_ROUND_MASK	0xC00		/* 110000000000 */
-#define	__SSE_ROUND_SHIFT	3
-#define	__SSE_EMASK_SHIFT	7
-
-/* Single-underscore aliases used by libm/arch/x86_64/fenv.c */
-#define	_X87_ROUNDING_MASK	__X87_ROUND_MASK
-#define	_SSE_ROUNDING_MASK	(__X87_ROUND_MASK << __SSE_ROUND_SHIFT)
-#define	_SSE_ROUND_SHIFT	__SSE_ROUND_SHIFT
-#define	_SSE_EMASK_SHIFT	__SSE_EMASK_SHIFT
+#define	_X87_ROUNDING_MASK	0xC00		/* 110000000000 */
+#define	_SSE_ROUNDING_MASK	(0xC00 << 3)
+#define	_SSE_ROUND_SHIFT	3
+#define	_SSE_EMASK_SHIFT	7
 
 /*
  * fenv_t represents the entire floating-point environment
  */
 typedef struct {
 	struct {
-		uint16_t control;	/* Control word register */
-		uint16_t unused1;
-		uint16_t status;	/* Status word register */
-		uint16_t unused2;
-		uint16_t tag;		/* Tag word register */
-		uint16_t unused3;
+		uint32_t control;	/* Control word register */
+		uint32_t status;	/* Status word register */
+		uint32_t tag;		/* Tag word register */
 		uint32_t others[4];	/* EIP, Pointer Selector, etc */
 	} x87;
-		
+
 	uint32_t mxcsr;			/* Control and status register */
 } fenv_t;
 
-/*
- * The following constant represents the default floating-point environment
- * (that is, the one installed at program startup) and has type pointer to
- * const-qualified fenv_t.
- *
- * It can be used as an argument to the functions within the <fenv.h> header
- * that manage the floating-point environment.
- */
-extern  fenv_t		__fe_dfl_env;
+extern fenv_t		__fe_dfl_env;
 #define FE_DFL_ENV      ((const fenv_t *) &__fe_dfl_env)
 
 /*
@@ -132,4 +117,4 @@ extern  fenv_t		__fe_dfl_env;
 typedef uint32_t fexcept_t;
 #endif
 
-#endif	/* ! _X86_FENV_H_ */
+#endif /* ! _AMD64_FENV_H_ */

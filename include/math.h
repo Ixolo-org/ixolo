@@ -529,7 +529,6 @@ double	significand(double);
  */
 double	drem(double, double);
 
-#ifndef __minix	/* not in MINIX libm yet */
 void		sincos(double, double *, double *);
 void		sincosf(float, float *, float *);
 void		sincosl(long double, long double *, long double *);
@@ -545,7 +544,6 @@ long double	sinpil(long double);
 double		tanpi(double);
 float		tanpif(float);
 long double	tanpil(long double);
-#endif /* !__minix */
 
 #endif /* _NETBSD_SOURCE */
 
@@ -556,9 +554,7 @@ long double	tanpil(long double);
  */
 double	gamma_r(double, int *);
 double	lgamma_r(double, int *);
-#ifndef __minix	/* not in MINIX libm yet */
 long double	lgammal_r(long double, int *);
-#endif /* !__minix */
 #endif /* _NETBSD_SOURCE || _REENTRANT */
 
 #if defined(_NETBSD_SOURCE)
