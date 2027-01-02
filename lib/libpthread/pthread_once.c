@@ -46,6 +46,16 @@ __RCSID("$NetBSD: pthread_once.c,v 1.5 2025/03/04 00:41:00 riastradh Exp $");
 #include "pthread_int.h"
 #include "reentrant.h"
 
+#ifdef __minix
+/*
+ * MINIX libc does not export membar_acquire() and membar_release() yet
+ * (<sys/atomic.h> hides them).  On x86, the only MINIX target, they are
+ * the same barriers as membar_consumer() and membar_producer().
+ */
+#define	membar_acquire()	membar_consumer()
+#define	membar_release()	membar_producer()
+#endif
+
 static void
 once_cleanup(void *closure)
 {
