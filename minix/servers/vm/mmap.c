@@ -689,7 +689,9 @@ int do_remap(message *m)
 		src_region->flags |= VR_USERMEM;
 	}
 
-	flags = VR_SHARED;
+	/* Shared memory is data: never executable (W^X), whatever the
+	 * attachment's access. */
+	flags = VR_SHARED | VR_NOEXEC;
 	if(!readonly)
 		flags |= VR_WRITABLE;
 
