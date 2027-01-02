@@ -4,6 +4,7 @@
 #include "namespace.h"
 #include <lib.h>
 
+#include <errno.h>
 #include <unistd.h>
 #include <string.h>
 #include <stddef.h>
@@ -21,6 +22,15 @@ int execve(const char *path, char * const *argv, char * const *envp)
 	char *frame;
 	struct ps_strings *psp;
 	vir_bytes vsp = 0;	/* (virtual) Stack pointer in new address space. */
+
+	/* Path and argv are measured here, before PM sees them: a null
+	 * pointer would fault in libc instead of failing with EFAULT as on
+	 * NetBSD.
+	 */
+	if (path == NULL || argv == NULL) {
+		errno = EFAULT;
+		return -1;
+	}
 
 	minix_stack_params(path, argv, envp, &frame_size, &overflow,
 		&argc, &envc);
