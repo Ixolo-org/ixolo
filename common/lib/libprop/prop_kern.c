@@ -1,7 +1,7 @@
-/*	$NetBSD: prop_kern.c,v 1.19 2015/05/11 16:48:34 christos Exp $	*/
+/*	$NetBSD: prop_kern.c,v 1.30 2025/05/10 18:58:53 thorpej Exp $	*/
 
 /*-
- * Copyright (c) 2006, 2009 The NetBSD Foundation, Inc.
+ * Copyright (c) 2006, 2009, 2025 The NetBSD Foundation, Inc.
  * All rights reserved.
  *
  * This code is derived from software contributed to The NetBSD Foundation
@@ -29,7 +29,8 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
-#if defined(__NetBSD__)
+/* This file is only for native NetBSD.  No build tools should use it. */
+#if defined(__NetBSD__) && !defined(HAVE_NBTOOL_CONFIG_H)
 
 #include <sys/types.h>
 #include <sys/ioctl.h>
@@ -48,22 +49,18 @@
 #define ioctl(a,b,c) rump_sys_ioctl(a,b,c)
 #endif
 
+#include "prop_object_impl.h"		/* for _PROP_EXPORT */
+
+/*
+ * prop_object_externalize_to_pref --
+ *	Externalize an object into a plistref for sending to the kernel.
+ */
 static int
 _prop_object_externalize_to_pref(prop_object_t obj, struct plistref *pref,
 	       			 char **bufp)
 {
-	char *buf;
+	char *buf = prop_object_externalize(obj);
 
-	switch (prop_object_type(obj)) {
-	case PROP_TYPE_DICTIONARY:
-		buf = prop_dictionary_externalize(obj);
-		break;
-	case PROP_TYPE_ARRAY:
-		buf = prop_array_externalize(obj);
-		break;
-	default:
-		return (ENOTSUP);
-	}
 	if (buf == NULL) {
 		/* Assume we ran out of memory. */
 		return (ENOMEM);
@@ -71,63 +68,45 @@ _prop_object_externalize_to_pref(prop_object_t obj, struct plistref *pref,
 	pref->pref_plist = buf;
 	pref->pref_len = strlen(buf) + 1;
 
-	*bufp = buf;
+	if (bufp != NULL) {
+		*bufp = buf;
+	}
 
 	return (0);
 }
 
-bool
+static bool
+prop_object_externalize_to_pref(prop_object_t obj, struct plistref *prefp)
+{
+	int rv = _prop_object_externalize_to_pref(obj, prefp, NULL);
+	if (rv != 0)
+		errno = rv;	/* pass up error value in errno */
+	return (rv == 0);
+}
+
+_PROP_EXPORT bool
 prop_array_externalize_to_pref(prop_array_t array, struct plistref *prefp)
 {
-	char *buf;
-	int rv;
-
-	rv = _prop_object_externalize_to_pref(array, prefp, &buf);
-	if (rv != 0)
-		errno = rv;	/* pass up error value in errno */
-	return (rv == 0);
+	return prop_object_externalize_to_pref(array, prefp);
 }
+__strong_alias(prop_dictionary_externalize_to_pref,
+	       prop_array_externalize_to_pref)
 
-/*
- * prop_array_externalize_to_pref --
- *	Externalize an array into a plistref for sending to the kernel.
- */
-int
-prop_array_send_syscall(prop_array_t array, struct plistref *prefp)
+_PROP_EXPORT int
+prop_object_send_syscall(prop_object_t obj, struct plistref *prefp)
 {
-	if (prop_array_externalize_to_pref(array, prefp))
+	if (prop_object_externalize_to_pref(obj, prefp))
 		return 0;
 	else
 		return errno;
 }
-
-bool
-prop_dictionary_externalize_to_pref(prop_dictionary_t dict,
-				    struct plistref *prefp)
-{
-	char *buf;
-	int rv;
-
-	rv = _prop_object_externalize_to_pref(dict, prefp, &buf);
-	if (rv != 0)
-		errno = rv;	/* pass up error value in errno */
-	return (rv == 0);
-}
+__strong_alias(prop_array_send_syscall, prop_object_send_syscall)
+__strong_alias(prop_dictionary_send_syscall, prop_object_send_syscall)
 
 /*
- * prop_dictionary_externalize_to_pref --
- *	Externalize an dictionary into a plistref for sending to the kernel.
+ * prop_object_send_ioctl --
+ *	Send an array to the kernel using the specified ioctl.
  */
-int
-prop_dictionary_send_syscall(prop_dictionary_t dict,
-			     struct plistref *prefp)
-{
-	if (prop_dictionary_externalize_to_pref(dict, prefp))
-		return 0;
-	else
-		return errno;
-}
-
 static int
 _prop_object_send_ioctl(prop_object_t obj, int fd, unsigned long cmd)
 {
@@ -143,49 +122,35 @@ _prop_object_send_ioctl(prop_object_t obj, int fd, unsigned long cmd)
 		error = errno;
 	else
 		error = 0;
-	
+
 	free(buf);
 
 	return (error);
 }
 
-/*
- * prop_array_send_ioctl --
- *	Send an array to the kernel using the specified ioctl.
- */
-int
-prop_array_send_ioctl(prop_array_t array, int fd, unsigned long cmd)
+_PROP_EXPORT int
+prop_object_send_ioctl(prop_object_t obj, int fd, unsigned long cmd)
 {
 	int rv;
 
-	rv = _prop_object_send_ioctl(array, fd, cmd);
+	rv = _prop_object_send_ioctl(obj, fd, cmd);
 	if (rv != 0) {
 		errno = rv;	/* pass up error value in errno */
 		return rv;
-	} else 
+	} else
 		return 0;
 }
+__strong_alias(prop_array_send_ioctl, prop_object_send_ioctl)
+__strong_alias(prop_dictionary_send_ioctl, prop_object_send_ioctl)
 
 /*
- * prop_dictionary_send_ioctl --
- *	Send a dictionary to the kernel using the specified ioctl.
+ * prop_object_internalize_from_pref --
+ * 	Internalize a pref into an object.
  */
-int
-prop_dictionary_send_ioctl(prop_dictionary_t dict, int fd, unsigned long cmd)
-{
-	int rv;
-
-	rv = _prop_object_send_ioctl(dict, fd, cmd);
-	if (rv != 0) {
-		errno = rv;	/* pass up error value in errno */
-		return rv;
-	} else 
-		return 0;
-}
-
 static int
-_prop_object_internalize_from_pref(const struct plistref *pref,
-				   prop_type_t type, prop_object_t *objp)
+_prop_object_internalize_from_pref_with_type(const struct plistref *pref,
+					     prop_object_t *objp,
+					     prop_type_t type)
 {
 	prop_object_t obj = NULL;
 	char *buf;
@@ -201,18 +166,14 @@ _prop_object_internalize_from_pref(const struct plistref *pref,
 	} else {
 		buf = pref->pref_plist;
 		buf[pref->pref_len - 1] = '\0';	/* extra insurance */
-		switch (type) {
-		case PROP_TYPE_DICTIONARY:
-			obj = prop_dictionary_internalize(buf);
-			break;
-		case PROP_TYPE_ARRAY:
-			obj = prop_array_internalize(buf);
-			break;
-		default:
-			error = ENOTSUP;
-		}
+		obj = prop_object_internalize(buf);
 		(void) munmap(buf, pref->pref_len);
-		if (obj == NULL && error == 0)
+		if (obj != NULL && type != PROP_TYPE_UNKNOWN &&
+		    prop_object_type(obj) != type) {
+			prop_object_release(obj);
+			obj = NULL;
+		}
+		if (obj == NULL)
 			error = EIO;
 	}
 
@@ -222,129 +183,127 @@ _prop_object_internalize_from_pref(const struct plistref *pref,
 	return (error);
 }
 
-/*
- * prop_array_internalize_from_pref --
- * 	Internalize a pref into a prop_array_t object.
- */
-bool
+static bool
+_prop_object_internalize_from_pref(const struct plistref *prefp,
+				   prop_object_t *objp,
+				   prop_type_t type)
+{
+	int rv;
+
+	rv = _prop_object_internalize_from_pref_with_type(prefp, objp, type);
+	if (rv != 0)
+		errno = rv;     /* pass up error value in errno */
+	return (rv == 0);
+}
+
+_PROP_EXPORT bool
 prop_array_internalize_from_pref(const struct plistref *prefp,
 				 prop_array_t *arrayp)
 {
-	int rv;
-
-	rv = _prop_object_internalize_from_pref(prefp, PROP_TYPE_ARRAY,
-	    (prop_object_t *)arrayp);
-	if (rv != 0)
-		errno = rv;     /* pass up error value in errno */
-	return (rv == 0);
+	return _prop_object_internalize_from_pref(prefp,
+	    (prop_object_t *)arrayp, PROP_TYPE_ARRAY);
 }
 
-/*
- * prop_array_recv_syscall --
- * 	Internalize an array received from the kernel as pref.
- */
-int
-prop_array_recv_syscall(const struct plistref *prefp,
-			prop_array_t *arrayp)
-{
-	if (prop_array_internalize_from_pref(prefp, arrayp))
-		return 0;
-	else
-		return errno;
-}
-
-/*
- * prop_dictionary_internalize_from_pref --
- * 	Internalize a pref into a prop_dictionary_t object.
- */
-bool
+_PROP_EXPORT bool
 prop_dictionary_internalize_from_pref(const struct plistref *prefp,
 				      prop_dictionary_t *dictp)
 {
-	int rv;
-
-	rv = _prop_object_internalize_from_pref(prefp, PROP_TYPE_DICTIONARY,
-	    (prop_object_t *)dictp);
-	if (rv != 0)
-		errno = rv;     /* pass up error value in errno */
-	return (rv == 0);
+	return _prop_object_internalize_from_pref(prefp,
+	    (prop_object_t *)dictp, PROP_TYPE_DICTIONARY);
 }
 
-/*
- * prop_dictionary_recv_syscall --
- *	Internalize a dictionary received from the kernel as pref.
- */
-int
+static int
+_prop_object_recv_syscall(const struct plistref *prefp,
+			  prop_object_t *objp, prop_type_t type)
+{
+	if (_prop_object_internalize_from_pref_with_type(prefp, objp, type)) {
+		return 0;
+	} else {
+		return errno;
+	}
+}
+
+_PROP_EXPORT int
+prop_object_recv_syscall(const struct plistref *prefp,
+			 prop_object_t *objp)
+{
+	return _prop_object_recv_syscall(prefp, objp, PROP_TYPE_UNKNOWN);
+}
+
+_PROP_EXPORT int
+prop_array_recv_syscall(const struct plistref *prefp,
+			prop_array_t *arrayp)
+{
+	return _prop_object_recv_syscall(prefp, (prop_object_t *)arrayp,
+	    PROP_TYPE_ARRAY);
+}
+
+_PROP_EXPORT int
 prop_dictionary_recv_syscall(const struct plistref *prefp,
 			     prop_dictionary_t *dictp)
 {
-	if (prop_dictionary_internalize_from_pref(prefp, dictp))
-		return 0;
-	else
-		return errno;
+	return _prop_object_recv_syscall(prefp, (prop_object_t *)dictp,
+	    PROP_TYPE_DICTIONARY);
 }
 
-
 /*
- * prop_array_recv_ioctl --
+ * prop_object_recv_ioctl --
  *	Receive an array from the kernel using the specified ioctl.
  */
-int
+static int
+_prop_object_recv_ioctl(int fd, unsigned long cmd, prop_object_t *objp,
+    prop_type_t type)
+{
+	int rv;
+	struct plistref pref;
+
+	rv = ioctl(fd, cmd, &pref);
+	if (rv == -1)
+		return errno;
+
+	rv = _prop_object_internalize_from_pref_with_type(&pref, objp, type);
+	if (rv != 0) {
+		errno = rv;     /* pass up error value in errno */
+		return rv;
+	} else
+		return 0;
+}
+
+_PROP_EXPORT int
+prop_object_recv_ioctl(int fd, unsigned long cmd, prop_object_t *objp)
+{
+	return _prop_object_recv_ioctl(fd, cmd, objp, PROP_TYPE_UNKNOWN);
+}
+
+_PROP_EXPORT int
 prop_array_recv_ioctl(int fd, unsigned long cmd, prop_array_t *arrayp)
 {
-	int rv;
-	struct plistref pref;
-
-	rv = ioctl(fd, cmd, &pref);
-	if (rv == -1)
-		return errno;
-
-	rv = _prop_object_internalize_from_pref(&pref, PROP_TYPE_ARRAY,
-			    (prop_object_t *)arrayp);
-	if (rv != 0) {
-		errno = rv;     /* pass up error value in errno */
-		return rv;
-	} else
-		return 0;
+	return _prop_object_recv_ioctl(fd, cmd,
+	    (prop_object_t *)arrayp, PROP_TYPE_ARRAY);
 }
 
-/*
- * prop_dictionary_recv_ioctl --
- *	Receive a dictionary from the kernel using the specified ioctl.
- */
-int
+_PROP_EXPORT int
 prop_dictionary_recv_ioctl(int fd, unsigned long cmd, prop_dictionary_t *dictp)
 {
-	int rv;
-	struct plistref pref;
-
-	rv = ioctl(fd, cmd, &pref);
-	if (rv == -1)
-		return errno;
-
-	rv = _prop_object_internalize_from_pref(&pref, PROP_TYPE_DICTIONARY,
-			    (prop_object_t *)dictp);
-	if (rv != 0) {
-		errno = rv;     /* pass up error value in errno */
-		return rv;
-	} else
-		return 0;
+	return _prop_object_recv_ioctl(fd, cmd,
+	    (prop_object_t *)dictp, PROP_TYPE_DICTIONARY);
 }
 
 /*
- * prop_dictionary_sendrecv_ioctl --
- *	Combination send/receive a dictionary to/from the kernel using
+ * prop_object_sendrecv_ioctl --
+ *	Combination send/receive an object to/from the kernel using
  *	the specified ioctl.
  */
-int
-prop_dictionary_sendrecv_ioctl(prop_dictionary_t dict, int fd,
-			       unsigned long cmd, prop_dictionary_t *dictp)
+static int
+_prop_object_sendrecv_ioctl(prop_object_t obj, int fd,
+			    unsigned long cmd, prop_object_t *objp,
+			    prop_type_t type)
 {
 	struct plistref pref;
 	char *buf;
 	int error;
 
-	error = _prop_object_externalize_to_pref(dict, &pref, &buf);
+	error = _prop_object_externalize_to_pref(obj, &pref, &buf);
 	if (error != 0) {
 		errno = error;
 		return error;
@@ -354,19 +313,34 @@ prop_dictionary_sendrecv_ioctl(prop_dictionary_t dict, int fd,
 		error = errno;
 	else
 		error = 0;
-	
+
 	free(buf);
 
 	if (error != 0)
 		return error;
 
-	error = _prop_object_internalize_from_pref(&pref, PROP_TYPE_DICTIONARY,
-			    (prop_object_t *)dictp);
+	error = _prop_object_internalize_from_pref_with_type(&pref, objp, type);
 	if (error != 0) {
 		errno = error;     /* pass up error value in errno */
 		return error;
 	} else
 		return 0;
+}
+
+_PROP_EXPORT int
+prop_object_sendrecv_ioctl(prop_object_t obj, int fd,
+			   unsigned long cmd, prop_object_t *objp)
+{
+	return _prop_object_sendrecv_ioctl(obj, fd, cmd, objp,
+	    PROP_TYPE_UNKNOWN);
+}
+
+_PROP_EXPORT int
+prop_dictionary_sendrecv_ioctl(prop_dictionary_t dict, int fd,
+			       unsigned long cmd, prop_dictionary_t *dictp)
+{
+	return _prop_object_sendrecv_ioctl(dict, fd, cmd,
+	    (prop_object_t *)dictp, PROP_TYPE_DICTIONARY);
 }
 #endif /* !_KERNEL && !_STANDALONE */
 
@@ -384,8 +358,8 @@ prop_dictionary_sendrecv_ioctl(prop_dictionary_t dict, int fd,
 
 #include "prop_object_impl.h"
 
-/* Arbitrary limit ioctl input to 64KB */
-unsigned int prop_object_copyin_limit = 65536;
+/* Arbitrary limit ioctl input to 128KB */
+unsigned int prop_object_copyin_limit = 128 * 1024;
 
 /* initialize proplib for use in the kernel */
 void
@@ -400,22 +374,20 @@ prop_kern_init(void)
 }
 
 static int
-_prop_object_copyin(const struct plistref *pref, const prop_type_t type,
-			  prop_object_t *objp)
+_prop_object_copyin_size(const struct plistref *pref, prop_object_t *objp,
+    size_t lim, prop_type_t type)
 {
 	prop_object_t obj = NULL;
 	char *buf;
 	int error;
 
-	if (pref->pref_len >= prop_object_copyin_limit)
-		return EINVAL;
+	if (pref->pref_len >= lim)
+		return E2BIG;
 
 	/*
 	 * Allocate an extra byte so we can guarantee NUL-termination.
-	 *
-	 * Allow malloc to fail in case pmap would be exhausted.
 	 */
-	buf = malloc(pref->pref_len + 1, M_TEMP, M_WAITOK | M_CANFAIL);
+	buf = malloc(pref->pref_len + 1, M_TEMP, M_WAITOK);
 	if (buf == NULL)
 		return (ENOMEM);
 	error = copyin(pref->pref_plist, buf, pref->pref_len);
@@ -425,87 +397,128 @@ _prop_object_copyin(const struct plistref *pref, const prop_type_t type,
 	}
 	buf[pref->pref_len] = '\0';
 
-	switch (type) {
-	case PROP_TYPE_ARRAY:
-		obj = prop_array_internalize(buf);
-		break;
-	case PROP_TYPE_DICTIONARY:
-		obj = prop_dictionary_internalize(buf);
-		break;
-	default:
-		error = ENOTSUP;
+	obj = prop_object_internalize(buf);
+	if (obj != NULL &&
+	    type != PROP_TYPE_UNKNOWN && prop_object_type(obj) != type) {
+		prop_object_release(obj);
+		obj = NULL;
 	}
 
 	free(buf, M_TEMP);
 	if (obj == NULL) {
-		if (error == 0)
-			error = EIO;
+		error = EIO;
 	} else {
 		*objp = obj;
 	}
 	return (error);
 }
 
+int
+prop_object_copyin_size(const struct plistref *pref,
+    prop_object_t *objp, size_t lim)
+{
+	return _prop_object_copyin_size(pref, objp, lim, PROP_TYPE_UNKNOWN);
+}
+
+int
+prop_array_copyin_size(const struct plistref *pref,
+    prop_array_t *arrayp, size_t lim)
+{
+	return _prop_object_copyin_size(pref, (prop_object_t *)arrayp, lim,
+	    PROP_TYPE_ARRAY);
+}
+
+int
+prop_dictionary_copyin_size(const struct plistref *pref,
+    prop_dictionary_t *dictp, size_t lim)
+{
+	return _prop_object_copyin_size(pref, (prop_object_t *)dictp, lim,
+	    PROP_TYPE_DICTIONARY);
+}
+
+int
+prop_object_copyin(const struct plistref *pref, prop_object_t *objp)
+{
+	return _prop_object_copyin_size(pref, objp, prop_object_copyin_limit,
+	    PROP_TYPE_UNKNOWN);
+}
+
+int
+prop_array_copyin(const struct plistref *pref, prop_array_t *arrayp)
+{
+	return _prop_object_copyin_size(pref, (prop_object_t *)arrayp,
+	    prop_object_copyin_limit, PROP_TYPE_ARRAY);
+}
+
+int
+prop_dictionary_copyin(const struct plistref *pref, prop_dictionary_t *dictp)
+{
+	return _prop_object_copyin_size(pref, (prop_object_t *)dictp,
+	    prop_object_copyin_limit, PROP_TYPE_DICTIONARY);
+}
 
 static int
-_prop_object_copyin_ioctl(const struct plistref *pref, const prop_type_t type,
-			  const u_long cmd, prop_object_t *objp)
+_prop_object_copyin_ioctl_size(const struct plistref *pref,
+    const u_long cmd, prop_object_t *objp, size_t lim, prop_type_t type)
 {
 	if ((cmd & IOC_IN) == 0)
 		return (EFAULT);
 
-	return _prop_object_copyin(pref, type, objp);
+	return _prop_object_copyin_size(pref, objp, lim, type);
 }
 
-/*
- * prop_array_copyin --
- *	Copy in an array passed as a syscall arg.
- */
 int
-prop_array_copyin(const struct plistref *pref, prop_array_t *arrayp)
+prop_object_copyin_ioctl_size(const struct plistref *pref,
+    const u_long cmd, prop_object_t *objp, size_t lim)
 {
-	return (_prop_object_copyin(pref, PROP_TYPE_ARRAY,
-					  (prop_object_t *)arrayp));
+	return _prop_object_copyin_ioctl_size(pref, cmd, objp, lim,
+	    PROP_TYPE_UNKNOWN);
 }
 
-/*
- * prop_dictionary_copyin --
- *	Copy in a dictionary passed as a syscall arg.
- */
 int
-prop_dictionary_copyin(const struct plistref *pref, prop_dictionary_t *dictp)
+prop_array_copyin_ioctl_size(const struct plistref *pref,
+    const u_long cmd, prop_array_t *arrayp, size_t lim)
 {
-	return (_prop_object_copyin(pref, PROP_TYPE_DICTIONARY,
-					  (prop_object_t *)dictp));
+	return _prop_object_copyin_ioctl_size(pref, cmd,
+	    (prop_object_t *)arrayp, lim, PROP_TYPE_ARRAY);
 }
 
-
-/*
- * prop_array_copyin_ioctl --
- *	Copy in an array send with an ioctl.
- */
 int
-prop_array_copyin_ioctl(const struct plistref *pref, const u_long cmd,
-			prop_array_t *arrayp)
+prop_dictionary_copyin_ioctl_size(const struct plistref *pref,
+    const u_long cmd, prop_dictionary_t *dictp, size_t lim)
 {
-	return (_prop_object_copyin_ioctl(pref, PROP_TYPE_ARRAY,
-					  cmd, (prop_object_t *)arrayp));
+	return _prop_object_copyin_ioctl_size(pref, cmd,
+	    (prop_object_t *)dictp, lim, PROP_TYPE_DICTIONARY);
 }
 
-/*
- * prop_dictionary_copyin_ioctl --
- *	Copy in a dictionary sent with an ioctl.
- */
 int
-prop_dictionary_copyin_ioctl(const struct plistref *pref, const u_long cmd,
-			     prop_dictionary_t *dictp)
+prop_object_copyin_ioctl(const struct plistref *pref,
+    const u_long cmd, prop_object_t *objp)
 {
-	return (_prop_object_copyin_ioctl(pref, PROP_TYPE_DICTIONARY,
-					  cmd, (prop_object_t *)dictp));
+	return _prop_object_copyin_ioctl_size(pref, cmd, objp,
+	    prop_object_copyin_limit, PROP_TYPE_UNKNOWN);
 }
 
-static int
-_prop_object_copyout(struct plistref *pref, prop_object_t obj)
+int
+prop_array_copyin_ioctl(const struct plistref *pref,
+    const u_long cmd, prop_array_t *arrayp)
+{
+	return _prop_object_copyin_ioctl_size(pref, cmd,
+	    (prop_object_t *)arrayp, prop_object_copyin_limit,
+	    PROP_TYPE_ARRAY);
+}
+
+int
+prop_dictionary_copyin_ioctl(const struct plistref *pref,
+    const u_long cmd, prop_dictionary_t *dictp)
+{
+	return _prop_object_copyin_ioctl_size(pref, cmd,
+	    (prop_object_t *)dictp, prop_object_copyin_limit,
+	    PROP_TYPE_DICTIONARY);
+}
+
+int
+prop_object_copyout(struct plistref *pref, prop_object_t obj)
 {
 	struct lwp *l = curlwp;		/* XXX */
 	struct proc *p = l->l_proc;
@@ -514,16 +527,7 @@ _prop_object_copyout(struct plistref *pref, prop_object_t obj)
 	size_t len, rlen;
 	int error = 0;
 
-	switch (prop_object_type(obj)) {
-	case PROP_TYPE_ARRAY:
-		buf = prop_array_externalize(obj);
-		break;
-	case PROP_TYPE_DICTIONARY:
-		buf = prop_dictionary_externalize(obj);
-		break;
-	default:
-		return (ENOTSUP);
-	}
+	buf = prop_object_externalize(obj);
 	if (buf == NULL)
 		return (ENOMEM);
 
@@ -543,59 +547,20 @@ _prop_object_copyout(struct plistref *pref, prop_object_t obj)
 
 	return (error);
 }
+__strong_alias(prop_array_copyout, prop_object_copyout)
+__strong_alias(prop_dictionary_copyout, prop_object_copyout)
 
-/*
- * prop_array_copyout --
- *	Copy out an array to a syscall arg.
- */
 int
-prop_array_copyout(struct plistref *pref, prop_array_t array)
-{
-	return (_prop_object_copyout(pref, array));
-}
-
-/*
- * prop_dictionary_copyout --
- *	Copy out a dictionary to a syscall arg.
- */
-int
-prop_dictionary_copyout(struct plistref *pref, prop_dictionary_t dict)
-{
-	return (_prop_object_copyout(pref, dict));
-}
-
-static int
-_prop_object_copyout_ioctl(struct plistref *pref, const u_long cmd,
-			   prop_object_t obj)
+prop_object_copyout_ioctl(struct plistref *pref, const u_long cmd,
+			  prop_object_t obj)
 {
 	if ((cmd & IOC_OUT) == 0)
 		return (EFAULT);
-	return _prop_object_copyout(pref, obj);
+	return prop_object_copyout(pref, obj);
 }
+__strong_alias(prop_array_copyout_ioctl, prop_object_copyout_ioctl)
+__strong_alias(prop_dictionary_copyout_ioctl, prop_object_copyout_ioctl)
 
-
-/*
- * prop_array_copyout_ioctl --
- *	Copy out an array being received with an ioctl.
- */
-int
-prop_array_copyout_ioctl(struct plistref *pref, const u_long cmd,
-			 prop_array_t array)
-{
-	return (_prop_object_copyout_ioctl(pref, cmd, array));
-}
-
-/*
- * prop_dictionary_copyout_ioctl --
- *	Copy out a dictionary being received with an ioctl.
- */
-int
-prop_dictionary_copyout_ioctl(struct plistref *pref, const u_long cmd,
-			      prop_dictionary_t dict)
-{
-	return (
-	    _prop_object_copyout_ioctl(pref, cmd, dict));
-}
 #endif /* _KERNEL */
 
-#endif /* __NetBSD__ */
+#endif /* __NetBSD__ && !HAVE_NBTOOL_CONFIG_H */
