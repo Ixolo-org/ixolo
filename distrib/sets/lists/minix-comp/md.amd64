@@ -46,6 +46,7 @@
 ./usr/include/amd64/kcore.h                             minix-comp
 ./usr/include/amd64/limits.h                            minix-comp
 ./usr/include/amd64/lock.h                              minix-comp
+./usr/include/amd64/lwp_private.h                       minix-comp
 ./usr/include/amd64/math.h                              minix-comp
 ./usr/include/amd64/mcontext.h                          minix-comp
 ./usr/include/amd64/memory.h                            minix-comp
@@ -139,6 +140,7 @@
 ./usr/include/x86/intr.h                                minix-comp
 ./usr/include/x86/intrdefs.h                            minix-comp
 ./usr/include/x86/lock.h                                minix-comp
+./usr/include/x86/lwp_private.h                         minix-comp
 ./usr/include/x86/math.h                                minix-comp
 ./usr/include/x86/mtrr.h                                minix-comp
 ./usr/include/x86/mutex.h                               minix-comp

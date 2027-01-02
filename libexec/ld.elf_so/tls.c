@@ -38,6 +38,8 @@ __RCSID("$NetBSD: tls.c,v 1.10 2014/12/14 23:49:17 chs Exp $");
 #include "debug.h"
 #include "rtld.h"
 
+#include <machine/lwp_private.h>
+
 #if defined(__HAVE_TLS_VARIANT_I) || defined(__HAVE_TLS_VARIANT_II)
 
 static struct tls_tcb *_rtld_tls_allocate_locked(void);

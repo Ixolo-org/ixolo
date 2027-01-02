@@ -1,0 +1,144 @@
+# nbsync report of a589eaa5888 against netbsd-11 (654655e59c0a07a220db08a3e12954e2dd33b064)
+path	ours	netbsd-11	status	note
+lib/libpthread/Makefile	1.96.8.1	1.100.2.1	no-base	rev 1.96.8.1 not found; netbsd-11 plus the MINIX blocks (libc/stdlib include path, pthread_pshared.c, our sem.c)
+lib/libpthread/README	1.7	1.7	identical	
+lib/libpthread/TODO	1.19	1.19	identical	
+lib/libpthread/affinity.3	1.8	1.10	clean-pristine	
+lib/libpthread/arch/x86_64/pthread_md.h	1.12.54.1	1.13	no-base	rev 1.12.54.1 not found
+lib/libpthread/call_once.3	1.2	1.2	identical	
+lib/libpthread/call_once.c	1.2	1.2	identical	
+lib/libpthread/cnd.3	1.2	1.3	clean-pristine	
+lib/libpthread/cnd.c	1.1	1.1	identical	
+lib/libpthread/mtx.3	1.2	1.3	clean-pristine	
+lib/libpthread/mtx.c	1.1	1.1	identical	
+lib/libpthread/pthread.3	1.18	1.18	identical	
+lib/libpthread/pthread.c	1.181.2.3	1.187.2.1	no-base	rev 1.181.2.3 not found; 1.185 (already ours through the netbsd-10 pullups) plus the 1.188 __libc_thr_detach/__libc_thr_join aliases; 1.186/1.187 (pthread_cancel rework) wait for part 3; RCS id left at 1.181.2.3
+lib/libpthread/pthread.h	1.41	1.41.18.1	clean-merged	minix; netbsd-11: pthread_detach, pthread_join and pthread_attr_{init,setdetachstate,destroy} map to the __libc_thr_* stubs libc already has
+lib/libpthread/pthread_attr.3	1.22	1.22	identical	
+lib/libpthread/pthread_attr.c	1.21	1.21.6.1	clean-merged	minix
+lib/libpthread/pthread_attr_get_np.3	1.5	1.5	identical	
+lib/libpthread/pthread_attr_getdetachstate.3	1.4	1.4	identical	
+lib/libpthread/pthread_attr_getguardsize.3	1.5.14.1	1.6	no-base	rev 1.5.14.1 not found
+lib/libpthread/pthread_attr_getinheritsched.3	1.4	1.5	clean-pristine	
+lib/libpthread/pthread_attr_getname_np.3	1.7	1.7	identical	
+lib/libpthread/pthread_attr_getschedparam.3	1.3	1.3	identical	
+lib/libpthread/pthread_attr_getscope.3	1.4	1.4	identical	
+lib/libpthread/pthread_attr_getstack.3	1.8.14.1	1.9	no-base	rev 1.8.14.1 not found
+lib/libpthread/pthread_attr_setcreatesuspend_np.3	1.4	1.4	identical	
+lib/libpthread/pthread_barrier.3	1.8	1.8	identical	
+lib/libpthread/pthread_barrier.c	1.23	1.23	local-only	upstream unchanged
+lib/libpthread/pthread_barrierattr.3	1.13	1.14	clean-pristine	
+lib/libpthread/pthread_cancel.3	1.6	1.6	identical	
+lib/libpthread/pthread_cancelstub.c	1.43	1.51	held	held (conflicts): part 2 (sorted stubs, typeof, missing cancellation points)
+lib/libpthread/pthread_cleanup_push.3	1.6	1.6	identical	
+lib/libpthread/pthread_compat.c	1.7	1.7	identical	
+lib/libpthread/pthread_cond.3	1.9	1.9	identical	
+lib/libpthread/pthread_cond.c	1.77	1.78	held	held (conflicts): 1.78 is the pthread_cancel rework (part 3)
+lib/libpthread/pthread_condattr.3	1.12	1.13	clean-pristine	
+lib/libpthread/pthread_create.3	1.7	1.9	clean-pristine	
+lib/libpthread/pthread_curcpu_np.3	1.2	1.2	identical	
+lib/libpthread/pthread_detach.3	1.4	1.4	identical	
+lib/libpthread/pthread_equal.3	1.4	1.4	identical	
+lib/libpthread/pthread_exit.3	1.5	1.5	identical	
+lib/libpthread/pthread_getcpuclockid.3	1.5	1.5	identical	
+lib/libpthread/pthread_getcpuclockid.c	1.4	1.4	local-only	upstream unchanged
+lib/libpthread/pthread_getname_np.3	1.5	1.5	identical	
+lib/libpthread/pthread_getspecific.3	1.6	1.6	identical	
+lib/libpthread/pthread_int.h	1.109.2.1	1.114	no-base	rev 1.109.2.1 not found; 1.112 (<machine/lwp_private.h>); 1.113/1.114 (pthread_cancel rework) wait for part 3
+lib/libpthread/pthread_join.3	1.6	1.6	identical	
+lib/libpthread/pthread_key_create.3	1.9	1.9	identical	
+lib/libpthread/pthread_kill.3	1.9	1.9	identical	
+lib/libpthread/pthread_lock.c	1.36	1.36	identical	
+lib/libpthread/pthread_makelwp.h	1.1	1.1	identical	
+lib/libpthread/pthread_makelwp_netbsd.c	1.3	1.3	identical	
+lib/libpthread/pthread_mi.expsym			new-upstream	
+lib/libpthread/pthread_misc.c	1.19	1.19	local-only	upstream unchanged
+lib/libpthread/pthread_mutex.3	1.11	1.12	clean-pristine	
+lib/libpthread/pthread_mutex.c	1.83	1.83	local-only	upstream unchanged
+lib/libpthread/pthread_mutexattr.3	1.14	1.15	clean-pristine	
+lib/libpthread/pthread_once.3	1.10	1.10	identical	
+lib/libpthread/pthread_once.c	1.4	1.5	clean-pristine	netbsd-11; under __minix membar_acquire/membar_release are membar_consumer/membar_producer (libc does not export the new names yet; same barriers on x86)
+lib/libpthread/pthread_pshared.c			no-id	
+lib/libpthread/pthread_queue.h	1.7	1.7	identical	
+lib/libpthread/pthread_ras.expsym			new-upstream	
+lib/libpthread/pthread_rwlock.3	1.7	1.7	identical	
+lib/libpthread/pthread_rwlock.c	1.44	1.44	local-only	upstream unchanged
+lib/libpthread/pthread_rwlockattr.3	1.10	1.11	clean-pristine	
+lib/libpthread/pthread_schedparam.3	1.8	1.8	identical	
+lib/libpthread/pthread_self.3	1.5	1.5	identical	
+lib/libpthread/pthread_sigmask.3	1.9	1.9	identical	
+lib/libpthread/pthread_specific.c	1.28	1.28	identical	
+lib/libpthread/pthread_spin.3	1.6	1.6	identical	
+lib/libpthread/pthread_spin.c	1.10.2.1	1.11	no-base	rev 1.10.2.1 not found
+lib/libpthread/pthread_suspend_np.3	1.5	1.5	identical	
+lib/libpthread/pthread_testcancel.3	1.9	1.10	clean-pristine	
+lib/libpthread/pthread_tsd.c	1.25	1.26	clean-pristine	
+lib/libpthread/pthread_types.h	1.27	1.27	identical	
+lib/libpthread/res_state.c	1.7.2.1	1.8	no-base	rev 1.7.2.1 not found
+lib/libpthread/sem.c			no-id	
+lib/libpthread/shlib_version	1.19	1.20.2.2	clean-pristine	netbsd-11 (1.6, minor bump); set lists updated, 1.4 marked obsolete
+lib/libpthread/thrd.3	1.3	1.3	identical	
+lib/libpthread/thrd.c	1.4	1.4	identical	
+lib/libpthread/threads.3	1.2	1.2	identical	
+lib/libpthread/threads.h	1.3	1.3	identical	
+lib/libpthread/tss.3	1.2	1.2	identical	
+lib/libpthread/tss.c	1.2	1.2	identical	
+sys/arch/amd64/include/lwp_private.h		1.1	new-upstream	added from netbsd-11
+sys/arch/x86/include/lwp_private.h		1.1	new-upstream	added from netbsd-11; __lwp_getprivate_fast() moved here from amd64 <machine/mcontext.h>
+tests/lib/libpthread/Makefile	1.11	1.19.2.1	clean-pristine	netbsd-11; t_compat_cancel left out on MINIX (NetBSD compat syscalls)
+tests/lib/libpthread/cancelpoint.h		1.1	new-upstream	
+tests/lib/libpthread/d_mach			no-id	
+tests/lib/libpthread/dlopen/Makefile	1.1	1.1	identical	
+tests/lib/libpthread/dlopen/dso/Makefile	1.1	1.1	identical	
+tests/lib/libpthread/dlopen/dso/h_pthread_dlopen.c	1.1	1.1	identical	
+tests/lib/libpthread/dlopen/t_dlopen.c	1.1	1.1.48.1	clean-pristine	
+tests/lib/libpthread/dlopen/t_dso_pthread_create.c	1.1	1.1.48.1	clean-pristine	
+tests/lib/libpthread/dlopen/t_main_pthread_create.c	1.1	1.1	identical	
+tests/lib/libpthread/h_atexit.c	1.1	1.1	identical	
+tests/lib/libpthread/h_cancel.c	1.1	1.1	identical	
+tests/lib/libpthread/h_common.h			no-id	
+tests/lib/libpthread/h_exit.c	1.1	1.1	identical	
+tests/lib/libpthread/h_resolv.c	1.2	1.3	clean-pristine	
+tests/lib/libpthread/h_thread_local_dtor.cpp		1.1	new-upstream	
+tests/lib/libpthread/t_atexit.sh	1.2	1.2	identical	
+tests/lib/libpthread/t_barrier.c	1.2	1.2	identical	
+tests/lib/libpthread/t_call_once.c		1.1	new-upstream	
+tests/lib/libpthread/t_cancel.sh	1.1	1.1	identical	
+tests/lib/libpthread/t_cancellation.c		1.4	new-upstream	
+tests/lib/libpthread/t_cnd.c		1.1	new-upstream	
+tests/lib/libpthread/t_compat_cancel.c		1.3	new-upstream	
+tests/lib/libpthread/t_cond.c	1.6	1.8	clean-pristine	
+tests/lib/libpthread/t_condwait.c	1.4	1.10	clean-pristine	
+tests/lib/libpthread/t_detach.c	1.1	1.2	clean-pristine	
+tests/lib/libpthread/t_equal.c	1.1	1.1	identical	
+tests/lib/libpthread/t_exit.sh	1.1	1.1	identical	
+tests/lib/libpthread/t_fork.c	1.1	1.2	clean-pristine	
+tests/lib/libpthread/t_fpu.c	1.2	1.3	clean-pristine	
+tests/lib/libpthread/t_join.c	1.8	1.10	clean-pristine	
+tests/lib/libpthread/t_kill.c	1.1	1.1	identical	
+tests/lib/libpthread/t_mtx.c		1.2	new-upstream	
+tests/lib/libpthread/t_mutex.c	1.7	1.20	clean-pristine	
+tests/lib/libpthread/t_name.c	1.1	1.1	identical	
+tests/lib/libpthread/t_once.c	1.1	1.3	clean-pristine	
+tests/lib/libpthread/t_preempt.c	1.2	1.2	identical	
+tests/lib/libpthread/t_resolv.sh	1.1	1.1	identical	
+tests/lib/libpthread/t_rwlock.c	1.2	1.2	identical	
+tests/lib/libpthread/t_sem.c	1.8	1.9	clean-pristine	
+tests/lib/libpthread/t_sigalarm.c	1.1	1.1	identical	
+tests/lib/libpthread/t_siglongjmp.c	1.1	1.1	identical	
+tests/lib/libpthread/t_sigmask.c	1.3	1.3	identical	
+tests/lib/libpthread/t_sigsuspend.c	1.1	1.1	identical	
+tests/lib/libpthread/t_sleep.c	1.1	1.1	identical	
+tests/lib/libpthread/t_stack.c		1.6	new-upstream	
+tests/lib/libpthread/t_swapcontext.c	1.2	1.9	clean-pristine	
+tests/lib/libpthread/t_thrd.c		1.2	new-upstream	
+tests/lib/libpthread/t_thread_local_dtor.sh		1.1	new-upstream	
+tests/lib/libpthread/t_timedmutex.c		1.2	new-upstream	
+tests/lib/libpthread/t_tss.c		1.1	new-upstream	
+tests/lib/libpthread/weak/Makefile		1.2.2.2	new-upstream	netbsd-11; MINIX sets LDSTATIC=-dynamic before bsd.prog.mk reads it
+tests/lib/libpthread/weak/Makefile.inc			new-upstream	
+tests/lib/libpthread/weak/lib/Makefile		1.1.2.2	new-upstream	
+tests/lib/libpthread/weak/lib/h_pthread_weak.c		1.1.2.2	new-upstream	
+tests/lib/libpthread/weak/lib/h_pthread_weak.h		1.1.2.2	new-upstream	
+tests/lib/libpthread/weak/t_pthread_weak_nothread.c		1.1.2.2	new-upstream	
+tests/lib/libpthread/weak/t_pthread_weak_threaded.c		1.1.2.2	new-upstream	

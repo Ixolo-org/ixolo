@@ -50,6 +50,8 @@
 #include <signal.h>
 #include <stdbool.h>
 
+#include <machine/lwp_private.h>
+
 #ifdef __GNUC__
 #define	PTHREAD_HIDE	__attribute__ ((visibility("hidden")))
 #else

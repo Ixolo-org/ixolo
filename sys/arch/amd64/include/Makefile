@@ -14,7 +14,7 @@ INCS=	ansi.h asm.h aout_machdep.h bswap.h byte_swap.h \
 	ieee.h ieeefp.h \
 	int_const.h int_fmtio.h int_limits.h int_mwgwtypes.h int_types.h \
 	interrupt.h intrdefs.h intr.h \
-	limits.h lock.h \
+	limits.h lock.h lwp_private.h \
 	math.h mcontext.h multiboot.h mutex.h \
 	param.h pcb.h pic.h pmap.h pmc.h proc.h profile.h psl.h pte.h ptrace.h \
 	rwlock.h \

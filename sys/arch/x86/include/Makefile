@@ -14,7 +14,7 @@ INCS=	aout_machdep.h \
 	fpu.h \
 	ieee.h ieeefp.h \
 	intr.h intrdefs.h \
-	lock.h \
+	lock.h lwp_private.h \
 	math.h mutex.h mtrr.h \
 	pio.h \
 	pmap.h \

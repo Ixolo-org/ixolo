@@ -4,12 +4,12 @@
 
 #__MINIX:
 #	libbluetooth
-#	libobjc libposix libppath libpthread
+#	libobjc libposix libppath
 #	librt libtre semaphore
 #	libevent: the libevent 2.1 regress test needs threads (__libc_thr_self)
 #	          and test sources our 2.0-era test Makefile doesn't list.
 TESTS_SUBDIRS=	csu libc libcrypt libcurses libexecinfo \
-		libm libprop  \
+		libm libprop libpthread \
 		libutil
 .if !defined(__MINIX)
 TESTS_SUBDIRS+=	libevent
