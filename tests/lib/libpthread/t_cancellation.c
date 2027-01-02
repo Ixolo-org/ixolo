@@ -1010,8 +1010,10 @@ ATF_TC_BODY(cancelself_async, tc)
 	alarm(1);
 	RZ(pthread_join(t, NULL));
 
+#ifndef __minix	/* MINIX carries out asynchronous cancellation */
 	atf_tc_expect_fail("lib/59135: PTHREAD_CANCEL_ASYNCHRONOUS"
 	    " doesn't do much");
+#endif
 	ATF_CHECK_MSG(n == 1, "n=%d", n);
 	atf_tc_expect_pass();
 	ATF_CHECK(cleanup_done);
@@ -1189,8 +1191,10 @@ ATF_TC_BODY(notestcancel_loop_async, tc)
 	(void)pthread_barrier_wait(&bar);
 	RZ(pthread_cancel(t));
 
+#ifndef __minix	/* MINIX carries out asynchronous cancellation */
 	atf_tc_expect_signal(SIGALRM, "lib/59135: PTHREAD_CANCEL_ASYNCHRONOUS"
 	    " doesn't do much");
+#endif
 	alarm(1);
 	RZ(pthread_join(t, &result));
 	ATF_CHECK_MSG(result == PTHREAD_CANCELED,

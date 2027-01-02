@@ -37,6 +37,7 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <stdatomic.h>
 #include <string.h>
 #include <time.h>
 
@@ -61,6 +62,9 @@ __CTASSERT(sizeof(struct pthread__pbarrier) <= sizeof(pthread_barrier_t));
 #define	CHAN_WRITE	2	/* rwlock writers */
 
 #define	WAKE_ALL	INT_MAX
+
+#define	atomic_load_relaxed(p)						      \
+	atomic_load_explicit(p, memory_order_relaxed)
 
 int	_pthread_mutex_held_np(pthread_mutex_t *);
 
@@ -428,7 +432,8 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	if (!(mutex->ptm_magic == _PT_MUTEX_PSHARED_MAGIC ?
 	    pthread__pmutex_held(mutex) : _pthread_mutex_held_np(mutex)))
 		return EPERM;
-	if (__predict_false(self->pt_cancel))
+	if (__predict_false(atomic_load_relaxed(&self->pt_cancel) &
+	    PT_CANCEL_CANCELLED))
 		pthread__cancelled();
 	if (abstime != NULL && (abstime->tv_nsec < 0 ||
 	    abstime->tv_nsec >= 1000000000L))
@@ -456,7 +461,8 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	self->pt_cpframe = (uintptr_t)__builtin_frame_address(0);
 	self->pt_cancelpt++;
 	membar_sync();			/* see CANCELPOINT_ENTER() */
-	if (__predict_false(self->pt_cancel))
+	if (__predict_false(atomic_load_relaxed(&self->pt_cancel) &
+	    PT_CANCEL_CANCELLED))
 		error = 0;
 	else
 		error = psync_wait(pc->pc_id, pc->pc_key, CHAN_READ,
@@ -483,7 +489,8 @@ pthread__pcond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
 	 * other threads remain blocked on cond, pass the wakeup on (POSIX);
 	 * one too many is a spurious wakeup, which POSIX allows.
 	 */
-	if (__predict_false(self->pt_cancel)) {
+	if (__predict_false(atomic_load_relaxed(&self->pt_cancel) &
+	    PT_CANCEL_CANCELLED)) {
 		if (others && signalled)
 			psync_wake(id, key, CHAN_READ, 1);
 		pthread__cancelled();
@@ -771,7 +778,8 @@ pthread__cp_syscall(endpoint_t who, int call, message *m)
 	self->pt_cpframe = (uintptr_t)__builtin_frame_address(0);
 	if (self->pt_cancelpt++ == 0) {
 		membar_sync();		/* see CANCELPOINT_ENTER() */
-		if (__predict_false(self->pt_cancel)) {
+		if (__predict_false(atomic_load_relaxed(&self->pt_cancel) &
+		    PT_CANCEL_CANCELLED)) {
 			self->pt_cpframe = oframe;
 			self->pt_cancelpt--;
 			pthread__cancelled();
@@ -782,11 +790,14 @@ pthread__cp_syscall(endpoint_t who, int call, message *m)
 #if defined(__x86_64__)
 	if (--self->pt_cancelpt == 0 && __predict_false(self->pt_cancelhit)) {
 		self->pt_cancelhit = 0;
-		if (!(self->pt_flags & PT_FLAG_CS_DISABLED))
+		if (!(atomic_load_relaxed(&self->pt_cancel) &
+		    PT_CANCEL_DISABLED))
 			pthread__cancelled();
 	}
 #else
-	if (--self->pt_cancelpt == 0 && __predict_false(self->pt_cancel))
+	if (--self->pt_cancelpt == 0 &&
+	    __predict_false(atomic_load_relaxed(&self->pt_cancel) &
+	    PT_CANCEL_CANCELLED))
 		pthread__cancelled();
 #endif
 	return r;

@@ -171,17 +171,6 @@ __typeof(__wait450) _sys___wait450;
 __typeof(write) _sys_write;
 __typeof(writev) _sys_writev;
 
-#ifdef __minix
-/*
- * pt_cancel is still a plain flag on MINIX (the pthread_cancel(3) rework
- * that makes it a word of PT_CANCEL_* bits is not merged yet).
- */
-#define TESTCANCEL(id) 	do {						\
-	if (__predict_true(!__uselibcstub) &&				\
-	    __predict_false((id)->pt_cancel))				\
-		pthread__cancelled();					\
-	} while (0)
-#else
 #define TESTCANCEL(id) 	do {						\
 	if (__predict_true(!__uselibcstub) &&				\
 	    __predict_false(atomic_load_relaxed(&(id)->pt_cancel) &	\
@@ -190,7 +179,6 @@ __typeof(writev) _sys_writev;
 		pthread__cancelled();					\
 	}								\
 	} while (0)
-#endif
 
 #ifdef __minix
 /*
@@ -223,11 +211,42 @@ __typeof(writev) _sys_writev;
  * from it (pt_cpframe, see __libc_thr_cancelp()), the outer one's again once
  * the inner one has returned.
  */
-#define CANCELPOINT_ENTER(id)							uintptr_t __cp_oframe = 0;						do {									if (__predict_true(!__uselibcstub)) {						__cp_oframe = (id)->pt_cpframe;						(id)->pt_cpframe =							    (uintptr_t)__builtin_frame_address(0);				if ((id)->pt_cancelpt++ == 0) {							membar_sync();								TESTCANCEL(id);							}								}									} while (0)
+#define CANCELPOINT_ENTER(id)						\
+	uintptr_t __cp_oframe = 0;					\
+	do {								\
+		if (__predict_true(!__uselibcstub)) {			\
+			__cp_oframe = (id)->pt_cpframe;			\
+			(id)->pt_cpframe =				\
+			    (uintptr_t)__builtin_frame_address(0);	\
+			if ((id)->pt_cancelpt++ == 0) {			\
+				membar_sync();				\
+				TESTCANCEL(id);				\
+			}						\
+		}							\
+	} while (0)
 #if defined(__x86_64__)
-#define CANCELPOINT_LEAVE(id) do {						if (__predict_true(!__uselibcstub)) {						(id)->pt_cpframe = __cp_oframe;						if (--(id)->pt_cancelpt == 0 &&						    __predict_false((id)->pt_cancelhit)) {					(id)->pt_cancelhit = 0;							if (!((id)->pt_flags & PT_FLAG_CS_DISABLED))					pthread__cancelled();					}								}									} while (0)
+#define CANCELPOINT_LEAVE(id)						\
+	do {								\
+		if (__predict_true(!__uselibcstub)) {			\
+			(id)->pt_cpframe = __cp_oframe;			\
+			if (--(id)->pt_cancelpt == 0 &&			\
+			    __predict_false((id)->pt_cancelhit)) {	\
+				(id)->pt_cancelhit = 0;			\
+				if (!(atomic_load_relaxed(&(id)->pt_cancel) & \
+				    PT_CANCEL_DISABLED))		\
+					pthread__cancelled();		\
+			}						\
+		}							\
+	} while (0)
 #else
-#define CANCELPOINT_LEAVE(id) do {						if (__predict_true(!__uselibcstub)) {						(id)->pt_cpframe = __cp_oframe;						if (--(id)->pt_cancelpt == 0)							TESTCANCEL(id);						}									} while (0)
+#define CANCELPOINT_LEAVE(id)						\
+	do {								\
+		if (__predict_true(!__uselibcstub)) {			\
+			(id)->pt_cpframe = __cp_oframe;			\
+			if (--(id)->pt_cancelpt == 0)			\
+				TESTCANCEL(id);				\
+		}							\
+	} while (0)
 #endif
 #else
 #define CANCELPOINT_ENTER(id)	TESTCANCEL(id)
