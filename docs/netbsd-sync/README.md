@@ -131,6 +131,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p3-04 | phase 3 batch 4: libm 0.14 with <math.h>, <tgmath.h>, amd64 <machine/fenv.h>, x86 <machine/ieee.h>, and tests/lib/libm | #680 |
 | p3-05 | phase 3 batch 5: libpthread 1.6, part 1 of 3 (all but the pthread_cancel rework and the cancelstub changes), <machine/lwp_private.h>, and tests/lib/libpthread, which runs on MINIX now | #681 |
 | p3-06 | phase 3 batch 6: libpthread part 2 of 3, pthread_cancelstub.c 1.51 (accept4 and tcdrain become cancellation points) and membar_acquire()/membar_release() in libc (x86_64 atomic.S from netbsd-11), with tests/lib/libc/membar | #683 |
+| p3-07 | phase 3 batch 7: libpthread part 3 of 3, the pthread_cancel rework (pt_cancel as an atomic word of PT_CANCEL_* bits): pthread.c 1.187.2.1, pthread_cond.c 1.78; MINIX keeps signal-delivered asynchronous cancellation | (PR pending) |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
 | p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | #639 |
 
