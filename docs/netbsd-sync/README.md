@@ -130,6 +130,7 @@ path, our revision, netbsd-11's revision, status, what was done) and
 | p3-03 | phase 3 batch 3: libutil 7.25, libprop 1.3 (with common/lib/libprop and its headers), libexecinfo, librmt; `util.h` identical to netbsd-11; libkvm waits for phase 2 headers, libtelnet for the userland phase | #679 |
 | p3-04 | phase 3 batch 4: libm 0.14 with <math.h>, <tgmath.h>, amd64 <machine/fenv.h>, x86 <machine/ieee.h>, and tests/lib/libm | #680 |
 | p3-05 | phase 3 batch 5: libpthread 1.6, part 1 of 3 (all but the pthread_cancel rework and the cancelstub changes), <machine/lwp_private.h>, and tests/lib/libpthread, which runs on MINIX now | #681 |
+| p3-06 | phase 3 batch 6: libpthread part 2 of 3, pthread_cancelstub.c 1.51 (accept4 and tcdrain become cancellation points) and membar_acquire()/membar_release() in libc (x86_64 atomic.S from netbsd-11), with tests/lib/libc/membar | #683 |
 | p2-06 | phase 2 step 6: `errno.h` `EOWNERDEAD` 97, `ENOTRECOVERABLE` 98, `ELAST` 98 (sys_nerr and `sys_errlist` unchanged in size); `nls/C.msg` from netbsd-11 | #638 |
 | p2-07 | phase 2 step 7: `exec_elf.h` (`DF_1_NOW`), `link_elf.h`, `disklabel.h`/`dkio.h` with the amd64 `machine/disklabel.h` (end of `__HAVE_OLD_DISKLABEL`), `siginfo.h`, netinet headers without `__packed` (sizes unchanged), amd64 `KERN_ELFSIZE` | #639 |
 
